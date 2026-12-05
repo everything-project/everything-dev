@@ -17,6 +17,7 @@ import {
 } from "../auth/near-signer";
 import type { CustodyWalletRecord, SessionCredential } from "../auth/session";
 import { readSessionHandle } from "../auth/session";
+import { FRAMEWORK_PACKAGE_NAMES } from "../framework-packages";
 import {
   buildRegistryConfigUrlForNetwork,
   fetchPublishedConfigFromFastKv,
@@ -76,8 +77,6 @@ export type PublishPreflight =
   | { kind: "dry-run"; registryUrl: string }
   | { kind: "error"; registryUrl: string; error: string }
   | { kind: "ready"; plan: PublishPreflightPlan };
-
-const FRAMEWORK_PACKAGE_NAMES = ["better-near-auth", "every-plugin", "everything-dev"] as const;
 
 /**
  * Whether npm serves `name@version` (true), definitively does not (404 —
