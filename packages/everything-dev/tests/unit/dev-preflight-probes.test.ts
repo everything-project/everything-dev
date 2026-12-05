@@ -322,7 +322,7 @@ describe("collectDevPreflightFindings", () => {
     };
     (runtime.plugins.votes as { contractUrl?: string }).contractUrl = "bos://a/b";
     const findings = collectDevPreflightFindings(
-      { root, runtime, env: {} },
+      { root, runtime, env: { AI_API_KEY: "sk-test" } },
       { resolveUiSharedDeps: () => ({}) },
     );
     expect(findings).toEqual([]);

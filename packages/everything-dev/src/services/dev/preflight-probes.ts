@@ -36,11 +36,16 @@ export interface DevPreflightProbeOptions {
   readonly resolveUiSharedDeps?: (workspaceRoot: string) => unknown;
 }
 
-const require = createRequire(import.meta.url);
-
 const resolveFromRoot = (name: string, root: string): boolean => {
+  const req = createRequire(join(root, "__bos_preflight__.js"));
   try {
-    require.resolve(name, { paths: [root] });
+    req.resolve(name);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") return false;
+  }
+  try {
+    req.resolve(join(name, "package.json"));
     return true;
   } catch {
     return false;
