@@ -129,7 +129,8 @@ export class OpsService extends Context.Service<
               for (const port of ports) {
                 let bindable = false;
                 for (let attempt = 0; attempt < 4; attempt++) {
-                  bindable = await Effect.runPromise(probePortBindable(port));
+                  const probe = await Effect.runPromise(probePortBindable(port));
+                  bindable = probe.bindable;
                   if (bindable) break;
                   await new Promise((resolve) => setTimeout(resolve, 500));
                 }

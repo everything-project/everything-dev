@@ -51,38 +51,69 @@ export class PortAllocator extends Context.Service<
 const scheduleTimeout = (ms: number, fn: () => void): ReturnType<typeof setTimeout> =>
   setTimeout(fn, ms);
 
-export function probePortBindable(port: number): Effect.Effect<boolean> {
-  return Effect.callback<boolean>((resume) => {
+export type PortStackState = "free" | "occupied" | "unavailable";
+
+export interface PortBindProbe {
+  bindable: boolean;
+  stacks: Record<"ipv6" | "ipv4", PortStackState>;
+}
+
+const UNAVAILABLE_STACK_CODES = new Set(["EADDRNOTAVAIL", "EAFNOSUPPORT", "ENOPROTOOPT"]);
+
+const classifyBindError = (cause: NodeJS.ErrnoException): PortStackState =>
+  cause.code !== undefined && UNAVAILABLE_STACK_CODES.has(cause.code) ? "unavailable" : "occupied";
+
+const probeStack = (port: number, host: string): Effect.Effect<PortStackState> =>
+  Effect.callback((resume) => {
     const server = createServer();
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (state: PortStackState) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) clearTimeout(timer);
+      resume(Effect.succeed(state));
+    };
 
     server.once("listening", () => {
-      server.close(() => {
-        resume(Effect.succeed(true));
-      });
+      server.close(() => finish("free"));
     });
 
-    server.once("error", () => {
-      server.removeAllListeners();
-      // EADDRINUSE, EACCES, or any other bind error → not available
-      resume(Effect.succeed(false));
+    server.once("error", (cause) => {
+      finish(classifyBindError(cause as NodeJS.ErrnoException));
     });
 
-    server.listen(port, "127.0.0.1");
+    server.listen(port, host);
 
-    const timer = scheduleTimeout(PROBE_TIMEOUT_MS, () => {
+    timer = scheduleTimeout(PROBE_TIMEOUT_MS, () => {
       server.removeAllListeners();
       try {
         server.close();
       } catch {
         // ignore
       }
-      resume(Effect.succeed(false));
+      finish("occupied");
     });
+  });
 
-    server.once("listening", () => clearTimeout(timer));
-    server.once("error", () => clearTimeout(timer));
+export function probePortBindable(port: number): Effect.Effect<PortBindProbe> {
+  return Effect.gen(function* () {
+    const stacks = {
+      ipv6: yield* probeStack(port, "::1"),
+      ipv4: yield* probeStack(port, "127.0.0.1"),
+    };
+    return {
+      bindable: stacks.ipv4 === "free" && (stacks.ipv6 === "free" || stacks.ipv6 === "unavailable"),
+      stacks,
+    };
   });
 }
+
+const heldStacks = (probe: PortBindProbe): string =>
+  (Object.entries(probe.stacks) as Array<[string, PortStackState]>)
+    .filter(([, state]) => state === "occupied")
+    .map(([stack]) => stack)
+    .join(" and ") || "an unknown stack";
 
 function pickAvailablePort(
   preferred: number,
@@ -133,11 +164,12 @@ function pickAvailablePort(
 
       const results = yield* Effect.forEach(
         candidates,
-        (c) => probePortBindable(c).pipe(Effect.map((free) => ({ port: c, free }))),
+        (c) =>
+          probePortBindable(c).pipe(Effect.map((probe) => ({ port: c, bindable: probe.bindable }))),
         { concurrency: "unbounded" },
       );
 
-      const firstFree = results.find((r) => r.free);
+      const firstFree = results.find((r) => r.bindable);
       if (firstFree) {
         usedPorts.add(firstFree.port);
         return firstFree.port;
@@ -157,12 +189,14 @@ export const PortAllocatorLive: Layer.Layer<PortAllocator> = Layer.sync(PortAllo
   };
 });
 
-// acquireBlockPort validates and acquires a whole port block atomically: every
-// entry is probed before any is yielded; on any conflict the entire block
-// steps (base += step) and retries. Pinned entries (explicit CLI flags) are
-// absolute — an actual listener on one fails loudly instead of silently
-// drifting a port the user named; a registry claim without a listener is
-// stale (PID reuse across container restarts) and never wedges allocation.
+// acquireBlockPort validates and acquires a whole port block atomically:
+// every entry is kernel-probed before any is yielded; on any conflict the
+// entire block steps (base += step) and retries. Pinned entries (explicit
+// CLI flags) are absolute — an actual listener on one fails loudly instead
+// of silently drifting a port the user named. Unpinned entries are
+// kernel-trusted (#1337): a registry claim whose port the kernel reports
+// free is stale (dead session, PID reuse) and is reconciled in place, while
+// a kernel-occupied port moves the block whether or not a claim names it.
 function acquireBlockPort(
   request: PortBlockRequest,
   usedPorts: Set<number>,
@@ -187,52 +221,45 @@ function acquireBlockPort(
         port: entry.pinned ? entry.preferred : entry.preferred + shift,
       }));
 
-      // Pinned entries are absolute (ADR 0012): an actual listener on one
-      // fails loudly instead of drifting a port the user named. Verified
-      // against the real socket every iteration — a registry claim without
-      // a listener is stale (PID reuse across container restarts) and must
-      // never wedge a pinned allocation.
-      let pinnedHeldByListener: (typeof candidates)[number] | undefined;
+      let pinnedHeld: { entry: (typeof candidates)[number]; probe: PortBindProbe } | undefined;
       for (const candidate of candidates.filter((c) => c.pinned)) {
-        const bindable = yield* probePortBindable(candidate.port);
-        if (!bindable) {
-          pinnedHeldByListener = candidate;
+        const probe = yield* probePortBindable(candidate.port);
+        if (!probe.bindable) {
+          pinnedHeld = { entry: candidate, probe };
           break;
         }
         usedPorts.delete(candidate.port);
       }
-      if (pinnedHeldByListener) {
+      if (pinnedHeld) {
         return yield* fail(
-          `explicitly-requested port ${pinnedHeldByListener.port} (${pinnedHeldByListener.key}) is occupied by a listener`,
+          `explicitly-requested port ${pinnedHeld.entry.port} (${pinnedHeld.entry.key}) is occupied by a listener on ${heldStacks(pinnedHeld.probe)}`,
         );
       }
 
       const unpinned = candidates.filter((c) => !c.pinned);
-      const claimConflicts = unpinned
-        .filter((c) => usedPorts.has(c.port))
-        .map((c) => ({ key: c.key, port: c.port, claimed: true }));
-      if (shift === 0) {
-        firstConflicts = claimConflicts;
+      const probed = yield* Effect.forEach(
+        unpinned,
+        (c) => probePortBindable(c.port).pipe(Effect.map((probe) => ({ ...c, probe }))),
+        { concurrency: "unbounded" },
+      );
+      const conflicts: PortBlockAllocation["conflicts"] = [];
+      for (const entry of probed) {
+        if (entry.probe.bindable) {
+          usedPorts.delete(entry.port);
+          continue;
+        }
+        conflicts.push({ key: entry.key, port: entry.port, claimed: usedPorts.has(entry.port) });
       }
-
-      if (claimConflicts.length === 0) {
-        const results = yield* Effect.forEach(
-          unpinned,
-          (c) => probePortBindable(c.port).pipe(Effect.map((free) => ({ ...c, free }))),
-          { concurrency: "unbounded" },
-        );
-        const busy = results.filter((r) => !r.free);
-        if (shift === 0) {
-          firstConflicts = busy.map((b) => ({ key: b.key, port: b.port, claimed: false }));
-        }
-        if (busy.length === 0) {
-          for (const candidate of candidates) usedPorts.add(candidate.port);
-          return {
-            base,
-            ports: Object.fromEntries(candidates.map((c) => [c.key, c.port])),
-            conflicts: firstConflicts,
-          };
-        }
+      if (shift === 0) {
+        firstConflicts = conflicts;
+      }
+      if (conflicts.length === 0) {
+        for (const candidate of candidates) usedPorts.add(candidate.port);
+        return {
+          base,
+          ports: Object.fromEntries(candidates.map((c) => [c.key, c.port])),
+          conflicts: firstConflicts,
+        };
       }
 
       base += step;

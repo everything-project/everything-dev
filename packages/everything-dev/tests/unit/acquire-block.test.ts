@@ -131,7 +131,7 @@ describe("PortAllocator.acquireBlock", () => {
     expect(allocation.ports.host).toBe(5300);
   });
 
-  it("skips blocks claimed by live sibling sessions via the registry", async () => {
+  it("moves off blocks claimed AND held by live sibling sessions (kernel-verified)", async () => {
     registerStandalone({
       pid: process.pid,
       configDir: tempDir,
@@ -141,6 +141,7 @@ describe("PortAllocator.acquireBlock", () => {
       leaseKey: "session:other",
     });
     expect(isPidAlive(process.pid)).toBe(true);
+    blockers.push({ port: 5300, server: await blockOn(5300) });
 
     const allocation = await runAllocate({
       base: 5300,
@@ -153,6 +154,28 @@ describe("PortAllocator.acquireBlock", () => {
     expect(allocation.conflicts[0]).toEqual({ key: "host", port: 5300, claimed: true });
     const entries = readRegistry();
     expect(entries.some((e) => e.leaseKey === "session:other")).toBe(true);
+  });
+
+  it("reconciles a registry claim whose port the kernel reports free (no listener)", async () => {
+    registerStandalone({
+      pid: process.pid,
+      configDir: tempDir,
+      ports: { host: 5300 },
+      startedAt: Date.now(),
+      description: "booting sibling without listeners yet",
+      leaseKey: "session:other",
+    });
+
+    const allocation = await runAllocate({
+      base: 5300,
+      entries: [
+        { key: "host", preferred: 5300, pinned: false },
+        { key: "api", preferred: 5301, pinned: false },
+      ],
+    });
+    expect(allocation.base).toBe(5300);
+    expect(allocation.ports.host).toBe(5300);
+    expect(allocation.conflicts).toEqual([]);
   });
 
   it("reads registry entries written by older versions without lease fields", () => {
