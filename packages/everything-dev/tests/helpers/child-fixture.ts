@@ -95,11 +95,11 @@ export const attempt = (
 
 /**
  * Gate 1 — run the real `InitFlowService` hermetically: source is this repo's
- * tree, and the parent config rides the service's `parentConfig` seam (with
- * the template plugin entry added, the way a published parent config maps the
- * registry key to the `_template` directory). Everything downstream — copy
- * filters, level exclusions, personalization, prune, snapshot, env — is the
- * production flow, not a re-implementation.
+ * tree (unreleased by definition — `allowUnreleasedSource`), and the parent
+ * config rides the service's `parentConfig` seam (with the template plugin
+ * entry added, the way a published parent config maps the registry key to the
+ * `_template` directory). Everything downstream — copy filters, level
+ * exclusions, personalization, prune, snapshot, env — is the production flow.
  */
 export const scaffoldChild = (opts: {
   level: Level;
@@ -120,6 +120,7 @@ export const scaffoldChild = (opts: {
       overrides: compositionOverrides(opts.composition),
       plugins: opts.composition === "full" ? ["template"] : [],
       source: REPO_ROOT,
+      allowUnreleasedSource: true,
       parentConfig: {
         ...fixture,
         plugins: {
