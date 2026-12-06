@@ -1,9 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import { createUiSharedDeps, SharedDependencyResolutionError } from "every-plugin/shared-deps-spec";
 import type { RuntimeConfig } from "../../types";
-import { FRAMEWORK_PACKAGE_NAMES, frameworkRuntimeDependencies } from "../framework-packages";
+import { frameworkPackageRequirements, installedPackageDir } from "../framework-packages";
 
 export interface PreflightProbeFinding {
   readonly error: string;
@@ -36,30 +35,21 @@ export interface DevPreflightProbeOptions {
   readonly resolveUiSharedDeps?: (workspaceRoot: string) => unknown;
 }
 
-const resolveFromRoot = (name: string, root: string): boolean => {
-  const req = createRequire(join(root, "__bos_preflight__.js"));
-  try {
-    req.resolve(name);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") return false;
-  }
-  try {
-    req.resolve(join(name, "package.json"));
-    return true;
-  } catch {
-    return false;
-  }
-};
+const resolvesFrom = (name: string, from: string): boolean =>
+  installedPackageDir(from, name) !== null;
 
 export function probeFrameworkPackages(root: string): PreflightProbeFinding[] {
   const lockfilePresent = existsSync(join(root, "pnpm-lock.yaml"));
   const findings: PreflightProbeFinding[] = [];
-  for (const name of [...FRAMEWORK_PACKAGE_NAMES, ...frameworkRuntimeDependencies(root)]) {
-    if (resolveFromRoot(name, root)) continue;
+  for (const requirement of frameworkPackageRequirements(root)) {
+    if (resolvesFrom(requirement.name, requirement.from)) continue;
+    const origin = requirement.requiredBy
+      ? `required by ${requirement.requiredBy} does not resolve from ${requirement.from}`
+      : `does not resolve from ${root}`;
     findings.push({
-      error: `framework package "${name}" does not resolve from ${root} — the spawned dev processes import it at startup`,
-      remediation: lockfilePresent ? "pnpm install" : `pnpm add ${name}`,
+      error: `framework package "${requirement.name}" ${origin} — the spawned dev processes import it at startup`,
+      remediation:
+        requirement.requiredBy || lockfilePresent ? "pnpm install" : `pnpm add ${requirement.name}`,
       blocking: true,
     });
   }
@@ -95,7 +85,7 @@ export function probePluginWorkspaces(plugins: PluginWorkspaceRef[]): PreflightP
         });
       }
     }
-    if (resolveFromRoot("tsx", plugin.dir)) continue;
+    if (resolvesFrom("tsx", plugin.dir)) continue;
     findings.push({
       error: `tsx does not resolve from ${plugin.dir} — every-plugin dev runs the plugin source through it`,
       remediation: `pnpm add -D tsx in ${plugin.dir} or the workspace root`,
