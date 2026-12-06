@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 export const FRAMEWORK_PACKAGE_NAMES = [
@@ -9,8 +9,25 @@ export const FRAMEWORK_PACKAGE_NAMES = [
 
 export type FrameworkPackageName = (typeof FRAMEWORK_PACKAGE_NAMES)[number];
 
+export interface FrameworkPackageRequirement {
+  readonly name: string;
+  readonly from: string;
+  readonly requiredBy?: string;
+}
+
+const isFrameworkPackageName = (name: string): name is FrameworkPackageName =>
+  (FRAMEWORK_PACKAGE_NAMES as readonly string[]).includes(name);
+
+const realDir = (dir: string): string => {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return resolve(dir);
+  }
+};
+
 export function installedPackageDir(from: string, name: string): string | null {
-  let dir = resolve(from);
+  let dir = realDir(from);
   for (;;) {
     const candidate = join(dir, "node_modules", ...name.split("/"));
     if (existsSync(join(candidate, "package.json"))) return candidate;
@@ -20,19 +37,47 @@ export function installedPackageDir(from: string, name: string): string | null {
   }
 }
 
-export function frameworkRuntimeDependencies(root: string): string[] {
-  const names = new Set<string>();
-  for (const name of FRAMEWORK_PACKAGE_NAMES) {
+const manifestDependencies = (dir: string): string[] => {
+  try {
+    const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
+      dependencies?: Record<string, string>;
+    };
+    return Object.keys(manifest.dependencies ?? {});
+  } catch {
+    return [];
+  }
+};
+
+const appDependencies = (root: string): string[] => {
+  try {
+    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    return [
+      ...Object.keys(manifest.dependencies ?? {}),
+      ...Object.keys(manifest.devDependencies ?? {}),
+    ];
+  } catch {
+    return [];
+  }
+};
+
+export function frameworkPackageRequirements(root: string): FrameworkPackageRequirement[] {
+  const declared = appDependencies(root).filter(isFrameworkPackageName);
+  const requirements: FrameworkPackageRequirement[] = declared.map((name) => ({
+    name,
+    from: root,
+  }));
+  const seen = new Set<string>(declared);
+  for (const name of declared) {
     const dir = installedPackageDir(root, name);
     if (!dir) continue;
-    try {
-      const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
-        dependencies?: Record<string, string>;
-      };
-      for (const dep of Object.keys(manifest.dependencies ?? {})) {
-        if (!(FRAMEWORK_PACKAGE_NAMES as readonly string[]).includes(dep)) names.add(dep);
-      }
-    } catch {}
+    for (const dependency of manifestDependencies(dir)) {
+      if (seen.has(dependency)) continue;
+      seen.add(dependency);
+      requirements.push({ name: dependency, from: dir, requiredBy: name });
+    }
   }
-  return [...names].sort();
+  return requirements;
 }

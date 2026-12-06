@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SharedDependencyResolutionError } from "every-plugin/shared-deps-spec";
@@ -31,6 +31,15 @@ const writeJson = (path: string, value: unknown): void => {
   writeFile(path, `${JSON.stringify(value)}\n`);
 };
 
+const declareFramework = (
+  root: string,
+  names: readonly string[] = FRAMEWORK_PACKAGE_NAMES,
+): void => {
+  writeJson(join(root, "package.json"), {
+    dependencies: Object.fromEntries(names.map((name) => [name, "^1.0.0"])),
+  });
+};
+
 const fakePackage = (root: string, name: string, extra: Record<string, unknown> = {}): void => {
   const segments = name.split("/");
   writeJson(join(root, "node_modules", ...segments, "package.json"), {
@@ -49,8 +58,9 @@ afterEach(() => {
 });
 
 describe("probeFrameworkPackages", () => {
-  it("flags every missing framework package with an add remediation when no lockfile exists", () => {
+  it("flags every root-declared framework package with an add remediation when no lockfile exists", () => {
     const root = tmp("preflight-fw-missing-");
+    declareFramework(root);
     const findings = probeFrameworkPackages(root);
     expect(findings).toHaveLength(FRAMEWORK_PACKAGE_NAMES.length);
     for (const name of FRAMEWORK_PACKAGE_NAMES) {
@@ -60,8 +70,14 @@ describe("probeFrameworkPackages", () => {
     }
   });
 
+  it("probes nothing the root does not declare — undeclared packages import nothing from the app root", () => {
+    const root = tmp("preflight-fw-undeclared-");
+    expect(probeFrameworkPackages(root)).toEqual([]);
+  });
+
   it("reports pnpm install when the project's lockfile expects the packages", () => {
     const root = tmp("preflight-fw-lock-");
+    declareFramework(root);
     writeFileSync(join(root, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
     const findings = probeFrameworkPackages(root);
     expect(findings.length).toBeGreaterThanOrEqual(FRAMEWORK_PACKAGE_NAMES.length);
@@ -72,30 +88,52 @@ describe("probeFrameworkPackages", () => {
 
   it("derives the probe list from the framework manifests' runtime dependencies", () => {
     const root = tmp("preflight-fw-deps-");
+    declareFramework(root, ["everything-dev"]);
     fakePackage(root, "everything-dev", { dependencies: { "some-fake-dep": "^1.0.0" } });
-    fakePackage(root, "every-plugin");
-    fakePackage(root, "better-near-auth");
     const findings = probeFrameworkPackages(root);
     expect(findings).toHaveLength(1);
     expect(findings[0]?.error).toContain('"some-fake-dep"');
+    expect(findings[0]?.error).toContain("required by everything-dev");
+    expect(findings[0]?.remediation).toBe("pnpm install");
+  });
+
+  it("accepts a runtime dependency that is ESM-only and exports no bare entry", () => {
+    const root = tmp("preflight-fw-esm-");
+    declareFramework(root);
+    fakePackage(root, "everything-dev", {
+      dependencies: { "better-near-auth": "workspace:^" },
+    });
+    fakePackage(root, "every-plugin");
+    fakePackage(root, "better-near-auth", {
+      type: "module",
+      exports: { ".": { import: "./index.mjs" } },
+    });
+    expect(probeFrameworkPackages(root)).toEqual([]);
   });
 
   it("stays silent when every framework package resolves from the app root", () => {
     const root = tmp("preflight-fw-healthy-");
+    declareFramework(root);
     fakePackage(root, "everything-dev");
     fakePackage(root, "every-plugin");
     fakePackage(root, "better-near-auth");
     expect(probeFrameworkPackages(root)).toEqual([]);
   });
 
-  it("accepts a package that exports no bare entry but exposes its package.json", () => {
-    const root = tmp("preflight-fw-subpath-");
-    fakePackage(root, "everything-dev");
-    fakePackage(root, "every-plugin", {
-      exports: { "./package.json": "./package.json", "./only": "./only.js" },
+  it("resolves a linked framework package's dependencies through the real package directory", () => {
+    const root = tmp("preflight-fw-linked-");
+    const repo = tmp("preflight-fw-linked-repo-");
+    const linkedPackage = join(repo, "packages", "everything-dev");
+    mkdirSync(linkedPackage, { recursive: true });
+    writeJson(join(linkedPackage, "package.json"), {
+      name: "everything-dev",
+      version: "1.0.0",
+      dependencies: { yaml: "^2.0.0" },
     });
-    fakePackage(root, "better-near-auth");
-    writeFile(join(root, "node_modules", "every-plugin", "only.js"), "export {};\n");
+    fakePackage(repo, "yaml");
+    declareFramework(root, ["everything-dev"]);
+    mkdirSync(join(root, "node_modules"), { recursive: true });
+    symlinkSync(linkedPackage, join(root, "node_modules", "everything-dev"));
     expect(probeFrameworkPackages(root)).toEqual([]);
   });
 });
@@ -269,6 +307,7 @@ const runtimeStub = (root: string): RuntimeConfig =>
 describe("collectDevPreflightFindings", () => {
   it("aggregates the probes in stable order — framework, plugins, secrets, singletons", () => {
     const root = tmp("preflight-aggregate-");
+    declareFramework(root);
     fakePackage(root, "everything-dev");
     fakePackage(root, "every-plugin");
     fakePackage(root, "better-near-auth");
@@ -296,6 +335,7 @@ describe("collectDevPreflightFindings", () => {
 
   it("returns nothing for a healthy fixture — healthy setups pass preflight silently", () => {
     const root = tmp("preflight-aggregate-healthy-");
+    declareFramework(root);
     fakePackage(root, "everything-dev");
     fakePackage(root, "every-plugin");
     fakePackage(root, "better-near-auth");
@@ -314,6 +354,7 @@ describe("collectDevPreflightFindings", () => {
 
   it("skips call-only plugin attachments — they spawn nothing", () => {
     const root = tmp("preflight-aggregate-callonly-");
+    declareFramework(root);
     fakePackage(root, "everything-dev");
     fakePackage(root, "every-plugin");
     fakePackage(root, "better-near-auth");
