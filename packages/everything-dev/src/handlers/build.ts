@@ -51,9 +51,9 @@ export function registerBuild(builder: BosBuilder) {
             env: buildEnv,
             plugins: session.runtime?.plugins,
           }),
-        catch: () => ({
+        catch: (error) => ({
           status: "error" as const,
-          error: "Could not build the runtime config",
+          error: `Could not build the runtime config: ${error instanceof Error ? error.message : String(error)}`,
           built: [],
           skipped: [],
         }),
@@ -68,9 +68,9 @@ export function registerBuild(builder: BosBuilder) {
             env: buildEnv,
             runtimeConfig,
           }),
-        catch: () => ({
+        catch: (error) => ({
           status: "error" as const,
-          error: "Could not generate code artifacts",
+          error: `Could not generate code artifacts: ${error instanceof Error ? error.message : String(error)}`,
           built: [],
           skipped: [],
         }),
