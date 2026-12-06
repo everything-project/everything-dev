@@ -36,6 +36,7 @@ import { syncResolvedSharedDeps } from "../workspace/shared-deps";
 import { ensureFreshDeps, findWorkspaceRoot } from "../workspace/workspace";
 import { devUiCoherenceFailures } from "./coherence";
 import { isDebug } from "./logs";
+import { collectDevPreflightFindings } from "./preflight-probes";
 import { timedPhase } from "./progress";
 import {
   buildDescription,
@@ -143,6 +144,17 @@ export const remoteUiCsrNotice = (uiSource: SourceMode): string | null =>
   uiSource === "remote"
     ? "remote ui renders client-side (CSR) — production does the same for unpinned remotes; --no-ssr opts a local session out of SSR"
     : null;
+
+export const pluginUiCsrNotice = (
+  plugins: RuntimeConfig["plugins"],
+  ssrEnabled: boolean,
+): string | null => {
+  const hasLocalUi = Object.values(plugins ?? {}).some(
+    (plugin) => plugin.ui?.source === "local" && Boolean(plugin.ui.localPath),
+  );
+  if (!hasLocalUi || ssrEnabled) return null;
+  return "local plugin UI routes will render client-side (session SSR off) — SSR for plugin routes needs a ui-local session or a ui pin with a published ssr build";
+};
 
 export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: PhaseTiming[]) =>
   Effect.gen(function* () {
@@ -374,10 +386,25 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
         yield* Effect.logWarning(formatStalenessFinding(finding));
       }
     }
+    const probeFindings = yield* Effect.sync(() =>
+      collectDevPreflightFindings({
+        root: session.root,
+        runtime: plan.runtimeConfig,
+        env: mergedEnv,
+      }),
+    );
+    for (const finding of probeFindings) {
+      if (!finding.blocking) {
+        yield* Effect.logWarning(`${finding.error} — fix: ${finding.remediation}`);
+      }
+    }
+    const ssrNotice = pluginUiCsrNotice(plan.runtimeConfig.plugins, ssr);
+    if (ssrNotice) yield* Effect.logWarning(ssrNotice);
     const preflightMessages = [
       ...preflightFailures.map((f) => f.error),
       ...stalenessReport.findings.filter(isBlockingStaleness).map(formatStalenessFinding),
       ...coherenceFailures,
+      ...probeFindings.filter((f) => f.blocking).map((f) => `${f.error} — fix: ${f.remediation}`),
     ];
     if (preflightMessages.length > 0) {
       return yield* new DevPreflightFailed({ messages: preflightMessages });

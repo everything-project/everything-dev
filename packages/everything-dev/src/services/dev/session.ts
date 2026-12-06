@@ -354,8 +354,8 @@ export const runDevSession = (
         yield* Effect.sleep("200 millis");
 
         for (const port of ownedPorts) {
-          const bindable = yield* probePortBindable(port);
-          if (!bindable) {
+          const probe = yield* probePortBindable(port);
+          if (!probe.bindable) {
             const owner = yield* ownerOfPort(port);
             yield* Effect.logError(
               `[Dev] Port ${port} still bound after teardown${
