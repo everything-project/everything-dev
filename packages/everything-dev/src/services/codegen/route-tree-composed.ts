@@ -73,11 +73,18 @@ function insertInterfaceMembers(
   return `${bodyEnd}${needsComma ? "," : ""}\n${lines.join("\n")}${after}`;
 }
 
-/** KEEP: Insert union lines after the anchor line; stripping must restore the
- * byte-identical original (bare re-runs stay idempotent). No anchor → null. */
-function insertUnionLines(source: string, anchor: string, lines: string[]): string | null {
+/** KEEP: Insert union lines before the anchor line; stripping must restore the
+ * byte-identical original. Search after `within` so `id:` matches the union, not a node. */
+function insertUnionLines(
+  source: string,
+  anchor: string,
+  lines: string[],
+  within?: string,
+): string | null {
   if (lines.length === 0) return source;
-  const at = source.indexOf(anchor);
+  const from = within ? source.indexOf(within) : 0;
+  if (from === -1) return null;
+  const at = source.indexOf(anchor, from);
   if (at === -1) return null;
   const lineEnd = source.indexOf("\n", at);
   if (lineEnd === -1) return null;
@@ -212,8 +219,9 @@ export function widenRouteTreeWithComposedRoutes(
     "to union",
     insertUnionLines(
       patched,
-      "\n  id:\n",
+      "\n  id:",
       byTo.map((node) => `    | ${JSON.stringify(node.to)} ${LINE_MARKER}`),
+      "export interface FileRouteTypes {",
     ),
   );
   apply(

@@ -53,6 +53,37 @@ const composedRoute = (overrides: Partial<ComposedRoute> = {}): ComposedRoute =>
   ...overrides,
 });
 
+const SINGLE_LINE_TREE = `import { createRoute } from "@tanstack/react-router";
+import { rootRoute } from "./root";
+
+const AuthRoute = createRoute({
+  id: "/auth",
+  path: "/auth",
+  getParentRoute: () => rootRoute,
+});
+
+export const routeTree = rootRoute.addChildren([AuthRoute]);
+
+export interface FileRoutesByFullPath {
+  "/auth": typeof AuthRoute,
+}
+export interface FileRoutesByTo {
+  "/auth": typeof AuthRoute,
+}
+export interface FileRoutesById {
+  __root__: typeof rootRoute,
+  "/auth": typeof AuthRoute,
+}
+export interface FileRouteTypes {
+  fileRoutesByFullPath: FileRoutesByFullPath
+  fullPaths: "/auth"
+  fileRoutesByTo: FileRoutesByTo
+  to: "/auth"
+  id: "__root__" | "/auth"
+  fileRoutesById: FileRoutesById
+}
+`;
+
 const createdDirs: string[] = [];
 function setup(tree: string): string {
   const dir = mkdtempSync(join(tmpdir(), "route-tree-widening-"));
@@ -88,6 +119,21 @@ describe("widenRouteTreeWithComposedRoutes", () => {
     widenRouteTreeWithComposedRoutes(dir, [composedRoute()]);
     const afterSecond = readFileSync(join(dir, "src", "routeTree.gen.ts"), "utf8");
     expect(afterSecond).toBe(afterFirst);
+  });
+
+  it("widens a single-line FileRouteTypes id union (small route trees)", () => {
+    const dir = setup(SINGLE_LINE_TREE);
+    const result = widenRouteTreeWithComposedRoutes(dir, [composedRoute()]);
+    expect(result?.paths).toBe(1);
+    expect(result?.nodes).toBe(1);
+
+    const widened = readFileSync(join(dir, "src", "routeTree.gen.ts"), "utf8");
+    expect(widened).toContain(`  fullPaths: "/auth"\n    | "/settings" // composed`);
+    expect(widened).toContain(`  to: "/auth"\n    | "/settings" // composed`);
+    expect(widened).toContain(`  id: "__root__" | "/auth"\n    | "/settings" // composed`);
+
+    widenRouteTreeWithComposedRoutes(dir, [composedRoute()]);
+    expect(readFileSync(join(dir, "src", "routeTree.gen.ts"), "utf8")).toBe(widened);
   });
 
   it("fails loud in strict mode when a mount variable is missing from the tree", () => {
