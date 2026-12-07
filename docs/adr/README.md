@@ -80,6 +80,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0065](./0065-facade-ssr-and-primitive-expose.md) | The `@/ui` facade renders server-side; the components expose ships primitives only (ADR 0059 §4 amendment) | Accepted |
 | [0066](./0066-registry-discovery-index.md) | The registry discovery index family — `index/<account>/<gateway>.json` written in the publish batch; index-first discovery with a zero-entry legacy fallback | Accepted |
 | [0067](./0067-route-composition-formal-verification.md) | Route composition's merge rules are formally verified — the model checker is the safety net for the precedence migration | Accepted |
+| [0068](./0068-formal-verification-program.md) | The formal verification program — spec home `formal/`, the guarantee ledger, evidence tiers, test rules | Accepted |
 
 ## Gaps and renumberings
 

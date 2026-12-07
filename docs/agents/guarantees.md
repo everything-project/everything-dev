@@ -1,0 +1,56 @@
+# The guarantee ledger
+
+What a green check means. Companion to [testing.md](testing.md) (which layer
+owns a test) and [change-placement.md](change-placement.md); ratified by
+[ADR 0068](../adr/0068-formal-verification-program.md). One row per guarantee:
+the invariant claims, the evidence artifact, the tier, and the holes. A test,
+suite, or model that is not ledgered is not evidence — if you add one, add its
+row.
+
+Evidence tiers (ADR 0068): `model-checked` — exhaustive within the recorded
+bounds; `conformed` — a recorded real run is a legal behavior of the spec;
+`journey-tested` — a real-stack suite covers it; `smoke-tested` — the deploy
+smoke / boot gate; `unverified` — named as such, never silently upgraded.
+
+Tiers compose upward only, and every tier's hole is stated. The strongest
+current guarantee is the ADR 0046 verification spine; the weakest surfaces are
+named so nobody mistakes a green check for a proof.
+
+| Guarantee | Claims | Evidence artifact | Tier | Holes |
+|---|---|---|---|---|
+| **Verification spine** (ADR 0046) | bytes ↔ digest (`Verifier` engine: SRI fetches, `Verified<T>` branding, digest cache, tagged errors) | `packages/everything-dev/tests/unit/verify-engine.test.ts` | journey-tested | none named |
+| | config → manifest → files (the walker's three depths, per-leg reporting) | `verify-chain.test.ts` | journey-tested | none named |
+| | attribution (signing, unregistered keys, rotation, tampered documents) | `manifest-signature.test.ts` | journey-tested | none named |
+| | composition identities (pointer vs deployment digests and their documented relation) | `digest-identity.test.ts` | journey-tested | none named |
+| | served bytes in the MF pipeline (every registered byte verified at fetch time) | `federation-integrity.test.ts` | journey-tested | none named |
+| | identity wiring (stored-state planes recompute `pointerDigest`) | `boot-snapshot-schema.test.ts`, `composition-lockfile-schema.test.ts` | journey-tested | none named |
+| **Route composition** (ADR 0067) | core-wins, cascade, peer-collision throw, mount shadow, order-independence over the bounded composition space | `formal/specs/RouteGraph.tla` | model-checked | bounds: 3 sources, 1 mount, 2 path segments; deeper nesting extends the model first |
+| | the static runtime map agrees with the real engine | `packages/everything-dev/tests/unit/runtime-map.test.ts` | journey-tested | fixture parity, not exhaustive — the spec covers the rules both implement |
+| **Port allocation** (ADR 0012) | disjoint blocks, pinned-is-exact, drift-is-announced, allocation always resolves | `formal/specs/PortBlocks.tla` | model-checked | the plugin tail rides the block; not separately modeled |
+| | real kernel behavior (dual-stack probe, foreign listener, stale claim) | `packages/everything-dev/tests/unit/port-allocation-kernel.test.ts`, `acquire-block.test.ts` | journey-tested | sampled interleavings — the spec covers the orderings |
+| **Release train** | smoke before promote, rollback after red smoke, npm before bundles, version tags append-only, no stranded release | `formal/specs/ReleaseTrain.tla` | model-checked | prerelease/pre.json semantics modeled away |
+| | the train's leg orchestration against real storage | `packages/everything-dev/tests/integration/release-train.test.ts`, `aborted-train.test.ts`, `packages/everything-dev/tests/unit/train-invariant.test.ts` | journey-tested | sampled orders |
+| | the shipped artifact boots and serves (identity-driven smoke: health, SSR, OpenAPI, mf check) | `bos deploy --smoke` | smoke-tested | probes only — a bug past the probes ships |
+| **Dev session lifecycle** (ADR 0012) | no two live sessions claim a port; every orphaned child eventually reaped; kill always completes and is idempotent; quit always finishes teardown | `formal/specs/DevSession.tla` | model-checked | the orphan guarantee is carried by the child-side ppid watchdog **by convention** — a detached, watchdog-less descendant has no path to death (formalized: `DetachWatchers = TRUE` violates liveness; #1275 hazard 1) |
+| | real process trees: group kill, escalation ladder, adoption of dead sessions' orphans | `tests/regression/framework/` (Go process-death plane), `packages/everything-dev/tests/unit/dev-session*.test.ts`, `process-kill.test.ts` | journey-tested | sampled interleavings |
+| | the registry's `childPids` non-empty means fully booted (the `awaitRegistryEntry` contract) | **unverified — formally violated by the shipped write schedule** (incremental `syncChildPids` vs the contract; fix direction proven by `DevSessionChildPids.cfg`) | unverified | #1275 hazard 2 |
+| **PGlite data-dir lock** (ADR 0038/0044) | at most one live holder per data dir | `formal/specs/PgliteLock.tla` + kernel flock fix | model-checked (fixed design) | the shipped lockfile `rename`-steal admits a reachable double-hold (needs three contenders + a stale lock) — the flock fix is the ratified direction |
+| | two-process repro: live-holder refusal, kernel release on death | `packages/everything-dev/tests/unit/db-lockfile.test.ts` | journey-tested | sampled |
+| **Init born-healthy** | every `bos init` gate: scaffold → links → install → types → typecheck → build → boot → browser render → upgrade-check | `packages/everything-dev/tests/integration/init.matrix.test.ts`, `init.boot.test.ts`, `provider-replacement.test.ts` | journey-tested | one sampled lane per level; load-sensitive (bumped budgets, #1215); #1383 models the pipeline to replace the sampled half |
+| **Upgrade & sync** | pin immutability, stamp refusal, sync conflict detection, release-manifest resolution | `packages/everything-dev/tests/integration/platform-upgrade-e2e.test.ts`, `child-upgrade-realign.test.ts`, unit suites | journey-tested | ~25 sampled incident replays — a lineage state machine no model covers yet |
+| **Auth (provider-agnostic)** | anonymous refused, session accepted | `tests/regression/browser/specs/*` (auth-redirect, logout, device-link, settings-api-keys), `api/tests` | journey-tested | per-route permission enforcement is sampled, not exhaustive — the exhaustive matrix is #1374 (pending); until it lands the permission claim is the suite's samples, not a guarantee |
+| **Composes and boots** | composed SSR/CSR journeys render, hydrate, degrade per-source; session recovery | `tests/regression/browser/specs/ssr-compose.spec.ts`, `csr-compose.spec.ts`, `dev-ssr-hydration.spec.ts`, `packages/everything-dev/tests/ui/*` | journey-tested | malformed-compose-payload fallback has no real-stack spec (the unit tautology was fixed in #1385); the degraded paths beyond the fixture set are unverified |
+| **Registry discovery** | concurrent discovery dedupe, stale-on-refresh-failure, last-good-runtime serving | `plugins/registry/src/__tests__/registry.test.ts` | journey-tested | hand-sampled interleavings of a concurrent-refresh protocol — a spec candidate, no ticket yet |
+
+## Operating rules
+
+1. Every test names the guarantee it evidences (testing.md); the name joins the
+   row above.
+2. No test mocks the framework's own modules where a real-stack test covers the
+   same command (#1369 is the standing audit; its delete list rides that
+   ticket).
+3. A guarantee or invariant is never deleted or weakened to make a check pass —
+   fix the code, move the tier honestly, or record a finding.
+4. New models: one ticket, one `.tla` + a `.cfg` per design variant, the
+   mapping table in the module header (ADR 0067), findings on the ticket in the
+   PGlite-finding format, a row here.
