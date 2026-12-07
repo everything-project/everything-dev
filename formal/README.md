@@ -16,6 +16,7 @@ runs) arrive with their tickets.
 | Spec | Models | Verdict |
 |---|---|---|
 | [DevSession.tla](specs/DevSession.tla) | the dev-session lifecycle: processes, pid registry, orphans, kill (#1370) | **holds** (shipped claims) + two #1275 hazards formalized — see Results |
+| [SnapshotSwap.tla](specs/SnapshotSwap.tla) | the host snapshot swap under traffic: adopt transaction, shadow-flip, in-flight requests, hold, reconciler (#1371) | **holds** (all C7 claims check) — the split and no-clear anti-patterns violate by design |
 | [PgliteLock.tla](specs/PgliteLock.tla) | the cross-process PGlite data-dir lock | **finding** — the shipped rename-steal admits a double-hold |
 | [PortBlocks.tla](specs/PortBlocks.tla) | dev-session port block allocation | **holds** — all ADR 0012 claims check |
 | [ReleaseTrain.tla](specs/ReleaseTrain.tla) | the single release/deploy train | **holds** — all claims check; the swallowed merge design violates liveness |
@@ -41,6 +42,9 @@ npx everystate -config RouteGraphNoCoreFirstPrecedence.cfg RouteGraph.tla -worke
 npx everystate -config DevSession.cfg DevSession.tla -workers auto        # shipped design
 npx everystate -config DevSessionChildPids.cfg DevSession.tla -workers auto  # readygated fix direction
 npx everystate -config DevSessionLeaky.cfg DevSession.tla -workers auto   # the #1275 leak shape
+npx everystate -config SnapshotSwap.cfg SnapshotSwap.tla -workers auto    # shipped swap-under-traffic
+npx everystate -config SnapshotSwapSplit.cfg SnapshotSwap.tla -workers auto  # two-step flip (anti-pattern)
+npx everystate -config SnapshotSwapNoClear.cfg SnapshotSwap.tla -workers auto  # commit without clearing (anti-pattern)
 ```
 
 Exit codes: **0** — model checking completed, no error found (pass). **12** —
@@ -74,8 +78,47 @@ they never gate green). The CI gate list lives in `.github/workflows/ci.yml`
 | DevSession (shipped) | **pass** (3 invariants + OrphanReaped / QuitCompletes liveness); `NonEmptyChildPidsMeansReady` excluded — violated by the shipped write schedule, see the finding | 3,108,456 distinct, depth 18 |
 | DevSession (`RecordMode = "readygated"`) | **pass** — incl. `NonEmptyChildPidsMeansReady` | 7,249,608 distinct, depth 19 |
 | DevSession (`DetachWatchers = TRUE`, the #1275 leak shape) | `OrphanReaped` **violated** (liveness), depth 6 | 273,433 distinct |
+| SnapshotSwap (shipped) | **pass** (3 invariants + AdoptEventuallySettles / RequestsComplete / HeldResolves liveness) | 27,384 distinct, depth 15 |
+| SnapshotSwap (`Mode = "split"`, two-step flip) | `NoMixedCapture` **violated** | — |
+| SnapshotSwap (`Mode = "noclear"`, commit without clearing) | `HeldResolves` **violated** (liveness) | 33,984 distinct |
 
 ## Findings
+
+### The snapshot swap's shadow-flip checks clean; the guarantees rest on ONE atomic Ref write (#1371)
+
+[SnapshotSwap.tla](specs/SnapshotSwap.tla) models the host's swap-under-traffic
+surface — the watch tick, the permit-serialized adopt transaction (derive →
+pre-warm → verify → swap-or-hold), the atomic serving swap with the replaced
+state's cache release, in-flight request captures, the coherence hold's
+ledger, and the reconciler's commit. Three results:
+
+**1. Every C7 claim checks over the whole bounded space.** With the shipped
+design (one atomic Ref write; the Semaphore(1) permit modeled as a single
+transaction state machine), `CoherentServing`, `NoMixedCapture`,
+`SingleServingPrimed`, and the three liveness properties hold: no request
+captures a half-applied generation, every in-flight request completes against
+its capture, live caches never exceed the serving generation plus the
+transaction's pre-warm target, the transaction never wedges, and a held
+coordinator resolves once the pointer settles — the replacement boots the
+published generation whole and clears the ledger.
+
+**2. The guarantees are exactly one Ref write deep.** The split variant
+(config flipped, caches flipped a step later — what the single Ref write
+exists to prevent) violates `NoMixedCapture` in the swap window: a request
+arriving between the two steps captures config from the new generation and
+caches from the old. The model pins WHY the swap is one write, not a style
+preference.
+
+**3. The reconciler's clear-on-commit is load-bearing.** The no-clear variant
+(the commit that forgets `clearPendingRestart`) violates `HeldResolves`: the
+ledger survives the commit and the replacement loops. The shipped code's
+ledger-clear (:125-133) is what makes "a held coordinator cannot wedge the
+host forever" true — and under infinite re-publishing the operator can re-hold
+forever, which is why the property is conditioned on the pointer settling
+(`[]( ([](published = p) /\ held) => <>~held )`).
+
+No counterexample against the real implementation — the shipped design checks
+clean; the violations are the two anti-patterns the design already refuses.
 
 ### The dev session's orphan-freedom rests entirely on the child-side watchdog (#1370, #1275)
 

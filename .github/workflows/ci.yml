@@ -933,6 +933,7 @@ jobs:
           run_model RouteGraph.tla RouteGraph.cfg
           run_model DevSession.tla DevSession.cfg
           run_model DevSession.tla DevSessionChildPids.cfg
+          run_model SnapshotSwap.tla SnapshotSwap.cfg
 
   # Umbrella required check: the main-branch ruleset + merge queue require
   # exactly the `CI gate` context. Path-gated suite jobs are legitimately
