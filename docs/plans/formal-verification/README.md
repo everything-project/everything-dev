@@ -18,6 +18,7 @@ checker, no Java needed):
 | [PgliteLock.tla](PgliteLock.tla) | the cross-process PGlite data-dir lock | **finding** - the shipped design admits a double-hold |
 | [PortBlocks.tla](PortBlocks.tla) | dev-session port block allocation | **holds** - all ADR 0012 claims check |
 | [ReleaseTrain.tla](ReleaseTrain.tla) | the single release/deploy train | **holds** - all claims check; the naive merge design violates liveness |
+| [DevSession.tla](../../../formal/specs/DevSession.tla) | the dev-session lifecycle: processes, registry, orphans, kill (#1370) | **holds** (shipped claims) + two #1275 hazards formalized — see Results below |
 
 Everything here is in-repo only (not published to `/docs`).
 
@@ -47,6 +48,49 @@ counterexample trace. Specs are small: the longest run (PgliteLockFixed) touches
 | PortBlocks | **pass** (5 invariants + liveness) | 114,256 distinct, depth 27 |
 | ReleaseTrain (hand merge) | **pass** (7 invariants + liveness) | 205 distinct, depth 24 |
 | ReleaseTrain (swallowed merge event) | `NoStrandedRelease` **violated** (liveness) | 126 distinct, depth 23 |
+| [DevSession](../../../formal/specs/DevSession.tla) (shipped) | **pass** (3 invariants + OrphanReaped / QuitCompletes liveness); `NonEmptyChildPidsMeansReady` excluded — violated by the shipped write schedule, see the finding | 3,108,456 distinct, depth 18 |
+| DevSession (`RecordMode = "readygated"`) | **pass** — incl. `NonEmptyChildPidsMeansReady` | 7,249,608 distinct, depth 19 |
+| DevSession (`DetachWatchers = TRUE`, the #1275 leak shape) | `OrphanReaped` **violated** (liveness), depth 6 | 273,433 distinct |
+
+## Finding: the dev session's orphan-freedom rests entirely on the child-side watchdog (#1370, #1275)
+
+[DevSession.tla](../../../formal/specs/DevSession.tla) models the session
+lifecycle — boot, spawn, incremental `childPids` registry writes, the
+SIGTERM → 5s → SIGKILL escalation, the child-side ppid watchdog, boot-time
+adoption of a dead session's orphans, and crash. Two results:
+
+**1. The shipped design's own claims check.** With every spawned process in the
+session's process group and running the ppid watchdog (`DetachWatchers =
+FALSE`), all three invariants and both liveness properties hold over 3.1M
+distinct states: a quitting session always finishes its teardown, and a child
+whose session died (crash or quit) is eventually reaped. The reaping guarantee
+is carried by the **watchdog alone** — boot-time adoption is modeled unfair
+(a new boot may never come), and liveness still holds.
+
+**2. The guarantee is enforced by convention, not by the machinery.** One
+spawned process outside the group with no watchdog (`DetachWatchers = TRUE` —
+the shape #1275 observed: rspack slot watchers surviving teardown, PPID 1,
+accumulating 2 → 8 across runs) has **no path to death in the machinery**:
+group-targeted kills don't reach it, it is absent from `childPids` so
+adoption never targets it, and it runs no watchdog. `OrphanReaped` is violated
+at depth 6 — both sessions crash, one detached watcher remains, and the state
+can only stutter. The invariant the session exists to enforce ("no leaked
+processes") holds by the child wrapper's discipline, not by the kill
+machinery; the fix direction is either (a) spawn every descendant into the
+session's group, or (b) reap by port (`lsof`-based, as the test harness
+already does) rather than only by registry membership.
+
+**3. `childPids` writes violate the documented contract.** `syncChildPids`
+(session.ts:634-644) writes the map **incrementally after every spawn**, while
+`awaitRegistryEntry`'s contract (stack.go:262) treats a non-empty map as
+full-boot readiness — `NonEmptyChildPidsMeansReady` is violated by the shipped
+schedule (the first spawn lands minutes of boot before `ready`). This is
+#1275 hazard 2 stated exactly: "entries for the same fixture across boots: 1,
+2, and 4 children". The readygated config (`RecordMode = "readygated"` — the
+complete map written once at `markSessionReady`) passes every check including
+the contract invariant: either move the single write to ready-time, or change
+the consumer to poll the entry's `ready` flag (already written by
+`markSessionReady`) instead of map emptiness.
 
 ## Finding: the PGlite lock's steal has a reachable double-hold
 
