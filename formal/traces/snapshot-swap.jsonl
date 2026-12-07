@@ -1,0 +1,13 @@
+{}
+{"action":"RequestStart","params":["r1"]}
+{"action":"RequestComplete","params":["r1"]}
+{"action":"RequestStart","params":["r2"],"state":{"servingCfg":1,"servingCaches":1}}
+{"action":"Publish","params":[2],"state":{"published":2,"servingCfg":1,"servingCaches":1}}
+{"action":"SwapAdopt","state":{"servingCfg":2,"servingCaches":2}}
+{"action":"RequestComplete","params":["r2"]}
+{"action":"RequestStart","params":["r1"],"state":{"servingCfg":2,"servingCaches":2}}
+{"action":"RequestComplete","params":["r1"]}
+{"action":"Publish","params":[3],"state":{"published":3,"servingCfg":2,"servingCaches":2}}
+{"action":"SwapAdopt","state":{"servingCfg":3,"servingCaches":3}}
+{"action":"RequestStart","params":["r2"],"state":{"servingCfg":3,"servingCaches":3}}
+{"action":"RequestComplete","params":["r2"]}
