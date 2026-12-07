@@ -103,16 +103,19 @@ stutter. Fix directions: spawn every descendant into the session's group, or
 reap by port (`lsof`-based, as the test harness already does) rather than only
 by registry membership.
 
-**3. `childPids` writes violate the documented contract.** `syncChildPids`
-(session.ts:634-644) writes the map **incrementally after every spawn**, while
-`awaitRegistryEntry`'s contract (stack.go:262) treats a non-empty map as
-full-boot readiness — `NonEmptyChildPidsMeansReady` is violated by the shipped
-schedule (the first spawn lands minutes of boot before `ready`). This is
-#1275 hazard 2 stated exactly. The readygated config (`RecordMode =
-"readygated"` — the complete map written once at `markSessionReady`) passes
-every check including the contract invariant: either move the single write to
-ready-time, or change the consumer to poll the entry's `ready` flag (already
-written by `markSessionReady`) instead of map emptiness.
+**3. `childPids` writes diverge from the naive contract — closed at the
+consumer.** `syncChildPids` (session.ts:634-644) writes the map
+**incrementally after every spawn**, so a consumer that treated a non-empty
+map as full-boot readiness would fake readiness from a half-boot —
+`NonEmptyChildPidsMeansReady` is violated by the shipped write schedule. The
+real consumer already handles this: `awaitRegistryEntry`
+(tests/regression/framework/stack.go) polls `entry.Ready &&
+len(entry.ChildPids) > 0` and its comment documents the incremental-write
+rationale (landed in #1270, before this model was written). The readygated
+config (`RecordMode = "readygated"` — the complete map written once at
+`markSessionReady`) additionally proves the write-side alternative checks:
+either shape closes the false-ready class. #1275 hazard 2's remaining open
+half is hazard 1 (the detached watcher).
 
 ### The PGlite lock's steal has a reachable double-hold
 
