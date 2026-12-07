@@ -455,6 +455,21 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
 
     const httpServer = startHttpServer();
 
+    yield* Effect.callback<void, HostServerError>((resume) => {
+      const onListening = () => resume(Effect.void);
+      const onBindError = (error: Error) => {
+        httpServer.removeAllListeners("error");
+        httpServer.on("error", (later) => logger.error("[Server] HTTP server error:", later));
+        resume(Effect.fail(new HostServerError({ cause: error })));
+      };
+      if (httpServer.listening) {
+        onListening();
+        return;
+      }
+      httpServer.once("listening", onListening);
+      httpServer.once("error", onBindError);
+    });
+
     yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
         yield* Effect.promise(() => closeMcpServer());

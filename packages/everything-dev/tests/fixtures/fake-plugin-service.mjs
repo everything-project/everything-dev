@@ -9,15 +9,32 @@ if (!Number.isInteger(port) || port <= 0) {
   process.exit(1);
 }
 
-const server = createServer((req, res) => {
-  if (req.url?.startsWith("/pid")) {
+const BIND_RETRY_MS = 50;
+const BIND_BUDGET_MS = 5000;
+const startedAt = Date.now();
+
+const bindServer = () => {
+  const server = createServer((req, res) => {
+    if (req.url?.startsWith("/pid")) {
+      res.statusCode = 200;
+      res.end(String(process.pid));
+      return;
+    }
     res.statusCode = 200;
-    res.end(String(process.pid));
-    return;
-  }
-  res.statusCode = 200;
-  res.end("ok");
-});
-server.listen(port, "127.0.0.1", () => {
-  console.log(`fake-plugin-service ready on ${port}`);
-});
+    res.end("ok");
+  });
+  server.listen(port, "127.0.0.1", () => {
+    console.log(`fake-plugin-service ready on ${port}`);
+  });
+  server.on("error", (error) => {
+    const code = error instanceof Error && "code" in error ? error.code : "";
+    if (code === "EADDRINUSE" && Date.now() - startedAt < BIND_BUDGET_MS) {
+      setTimeout(bindServer, BIND_RETRY_MS);
+      return;
+    }
+    console.error(`fake-plugin-service: bind failed on 127.0.0.1:${port}:`, error);
+    process.exit(1);
+  });
+};
+
+bindServer();

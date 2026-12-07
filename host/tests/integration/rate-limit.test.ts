@@ -1,7 +1,7 @@
 import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createServer as createProbeServer } from "node:net";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The security module reads its env at import time — pin a small burst
 // budget here so the loops below stay fast regardless of production defaults.
@@ -21,11 +21,6 @@ describe("host rate limiting", () => {
   let proxyArgIndex: number;
   let port: number;
 
-  beforeAll(async () => {
-    port = await getAvailablePort();
-    origin = `http://127.0.0.1:${port}`;
-  });
-
   beforeEach(async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("HOST", "127.0.0.1");
@@ -37,6 +32,8 @@ describe("host rate limiting", () => {
     });
     await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
     const upstreamUrl = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
+    port = await getAvailablePort();
+    origin = `http://127.0.0.1:${port}`;
     vi.stubEnv("PORT", String(port));
     const config: RuntimeConfig = {
       env: "production",

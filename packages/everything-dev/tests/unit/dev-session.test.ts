@@ -465,9 +465,10 @@ describe("runDevSession quit correctness", () => {
       res.writeHead(200);
       res.end("ok");
     });
-    await new Promise<void>((resolve) =>
-      server.listen(mocks.httpPort, "127.0.0.1", () => resolve()),
-    );
+    mocks.httpPort = await new Promise<number>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port));
+    });
     const { program, getHandle } = runSession({ readinessDeadlineMs: 15_000 });
     const exitPromise = Effect.runPromiseExit(program);
     try {

@@ -30,10 +30,27 @@ if (process.argv.includes("--exit-after-ready")) {
 
 spawn("sleep", ["300"], { stdio: "ignore" });
 
-const server = createServer((_req, res) => {
-  res.statusCode = 200;
-  res.end("ok");
-});
-server.listen(port, "127.0.0.1", () => {
-  console.log(`fake-service ready on ${port}`);
-});
+const BIND_RETRY_MS = 50;
+const BIND_BUDGET_MS = 5000;
+const startedAt = Date.now();
+
+const bindServer = () => {
+  const server = createServer((_req, res) => {
+    res.statusCode = 200;
+    res.end("ok");
+  });
+  server.listen(port, "127.0.0.1", () => {
+    console.log(`fake-service ready on ${port}`);
+  });
+  server.on("error", (error) => {
+    const code = error instanceof Error && "code" in error ? error.code : "";
+    if (code === "EADDRINUSE" && Date.now() - startedAt < BIND_BUDGET_MS) {
+      setTimeout(bindServer, BIND_RETRY_MS);
+      return;
+    }
+    console.error(`fake-service: bind failed on 127.0.0.1:${port}:`, error);
+    process.exit(1);
+  });
+};
+
+bindServer();

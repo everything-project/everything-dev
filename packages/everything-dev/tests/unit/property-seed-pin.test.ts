@@ -6,11 +6,10 @@ import { describe, expect, it } from "vitest";
 // a random seed per run flakes clean main whenever the seed draws a failure
 // case (#948 presented as a full debug cycle on a law that only some seeds
 // reach). This drift guard scans the test roots CI runs (packages/*/tests,
-// plugins/*/src/__tests__) and fails any `fc.assert` call whose region has no
-// `seed` option, unless the call site carries the explicit `fc-random: allow`
-// escape for an intentional random run. The convention paragraph lives in
-// docs/agents/testing.md ("Test value rules"); pin counterexamples as
-// deterministic regression tests in the same file, never bump the seed.
+// plugins/*/src/__tests__, host/tests, tests/regression, colocated ui/src)
+// and fails any `fc.assert` whose region has no `seed` option, unless the
+// call site carries the explicit `fc-random: allow` escape; the convention
+// paragraph lives in docs/agents/testing.md (Test value rules).
 
 const ESCAPE_MARKER = "fc-random: allow";
 
@@ -72,6 +71,9 @@ function propertyTestFiles(): string[] {
     ...walkTestFiles(join(root, "plugins")).filter((file) =>
       relative(root, file).split("/").includes("__tests__"),
     ),
+    ...walkTestFiles(join(root, "host/tests")),
+    ...walkTestFiles(join(root, "tests/regression")),
+    ...walkTestFiles(join(root, "ui/src")),
   ];
   return candidates.filter(
     (file) => !file.endsWith(GUARD_FILENAME) && readFileSync(file, "utf8").includes("fast-check"),
