@@ -57,6 +57,7 @@ jobs:
       regression-browser: ${{ steps.changes.outputs.regression-browser }}
       regression-browser-smoke: ${{ steps.changes.outputs.regression-browser-smoke }}
       regression-unit: ${{ steps.changes.outputs.regression-unit }}
+      formal: ${{ steps.changes.outputs.formal }}
       workflows: ${{ steps.changes.outputs.workflows }}
     steps:
       - name: Checkout repository
@@ -903,6 +904,36 @@ jobs:
           fi
           echo "image=${REF}@${DIGEST}" >> "$GITHUB_OUTPUT"
 
+  formal-models:
+    name: Formal models
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.formal == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node 24)
+
+      # The shipped-design cfgs gate green; the designed-violation
+      # demonstrations (naive/leaky/first-wins) never gate — their red exit IS
+      # the recorded finding (formal/README.md). Every combo checks in seconds;
+      # the longest (PgliteLockFixed) is ~3.5 min.
+      - name: Check the shipped-design models (everystate, exit 0 required)
+        run: |
+          cd formal/specs
+          run_model() {
+            echo "::group::$2"
+            pnpm dlx everystate -config "$2" "$1" -workers auto
+            echo "::endgroup::"
+          }
+          run_model PgliteLock.tla PgliteLockFixed.cfg
+          run_model PortBlocks.tla PortBlocks.cfg
+          run_model Registry.tla Registry.cfg
+          run_model ReleaseTrain.tla ReleaseTrain.cfg
+          run_model RouteGraph.tla RouteGraph.cfg
+          run_model DevSession.tla DevSession.cfg
+          run_model DevSession.tla DevSessionChildPids.cfg
+
   # Umbrella required check: the main-branch ruleset + merge queue require
   # exactly the `CI gate` context. Path-gated suite jobs are legitimately
   # skipped when their paths are untouched, and a required check never
@@ -930,6 +961,7 @@ jobs:
       - regression-browser
       - regression-browser-smoke
       - regression-browser-start
+      - formal-models
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -960,6 +992,7 @@ jobs:
               "regression-browser": "Regression: browser",
               "regression-browser-smoke": "Regression: browser smoke",
               "regression-browser-start": "Regression: browser (start stack)",
+              "formal-models": "Formal models",
             };
             const rows = Object.entries(needs).map(([id, info]) => [
               labels[id] ?? id,

@@ -95,6 +95,7 @@ export const PATH_GROUPS = {
     ...CI_WIRING,
   ],
   "regression-unit": ["tests/regression/lib/**", ...ROOT_FILES, ...CI_WIRING],
+  formal: ["formal/**", ...ROOT_FILES, ...CI_WIRING],
   workflows: [".github/workflows/**", ".github/templates/workflows/**"],
 };
 
@@ -110,6 +111,7 @@ const OUTPUT_ORDER = [
   "regression-browser",
   "regression-browser-smoke",
   "regression-unit",
+  "formal",
   "workflows",
 ];
 

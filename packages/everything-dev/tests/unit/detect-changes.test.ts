@@ -19,6 +19,7 @@ describe("detect-changes path groups", () => {
       "regression-browser": "false",
       "regression-browser-smoke": "false",
       "regression-unit": "false",
+      formal: "false",
       workflows: "true",
     });
   });
@@ -86,5 +87,13 @@ describe("detect-changes path groups", () => {
   it("an empty diff runs nothing", () => {
     const out = pr([]);
     for (const value of Object.values(out)) expect(value).toBe("false");
+  });
+
+  it("a formal-only diff runs only the model-checker arm", () => {
+    const out = pr(["formal/specs/DevSession.tla"]);
+    expect(out.formal).toBe("true");
+    for (const [name, value] of Object.entries(out)) {
+      if (name !== "formal") expect(`${name}=${value}`).toBe(`${name}=false`);
+    }
   });
 });
