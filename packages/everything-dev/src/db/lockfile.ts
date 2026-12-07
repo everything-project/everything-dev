@@ -31,7 +31,7 @@ interface LockHolder {
 // fails loudly while any holder lives, and the kernel releases the lock
 // when the holder dies — no pid liveness check, no boot id, no steal step,
 // because those admitted a double-hold (the rename-steal's
-// vacate-and-verify window; the model at docs/plans/formal-verification
+// vacate-and-verify window; the model at formal/specs/PgliteLock.tla
 // finds it, issue #1180). The lock file is a permanent rendezvous inode —
 // removing it re-opens the two-inodes race; the JSON record is refusal
 // diagnostics only. fd-lock resolves lazily via createRequire: native

@@ -6,6 +6,11 @@ The commands are the `test:*` scripts in the root `package.json` (`pnpm run test
 which layer owns a test, what the framework already covers, and how to write a regression test that fits the setup.
 Write a test only for a seam **you own** that nothing else pins — the rest is *Unnecessary tests*.
 
+What a green check *means* — the guarantees, their evidence artifacts and tiers — lives in the
+[guarantee ledger](guarantees.md) ([ADR 0068](../adr/0068-formal-verification-program.md)); where the two overlap,
+the ledger row wins: a suite's row states the claim it evidences and its honest tier, and this file's
+"Assume covered" list points at the same rows.
+
 ## The layers, fast → slow
 
 | Layer | Where | Owns |
