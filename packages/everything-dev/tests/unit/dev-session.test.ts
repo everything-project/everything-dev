@@ -131,7 +131,7 @@ const runSession = (deps: DevSessionDeps = {}, runtimeConfig: unknown = fakeRunt
       (h) => {
         handle = h;
       },
-      { readinessDeadlineMs: 250, ...deps },
+      { readinessDeadlineMs: READINESS_DEADLINE_MS, ...deps },
     ),
   ).pipe(
     Effect.provide(
@@ -166,9 +166,10 @@ const waitForSpawns = async (count: number, timeoutMs = 10_000) => {
 };
 
 /** The session's readiness poll is HTTP (nothing listens in tests) — startup
- * settles once both phase deadlines lapse. */
+ * settles once both phase deadlines lapse (derived from the configured one). */
+const READINESS_DEADLINE_MS = 250;
 const awaitStartupSettled = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 2_000));
+  await new Promise((resolve) => setTimeout(resolve, 2 * READINESS_DEADLINE_MS + 500));
 };
 
 const registryEntries = (): Array<Record<string, unknown>> => {
