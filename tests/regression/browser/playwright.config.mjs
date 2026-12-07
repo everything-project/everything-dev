@@ -77,6 +77,7 @@ export default defineConfig({
         "specs/csr-guarded-reload.spec.ts",
         "specs/auth-redirect.spec.ts",
         "specs/app-load.spec.ts",
+        "specs/route-explorer.spec.ts",
       ],
     },
     {
