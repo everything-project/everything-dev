@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { getAvailablePort } from "./ports";
+import type { AddressInfo } from "node:net";
 
 export interface JsonProxyTarget {
   baseUrl: string;
@@ -7,7 +7,6 @@ export interface JsonProxyTarget {
 }
 
 export async function startJsonProxyTarget(): Promise<JsonProxyTarget> {
-  const port = await getAvailablePort();
   const server = createServer((req, res) => {
     if (req.url === "/api/ping") {
       res.statusCode = 200;
@@ -44,8 +43,9 @@ export async function startJsonProxyTarget(): Promise<JsonProxyTarget> {
 
   await new Promise<void>((resolve, reject) => {
     server.on("error", reject);
-    server.listen(port, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => resolve());
   });
+  const port = (server.address() as AddressInfo).port;
 
   return {
     baseUrl: `http://127.0.0.1:${port}`,

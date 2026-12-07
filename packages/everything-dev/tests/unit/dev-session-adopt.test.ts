@@ -7,6 +7,7 @@ import { Effect, Exit, Layer } from "effect";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ShellEnvLive } from "../../src/env/project-env";
 import { SupervisorLive } from "../../src/services/boot/adapters";
+import { DEV_ADOPT_POLL_MS } from "../../src/services/dev/adopt";
 import { DevRenderer } from "../../src/services/dev/render";
 import {
   DevGeneratedEnvLive,
@@ -161,8 +162,8 @@ describe("dev backend adopt — child replacement on a plugin rebuild", () => {
     record(bootPid);
 
     // The adopt loop must observe the boot generation first — a churn landing
-    // before the first sample would be recorded as generation 0.
-    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    // before the first sample would be recorded as generation 0 (derived wait).
+    await new Promise((resolve) => setTimeout(resolve, 3 * DEV_ADOPT_POLL_MS));
 
     // Churn the plugin's built dist — the dev-adopt trigger. The content
     // changes; the settle machine adopts once the write is stable.

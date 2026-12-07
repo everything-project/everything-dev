@@ -53,11 +53,6 @@ export async function getPluginClient(context?: {
     const effectContext = initialized.effectContext;
     pluginEffectContext = effectContext;
 
-    // Find an available port
-    const testPort = 3000 + Math.floor(Math.random() * 1000);
-    port = testPort;
-    baseUrl = `http://localhost:${port}`;
-
     server = createServer(async (req, res) => {
       const url = new URL(req.url!, baseUrl);
 
@@ -113,9 +108,11 @@ export async function getPluginClient(context?: {
     });
 
     await new Promise<void>((resolve, reject) => {
-      server?.listen(port, "127.0.0.1", () => resolve());
-      server?.on("error", reject);
+      server?.once("error", reject);
+      server?.listen(0, "127.0.0.1", () => resolve());
     });
+    port = (server!.address() as { port: number }).port;
+    baseUrl = `http://localhost:${port}`;
   }
 
   const link = new RPCLink({

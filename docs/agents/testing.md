@@ -54,7 +54,18 @@ Every `fc.assert` in a CI-run path passes a pinned `seed` constant, so a given c
 becomes a pinned deterministic regression test in the same file — it survives every later run, never a seed bump.
 Exploratory random-seed runs are a deliberate local action; an intentional exception carries a `fc-random: allow`
 comment on the call site. The drift guard, `packages/everything-dev/tests/unit/property-seed-pin.test.ts`, scans
-`packages/*/tests` and `plugins/*/src/__tests__` and fails any `fc.assert` without a `seed`.
+`packages/*/tests`, `plugins/*/src/__tests__`, `host/tests`, `tests/regression` and colocated `ui/src` tests and
+fails any `fc.assert` without a `seed`.
+
+## Every test names the guarantee it evidences
+
+A test's name is its address in the guarantee ledger: the invariant or incident it pins, so a regression has an
+owner and a green check has a meaning. The suite's strongest tests already do this — `train_swap_test.go`
+("the #940 arbiter"), `swap_test.go` ("the money test, epic #473"), `process-registry.test.ts` ("issue #1198"),
+the incident-replay describes. The rule: a test name states the **guarantee or the issue** it evidences, not the
+method it calls. Pure-shape asserts inside a describe block inherit the block's guarantee — the block carries it.
+When a test exists only because an incident happened, the incident number is the name; the formal program
+(#1375) reads these names into `docs/agents/guarantees.md` (guarantee → evidence → tier).
 
 ## Coverage — what the framework covers, and what an app covers itself
 

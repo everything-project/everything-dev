@@ -520,7 +520,10 @@ describe("#546 replay — drifted-react republish after the child stayed pinned"
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify(manifests[req.url ?? ""] ?? {}));
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", () => resolve());
+    });
     const address = server.address();
     if (address === null || typeof address === "string") throw new Error("no server address");
     baseUrl = `http://127.0.0.1:${address.port}`;
@@ -798,7 +801,10 @@ describe("release-scoped inheritance — a pinned child deploy survives the root
       res.writeHead(text !== undefined ? 200 : 404, { "content-type": "application/json" });
       res.end(text ?? "");
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", () => resolve());
+    });
     const address = server.address();
     if (address === null || typeof address === "string") throw new Error("no server address");
     base = `http://127.0.0.1:${address.port}`;
@@ -1215,7 +1221,10 @@ describe("#874 replay — a root republish must not move a pinned child's host b
       else if (req.url === `${SLOT}/versions/v43.json`) serve(versionDoc, 200);
       else serve("{}", 404);
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", () => resolve());
+    });
     const address = server.address();
     if (address === null || typeof address === "string") throw new Error("no server address");
     baseUrl = `http://127.0.0.1:${address.port}`;

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
-import { getAvailablePort } from "./ports";
 
 export interface StaticDistServer {
   baseUrl: string;
@@ -26,7 +26,6 @@ function getContentType(filePath: string) {
 }
 
 export async function startStaticDistServer(rootDir: string): Promise<StaticDistServer> {
-  const port = await getAvailablePort();
   const normalizedRoot = path.resolve(rootDir);
 
   const server = createServer((req, res) => {
@@ -54,8 +53,9 @@ export async function startStaticDistServer(rootDir: string): Promise<StaticDist
 
   await new Promise<void>((resolve, reject) => {
     server.on("error", reject);
-    server.listen(port, "127.0.0.1", () => resolve());
+    server.listen(0, "127.0.0.1", () => resolve());
   });
+  const port = (server.address() as AddressInfo).port;
 
   return {
     baseUrl: `http://127.0.0.1:${port}`,

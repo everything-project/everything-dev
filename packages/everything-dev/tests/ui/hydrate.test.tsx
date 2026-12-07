@@ -50,23 +50,16 @@ vi.mock("@module-federation/enhanced/runtime", () => ({
 vi.mock("../../src/ui/compose", () => ({
   constructTree: composeMocks.constructTree,
 }));
-vi.mock("../../src/ui/manifest", () => ({
-  parsePluginManifest: (raw: unknown) => raw,
-  ComposePayloadSchema: {
-    safeParse: (payload: unknown) =>
-      payload && Array.isArray((payload as { remotes?: unknown }).remotes)
-        ? { success: true, data: payload }
-        : { success: false, error: { message: "malformed compose payload" } },
-  },
-  CORE_UI_PLUGIN_KEY: "ui",
-  MF_MANIFEST_FILENAME: "mf-manifest.json",
-}));
+vi.mock("../../src/ui/manifest", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/ui/manifest")>();
+  return { ...actual, parsePluginManifest: (raw: unknown) => raw };
+});
 
-const CORE_MANIFEST = { name: "ui", manifestVersion: 1, routes: [] };
+const CORE_MANIFEST = { name: "ui", manifestVersion: 2, routes: [] };
 const AUTH_MANIFEST = {
   name: "auth",
-  manifestVersion: 1,
-  routes: [{ id: "_public/login", path: "/login" }],
+  manifestVersion: 2,
+  routes: [{ id: "_public/login", type: "route", path: "/login" }],
 };
 
 function composeConfig() {
@@ -380,7 +373,7 @@ describe("client bootstrap", () => {
     const IDEAS_MANIFEST = {
       name: "ideas",
       manifestVersion: 2,
-      routes: [{ id: "_public/ideas", path: "/ideas" }],
+      routes: [{ id: "_public/ideas", type: "route", path: "/ideas" }],
     };
     bootstrap.config = {
       ...composeConfig(),
