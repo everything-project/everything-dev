@@ -905,11 +905,38 @@ jobs:
           echo "image=${REF}@${DIGEST}" >> "$GITHUB_OUTPUT"
 
   formal-models:
-    name: Formal models
+    name: Formal models (${{ matrix.combo.cfg }})
     needs: [detect-changes]
     if: needs.detect-changes.outputs.formal == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # One combo per job. The two DevSession liveness models (3.1M and 7.2M
+    # distinct states; the temporal pass is single-threaded even with
+    # -workers auto) take minutes each on a 4-core runner, so the sequential
+    # loop of all eight combos does not fit the job budget (#1386). Per-job
+    # wall becomes the slowest single combo instead of their sum, and a slow
+    # or red model is attributed by name. fail-fast: false — one slow combo
+    # must not cancel the others' verdicts.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        combo:
+          - cfg: PgliteLockFixed.cfg
+            module: PgliteLock
+          - cfg: PortBlocks.cfg
+            module: PortBlocks
+          - cfg: Registry.cfg
+            module: Registry
+          - cfg: ReleaseTrain.cfg
+            module: ReleaseTrain
+          - cfg: RouteGraph.cfg
+            module: RouteGraph
+          - cfg: DevSession.cfg
+            module: DevSession
+          - cfg: DevSessionChildPids.cfg
+            module: DevSession
+          - cfg: SnapshotSwap.cfg
+            module: SnapshotSwap
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node 24)
@@ -919,24 +946,13 @@ jobs:
 
       # The shipped-design cfgs gate green; the designed-violation
       # demonstrations (naive/leaky/first-wins) never gate — their red exit IS
-      # the recorded finding (formal/README.md). Every combo checks in seconds;
-      # the longest (PgliteLockFixed) is ~3.5 min.
-      - name: Check the shipped-design models (everystate, exit 0 required)
+      # the recorded finding (formal/README.md). Exit 0 required.
+      - name: Check ${{ matrix.combo.module }} via ${{ matrix.combo.cfg }}
         run: |
           cd formal/specs
-          run_model() {
-            echo "::group::$2"
-            pnpm dlx everystate -config "$2" "$1" -workers auto
-            echo "::endgroup::"
-          }
-          run_model PgliteLock.tla PgliteLockFixed.cfg
-          run_model PortBlocks.tla PortBlocks.cfg
-          run_model Registry.tla Registry.cfg
-          run_model ReleaseTrain.tla ReleaseTrain.cfg
-          run_model RouteGraph.tla RouteGraph.cfg
-          run_model DevSession.tla DevSession.cfg
-          run_model DevSession.tla DevSessionChildPids.cfg
-          run_model SnapshotSwap.tla SnapshotSwap.cfg
+          echo "::group::${{ matrix.combo.cfg }}"
+          pnpm dlx everystate -config ${{ matrix.combo.cfg }} ${{ matrix.combo.module }}.tla -workers auto
+          echo "::endgroup::"
 
   # Umbrella required check: the main-branch ruleset + merge queue require
   # exactly the `CI gate` context. Path-gated suite jobs are legitimately
