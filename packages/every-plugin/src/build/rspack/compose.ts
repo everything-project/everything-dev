@@ -20,7 +20,7 @@ class EveryPluginComposedBuild implements RspackPluginInstance {
 
 export interface PluginBaseConfigOptions {
   drizzle?: boolean;
-  externals?: string[];
+  externals?: (string | RegExp)[];
   extraPlugins?: unknown[];
   content?: false;
   cwd?: string;
@@ -66,7 +66,7 @@ function loadDrizzleMigrationsPlugin(): ((...args: unknown[]) => unknown) | null
 }
 
 export interface PluginBaseConfig {
-  externals: string[];
+  externals: (string | RegExp)[];
   devtool: false | "source-map";
   plugins: unknown[];
   infrastructureLogging: { level: "error" };
