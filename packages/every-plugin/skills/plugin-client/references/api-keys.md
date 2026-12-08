@@ -33,7 +33,7 @@ const authClient = useAuthClient();
     expiresIn: 60 * 60 * 24 * 30,  // 30 days
   });
   if (data) {
-    saveSecret(data.apiKey.key);  // "edk_xxxxx..." — only available here
+    saveSecret(data.apiKey.key);  // "api_xxxxx..." — only available here
   }
 }
 
@@ -52,7 +52,7 @@ const authClient = useAuthClient();
 type ApiKey = {
   id: string;
   name: string | null;
-  prefix: string;          // first chars for identification (e.g., "edk_abc")
+  prefix: string;          // first chars for identification (e.g., "api_abc")
   enabled: boolean;
   permissions: Record<string, string[]> | null;  // resource → actions
   requestCount: number;
@@ -115,7 +115,7 @@ All specified resources must be satisfied — partial matches are rejected.
 
 ## Key Lifecycle
 
-1. **Create** — `authClient.apiKey.create()` returns `{ ...apiKey, key }`. The `key` field is the full secret (`edk_...`). Save it now — it is never returned again.
+1. **Create** — `authClient.apiKey.create()` returns `{ ...apiKey, key }`. The `key` field is the full secret (`api_...`). Save it now — it is never returned again.
 2. **Identify** — subsequent `list` / `update` calls return only `prefix` (first few chars) for identification.
 3. **Disable** — `update({ id, enabled: false })` revokes the key without deleting it.
 4. **Delete** — `delete({ id })` permanently removes the key.
