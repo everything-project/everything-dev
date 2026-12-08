@@ -60,7 +60,6 @@ export function patchManifestFetchForSsrPublicPath(mf: FederationInstance): void
 export function installIntegrityFetchHook(
   mf: FederationInstance,
   registry: IntegrityRegistry,
-  options?: { cacheDir?: string },
 ): void {
   if (!mf || !(mf as any).loaderHook?.lifecycle?.fetch?.on) {
     console.warn("[SRI] MF lifecycle fetch hook not available, skipping integrity-in-pipeline");
@@ -84,7 +83,7 @@ export function installIntegrityFetchHook(
         // origin failure — the last-known-good bytes (which satisfied the
         // same pin when cached) serve instead, and the corrupted bytes are
         // never written into the cache.
-        const cached = await readBundleCache(url as string, { cacheDir: options?.cacheDir });
+        const cached = await readBundleCache(url as string);
         if (cached && computeSri(new Uint8Array(cached)) === expectedHash) {
           console.warn(
             `[SRI] Origin bytes failed verification for ${url} — serving last-known-good from the bundle cache`,
@@ -110,9 +109,7 @@ export function installIntegrityFetchHook(
       }
 
       // verified: pin-checked write-through
-      await writeBundleCache(url as string, new Uint8Array(buffer), {
-        cacheDir: options?.cacheDir,
-      }).catch(() => {
+      await writeBundleCache(url as string, new Uint8Array(buffer)).catch(() => {
         // write-through is best-effort
       });
 
@@ -130,7 +127,6 @@ interface HostPluginRuntimeOptions {
    * When present, the MF fetch hook installs inside this factory — the
    * loader verifies every registered byte at fetch time (#642 revival). */
   readonly integrityRegistry?: IntegrityRegistry;
-  readonly cacheDir?: string;
 }
 
 export function createPluginRuntime<TRegistry extends Record<string, PluginRegistryEntry>>(
@@ -140,9 +136,7 @@ export function createPluginRuntime<TRegistry extends Record<string, PluginRegis
   const runtime = createManagedPluginRuntime(config);
   if (options?.integrityRegistry) {
     try {
-      installIntegrityFetchHook(getFederationInstance(), options.integrityRegistry, {
-        cacheDir: options.cacheDir,
-      });
+      installIntegrityFetchHook(getFederationInstance(), options.integrityRegistry);
     } catch (error) {
       console.warn(
         `[SRI] MF instance unavailable for the integrity hook — verification degrades to the entry gates: ${error instanceof Error ? error.message : String(error)}`,

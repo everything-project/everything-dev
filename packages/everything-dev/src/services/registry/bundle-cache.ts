@@ -11,15 +11,15 @@ import path from "node:path";
  * serves bytes that re-verify against the current pin.
  */
 
-export function bundleCacheRoot(input?: { cacheDir?: string }): string {
-  return path.resolve(input?.cacheDir ?? joinDefault());
+export function bundleCacheRoot(): string {
+  return path.resolve(joinDefault());
 }
 
 function joinDefault(): string {
   return path.join(process.cwd(), ".bos", "bundle-cache");
 }
 
-export function bundleCachePath(url: string, input?: { cacheDir?: string }): string | null {
+export function bundleCachePath(url: string): string | null {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -37,17 +37,14 @@ export function bundleCachePath(url: string, input?: { cacheDir?: string }): str
   } catch {
     return null;
   }
-  const root = path.resolve(bundleCacheRoot(input));
+  const root = path.resolve(bundleCacheRoot());
   const filePath = path.resolve(root, account, gateway, decoded);
   if (!filePath.startsWith(root + path.sep)) return null;
   return filePath;
 }
 
-export async function readBundleCache(
-  url: string,
-  input?: { cacheDir?: string },
-): Promise<Uint8Array | null> {
-  const filePath = bundleCachePath(url, input);
+export async function readBundleCache(url: string): Promise<Uint8Array | null> {
+  const filePath = bundleCachePath(url);
   if (!filePath) return null;
   try {
     return new Uint8Array(await readFile(filePath));
@@ -56,12 +53,8 @@ export async function readBundleCache(
   }
 }
 
-export async function writeBundleCache(
-  url: string,
-  bytes: Uint8Array,
-  input?: { cacheDir?: string },
-): Promise<void> {
-  const filePath = bundleCachePath(url, input);
+export async function writeBundleCache(url: string, bytes: Uint8Array): Promise<void> {
+  const filePath = bundleCachePath(url);
   if (!filePath) return;
   try {
     await mkdir(path.dirname(filePath), { recursive: true });

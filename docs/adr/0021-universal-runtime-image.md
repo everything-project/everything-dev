@@ -64,7 +64,10 @@ the identity selects the tier at boot.**
    on.
 5. **Boot resilience env (amended):** the image sets no cache env — a
    self-activating stale-if-error cache could serve pre-reset bundles after a
-   deploy or rollback, so `BOS_BUNDLE_CACHE_DIR` is an operator opt-in.
+   deploy or rollback. Amended 2026-12-03: `BOS_BUNDLE_CACHE_DIR` was removed
+   with the self-contained tier; the last-known-good cache is implicit-only
+   under the federation loader's pin-checked write-through
+   (`cwd/.bos/bundle-cache`), with no operator knob.
    Boot-time resilience comes from the fetch policy instead: bounded retry
    with per-attempt deadlines, failing loud on a real CDN outage.
 
