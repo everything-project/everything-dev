@@ -6,6 +6,7 @@ import { auditSessionComposition } from "../resolution/composition-audit";
 import { type CompositionAuditLine, workspaceKeyOfRemote } from "../resolution/release-composition";
 import type { ResolutionSession } from "../resolution/session";
 import { findWorkspaceRoot } from "../workspace/workspace";
+import { quietSpawnEnv } from "./quiet-spawn";
 
 /**
  * The owned-slot realignment (the "run bos plugin publish …" repair, executed):
@@ -81,7 +82,7 @@ export async function realignOwnedRemotes(
     cwd: projectDir,
     stdio: ["inherit", "pipe", "pipe"],
     encoding: "utf-8",
-    env: { ...process.env, BOS_NO_BANNER: "1" },
+    env: quietSpawnEnv(),
   });
   if (child.stdout) process.stderr.write(child.stdout);
   if (child.stderr) process.stderr.write(child.stderr);

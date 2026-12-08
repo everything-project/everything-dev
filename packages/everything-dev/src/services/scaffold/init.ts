@@ -40,6 +40,7 @@ import {
   reconcileWorkspacePosture,
   type WorkspaceYamlDoc,
 } from "../workspace/catalog-overrides";
+import { quietSpawnEnv } from "./quiet-spawn";
 
 export { PNPM_PACKAGE_MANAGER };
 
@@ -1258,7 +1259,7 @@ export async function runPnpmInstallForUpgrade(
     timeout,
     cancelSignal: opts?.signal,
     all: true,
-    env: { ...process.env, BOS_NO_BANNER: "1" },
+    env: quietSpawnEnv(),
   });
   let captured = "";
   child.stdout?.on("data", (chunk: Buffer) => process.stdout.write(chunk));
@@ -1358,7 +1359,7 @@ async function runWithProgress(
     stdio: "inherit",
     timeout,
     cancelSignal: signal,
-    env: { ...process.env, BOS_NO_BANNER: "1" },
+    env: quietSpawnEnv(),
   });
 
   if (spinner) {

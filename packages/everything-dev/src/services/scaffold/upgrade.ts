@@ -21,6 +21,7 @@ import { describeCleanoutItem, planCleanout } from "./cleanout";
 import { runPnpmApproveAll, runPnpmInstallForUpgrade } from "./init";
 import { installWithReleaseAgeRemediation } from "./install-remediation";
 import { planPluginComposition } from "./plugin-composition-migration";
+import { quietSpawnEnv } from "./quiet-spawn";
 import { syncTemplate } from "./sync";
 import { checkWorkflowRefs } from "./upgrade-audit/checks/workflow-refs";
 import type { Finding } from "./upgrade-audit/domain";
@@ -454,7 +455,7 @@ export const upgradeTemplateEffect = Effect.fn("upgrade.templateEffect")(functio
         cwd: projectDir,
         stdio: ["inherit", "pipe", "pipe"],
         encoding: "utf-8",
-        env: { ...process.env, BOS_NO_BANNER: "1" },
+        env: quietSpawnEnv(),
       }),
     );
 

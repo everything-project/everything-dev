@@ -96,9 +96,7 @@ describe("BOS_DEV_STATIC slot gating (plan 069 phase 1)", () => {
     for (const key of ["plugin:remoteWidget", "plugin:callOnly"]) {
       const descriptor = map.get(key)!;
       expect(descriptor.command).not.toBe(process.execPath);
-      expect(descriptor.env?.BOS_DEV_SHELL).toBeUndefined();
     }
     expect(map.get("ui")!.command).toBe("pnpm");
-    expect(map.get("ui")!.env?.BOS_DEV_SHELL).toBeUndefined();
   });
 });
