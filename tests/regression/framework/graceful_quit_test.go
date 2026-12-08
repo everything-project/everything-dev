@@ -41,10 +41,10 @@ func TestSignalQuitKillsEverything(t *testing.T) {
 				t.Fatalf("expected at least 2 processes in the kill snapshot (children + watchers), got %d", len(pids))
 			}
 			trace.RecordState("Spawn", []string{"s1", "c1"}, map[string]any{
-				"cst": map[string]any{"c1": "running", "c2": "unspawned", "c3": "unspawned", "c4": "unspawned"},
+				"cst": map[string]any{"c1": "running", "c2": "unspawned", "c3": "unspawned"},
 			})
 			trace.RecordState("Spawn", []string{"s1", "c2"}, map[string]any{
-				"cst": map[string]any{"c1": "running", "c2": "running", "c3": "unspawned", "c4": "unspawned"},
+				"cst": map[string]any{"c1": "running", "c2": "running", "c3": "unspawned"},
 			})
 			trace.RecordState("MarkReady", []string{"s1"}, map[string]any{
 				"sess": map[string]any{"s1": "ready", "s2": "idle"},
@@ -53,12 +53,12 @@ func TestSignalQuitKillsEverything(t *testing.T) {
 			stack.Signal(tc.sig)
 			trace.RecordState("Quit", []string{"s1"}, map[string]any{
 				"sess": map[string]any{"s1": "quitting", "s2": "idle"},
-				"cst":  map[string]any{"c1": "running", "c2": "running", "c3": "unspawned", "c4": "unspawned"},
+				"cst":  map[string]any{"c1": "running", "c2": "running", "c3": "unspawned"},
 			})
 			stack.WaitExit(0)
 			trace.RecordState("FinishQuit", []string{"s1"}, map[string]any{
 				"sess": map[string]any{"s1": "dead", "s2": "idle"},
-				"cst":  map[string]any{"c1": "dead", "c2": "dead", "c3": "unspawned", "c4": "unspawned"},
+				"cst":  map[string]any{"c1": "dead", "c2": "dead", "c3": "unspawned"},
 			})
 
 			AssertTeardownComplete(t, pids, portList(stack), deadRetryWindow)
