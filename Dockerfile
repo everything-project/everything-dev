@@ -4,11 +4,13 @@
 #
 # The base is glibc (bookworm-slim, ADR 0069): the data-dir lock's native
 # backing (fs-native-extensions under fd-lock) ships no musl prebuild, so an
-# Alpine base silently degraded every native addon in the image. The digest is
-# the upstream manifest-list digest — the mirror copies manifest bytes, so the
+# Alpine base silently degraded every native addon in the image. The mirror
+# lives in this repo's own org — the NEARBuilders namespace became unwritable
+# when the repo moved orgs (403 on the 2026-12-07 refresh) — and the digest is
+# the upstream manifest-list digest: the mirror copies manifest bytes, so the
 # GHCR tag resolves to this exact digest once mirror-images.yml has run.
 
-ARG NODE_IMAGE=ghcr.io/nearbuilders/mirror-node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+ARG NODE_IMAGE=ghcr.io/everything-project/mirror-node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
 
 # ── Builder ──────────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS builder

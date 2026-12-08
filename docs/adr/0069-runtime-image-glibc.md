@@ -35,20 +35,34 @@ image.
 
 ## Decision
 
-The runtime image base is `node:24-bookworm-slim` (glibc), mirrored through the
-same workflow: `mirror-images.yml` gains a `mirror-node:24-bookworm-slim`
+The runtime image base is `node:24-bookworm-slim` (glibc), mirrored into this
+repo's own org: `mirror-images.yml` gains a `mirror-node:24-bookworm-slim`
 matrix entry, and the Dockerfile pins the upstream manifest-list digest
-(`sha256:f3690d9d…`) against the mirror — the mirror copies manifest bytes, so
-the digest is identical end to end. Alpine's `apk`/busybox user-management
-incantations become `apt-get`/`adduser --system`. The prune's libc-aware
-prebuild selection (`prune-runtime-node-modules.ts` detects musl via
-`/etc/alpine-release`) needs no change: on a glibc builder it keeps the
-glibc prebuilds, which is now correct rather than coincidental.
+(`sha256:f3690d9d…`) against `ghcr.io/everything-project/mirror-node` — the
+mirror copies manifest bytes, so the digest is identical end to end. The
+mirror namespace moves from `ghcr.io/nearbuilders/*` to
+`ghcr.io/everything-project/*` in the same train: the repo moved to the
+`everything-project` org on 2026-12-01, whose GitHub App installation has no
+write access to the NEARBuilders namespace — the 2026-12-07 refresh failed
+with `403 Forbidden` ("installation does not exist"), leaving the old mirror
+stale and any new tag unpublishable. The repo's own namespace is where its
+image writes provably work (the deploy train already pushes
+`ghcr.io/everything-project/everything-dev` from the same token), and it
+removes the one cross-org dependency from the base-image supply chain.
+Alpine's `apk`/busybox user-management incantations become
+`apt-get`/`adduser --system`. The prune's libc-aware prebuild selection
+(`prune-runtime-node-modules.ts` detects musl via `/etc/alpine-release`) needs
+no change: on a glibc builder it keeps the glibc prebuilds, which is now
+correct rather than coincidental.
 
 ## Consequences
 
 - The image grows by the debian-slim delta (~40 MB uncompressed) — accepted;
   the runtime plane's pin is about correctness and patch velocity, not size.
+- The mirror namespace is this org's own — the base-image supply chain no
+  longer crosses orgs. The new packages land private: flip
+  `mirror-node`/`mirror-redis` public in package settings once, and dispatch
+  `mirror-images.yml` before the first deploy that pulls the new base.
 - Every native addon in the image now loads where it ships: the process
   registry's flock works in the container (the long-standing
   `flock unavailable` warning disappears), and `fd-lock`'s provider loads.
