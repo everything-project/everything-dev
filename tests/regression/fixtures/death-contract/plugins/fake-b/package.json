@@ -2,6 +2,7 @@
   "name": "death-contract-fake-b",
   "private": true,
   "scripts": {
-    "dev": "node ../../fake-service.mjs"
+    "dev": "node ../../fake-service.mjs",
+    "build": "node -e \"process.exit(0)\""
   }
 }

@@ -1,6 +1,7 @@
 package framework
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -15,14 +16,34 @@ func TestOrphanedSessionForceExits(t *testing.T) {
 	acquireStackSlot(t)
 	defer releaseStackSlot()
 
+	trace := NewTraceRecorder(os.Getenv("BOS_CONFORM_TRACE"))
+	defer trace.Close()
+
 	stack := StartWrappedStack(t, blockOrphanedSession, filepath.Join(t.TempDir(), "pids.json"), fixtureDir(t))
+	trace.Record("Begin", "s1")
 	pids := stack.SnapshotPids()
 	if len(pids) < 2 {
 		t.Fatalf("expected at least 2 processes in the kill snapshot (children + watchers), got %d", len(pids))
 	}
+	trace.RecordState("Spawn", []string{"s1", "c1"}, map[string]any{
+		"cst": map[string]any{"c1": "running", "c2": "unspawned", "c3": "unspawned", "c4": "unspawned"},
+	})
+	trace.RecordState("Spawn", []string{"s1", "c2"}, map[string]any{
+		"cst": map[string]any{"c1": "running", "c2": "running", "c3": "unspawned", "c4": "unspawned"},
+	})
 
 	stack.KillWrapper()
+	trace.RecordState("SessionCrash", []string{"s1"}, map[string]any{
+		"sess": map[string]any{"s1": "dead", "s2": "idle"},
+		"cst":  map[string]any{"c1": "running", "c2": "running", "c3": "unspawned", "c4": "unspawned"},
+	})
 	stack.WaitChildExit(orphanExitDeadline)
+	trace.RecordState("WatchdogReap", []string{"c1"}, map[string]any{
+		"cst": map[string]any{"c1": "dead", "c2": "running", "c3": "unspawned", "c4": "unspawned"},
+	})
+	trace.RecordState("WatchdogReap", []string{"c2"}, map[string]any{
+		"cst": map[string]any{"c1": "dead", "c2": "dead", "c3": "unspawned", "c4": "unspawned"},
+	})
 
 	AssertTeardownComplete(t, append(pids, stack.wrappedPid), portList(stack), deadRetryWindow)
 	AssertRegistryClean(t, stack.registryPath, stack.wrappedPid)

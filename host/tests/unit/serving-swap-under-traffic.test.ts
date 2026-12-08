@@ -3,6 +3,7 @@ import { Cause, Effect, Exit, Layer } from "effect";
 import { buildRuntimeConfigEffect, type ConfigVersionManifestError } from "everything-dev/config";
 import type { BosConfig, RuntimeConfig } from "everything-dev/types";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTraceRecorder } from "../../../formal/conform/trace.mts";
 import { ConfigService } from "../../src/services/config";
 import { FederationLifecycle } from "../../src/services/federation/lifecycle";
 import { RuntimeSnapshot } from "../../src/services/runtime-snapshot";
@@ -242,6 +243,7 @@ describe("swap under traffic (C7: shadow-flip, ESM disposal, leak measurement)",
   });
 
   it("an in-flight request completes fully old-snapshot, the pre-warmed compose IS the serving compose, and abandoned generations measure empty", async () => {
+    const trace = createTraceRecorder(process.env.BOS_CONFORM_TRACE ?? "");
     mockCompositionSucceeds();
     let derivedGen = 0;
     buildRuntimeConfigMock.mockImplementation(() => Effect.succeed(genConfig(derivedGen)));
@@ -283,13 +285,16 @@ describe("swap under traffic (C7: shadow-flip, ESM disposal, leak measurement)",
         const doRequest = () => render(request, ctx).then((r) => r.text());
 
         // warm the boot generation — compose #1 into the snapshot's cache
+        trace.record("RequestStart", ["r1"]);
         const warm = yield* Effect.promise(doRequest);
+        trace.record("RequestComplete", ["r1"]);
         expect(warm).toBe("gen=1");
         expect(composeCount.count).toBe(1);
         expect(bootState.composeState.variants.size).toBe(1);
 
         // an in-flight request captures the boot state and parks mid-render
         setGate();
+        trace.record("RequestStart", ["r2"], { servingCfg: 1, servingCaches: 1 });
         const inFlight = doRequest();
         yield* Effect.promise(
           () =>
@@ -301,20 +306,25 @@ describe("swap under traffic (C7: shadow-flip, ESM disposal, leak measurement)",
         // adopt under traffic: pre-warm composes into the NEXT state's own
         // cache (compose #2), then the swap flips readers — no drain
         derivedGen = 1;
+        trace.record("Publish", [2], { published: 2, servingCfg: 1, servingCaches: 1 });
         const outcome = yield* adoptPublishedPointer({
           snapshot,
           publishedConfig: publishedPointer,
         });
+        trace.record("SwapAdopt", [], { servingCfg: 2, servingCaches: 2 });
         expect(outcome.status).toBe("swapped");
 
         // release the park — the in-flight request completes FULLY old-snapshot
         releaseGate();
         const inFlightBody = yield* Effect.promise(() => inFlight);
+        trace.record("RequestComplete", ["r2"]);
         expect(inFlightBody).toBe("gen=1");
 
         // the post-swap request is served from the PRE-WARMED state — zero
         // additional compose work (no double compose on adopt)
+        trace.record("RequestStart", ["r1"], { servingCfg: 2, servingCaches: 2 });
         const afterSwap = yield* Effect.promise(doRequest);
+        trace.record("RequestComplete", ["r1"]);
         expect(afterSwap).toBe("gen=2");
         expect(composeCount.count).toBe(2);
 
@@ -331,8 +341,12 @@ describe("swap under traffic (C7: shadow-flip, ESM disposal, leak measurement)",
         // repeated swaps keep exactly one live generation
         const generation1 = adopted;
         derivedGen = 2;
+        trace.record("Publish", [3], { published: 3, servingCfg: 2, servingCaches: 2 });
         yield* adoptPublishedPointer({ snapshot, publishedConfig: publishedPointer });
+        trace.record("SwapAdopt", [], { servingCfg: 3, servingCaches: 3 });
+        trace.record("RequestStart", ["r2"], { servingCfg: 3, servingCaches: 3 });
         const afterSecondSwap = yield* Effect.promise(doRequest);
+        trace.record("RequestComplete", ["r2"]);
         expect(afterSecondSwap).toBe("gen=3");
         expect(composeCount.count).toBe(3);
         expect(generation1.composeState.variants.size).toBe(0);
@@ -342,6 +356,7 @@ describe("swap under traffic (C7: shadow-flip, ESM disposal, leak measurement)",
         return servingCaptures;
       }).pipe(Effect.provide(snapshotLayer)),
     );
+    trace.close();
 
     // one serving capture per request: warm, in-flight, post-swap, second
     // post-swap — config + caches always move together (torn-proof by capture)

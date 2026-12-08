@@ -954,6 +954,22 @@ jobs:
           pnpm dlx everystate -config ${{ matrix.combo.cfg }} ${{ matrix.combo.module }}.tla -workers auto
           echo "::endgroup::"
 
+  formal-conform:
+    # Conformance runs on EVERY PR, not only when specs change (#1372): a
+    # recorded real-stack run is checked against its spec whatever the diff
+    # touches — the model-to-code link is the point. The traces are committed
+    # (formal/traces), the runner carries each trace's hidden budget, and the
+    # cost is seconds (no model checking — only the trace walk).
+    name: Formal conform
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node 24)
+
+      - name: Check the recorded traces against their specs
+        run: node formal/conform/run.mjs
+
   # Umbrella required check: the main-branch ruleset + merge queue require
   # exactly the `CI gate` context. Path-gated suite jobs are legitimately
   # skipped when their paths are untouched, and a required check never
@@ -968,6 +984,7 @@ jobs:
       - detect-changes
       - lint-and-typecheck
       - workflows-lint
+      - formal-conform
       - framework-unit
       - framework-integration
       - better-near-auth
@@ -1013,6 +1030,7 @@ jobs:
               "regression-browser-smoke": "Regression: browser smoke",
               "regression-browser-start": "Regression: browser (start stack)",
               "formal-models": "Formal models",
+              "formal-conform": "Formal conform",
             };
             const rows = Object.entries(needs).map(([id, info]) => [
               labels[id] ?? id,
