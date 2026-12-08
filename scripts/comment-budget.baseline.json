@@ -584,6 +584,7 @@
     "scripts/detect-changes.d.mts": 2,
     "scripts/detect-changes.mjs": 33,
     "scripts/docs-link-check.mjs": 12,
+    "scripts/ensure-effect-toolchain.mjs": 5,
     "scripts/generate-platform-manifest.ts": 12,
     "scripts/issue-reconcile.mjs": 12,
     "scripts/prune-runtime-node-modules.ts": 15,
