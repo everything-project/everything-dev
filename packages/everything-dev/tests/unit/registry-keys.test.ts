@@ -66,6 +66,10 @@ describe("parseRuntimeRef / runtimeRefOf", () => {
     expect(() => parseRuntimeRef("bos://only-account")).toThrow(RegistryRefError);
     expect(() => runtimeRefOf({ accountId: "", gatewayId: "g" })).toThrow(RegistryRefError);
   });
+
+  it("rejects un-decodable percent sequences as a typed ref error, not a raw URIError", () => {
+    expect(() => parseRuntimeRef("bos://a.near/gateway/%zz")).toThrow(RegistryRefError);
+  });
 });
 
 describe("keyPathOf — golden wire keys", () => {

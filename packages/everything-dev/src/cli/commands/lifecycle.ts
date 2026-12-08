@@ -12,13 +12,19 @@ export const lifecycleRenderers: Record<string, ResultRenderer> = {
       console.log(
         `  ${colors.dim("Deploy key:")} ${result.deployKey.account}/${result.deployKey.gateway} scope ${colors.dim("(also stored in .bos/session.json)")}`,
       );
-      if (!process.stdout.isTTY) {
-        process.stderr.write(
-          `  ⚠ Non-interactive stdout: this API key will be captured in any log or pipe (GitHub Actions logs persist stdout).\n`,
+      if (process.stdout.isTTY || process.env.BOS_PRINT_DEPLOY_KEY === "1") {
+        if (!process.stdout.isTTY) {
+          process.stderr.write(
+            `  ⚠ Non-interactive stdout: this API key will be captured in any log or pipe (GitHub Actions logs persist stdout).\n`,
+          );
+        }
+        process.stdout.write(`  For CI (no browser), export it as BOS_STORAGE_API_KEY:\n`);
+        process.stdout.write(`BOS_STORAGE_API_KEY=${result.deployKey.key}\n`);
+      } else {
+        console.log(
+          `  ${colors.dim("Key value suppressed on non-interactive stdout")} — read it from .bos/session.json, or re-run with BOS_PRINT_DEPLOY_KEY=1`,
         );
       }
-      process.stdout.write(`  For CI (no browser), export it as BOS_STORAGE_API_KEY:\n`);
-      process.stdout.write(`BOS_STORAGE_API_KEY=${result.deployKey.key}\n`);
     }
     if (result.publishKey) {
       console.log(

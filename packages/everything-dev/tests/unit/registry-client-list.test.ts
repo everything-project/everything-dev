@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { registryClientShape } from "../../src/services/registry/client";
+import { RegistryRefError } from "../../src/services/registry/keys";
 
 const jsonResponse = (): Response =>
   new Response(JSON.stringify({ entries: [], page_token: null }), {
@@ -23,13 +24,13 @@ describe("registry client list addressing", () => {
     expect(urls).toEqual(["https://kv.test.fastnear.com/v0/latest/dev.allthethings.testnet"]);
   });
 
-  it("a ref-less list without a network defaults to the mainnet namespace", async () => {
-    const urls: string[] = [];
-    await registryClientShape.list(
-      { keyPrefix: "apps/", limit: 200 },
-      { fetchImpl: fetchCapturingUrls(urls) },
+  it("a ref-less list without a network fails loudly instead of silently targeting mainnet", async () => {
+    await expect(registryClientShape.list({ keyPrefix: "apps/", limit: 200 })).rejects.toThrow(
+      RegistryRefError,
     );
-    expect(urls).toEqual(["https://kv.main.fastnear.com/v0/latest/dev.everything.near"]);
+    await expect(registryClientShape.list({ keyPrefix: "apps/", limit: 200 })).rejects.toThrow(
+      /explicit network/,
+    );
   });
 
   it("a ref'd list keeps the two-segment signer-filtered form", async () => {
