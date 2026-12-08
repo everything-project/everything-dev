@@ -24,6 +24,9 @@ type RemoteModule = (new () => AnyPlugin) | { default: new () => AnyPlugin };
 
 export const loadEveryPluginSharedModule = () => import("../../index");
 
+// Runtime-resolved specifier — every-plugin declares no dep on everything-dev (it would cycle); the bundler must leave the import alone (ADR 0070).
+const dbSharedModuleSpecifier = "everything-dev/db";
+
 const coreModuleLoaders: Record<CoreSharedDepName, () => Promise<unknown>> = {
   // Keep the host-provided framework share on the same source graph as the
   // runtime. A package self-import can resolve the published entry when a
@@ -34,6 +37,7 @@ const coreModuleLoaders: Record<CoreSharedDepName, () => Promise<unknown>> = {
   "@orpc/contract": () => import("@orpc/contract"),
   "@orpc/client": () => import("@orpc/client"),
   "@orpc/server": () => import("@orpc/server"),
+  "everything-dev/db": () => import(dbSharedModuleSpecifier),
 };
 
 function buildSharedConfig(): Record<
@@ -270,7 +274,6 @@ export const ModuleFederationServiceDefault = Layer.effect(
                 throw new Error(`No container returned for ${modulePath}`);
               }
 
-              // Support multiple export patterns: direct function, default export, named exports
               let Constructor: any;
 
               if (typeof container === "function") {

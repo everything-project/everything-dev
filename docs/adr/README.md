@@ -49,7 +49,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0033](./0033-database-seam.md) | The database seam — `databaseLayer`, and the db/context ownership exit | Accepted |
 | [0034](./0034-platform-release-manifest.md) | The platform release manifest — one pin, everything derived | Accepted |
 | [0035](./0035-deploy-console-hosting-adapter.md) | The deploy console — thin hosting adapter, substrate-independent state | Proposed (partial — console, rollback and in-instance reconciler shipped; only a Docker hosting adapter exists) |
-| [0036](./0036-three-pin-planes.md) | The three pin planes — cross-plane verification as the security model | Accepted |
+| [0036](./0036-three-pin-planes.md) | The three pin planes — cross-plane verification as the security model | Accepted (amended 2026-12-08: the image base is glibc — see 0069) |
 | [0037](./0037-sonner-shared-singleton.md) | Sonner is a shared singleton across federation remotes | Accepted |
 | [0038](./0038-pglite-only-local-db.md) | PGlite-only local databases — no compose, no port fights | Accepted (per-identity dirs in [0044](./0044-per-identity-pglite-data-dirs.md)) |
 | [0039](./0039-cross-app-wallet-claim.md) | Cross-app wallet claim | Accepted (decision only — not implemented) |
@@ -81,6 +81,8 @@ One row per record; the status column restates the record's own `Status` line.
 | [0066](./0066-registry-discovery-index.md) | The registry discovery index family — `index/<account>/<gateway>.json` written in the publish batch; index-first discovery with a zero-entry legacy fallback | Accepted |
 | [0067](./0067-route-composition-formal-verification.md) | Route composition's merge rules are formally verified — the model checker is the safety net for the precedence migration | Accepted |
 | [0068](./0068-formal-verification-program.md) | The formal verification program — spec home `formal/`, the guarantee ledger, evidence tiers, test rules | Accepted |
+| [0069](./0069-runtime-image-glibc.md) | The runtime image is glibc (bookworm-slim), not Alpine | Accepted |
+| [0070](./0070-db-surface-shared-runtime-module.md) | The db surface is a shared runtime module (process singleton) | Accepted |
 
 ## Gaps and renumberings
 

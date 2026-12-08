@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { Effect } from "effect";
 import { pgliteDefaultUrlForSlug } from "./binding";
 import { pluginMigrationSlug } from "./core";
 import { type DataDirLockHandle, releaseDataDirLock, takeDataDirLock } from "./lockfile";
@@ -279,10 +280,10 @@ function pgliteIncompatibleDataDirError(
  * scheme: `pglite:` / `:memory:` → embedded PGlite, anything else → postgres
  * (`pg.Pool`).
  *
- * Drivers stay externalized (never statically imported, never in the Module
- * Federation singleton share set) — they are loaded here via dynamic `import()`
- * only, and `drizzle-orm` appears as a runtime import for the `drizzle` entry
- * points. The `namespace` option expresses every topology the platform needs:
+ * The engine modules stay externalized — never statically imported, loaded
+ * here via dynamic `import()` only — while the db surface itself is a shared
+ * runtime module (ADR 0070): one copy per process. The `namespace` option
+ * expresses every topology the platform needs:
  * `plugin_<slug>` on a shared database, undefined for public-schema (api) or
  * dedicated-database (auth) workloads. `journalLockKey` is the advisory-lock
  * coordinate the migration runner holds (its own journal, ADR 0045) —
@@ -311,7 +312,7 @@ export async function createDatabaseDriver<TSchema extends Record<string, unknow
       try {
         // PGlite mkdirs only the leaf component — the whole prefix must exist.
         mkdirSync(guardKey, { recursive: true });
-        lock = await takeDataDirLock(guardKey);
+        lock = await Effect.runPromise(takeDataDirLock(guardKey));
       } catch (error) {
         openPgliteDirs.delete(guardKey);
         throw error;

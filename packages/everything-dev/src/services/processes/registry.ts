@@ -13,7 +13,7 @@ import { access } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Data, Effect } from "effect";
 
 export interface PidEntry {
   pid: number;
@@ -146,29 +146,76 @@ export function writeRegistry(entries: PidEntry[]): void {
   renameSync(tmpPath, path);
 }
 
+export class RegistryLockUnavailable extends Data.TaggedError("RegistryLockUnavailable")<{
+  readonly cause: unknown;
+}> {
+  override get message() {
+    const detail =
+      this.cause instanceof Error ? this.cause.message : String(this.cause ?? "unavailable");
+    return (
+      `[processes] the process registry lock could not be established — the flock provider failed to load: ${detail}. ` +
+      "The registry never writes unlocked: this is an installation or platform defect, not contention. " +
+      "Reinstall dependencies (`pnpm install && pnpm run setup`) — supported libcs: darwin, linux-x64 glibc, win32 (ADR 0069)."
+    );
+  }
+}
+
+export class RegistryLockHeld extends Data.TaggedError("RegistryLockHeld")<{
+  readonly path: string;
+  readonly timeoutMs: number;
+}> {
+  override get message() {
+    return (
+      `[processes] the process registry lock at ${this.path} stayed held past ${this.timeoutMs}ms — ` +
+      "another session is mid-write. The registry never writes unlocked; retry the command."
+    );
+  }
+}
+
 type RegistryFileLock = { tryLock(fd: number): boolean; unlock(fd: number): void };
 
-let registryLockApi: RegistryFileLock | undefined | null;
+type RegistryLockResolution = RegistryFileLock | RegistryLockUnavailable;
+
+let registryLockResolution: RegistryLockResolution | undefined;
 let registryLockLookupDone = false;
 
 export type RegistryLockApi = RegistryFileLock | null;
 
 export function setRegistryLockApiForTests(api: RegistryLockApi | undefined): void {
-  registryLockApi = api ?? undefined;
-  registryLockLookupDone = api !== undefined;
+  if (api === undefined) {
+    registryLockResolution = undefined;
+    registryLockLookupDone = false;
+    return;
+  }
+  registryLockLookupDone = true;
+  registryLockResolution =
+    api ??
+    new RegistryLockUnavailable({
+      cause: new Error("simulated by setRegistryLockApiForTests(null)"),
+    });
 }
 
-function loadRegistryLockApi(): RegistryFileLock | null {
-  if (!registryLockLookupDone) {
-    registryLockLookupDone = true;
-    try {
-      const require2 = createRequire(import.meta.url);
-      registryLockApi = require2("fs-native-extensions") as RegistryFileLock;
-    } catch {
-      registryLockApi = null;
-    }
+function loadRegistryLockApi(): RegistryFileLock {
+  const resolution = registryLockResolution;
+  if (resolution) {
+    if (resolution instanceof RegistryLockUnavailable) throw resolution;
+    return resolution;
   }
-  return registryLockApi ?? null;
+  if (registryLockLookupDone) {
+    throw new RegistryLockUnavailable({
+      cause: new Error("lookup ran but recorded no resolution"),
+    });
+  }
+  registryLockLookupDone = true;
+  try {
+    const require2 = createRequire(import.meta.url);
+    const api = require2("fs-native-extensions") as RegistryFileLock;
+    registryLockResolution = api;
+    return api;
+  } catch (cause) {
+    registryLockResolution = new RegistryLockUnavailable({ cause });
+    throw registryLockResolution;
+  }
 }
 
 function sleepSync(ms: number): void {
@@ -184,13 +231,8 @@ const REGISTRY_LOCK_SPIN_MS = 250;
 
 function withRegistryLock<T>(fn: () => T): T {
   const lockApi = loadRegistryLockApi();
-  if (!lockApi) {
-    console.warn(
-      "[processes] registry flock unavailable on this platform — writing unlocked (concurrent sessions may race)",
-    );
-    return fn();
-  }
-  const lockPath = `${getRegistryPath()}.lock`;
+  const path = getRegistryPath();
+  const lockPath = `${path}.lock`;
   ensureRegistryDir();
   const fd = openSync(lockPath, "a+");
   let locked = lockApi.tryLock(fd);
@@ -201,10 +243,7 @@ function withRegistryLock<T>(fn: () => T): T {
   }
   if (!locked) {
     closeSync(fd);
-    console.warn(
-      `[processes] registry lock still held after ${REGISTRY_LOCK_SPIN_MS}ms — writing ${getRegistryPath()} unlocked (concurrent sessions may race)`,
-    );
-    return fn();
+    throw new RegistryLockHeld({ path, timeoutMs: REGISTRY_LOCK_SPIN_MS });
   }
   try {
     return fn();

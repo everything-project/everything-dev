@@ -3,11 +3,19 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDatabaseDriver } from "../../src/db/driver";
-import { LOCK_FILE_NAME, releaseDataDirLock, takeDataDirLock } from "../../src/db/lockfile";
+import {
+  DataDirLockHeld,
+  LOCK_FILE_NAME,
+  releaseDataDirLock,
+  takeDataDirLock,
+} from "../../src/db/lockfile";
 
 const cleanups: Array<() => void> = [];
+
+const take = (dir: string) => Effect.runPromise(takeDataDirLock(dir));
 
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
@@ -68,7 +76,7 @@ function readHolder(lockPath: string): {
 describe("takeDataDirLock", () => {
   it("creates the lockfile with a parseable holder record", async () => {
     const dir = tempDir("everything-dev-pglite-lock-take-");
-    const handle = await takeDataDirLock(dir);
+    const handle = await take(dir);
 
     expect(handle.lockPath).toBe(join(dir, LOCK_FILE_NAME));
     const holder = readHolder(handle.lockPath);
@@ -82,12 +90,19 @@ describe("takeDataDirLock", () => {
 
   it("refuses a second exclusive take while the first holds, then admits it after release", async () => {
     const dir = tempDir("everything-dev-pglite-lock-contend-");
-    const first = await takeDataDirLock(dir);
+    const first = await take(dir);
 
-    await expect(takeDataDirLock(dir)).rejects.toThrow(/locked by another process/);
+    await expect(take(dir)).rejects.toThrow(/locked by another process/);
+
+    const typed = await take(dir).then(
+      () => undefined,
+      (error) => error,
+    );
+    expect(typed).toBeInstanceOf(DataDirLockHeld);
+    expect((typed as DataDirLockHeld).holder?.pid).toBe(process.pid);
 
     await releaseDataDirLock(first);
-    const second = await takeDataDirLock(dir);
+    const second = await take(dir);
     expect(second.token).not.toBe(first.token);
     await releaseDataDirLock(second);
   });
@@ -98,20 +113,20 @@ describe("takeDataDirLock", () => {
     await waitForHolderLine(child);
     cleanups.push(() => child.kill());
 
-    const refusal = await takeDataDirLock(dir).then(
+    const refusal = await take(dir).then(
       () => undefined,
       (error: unknown) => error,
     );
-    expect(refusal).toBeInstanceOf(Error);
-    expect((refusal as Error).message).toContain(`"${dir}"`);
-    expect((refusal as Error).message).toContain(`pid ${child.pid}`);
-    expect((refusal as Error).message).toContain("`bos ps` / `bos kill`");
+    expect(refusal).toBeInstanceOf(DataDirLockHeld);
+    expect((refusal as DataDirLockHeld).holder?.pid).toBe(child.pid);
+    expect((refusal as DataDirLockHeld).message).toContain(`"${dir}"`);
+    expect((refusal as DataDirLockHeld).message).toContain("`bos ps` / `bos kill`");
     expect(existsSync(join(dir, LOCK_FILE_NAME))).toBe(true);
 
     child.kill();
     await waitExit(child);
 
-    const handle = await takeDataDirLock(dir);
+    const handle = await take(dir);
     await releaseDataDirLock(handle);
   }, 20_000);
 
@@ -122,7 +137,7 @@ describe("takeDataDirLock", () => {
       `${JSON.stringify({ pid: 999_999_999, token: "foreign-token", host: "ghost", acquiredAt: "2026-01-01T00:00:00.000Z" })}\n`,
     );
 
-    const handle = await takeDataDirLock(dir);
+    const handle = await take(dir);
     const holder = readHolder(handle.lockPath);
     expect(holder.pid).toBe(process.pid);
     expect(holder.token).toBe(handle.token);
@@ -131,10 +146,10 @@ describe("takeDataDirLock", () => {
 
   it("refuses when the record is unreadable while a lock is held", async () => {
     const dir = tempDir("everything-dev-pglite-lock-garbage-");
-    const handle = await takeDataDirLock(dir);
+    const handle = await take(dir);
     writeFileSync(join(dir, LOCK_FILE_NAME), "{not json");
 
-    const refusal = await takeDataDirLock(dir).then(
+    const refusal = await take(dir).then(
       () => undefined,
       (error: unknown) => error,
     );
@@ -148,7 +163,7 @@ describe("takeDataDirLock", () => {
 describe("two-process repro (issue #1071/#1112)", () => {
   it("a child process attempting a real open against a parent-held dir is refused", async () => {
     const dir = tempDir("everything-dev-pglite-lock-repro-");
-    const parentLock = await takeDataDirLock(dir);
+    const parentLock = await take(dir);
 
     const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
     const script = [
@@ -187,24 +202,24 @@ describe("two-process repro (issue #1071/#1112)", () => {
 describe("releaseDataDirLock", () => {
   it("keeps the lockfile (the rendezvous inode is never removed) and frees the lock", async () => {
     const dir = tempDir("everything-dev-pglite-lock-release-");
-    const handle = await takeDataDirLock(dir);
+    const handle = await take(dir);
     await releaseDataDirLock(handle);
 
     expect(existsSync(handle.lockPath)).toBe(true);
-    const again = await takeDataDirLock(dir);
+    const again = await take(dir);
     await releaseDataDirLock(again);
   });
 
   it("is idempotent", async () => {
     const dir = tempDir("everything-dev-pglite-lock-twice-");
-    const handle = await takeDataDirLock(dir);
+    const handle = await take(dir);
     await releaseDataDirLock(handle);
     await expect(releaseDataDirLock(handle)).resolves.toBeUndefined();
   });
 
   it("releases without complaint after the file was removed under it", async () => {
     const dir = tempDir("everything-dev-pglite-lock-gone-");
-    const handle = await takeDataDirLock(dir);
+    const handle = await take(dir);
     rmSync(handle.lockPath);
     await expect(releaseDataDirLock(handle)).resolves.toBeUndefined();
   });
@@ -216,7 +231,7 @@ describe("driver lockfile integration", () => {
     const driver = await createDatabaseDriver(`pglite:file://${dir}`, {}, undefined);
     expect(existsSync(join(dir, LOCK_FILE_NAME))).toBe(true);
 
-    const refused = await takeDataDirLock(dir).then(
+    const refused = await take(dir).then(
       () => false,
       () => true,
     );
@@ -224,7 +239,7 @@ describe("driver lockfile integration", () => {
 
     await driver.close();
 
-    const again = await takeDataDirLock(dir);
+    const again = await take(dir);
     await releaseDataDirLock(again);
   });
 });

@@ -23,7 +23,15 @@ const namesOf = (specs: readonly SharedDependencySpec[]) => specs.map((spec) => 
 describe("shared-deps-spec canonical list", () => {
   it("pins the core (server/runtime) list consolidated from the rspack and runtime copies", () => {
     expect(namesOf(CORE_SHARED_DEPS).sort()).toEqual(
-      ["every-plugin", "effect", "zod", "@orpc/contract", "@orpc/client", "@orpc/server"].sort(),
+      [
+        "every-plugin",
+        "effect",
+        "zod",
+        "@orpc/contract",
+        "@orpc/client",
+        "@orpc/server",
+        "everything-dev/db",
+      ].sort(),
     );
   });
 
@@ -143,7 +151,11 @@ describe("consumer derivation (structural — replaces the drift sync test)", ()
       expect(config?.singleton).toBe(true);
       expect(config?.version).toMatch(/^\d+\.\d+\.\d+/);
       expect(config?.version).toBe(
-        spec.resolution === "self" ? config?.version : resolveSharedVersion(spec.name),
+        spec.resolution === "self"
+          ? config?.version
+          : resolveSharedVersion(spec.name, {
+              resolution: spec.resolution === "subpath" ? "subpath" : "package",
+            }),
       );
       if (spec.critical) {
         expect(config?.requiredVersion).toBe(config?.version);

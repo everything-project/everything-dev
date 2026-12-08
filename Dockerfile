@@ -1,15 +1,23 @@
 # Universal runtime image (ADR 0021) — one builder chain, two targets:
 #   - regression: browser-suite fixture (ADR 0009), built via `--target regression`
 #   - runtime:    default deployment target; loads host/api/ui/plugins from CDN (ADR 0020)
+#
+# The base is glibc (bookworm-slim, ADR 0069): the data-dir lock's native
+# backing (fs-native-extensions under fd-lock) ships no musl prebuild, so an
+# Alpine base silently degraded every native addon in the image. The digest is
+# the upstream manifest-list digest — the mirror copies manifest bytes, so the
+# GHCR tag resolves to this exact digest once mirror-images.yml has run.
 
-ARG NODE_IMAGE=ghcr.io/nearbuilders/mirror-node:24-alpine@sha256:6a1c190e17215d844926b0677f4bf87273ff7d5e54db06d3b5b5863ab0b09a3d
+ARG NODE_IMAGE=ghcr.io/nearbuilders/mirror-node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
 
 # ── Builder ──────────────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS builder
 WORKDIR /app
 
 # Required by pnpm 12 to resolve git-hosted catalog deps (@hot-labs/near-connect)
-RUN apk add --no-cache git
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends git \
+  && rm -rf /var/lib/apt/lists/*
 
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 COPY package.json ./
@@ -84,10 +92,10 @@ RUN node --import tsx scripts/regression/container-build.ts
 FROM ${NODE_IMAGE} AS runtime-base
 WORKDIR /app
 
-RUN addgroup -g 1001 -S appgroup && \
-    adduser -S appuser -u 1001 -G appgroup && \
-    mkdir -p .bos/generated .bos/logs && \
-    chown -R appuser:appgroup /app
+RUN addgroup --system --gid 1001 appgroup \
+  && adduser --system --uid 1001 --ingroup appgroup --home /app appuser \
+  && mkdir -p .bos/generated .bos/logs \
+  && chown -R appuser:appgroup /app
 
 ENV NODE_ENV=production \
     HOST=0.0.0.0
