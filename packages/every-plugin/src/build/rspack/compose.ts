@@ -27,6 +27,21 @@ export interface PluginBaseConfigOptions {
   rspack?: Partial<PluginBaseConfig>;
 }
 
+const BUNDLER_EXTERNAL_DEFAULTS = ["pg", "@electric-sql/pglite"] as const;
+
+export function pluginExternals(overrides?: (string | RegExp)[]): (string | RegExp)[] {
+  const seen = new Set<string>();
+  const merged: (string | RegExp)[] = [];
+  for (const entry of [...(overrides ?? []), ...BUNDLER_EXTERNAL_DEFAULTS]) {
+    if (typeof entry === "string") {
+      if (seen.has(entry)) continue;
+      seen.add(entry);
+    }
+    merged.push(entry);
+  }
+  return merged;
+}
+
 const pluginRequire = createRequire(import.meta.url);
 
 function loadContentCompiler(): (new (options?: { cwd?: string }) => unknown) | null {
@@ -130,7 +145,7 @@ export function createPluginBaseConfig(options: PluginBaseConfigOptions = {}): P
 
   return {
     ...options.rspack,
-    externals: options.externals ?? options.rspack?.externals ?? ["pg", "@electric-sql/pglite"],
+    externals: pluginExternals(options.externals ?? options.rspack?.externals),
     devtool: options.rspack?.devtool ?? (shouldDeploy ? false : "source-map"),
     plugins: [...plugins, ...(options.extraPlugins ?? [])],
     infrastructureLogging: options.rspack?.infrastructureLogging ?? { level: "error" },
