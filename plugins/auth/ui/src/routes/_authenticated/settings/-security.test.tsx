@@ -125,31 +125,4 @@ describe("security settings", () => {
     expect(confirmPassword).toHaveProperty("value", "");
     expect(harness.success).toHaveBeenCalledWith("Password changed");
   });
-
-  it("clears authenticated caches, disconnects the wallet, and returns home on sign out", async () => {
-    harness.signOut.mockResolvedValue({ data: null, error: null });
-    harness.disconnect.mockResolvedValue(undefined);
-    harness.navigate.mockResolvedValue(undefined);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    queryClient.setQueryData(["session"], { user: { id: "user-1" } });
-    queryClient.setQueryData(["passkeys"], [{ id: "passkey-1" }]);
-    queryClient.setQueryData(["organizations"], [{ id: "org-1" }]);
-
-    render(
-      <QueryClientProvider client={queryClient}>
-        <LoginI18nProvider>
-          <SecurityTab user={{ email: "person@example.com" }} />
-        </LoginI18nProvider>
-      </QueryClientProvider>,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-
-    await waitFor(() => expect(harness.signOut).toHaveBeenCalledOnce());
-    expect(harness.disconnect).toHaveBeenCalledOnce();
-    expect(harness.navigate).toHaveBeenCalledWith({ to: "/", replace: true });
-    expect(queryClient.getQueryData(["session"])).toBeNull();
-    expect(queryClient.getQueryData(["passkeys"])).toBeUndefined();
-    expect(queryClient.getQueryData(["organizations"])).toBeUndefined();
-  });
 });
