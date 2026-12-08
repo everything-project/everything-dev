@@ -24,9 +24,6 @@ type RemoteModule = (new () => AnyPlugin) | { default: new () => AnyPlugin };
 
 export const loadEveryPluginSharedModule = () => import("../../index");
 
-// Runtime-resolved specifier — every-plugin declares no dep on everything-dev (it would cycle); the bundler must leave the import alone (ADR 0070).
-const dbSharedModuleSpecifier = "everything-dev/db";
-
 const coreModuleLoaders: Record<CoreSharedDepName, () => Promise<unknown>> = {
   // Keep the host-provided framework share on the same source graph as the
   // runtime. A package self-import can resolve the published entry when a
@@ -37,7 +34,8 @@ const coreModuleLoaders: Record<CoreSharedDepName, () => Promise<unknown>> = {
   "@orpc/contract": () => import("@orpc/contract"),
   "@orpc/client": () => import("@orpc/client"),
   "@orpc/server": () => import("@orpc/server"),
-  "everything-dev/db": () => import(dbSharedModuleSpecifier),
+  // KEEP: literal specifier — tsdown externals it (neverBundle can't match a non-dep) and plugin builds route it through the share scope; an expression specifier makes every plugin build warn, and the build gate fails on warnings (ADR 0070).
+  "everything-dev/db": () => import("everything-dev/db"),
 };
 
 function buildSharedConfig(): Record<

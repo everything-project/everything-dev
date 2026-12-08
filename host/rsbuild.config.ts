@@ -88,7 +88,11 @@ export default defineConfig({
         uniqueName: "host",
         library: { type: "commonjs-module" },
       },
-      externals: [/^node:/, /^bun:/],
+      // everything-dev stays external: the host must not bundle the framework
+      // — the db share's provider loader resolves the real dist module at
+      // runtime (a bundled copy would anchor the native lock at build-time
+      // paths and split the process-wide registry, ADR 0070).
+      externals: [/^node:/, /^bun:/, /^everything-dev\//],
       resolve: {
         fallback: { bufferutil: false, "utf-8-validate": false },
       },
