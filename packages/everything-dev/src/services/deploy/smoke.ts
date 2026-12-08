@@ -12,7 +12,7 @@ import { formatElapsed, stepFail, stepOk } from "./output";
  * The runtime-image boot gate: boots a runtime image the way production
  * boots — identity from BOS_ACCOUNT/BOS_GATEWAY env and the published config
  * from the registry — and asserts the boot surface: /health, one SSR page
- * (including the HostSurface/RuntimeControl markers on rendered documents —
+ * (including the HostSurface/status-sphere markers on rendered documents —
  * ADR 0059 §1), the OpenAPI spec, `bos mf check` in-image, and the
  * entries-depth chain walk in-image. Health/SSR/API polls run
  * concurrently against a shared boot deadline; a container that exits early
@@ -315,9 +315,9 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
           "SSR document is missing the data-host-surface marker — the root route must render <HostSurface> (ADR 0059 §1)",
         );
       }
-      if (!document.includes('data-testid="runtime-control"')) {
+      if (!document.includes('data-testid="host-surface.sphere"')) {
         throw new Error(
-          'SSR document is missing the RuntimeControl mount (data-testid="runtime-control") — HostSurface must mount it (ADR 0059 §1)',
+          'SSR document is missing the runtime control (data-testid="host-surface.sphere") — HostSurface must mount the status sphere (ADR 0059 §1)',
         );
       }
       surface = "host surface + runtime control asserted";
