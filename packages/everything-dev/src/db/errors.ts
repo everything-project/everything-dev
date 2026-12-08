@@ -1,7 +1,7 @@
 import { Data } from "effect";
 
 export class DatabaseError extends Data.TaggedError("DatabaseError")<{
-  stage: "driver" | "migration" | "load" | "close";
+  stage: "driver" | "lock" | "migration" | "load" | "close";
   migrationTag?: string;
   statementIndex?: number;
   cause: unknown;

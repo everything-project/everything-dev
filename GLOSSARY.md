@@ -73,7 +73,7 @@ The slim `api/` app-level workspace — one of the entries beside `host`/`ui` (A
 _Avoid_: shell bare, api plugin (the api entry is app-level, not in the declared `plugins` map — placement is the taxonomy)
 
 **Shared singleton**:
-A dependency every UI remote negotiates as one copy with the page — React, the TanStack router and query libraries, `everything-dev/ui/auth` and `ui/i18n`, sonner — because two copies crash or disagree (ADR 0018, ADR 0037).
+A dependency negotiated as one copy across the federation graph: UI remotes share it with the page (React, the TanStack router and query libraries, `everything-dev/ui/auth` and `ui/i18n`, sonner — ADR 0018, ADR 0037), and server-side plugin remotes share it with the host runtime (the core list: every-plugin, effect, zod, `@orpc/*`, `everything-dev/db` — ADR 0070), because two copies crash, disagree, or break a correctness property (module state, native-lock resolution).
 _Avoid_: shared dep (the federation config key's name), singleton (unqualified)
 
 **Registry key**:

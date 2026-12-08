@@ -101,19 +101,20 @@ function withDataDirLock(
 ): Effect.Effect<void, DrizzleKitError> {
   const dataDir = pgliteDataDirOf(url);
   if (dataDir === undefined) return inner;
+  const refusal = (cause: unknown): DrizzleKitError =>
+    new DrizzleKitError({
+      command,
+      message: cause instanceof Error ? cause.message : String(cause),
+      exitCode: undefined,
+    });
   return Effect.acquireUseRelease(
-    Effect.tryPromise({
-      try: () => {
-        mkdirSync(dataDir, { recursive: true });
-        return takeDataDirLock(dataDir);
-      },
-      catch: (cause) =>
-        new DrizzleKitError({
-          command,
-          message: cause instanceof Error ? cause.message : String(cause),
-          exitCode: undefined,
-        }),
-    }),
+    Effect.gen(function* () {
+      yield* Effect.try({
+        try: () => mkdirSync(dataDir, { recursive: true }),
+        catch: refusal,
+      });
+      return yield* takeDataDirLock(dataDir);
+    }).pipe(Effect.mapError(refusal)),
     () => inner,
     (lock: DataDirLockHandle) => Effect.promise(() => releaseDataDirLock(lock)),
   );

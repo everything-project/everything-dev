@@ -88,7 +88,7 @@ export default defineConfig({
         uniqueName: "host",
         library: { type: "commonjs-module" },
       },
-      externals: [/^node:/, /^bun:/],
+      externals: [/^node:/, /^bun:/, /^everything-dev\//],
       resolve: {
         fallback: { bufferutil: false, "utf-8-validate": false },
       },

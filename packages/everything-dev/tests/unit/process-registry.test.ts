@@ -11,6 +11,8 @@ import {
   isPidAlive,
   pruneDead,
   pruneDeadEffect,
+  RegistryLockHeld,
+  RegistryLockUnavailable,
   readRegistry,
   registerStandalone,
   setRegistryLockApiForTests,
@@ -459,27 +461,23 @@ describe("process-registry", () => {
       });
     }
 
-    it("writes through a held lock after the bounded spin, with a warning", async () => {
+    it("refuses to write when the registry lock stays held past the bounded spin", async () => {
       const holder = spawnRegistryLockHolder();
       await waitForHolderLine(holder);
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-      registerStandalone({
-        pid: process.pid,
-        configDir: tempDir,
-        ports: {},
-        startedAt: Date.now(),
-        description: "degraded write",
-      });
-
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("registry lock still held"));
-      warn.mockRestore();
-      expect(readRegistry().some((e) => e.description === "degraded write")).toBe(true);
+      expect(() =>
+        registerStandalone({
+          pid: process.pid,
+          configDir: tempDir,
+          ports: {},
+          startedAt: Date.now(),
+          description: "refused write",
+        }),
+      ).toThrow(RegistryLockHeld);
+      expect(readRegistry().some((e) => e.description === "refused write")).toBe(false);
 
       holder.kill();
       await new Promise<void>((resolve) => holder.once("exit", () => resolve()));
-      warn.mockImplementation(() => {});
-      const clean = vi.spyOn(console, "warn");
       registerStandalone({
         pid: process.pid,
         configDir: tempDir,
@@ -487,9 +485,7 @@ describe("process-registry", () => {
         startedAt: Date.now(),
         description: "clean write",
       });
-      expect(clean).not.toHaveBeenCalled();
-      clean.mockRestore();
-      warn.mockRestore();
+      expect(readRegistry().some((e) => e.description === "clean write")).toBe(true);
     }, 20_000);
 
     it("keeps the rendezvous lock file and never leaves a tmp file behind", async () => {
@@ -506,22 +502,21 @@ describe("process-registry", () => {
       expect(existsSync(`${registryPath}.lock`)).toBe(true);
     });
 
-    it("degrades to an unlocked write when the flock addon cannot load (musl)", () => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    it("refuses to write when the flock addon cannot load (musl)", () => {
       setRegistryLockApiForTests(null);
       try {
-        registerStandalone({
-          pid: process.pid,
-          configDir: tempDir,
-          ports: {},
-          startedAt: Date.now(),
-          description: "addon-absent write",
-        });
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining("flock unavailable"));
-        expect(readRegistry().some((e) => e.description === "addon-absent write")).toBe(true);
+        expect(() =>
+          registerStandalone({
+            pid: process.pid,
+            configDir: tempDir,
+            ports: {},
+            startedAt: Date.now(),
+            description: "addon-absent write",
+          }),
+        ).toThrow(RegistryLockUnavailable);
+        expect(readRegistry().some((e) => e.description === "addon-absent write")).toBe(false);
       } finally {
         setRegistryLockApiForTests(undefined);
-        warn.mockRestore();
       }
     });
 

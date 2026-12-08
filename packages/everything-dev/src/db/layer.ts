@@ -3,6 +3,7 @@ import { type Context, Effect, Layer } from "effect";
 import { getMigrationStorage, pluginMigrationSlug } from "./core";
 import { createDatabaseDriver, pluginSchemaName } from "./driver";
 import { DatabaseError } from "./errors";
+import { isDataDirLockError } from "./lockfile";
 import { detectDrift, type LoadedMigrations, runMigrations } from "./run-migrations";
 
 /**
@@ -44,7 +45,8 @@ export function databaseLayer<Identifier, TSchema extends Record<string, unknown
         Effect.tryPromise({
           try: () =>
             createDatabaseDriver(url, schema, schemaName, `${storage.schema}.${storage.table}`),
-          catch: (cause) => new DatabaseError({ stage: "driver", cause }),
+          catch: (cause) =>
+            new DatabaseError({ stage: isDataDirLockError(cause) ? "lock" : "driver", cause }),
         }),
         (driver) =>
           Effect.tryPromise({

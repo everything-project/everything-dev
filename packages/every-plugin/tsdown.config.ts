@@ -22,9 +22,18 @@ export default defineConfig({
   define: {
     __EVERY_PLUGIN_VERSION__: JSON.stringify(packageJson.version),
   },
-  // sonner stays external — inlining it drags the CJS-interop helper
-  // (node:module) into browser bundles that resolve every-plugin/client.
+  // sonner stays external — inlining it drags the CJS-interop helper into browser bundles (node:module).
+  // everything-dev stays external — not a manifest dep (the edge would cycle); keeps the db share's import as written (ADR 0070).
   deps: { neverBundle: ["effect", "zod", "sonner", /^@orpc\/.*/, /^@module-federation\/.*/] },
+  plugins: [
+    {
+      name: "every-plugin:keep-everything-dev-external",
+      resolveId: {
+        filter: { id: /^everything-dev(?:\/|$)/ },
+        handler: (specifier) => ({ id: specifier, external: true }),
+      },
+    },
+  ],
   async onSuccess() {
     for (const file of ["cli.mjs", join("dev", "serve.mjs")]) {
       const filepath = join("dist", file);

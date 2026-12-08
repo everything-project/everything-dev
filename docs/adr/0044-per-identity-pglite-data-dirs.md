@@ -106,6 +106,20 @@ addon stays out of every bundler graph. The refusal message, the dev
 preflight, the driver's in-process registry, and the PID registry are
 unchanged.
 
+## Amendment (2026-12-08): the lock provider loads from real files, and contention is not load failure
+
+The db surface is a shared runtime module ([ADR 0070](./0070-db-surface-shared-runtime-module.md)),
+so plugin remotes no longer bundle `db/lockfile.mjs` — the lazy `fd-lock`
+require resolves from real files everywhere the platform runs, which the
+bundler-rewritten `import.meta.url` anchor of the bundled copies silently got
+wrong (run #716: every DB-backed plugin failed at driver-open in the image).
+The glibc base ([ADR 0069](./0069-runtime-image-glibc.md)) makes the provider
+loadable at all. The failure taxonomy now separates the two refusals that
+demand opposite responses: `DataDirLockHeld` (a live process holds the dir —
+stop it) versus `DataDirLockUnavailable` (the provider failed to load — an
+installation or platform defect), surfaced as `DatabaseError` stage `"lock"`
+instead of being laundered through the driver stage.
+
 ## Amendment (2026-12-02): the preflight tripwire counts openers, not just secrets (#1259)
 
 The secrets-per-dir tripwire models one corrupting shape: two secrets on one

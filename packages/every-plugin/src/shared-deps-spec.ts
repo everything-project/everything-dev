@@ -11,9 +11,8 @@
  *
  * Lists:
  * - core: shared by the host and server-side plugin remotes (every-plugin,
- *   effect, zod, @orpc/*). Effect-critical entries pin the exact installed
- *   version (strictVersion) — the version-check machinery in
- *   runtime/services/shared-identity.ts relies on it.
+ *   effect, zod, @orpc/*, and the everything-dev/db process singleton —
+ *   ADR 0070). Effect-critical entries pin the exact installed version (strictVersion) — the version-check machinery in runtime/services/shared-identity.ts relies on it.
  * - ui: shared by the core ui provider and ui remotes (react, react-dom,
  *   @orpc/client, @orpc/contract, TanStack, lingui, the everything-dev
  *   session/i18n subpath modules). Strict singletons; consumers add
@@ -70,6 +69,12 @@ export const CORE_SHARED_DEPS = [
   { name: "@orpc/contract", singleton: true, critical: true, resolution: "package" },
   { name: "@orpc/client", singleton: true, critical: true, resolution: "package" },
   { name: "@orpc/server", singleton: true, critical: true, resolution: "package" },
+  {
+    name: "everything-dev/db",
+    singleton: true,
+    critical: true,
+    resolution: "subpath",
+  },
   // v1's proven sharing set, restored: @orpc/openapi, @orpc/experimental-effect,
   // and @orpc/publisher joined this list in the v2 fleet-spec pass and their
   // share-scope consumption broke plugin loading at runtime

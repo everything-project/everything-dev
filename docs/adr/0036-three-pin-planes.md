@@ -47,3 +47,16 @@ Considered and rejected: **fusing everything into the image** (the conventional 
 - The MF fetch hook, `snapshot-watch`, `verifyConfigAgainstChain`, and the tenant-override integrity refusals are now load-bearing security controls — their failure modes (a fetch hook silently deregistered, a watch loop swallowing mismatches) should get the same test rigor as auth.
 - The known window stays open until the fetch-path seam lands: network-fetched bytes are decompressed before SRI applies. Bounded fetch mitigates; it does not close.
 - Future work should cite this ADR when touching any of: the deploy train's leg order, the SRI machinery, base-image pins, the Renovate config, or the smoke gate — each is a plane boundary, not just plumbing.
+
+## Amendment (2026-12-08): the image plane's base is glibc
+
+The image-plane pin moved from `mirror-node:24-alpine` to
+`mirror-node:24-bookworm-slim` (digest re-pinned against the upstream
+manifest-list digest the mirror preserves) — [ADR 0069](./0069-runtime-image-glibc.md).
+The plane model is unchanged; what changed is the discovery that the Alpine
+base silently broke every non-optional native addon (musl has no prebuild in
+the addon ecosystem this platform depends on), which the guarded-require
+pattern had hidden behind a warning. The mirror workflow gained the glibc tag
+alongside the alpine one; the digest-pinning, mirror-preservation, and
+smoke-boot verification semantics this ADR records apply to the new base
+verbatim.

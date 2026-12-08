@@ -34,6 +34,8 @@ const coreModuleLoaders: Record<CoreSharedDepName, () => Promise<unknown>> = {
   "@orpc/contract": () => import("@orpc/contract"),
   "@orpc/client": () => import("@orpc/client"),
   "@orpc/server": () => import("@orpc/server"),
+  // KEEP: literal specifier — tsdown externals it (neverBundle can't match a non-dep) and plugin builds route it through the share scope; an expression specifier makes every plugin build warn, and the build gate fails on warnings (ADR 0070).
+  "everything-dev/db": () => import("everything-dev/db"),
 };
 
 function buildSharedConfig(): Record<
@@ -270,7 +272,6 @@ export const ModuleFederationServiceDefault = Layer.effect(
                 throw new Error(`No container returned for ${modulePath}`);
               }
 
-              // Support multiple export patterns: direct function, default export, named exports
               let Constructor: any;
 
               if (typeof container === "function") {

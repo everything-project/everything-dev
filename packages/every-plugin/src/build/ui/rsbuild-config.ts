@@ -194,6 +194,7 @@ export function createUiRsbuildConfig(options: UiRsbuildConfigOptions): RsbuildC
             chunkFilename: "static/js/async/[name].[contenthash].js",
             crossOriginLoading: "anonymous",
           },
+          externals: [/^node:/, /^everything-dev\//],
           resolve: {
             ...config.resolve,
             extensionAlias: { ".js": [".js", ".ts", ".tsx"] },
@@ -277,7 +278,7 @@ export function createUiRsbuildConfig(options: UiRsbuildConfigOptions): RsbuildC
             ...config.resolve,
             fallback: { bufferutil: false, "utf-8-validate": false },
           },
-          externals: [/^node:/],
+          externals: [/^node:/, /^everything-dev\//],
           infrastructureLogging: { level: "error" },
           stats: "errors-warnings",
           plugins: [
