@@ -16,6 +16,7 @@ calls live in the suites, env-gated):
 | `dev-session-orphan.jsonl` | `tests/regression/framework` `TestOrphanedSessionForceExits` (orphan watchdog force-exit after the wrapper dies) | [DevSession.tla](../specs/DevSession.tla) | 0 |
 | `dev-session-graceful.jsonl` | `TestSignalQuitKillsEverything` (SIGTERM: spawn → ready → quit → finish) | DevSession.tla | 2 |
 | `snapshot-swap.jsonl` | `host/tests/unit/serving-swap-under-traffic.test.ts` (swap under traffic: two adopts, in-flight requests, shadow-flip) | [SnapshotSwap.tla](../specs/SnapshotSwap.tla) | 2 |
+| `init-boot.jsonl` | a real `bos dev` boot of the confined death-contract fixture (the boot lane: env sync → probes → seed → spawn), recorded via the `BOS_CONFORM_BOOT_TRACE` emitter in `boot.ts` | [InitBoot.tla](../specs/InitBoot.tla) (`InitBootNoSeed.cfg` — the fixture declares no seed) | 2 |
 
 Each trace line is an observation:
 `{"action": "<spec action>", "params": [...], "state": {...}}` — the first line

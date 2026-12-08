@@ -34,6 +34,7 @@ import { detectLocalPackages } from "../workspace/linked-packages";
 import { remoteBuildCacheFromEnv } from "../workspace/remote-build-cache";
 import { syncResolvedSharedDeps } from "../workspace/shared-deps";
 import { ensureFreshDeps, findWorkspaceRoot } from "../workspace/workspace";
+import { bootConformTrace } from "./boot-trace";
 import { devUiCoherenceFailures } from "./coherence";
 import { isDebug } from "./logs";
 import { collectDevPreflightFindings } from "./preflight-probes";
@@ -248,6 +249,9 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
       });
     }
 
+    const conformTrace = bootConformTrace();
+    conformTrace.emit("BeginBoot");
+
     if (!session.config) {
       return yield* new DevConfigMissing({});
     }
@@ -315,6 +319,7 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
           ),
         ),
       );
+    conformTrace.emit("SyncEnv");
 
     const needsEphemeralSecret =
       !("BETTER_AUTH_SECRET" in operatorEnv) || operatorEnv.BETTER_AUTH_SECRET === "";
@@ -406,6 +411,9 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
       ...coherenceFailures,
       ...probeFindings.filter((f) => f.blocking).map((f) => `${f.error} — fix: ${f.remediation}`),
     ];
+    conformTrace.emit("Aggregate", [], {
+      failList: preflightMessages.slice(0, 3).map((_, index) => `f${index + 1}`),
+    });
     if (preflightMessages.length > 0) {
       return yield* new DevPreflightFailed({ messages: preflightMessages });
     }
@@ -429,11 +437,15 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
         }),
       );
       if (seedResult.status === "seeded") {
+        conformTrace.emit("SeedApply", [], { marker: 1, seedDone: true });
         yield* Effect.logInfo(
           `[seed] version ${seedResult.version} applied` +
             (seedResult.owner ? ` — owner admin provisioned (${seedResult.owner.mode})` : "") +
             (seedResult.steps.length > 0 ? ` — ${seedResult.steps.length} step(s) ran` : ""),
         );
+      }
+      if (seedResult.status === "already-seeded") {
+        conformTrace.emit("SeedSkip", [], { marker: 1, seedDone: true });
       }
     }
 
