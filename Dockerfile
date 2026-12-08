@@ -18,7 +18,7 @@ WORKDIR /app
 
 # Required by pnpm 12 to resolve git-hosted catalog deps (@hot-labs/near-connect)
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends git \
+  && apt-get install -y --no-install-recommends ca-certificates git \
   && rm -rf /var/lib/apt/lists/*
 
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
