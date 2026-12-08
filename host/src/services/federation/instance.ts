@@ -87,10 +87,13 @@ export class CompositionRuntime extends Context.Service<
   {
     /** Atomically reconcile the desired remote entry set and return the
      * session to load through: first call creates the instance; unseen
-     * remotes join in place; any changed entry retires the generation and
-     * returns a fresh instance with the full set. Synchronous — the returned
-     * session is the generation its loads must cache under. */
-    readonly ensureRemotes: (remotes: { name: string; entry: string }[]) => CompositionSession;
+     * remotes join in place; any changed entry retires the generation with
+     * the full set; a remote absent from both `declared` and the request is
+     * removed with the flip (#973); omissions without `declared` never remove. */
+    readonly ensureRemotes: (
+      remotes: { name: string; entry: string }[],
+      declared?: ReadonlySet<string>,
+    ) => CompositionSession;
     readonly bypassModuleCache: (session: CompositionSession, remoteName: string) => void;
     readonly initializeShareScope: (
       mf: ModuleFederationInstance,
@@ -103,6 +106,7 @@ export class CompositionRuntime extends Context.Service<
       let instance: ModuleFederationInstance | null = null;
       let generation = 0;
       const registeredEntries = new Map<string, string>();
+      let declaredNames: ReadonlySet<string> | null = null;
       const retired: ModuleFederationInstance[] = [];
       const shareScopePermits = Semaphore.makeUnsafe(1);
 
@@ -134,9 +138,13 @@ export class CompositionRuntime extends Context.Service<
         return instance;
       };
 
-      const ensureRemotes = (remotes: { name: string; entry: string }[]): CompositionSession => {
+      const ensureRemotes = (
+        remotes: { name: string; entry: string }[],
+        declared?: ReadonlySet<string>,
+      ): CompositionSession => {
         if (!instance) {
           createGeneration(new Map(remotes.map((remote) => [remote.name, remote.entry])));
+          if (declared) declaredNames = declared;
           return { mf: instance!, generation };
         }
         const changedNames: string[] = [];
@@ -151,7 +159,16 @@ export class CompositionRuntime extends Context.Service<
           }
           changedNames.push(name);
         }
-        if (changedNames.length > 0) {
+        const removedNames =
+          declared === undefined
+            ? []
+            : [...(declaredNames ?? [])].filter(
+                (name) =>
+                  !declared.has(name) &&
+                  registeredEntries.has(name) &&
+                  !remotes.some((remote) => remote.name === name),
+              );
+        if (changedNames.length > 0 || removedNames.length > 0) {
           // Retire through the runtime's own removal for the changed remotes:
           // the initialized container lives in the GLOBAL federation registry
           // (CurrentGlobal[entryGlobalName] + globalLoading[entry]) that
@@ -159,11 +176,18 @@ export class CompositionRuntime extends Context.Service<
           // (runtime-core remote/index.js). Leaving the old instance live
           // pinned the global slot and every new-generation load executed the
           // retired container's bytes.
-          for (const name of changedNames) removeInstanceRemotes(instance, name);
+          for (const name of [...changedNames, ...removedNames]) {
+            removeInstanceRemotes(instance, name);
+          }
           const desired = new Map(registeredEntries);
           for (const { name, entry } of remotes) desired.set(name, entry);
+          for (const name of removedNames) desired.delete(name);
           createGeneration(desired);
+          for (const name of removedNames) {
+            recordCompositionEvent("retire", name, "declared lineage dropped the source");
+          }
         }
+        if (declared) declaredNames = declared;
         return { mf: instance!, generation };
       };
 
@@ -174,6 +198,7 @@ export class CompositionRuntime extends Context.Service<
           instance = null;
           retired.length = 0;
           registeredEntries.clear();
+          declaredNames = null;
         }),
       );
 

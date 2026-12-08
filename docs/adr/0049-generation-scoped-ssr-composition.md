@@ -53,7 +53,10 @@ Concretely, four scoped Effect services replace `federation.server.ts`:
   initialized containers, so the only honest swap is a fresh instance carrying
   the full desired entry set); (4) share-scope init is Semaphore-serialized;
   (5) every instance, live or retired, dies with the host scope's finalizer —
-  no global disposal.
+  no global disposal. (6) amended 2026-12-08 (#973): a registered remote the
+  serving lineage no longer declares — signaled by the compose plane passing
+  the config-level source set — is removed with the same generation flip;
+  request-side omissions (per-tenant overrides) never remove.
 - **`FederationContainers`** — `ScopedCache` of dev loopback dist servers keyed
   by `localRoot`; each server's stop is its entry finalizer.
 - **`FederationLoader`** — expose / router-module / integrity verification
