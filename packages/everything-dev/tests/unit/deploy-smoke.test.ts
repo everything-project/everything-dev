@@ -80,7 +80,7 @@ describe("runSmoke — boot gate decisions through the docker seam", () => {
 
   it("a green boot passes every surface and self-describes the platform version", async () => {
     const html =
-      '<html data-everything-ssr="true"><body><div data-host-surface=""><button data-testid="runtime-control"></button></div></body></html>';
+      '<html data-everything-ssr="true"><body><div data-host-surface=""><button data-testid="host-surface.sphere"></button></div></body></html>';
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string | URL) => {
@@ -126,13 +126,13 @@ describe("runSmoke — boot gate decisions through the docker seam", () => {
     expect(result.error).toContain("ADR 0059");
   });
 
-  it("an SSR document without the RuntimeControl mount fails the gate (ADR 0059 §1)", async () => {
+  it("an SSR document without the runtime control sphere fails the gate (ADR 0059 §1)", async () => {
     const html =
       '<html data-everything-ssr="true"><body><div data-host-surface=""><main>control missing</main></div></body></html>';
     vi.stubGlobal("fetch", htmlFetchOf(html));
     const result = await runSmoke({ image: "test-image", docker: greenInImageDocker() });
     expect(result.ok).toBe(false);
-    expect(result.error).toContain("RuntimeControl mount");
+    expect(result.error).toContain("host-surface.sphere");
   });
 
   it("the CSR fallback shell passes without marker assertions — markers hydrate client-side", async () => {
