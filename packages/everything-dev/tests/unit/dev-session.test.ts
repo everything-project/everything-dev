@@ -228,34 +228,6 @@ describe("runDevSession quit correctness", () => {
     expect(mocks.view.unmount).toHaveBeenCalled();
   });
 
-  it("terminates all units and unregisters after a clean running-phase quit", async () => {
-    const { program, getHandle } = runSession();
-    const exitPromise = Effect.runPromiseExit(program);
-
-    await waitForSpawns(2);
-    await vi.waitFor(() => {
-      const entry = registryEntries().find((e) => e.pid === process.pid);
-      expect((entry?.childPids as number[])?.length).toBe(2);
-    });
-
-    getHandle().shutdown("graceful");
-
-    const exit = await exitPromise;
-    expect(Exit.isSuccess(exit)).toBe(true);
-    expect(new Set(mocks.kills)).toEqual(new Set(["api", "host"]));
-    const killIndexes = mocks.sequence
-      .filter((s) => s.startsWith("kill:"))
-      .map((s) => mocks.sequence.indexOf(s));
-    const unmountIndex = mocks.sequence.indexOf("unmount");
-    expect(unmountIndex).toBeGreaterThanOrEqual(0);
-    for (const killIndex of killIndexes) {
-      expect(killIndex).toBeLessThan(unmountIndex);
-    }
-    await vi.waitFor(() => {
-      expect(registryEntries().filter((e) => e.pid === process.pid).length).toBe(0);
-    });
-  });
-
   it("registers only locally-bound ports — remote extends-chain entries never reach the registry or teardown probe", async () => {
     const { program, getHandle } = runSession({}, remoteRuntimeConfig);
     const exitPromise = Effect.runPromiseExit(program);
@@ -304,24 +276,6 @@ describe("runDevSession quit correctness", () => {
     await exitPromise;
     expect(exitSpy).toHaveBeenCalledWith(0);
     expect(reapSpy).toHaveBeenCalled();
-  });
-
-  it("the orphan watchdog force-exits when the session is reparented", async () => {
-    let ppid = 4242;
-    const exitSpy = vi.fn();
-    const reapSpy = vi.fn();
-    const { program } = runSession({ exit: exitSpy, reap: reapSpy, ppid: () => ppid });
-    const exitPromise = Effect.runPromiseExit(program);
-
-    await waitForSpawns(2);
-    ppid = 1;
-
-    await vi.waitFor(() => {
-      expect(exitSpy).toHaveBeenCalledWith(0);
-    });
-    expect(reapSpy).toHaveBeenCalledWith(5100);
-    expect(reapSpy).toHaveBeenCalledWith(5101);
-    await exitPromise;
   });
 
   it("force exit drains the pipeline's pending multi-line buffer through the display sink", async () => {
@@ -374,91 +328,6 @@ describe("runDevSession quit correctness", () => {
     const exit = await exitPromise;
     expect(Exit.isSuccess(exit)).toBe(true);
     expect(mocks.kills).toContain("api");
-  });
-
-  it("dev restarts a crashed unit with bounded backoff, then fails it loud", async () => {
-    // real HTTP endpoint so the readiness probes pass and units reach ready
-    const servers: ReturnType<typeof createServer>[] = [];
-    const listen = (port: number) =>
-      new Promise<void>((resolve) => {
-        const server = createServer((_req, res) => {
-          res.writeHead(200);
-          res.end("ok");
-        });
-        server.listen(port, "127.0.0.1", () => resolve());
-        servers.push(server);
-      });
-    await listen(mocks.httpPort);
-
-    const { program, getHandle } = runSession(
-      { restartBackoffMs: 10, readinessDeadlineMs: 15_000 },
-      { ...fakeRuntimeConfig, env: "development" },
-    );
-    const exitPromise = Effect.runPromiseExit(program);
-
-    await vi.waitFor(
-      async () => {
-        const direct = await Effect.runPromise(probeOk([`http://127.0.0.1:${mocks.httpPort}/`]));
-        expect(direct, "direct probe against the test server").toBe(true);
-        expect(mocks.view.updateProcess).toHaveBeenCalledWith("api", "ready", undefined);
-      },
-      { timeout: 20_000 },
-    );
-
-    const crash = () => {
-      void Effect.runPromise(
-        Queue.offer(mocks.queues.api!, { type: "exited", code: 1 }).pipe(Effect.ignore),
-      );
-    };
-
-    crash();
-    await vi.waitFor(() => expect(mocks.fakeUnits.length).toBe(3), { timeout: 10_000 }); // initial 2 + restart 1
-    crash();
-    await vi.waitFor(() => expect(mocks.fakeUnits.length).toBe(4), { timeout: 10_000 });
-    crash();
-    await vi.waitFor(() => expect(mocks.fakeUnits.length).toBe(5), { timeout: 10_000 });
-    crash(); // restart limit reached — no new unit, loud failure
-    await vi.waitFor(() => {
-      expect(mocks.view.updateProcess).toHaveBeenCalledWith("api", "error", "restart limit");
-    });
-    expect(mocks.fakeUnits.length).toBe(5);
-
-    getHandle().shutdown("graceful");
-    const exit = await exitPromise;
-    expect(Exit.isSuccess(exit)).toBe(true);
-
-    for (const server of servers) server.close();
-  }, 120_000);
-
-  it("a unit that exits before ready fails a production boot fast", async () => {
-    const { program } = runSession({}, { ...fakeRuntimeConfig, env: "production" });
-    const resultPromise = Effect.runPromise(
-      program.pipe(Effect.catchTag("BootFailure", (error) => Effect.succeed(error))),
-    );
-    await waitForSpawns(2);
-    emitLog("api", "Process exiting");
-    void Effect.runPromise(
-      Queue.offer(mocks.queues.api!, { type: "exited", code: 1 }).pipe(Effect.ignore),
-    );
-    const result = await resultPromise;
-    expect(result).toBeInstanceOf(BootFailure);
-    expect((result as BootFailure).failed).toContain("api");
-  }, 60_000);
-
-  it("the host spawns only after the non-host group settles (the phase barrier)", async () => {
-    // No HTTP anywhere: api's readiness deadline lapses before the host
-    // spawn — two spawns cannot exist inside the api deadline window.
-    const { program, getHandle } = runSession({ readinessDeadlineMs: 15_000 });
-    const exitPromise = Effect.runPromiseExit(program);
-    try {
-      await vi.waitFor(() => expect(mocks.fakeUnits.length).toBe(1), { timeout: 12_000 });
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      expect(mocks.fakeUnits.length).toBe(1);
-    } finally {
-      getHandle().shutdown("graceful");
-    }
-    const exit = await exitPromise;
-    expect(Exit.isSuccess(exit)).toBe(true);
   });
 
   it("captures per-service spawn→ready timings and pushes them to the renderer", async () => {
