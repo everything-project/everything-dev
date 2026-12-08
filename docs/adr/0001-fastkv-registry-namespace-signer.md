@@ -1,7 +1,7 @@
 # ADR 0001: FastKV registry namespaces are self-authenticating — publishes sign with the publisher's own NEAR key
 
 Date: 2026-09-01
-Status: Accepted
+Status: Accepted — amended 2026-12: the `bos key generate` decision below is superseded. The command was deleted (it printed the private key to stdout — a log-capture leak); `bos login --key` is the single publish-key minting path, exporting the scoped FCAK to the near-cli-rs keystore instead.
 
 ## Context
 

@@ -72,9 +72,9 @@ You don't need to wait for CI/CD to see changes in production. Publish your own 
 
 **Step-by-step:**
 
-1. Install near-cli-rs (v0.23.5) — only needed for account creation and `bos key generate`; `bos publish` signs transactions in-process via near-kit
+1. Install near-cli-rs (v0.23.5) — only needed for account creation; `bos publish` signs transactions in-process via near-kit
 2. Create a NEAR account via near-cli-rs (testnet or mainnet; named accounts can own subaccounts, implicit hex accounts cannot)
-3. `bos key generate` — generates a function-call key scoped to the FastKV registry contract; set the output as `NEAR_PRIVATE_KEY`
+3. `bos login` — one browser approval installs the session, the scoped deploy key, and the publish key the publish path signs with (a function-call key restricted to `__fastdata_kv`, allowance-capped, exported to the near-cli-rs keystore). Headless machines: `bos login --key` mints the same publish key without a browser — set `NEAR_PRIVATE_KEY` only where the keystore isn't readable (CI). `bos logout` revokes the session and removes the exported key.
 4. Update `bos.config.json`: set `account` to your NEAR account, add `"extends": "bos://<parent-account>/<parent-gateway>"`, keep `domain` as the parent gateway
 5. `bos publish --deploy` — builds workspaces, writes deterministic bundle URLs, publishes config to FastKV at `bos://<your-account>/<gateway>`
 6. Deploy to Railway (one-click template or `railway up`), set `BOS_ACCOUNT`, `BOS_GATEWAY` (same as parent), `BETTER_AUTH_SECRET` — the host fetches your config from FastKV and serves live
@@ -253,7 +253,7 @@ bos dev                # Restart
 
 **"Roll back a bad publish."** `bos rollback --previous` — republishes a verified FastKV snapshot without touching git; the manual path is `git checkout <ref> -- bos.app.ts` + `bos publish`.
 
-**"Deploy my own runtime under my own account."** NEAR account + `bos key generate` → `NEAR_PRIVATE_KEY`; authored config sets your `account` + `extends` the parent and keeps `domain` as the parent gateway; `bos publish --deploy`; run the image with `BOS_ACCOUNT` / `BOS_GATEWAY`.
+**"Deploy my own runtime under my own account."** NEAR account + `bos login` (headless: `bos login --key`); authored config sets your `account` + `extends` the parent and keeps `domain` as the parent gateway; `bos publish --deploy`; run the image with `BOS_ACCOUNT` / `BOS_GATEWAY`.
 
 ## What comes back when it refuses
 

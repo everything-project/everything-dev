@@ -54,7 +54,7 @@ The thin tag names `versions/<v>.json`, which carries the platform release manif
 3. Publishes are **skipped** when FastKV already holds an identical config (`isConfigAlreadyPublished`) — free no-op detection before spending gas.
 4. `waitForPublishedConfig` re-reads the registry until the published value matches (confirmation, ~120s timeout).
 
-Mint the scoped signing key with `bos key generate` (function-call key restricted to `__fastdata_kv` with an allowance — the allowance bounds leak damage).
+Mint the scoped signing key with `bos login --key` (function-call key restricted to `__fastdata_kv` with an allowance — the allowance bounds leak damage; exported to the near-cli-rs keystore, never printed).
 
 ## Reading / composing another runtime (bos registry use)
 
@@ -73,7 +73,7 @@ bos registry use v1.citynode.near/citynode.app --sections app.ui,plugins.apps
 
 - **Config "missing" after publishing with the wrong key** — the write landed under the signing account's namespace, not the config's `account`. Sign with the account named in the authored config.
 - **Editing the committed authored config URLs and expecting runtime changes** — the runtime source of truth is FastKV; the repo copy is the publish *input*.
-- **Expecting near-cli-rs for publish** — signing is in-process; near-cli-rs is only needed for `bos key generate` (interactive keychain) and account management.
+- **Expecting near-cli-rs for publish** — signing is in-process; near-cli-rs is only needed for account creation (the publish key comes from `bos login`)
 
 ## The tasks you will actually be given
 
@@ -87,7 +87,7 @@ bos registry use v1.citynode.near/citynode.app --sections app.ui,plugins.apps
 
 | word | do |
 |---|---|
-| read 404 / config "missing" right after publish | the write landed under the signer's namespace, not the config's `account` — sign with the account named in the authored config (`bos key generate` FCAK, or the wallet/delegate) |
+| read 404 / config "missing" right after publish | the write landed under the signer's namespace, not the config's `account` — sign with the account named in the authored config (the `bos login` publish key FCAK, or the wallet/delegate) |
 | publish errors before signing | preflight failed — key resolution or registry URL; check `NEAR_PRIVATE_KEY` / `BOS_NEAR_PRIVATE_KEY` / `~/.near-credentials/<network>/<account>.json` |
 | `waitForPublishedConfig` timeout | the read-back didn't match within ~120s — fetch the URL by hand; if `predecessor_id` is wrong, the wrong key signed |
 | relayer-signed publish invisible | a relayer signing its own tx writes to the *relayer's* namespace — there is no sign-on-behalf; use the publisher's FCAK or a NEP-366 delegate |
