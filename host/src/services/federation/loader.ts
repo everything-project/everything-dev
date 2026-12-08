@@ -74,7 +74,10 @@ export class FederationLoader extends Context.Service<
   {
     /** Open (or join) the composition session for one compose's desired
      * remote entry set — see `CompositionRuntime.ensureRemotes`. */
-    readonly ensureSession: (remotes: { name: string; entry: string }[]) => CompositionSession;
+    readonly ensureSession: (
+      remotes: { name: string; entry: string }[],
+      declared?: ReadonlySet<string>,
+    ) => CompositionSession;
     readonly verifyIntegrity: (params: {
       remoteName: string;
       remoteUrl?: string;
@@ -214,7 +217,7 @@ export class FederationLoader extends Context.Service<
       };
 
       return FederationLoader.of({
-        ensureSession: (remotes) => runtime.ensureRemotes(remotes),
+        ensureSession: (remotes, declared) => runtime.ensureRemotes(remotes, declared),
         verifyIntegrity,
         loadExpose,
         loadRouterModule,
