@@ -63,6 +63,8 @@ Key points:
 - Define error objects with `status` + `message` and pass via `.errors()`
 - Use `PluginErrors` from `every-plugin/errors` for standard UNAUTHORIZED/FORBIDDEN/NOT_FOUND/BAD_REQUEST
 
+**Schema systems:** Zod is the template default. `every-plugin/schema` exports `orpcSchema`, a bridge that lets Effect Schema definitions (`Schema.Struct`, custom `Schema.makeFilter` checks with `toJsonSchema`) serve as oRPC schemas — `plugins/registry` is written entirely this way. Pick one system per plugin and stay consistent.
+
 ## Step 2: Create the Service
 
 Plain TypeScript class with Effect error handling:

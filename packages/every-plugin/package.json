@@ -32,7 +32,8 @@
         "import": "./src/client.ts"
       },
       "types": "./dist/client.d.mts",
-      "import": "./dist/client.mjs"
+      "import": "./dist/client.mjs",
+      "require": "./dist/client.cjs"
     },
     "./identity": {
       "bun": {
@@ -252,7 +253,8 @@
         "import": "./src/dev/host.ts"
       },
       "types": "./dist/dev/host.d.mts",
-      "import": "./dist/dev/host.mjs"
+      "import": "./dist/dev/host.mjs",
+      "require": "./dist/dev/host.cjs"
     },
     "./dev-serve": {
       "bun": {
@@ -264,7 +266,8 @@
         "import": "./src/dev/serve.ts"
       },
       "types": "./dist/dev/serve.d.mts",
-      "import": "./dist/dev/serve.mjs"
+      "import": "./dist/dev/serve.mjs",
+      "require": "./dist/dev/serve.cjs"
     },
     "./dev-generation": {
       "bun": {
@@ -276,7 +279,8 @@
         "import": "./src/dev/generation.ts"
       },
       "types": "./dist/dev/generation.d.mts",
-      "import": "./dist/dev/generation.mjs"
+      "import": "./dist/dev/generation.mjs",
+      "require": "./dist/dev/generation.cjs"
     },
     "./package.json": "./package.json"
   },

@@ -1,9 +1,11 @@
 ---
 name: plugin-client
-description: Connect to and consume deployed everything.dev plugins from an external app, child project, or script. Use when creating API/auth clients, reading runtime config, authenticating with API keys or sessions, or calling plugin routes programmatically.
+description: Connect to and consume deployed everything.dev plugins from an external app, child project, or script — over HTTP RPC or in-process via createPluginRuntime. Use when creating API/auth clients, reading runtime config, authenticating with API keys or sessions, calling plugin routes programmatically, or loading a remote plugin module with the every-plugin runtime.
 metadata:
-  sources: "ui/src/lib/api.ts,ui/src/lib/auth.ts,ui/src/app.ts,everything-dev/src/ui/runtime.ts,everything-dev/src/types.ts,host/src/program.ts,host/src/services/auth.ts,packages/everything-dev/src/api/auth-middleware.ts"
+  sources: "ui/src/lib/api.ts,ui/src/lib/auth.ts,ui/src/app.ts,everything-dev/src/ui/runtime.ts,everything-dev/src/types.ts,host/src/program.ts,host/src/services/auth.ts,packages/everything-dev/src/api/auth-middleware.ts,packages/every-plugin/src/client.ts,packages/every-plugin/src/runtime/index.ts,packages/every-plugin/src/types.ts"
 ---
+
+> **Config form:** the authored config is `bos.app.ts` (canonical, preferred when both exist). A legacy `bos.config.json` is still supported for older children. Where this doc says `bos.config.json` for the *local authored file*, read "the authored config". The published artifact on FastKV keeps the key name `bos.config.json`.
 
 # Plugin Client — Consuming everything.dev APIs
 
@@ -80,7 +82,7 @@ oRPC's RPC protocol encodes the procedure path in the URL segment after the RPC 
 | Call | HTTP Request |
 |------|-------------|
 | `client.ping()` | `POST {hostUrl}/api/rpc/ping` |
-| `client.apps.listRegistryApps({ limit: 24 })` | `POST {hostUrl}/api/rpc/apps/listRegistryApps` |
+| `client.registry.listRegistryApps({ limit: 24 })` | `POST {hostUrl}/api/rpc/registry/listRegistryApps` |
 | `client.auth.getSession()` | `POST {hostUrl}/api/rpc/auth/getSession` |
 
 The host matches `/api/rpc/{pluginKey}/*` prefixes and dispatches to each plugin's `RPCHandler`. Base API procedures (not namespaced) go to the main API handler at `/api/rpc`.
@@ -92,7 +94,7 @@ Plugins are namespaced by their `bos.config.json` key. If the config has:
 ```json
 {
   "plugins": {
-    "apps": { "production": "https://..." },
+    "registry": { "production": "https://..." },
     "template": { "production": "https://..." }
   }
 }
@@ -102,7 +104,7 @@ Then the client surface is:
 
 ```ts
 client.ping();                      // base API
-client.apps.listRegistryApps();     // "apps" plugin
+client.registry.listRegistryApps(); // "registry" plugin (app discovery — not the FastKV config registry)
 client.template.someProcedure();    // "template" plugin
 client.auth.getSession();           // auth plugin (mounted at /api/rpc/auth)
 ```
@@ -120,7 +122,7 @@ const link = new RPCLink({
   origin: HOST,
   url: "/api/rpc",
   fetch: globalThis.fetch,
-  headers: { "x-api-key": "edk_xxxxxxxxxxxxxxx" },
+  headers: { "x-api-key": "api_xxxxxxxxxxxxxxx" },
 });
 ```
 
@@ -135,6 +137,66 @@ const link = new RPCLink({
 ```
 
 The host's session middleware resolves auth on every `/api/*` request by calling Better-Auth's `getContext()`, which reads session cookies and the `x-api-key` header. The resulting context (user, apiKey, organization) is forwarded into every plugin's oRPC handler.
+
+## Standalone Plugin Runtime (loading a remote plugin in-process)
+
+The `RPCLink` clients above call plugin routes over HTTP through a host. To run a plugin's actual behavior inside your own process — its `initialize` runs, its handlers execute locally, no host needed — install `every-plugin` and load the deployed bundle as a Module Federation remote:
+
+```ts
+import { createPluginRuntime } from "every-plugin";
+
+const runtime = createPluginRuntime({
+  registry: {
+    registry: { remote: "https://<host>/bundles/<account>/<gateway>/registry/" },
+  },
+  secrets: {
+    REGISTRY_DATABASE_URL: "pglite:.bos/db/registry-demo",
+  },
+});
+
+const { createClient, router, metadata } = await runtime.usePlugin("registry", {
+  variables: { registryNamespace: "apps" },
+  secrets: {},
+});
+
+const client = createClient();
+const { data } = await client.listRegistryApps({ limit: 24 });
+
+await runtime.shutdown(); // Layer finalizers release scoped resources (DB pools, caches)
+```
+
+- Bare directory URLs are normalized — `/remoteEntry.js` is appended automatically.
+- `secrets` maps the plugin's declared secret names to values; they hydrate into the config and re-validate against the plugin's schema (the same law the host applies).
+- `usePlugin` caches per `(pluginId, config)` — JSON-equal configs share one initialized instance.
+- `runtime.shutdown()` runs the plugin's Layer finalizers.
+
+### Typing a remote entry
+
+Module entries (`{ module: MyPlugin }`) infer types from the import. Remote entries can't — augment `RegisteredPlugins` with the binding shape, using the contract type downloaded from the deployed manifest (`plugin.manifest.json` → `contract.types.path`, SHA-256-verified):
+
+```ts
+import type { AnySchema } from "@orpc/contract";
+import type { ContractType } from "./types/contract";
+
+declare module "every-plugin" {
+  interface RegisteredPlugins {
+    registry: {
+      binding: {
+        contract: ContractType;
+        variables: AnySchema;
+        secrets: AnySchema;
+        context: AnySchema | undefined;
+      };
+    };
+  }
+}
+```
+
+The binding must structurally declare `{ contract, variables, secrets, context }` — otherwise `usePlugin`'s return type *is* the fix-it message (`❌ Plugin "registry" is not properly registered…`).
+
+### Composition caveat
+
+`createPlugin.withPlugins` composition happens host-side (phase-2 loading). A standalone runtime has no sibling plugins: a handler that calls `plugins.<sibling>.client(...)` — the registry plugin's relay routes call the auth plugin's `nearRelay` this way — fails at call time unless every sibling is also in the registry. Standalone consumers should stick to routes the plugin serves alone, or register the siblings with their own remote entries.
 
 ## In-Repo API Client
 
@@ -155,100 +217,20 @@ import { useApiClient, useOrpc } from "@/app";
 
 // In route components:
 const apiClient = useApiClient();
-const result = await apiClient.apps.listRegistryApps({ limit: 24 });
+const result = await apiClient.registry.listRegistryApps({ limit: 24 });
 
 // With TanStack Query utils:
 const orpc = useOrpc();
-const { data } = orpc.apps.listRegistryApps.useQuery({ limit: 24 });
+const { data } = orpc.registry.listRegistryApps.useQuery({ limit: 24 });
 ```
 
 `createApiClient` caches a singleton in the browser (when no SSR headers are passed). SSR builds a fresh client per request with forwarded cookies. See the `ui-integration` skill for route-level patterns, loaders, and error handling.
 
 ## Auth Client (Session-Based)
 
-The auth client uses Better-Auth with SIWN (NEAR wallet sign-in). The framework owns the construction (`everything-dev/ui/auth`) — one canonical instance, `authClient()` from `@/app`, also carried on the router context. Components read `useAuthClient()` from `@/app`:
+The auth client uses Better-Auth with SIWN (NEAR wallet sign-in). The framework owns the construction (`everything-dev/ui/auth`) — one canonical instance, `authClient()` from `@/app`, also carried on the router context; components read `useAuthClient()`. External clients never construct it — session-cookie auth for external callers is the `credentials: "include"` path under [Auth for External Clients](#auth-for-external-clients).
 
-```ts
-import { authClient } from "@/app";
-
-// Anywhere outside a component (helpers, plain modules):
-const authClientInstance = authClient();
-```
-
-```ts
-import { useAuthClient } from "@/app";
-
-// In route components:
-const authClient = useAuthClient();
-```
-
-### SIWN Configuration
-
-The auth client reads NEAR recipient config from `runtimeConfig.auth.variables.siwn`:
-
-```ts
-// runtimeConfig.auth.variables.siwn:
-const siwnConfig = {
-  recipient: "dev.everything.near",           // single network
-  // OR:
-  recipients: {
-    mainnet: "dev.everything.near",
-    testnet: "dev.testnet.near",
-  },
-}
-```
-
-The client resolves `mainnetRecipient` from `recipients.mainnet ?? recipient` and infers `networkId` from the runtime config or the recipient suffix.
-
-### Sign-In Flows
-
-```ts
-// NEAR wallet (SIWN)
-await authClient.signIn.siwn({ networkId: "mainnet" });
-
-// Email/password
-await authClient.signIn.email({ email, password });
-
-// Passkey
-await authClient.signIn.passkey();
-
-// Sign out
-await authClient.signOut();
-
-// Organization switching
-await authClient.organization.setActive({ organizationId: "org_123" });
-```
-
-### Session Query
-
-```ts
-import { sessionQueryOptions } from "@/app";
-
-// In a route loader (SSR-safe with initialData):
-const session = await queryClient.ensureQueryData(
-  sessionQueryOptions(authClient, context.session),
-);
-
-// In a component:
-const { data: currentSession } = useQuery(sessionQueryOptions(authClient));
-```
-
-Session query key is `["session"]` with 1-min stale time and 10-min GC time.
-
-### SSR Cookie Forwarding
-
-On the server, cookies can't be read from `window`. The framework's SSR router mint forwards request headers when it derives the request-scoped client (`authClient()` itself is browser-only — on the server it throws with that exact pointer):
-
-```ts
-// framework plumbing (router-server) — not app code:
-const authClient = authClientFromContext({
-  runtimeConfig,
-  headers: request.headers,    // forwards session cookies
-  cspNonce,
-});
-```
-
-Both API and auth clients use `credentials: "include"` unconditionally. The host's CORS allows any HTTPS origin in production (configurable via `CORS_ORIGIN`).
+In-repo SIWN recipient configuration, sign-in flows, session query options, and SSR cookie forwarding: see [auth-client](references/auth-client.md). Deeper auth wiring lives in the `api-and-auth` skill.
 
 ## API Key Auth
 
@@ -270,7 +252,7 @@ const { data, error } = await authClient.apiKey.create({
 });
 
 if (data) {
-  console.log(data.apiKey.key);   // "edk_xxxxxxxxx" — save this now
+  console.log(data.apiKey.key);   // "api_xxxxxxxxx" — save this now
 }
 ```
 
@@ -285,7 +267,7 @@ const link = new RPCLink({
   origin: HOST,
   url: "/api/rpc",
   fetch: globalThis.fetch,
-  headers: { "x-api-key": "edk_xxxxxxxxxxxxxxx" },
+  headers: { "x-api-key": "api_xxxxxxxxxxxxxxx" },
 });
 ```
 
@@ -293,7 +275,7 @@ Or with plain fetch to REST endpoints:
 
 ```ts
 const res = await fetch(`${HOST}/api/v1/registry/apps`, {
-  headers: { "x-api-key": "edk_xxxxxxxxxxxxxxx" },
+  headers: { "x-api-key": "api_xxxxxxxxxxxxxxx" },
 });
 ```
 
@@ -402,12 +384,12 @@ export type ApiContract = BaseApiContract & {
 };
 ```
 
-`ContractRouterClient<ApiContract>` turns this into a fully typed callable proxy — `apiClient.apps.listRegistryApps({ limit: 24 })` has complete input/output types.
+`ContractRouterClient<ApiContract>` turns this into a fully typed callable proxy — `apiClient.registry.listRegistryApps({ limit: 24 })` has complete input/output types.
 
 ### Regeneration Triggers
 
 Generated files are gitignored and auto-regenerated on:
-- `bun typecheck`
+- `bos typecheck`
 - `bos dev` / `bos build`
 - `bos plugin add` / `bos plugin remove`
 
@@ -447,7 +429,7 @@ bos init myapp.everything.dev \
   --plugins apps,template
 ```
 
-This writes `bos.config.json` with `extends`, scaffolds the project, and generates types. Afterward, `bun typecheck`, `bos dev`, and `bos build` regenerate types on demand.
+This writes `bos.config.json` with `extends`, scaffolds the project, and generates types. Afterward, `bos typecheck`, `bos dev`, and `bos build` regenerate types on demand.
 
 ### What Can Be Overridden
 
@@ -459,13 +441,15 @@ See the `extends-config` skill for deep merge semantics, per-environment extends
 
 - **Wrong header for API keys** — use `x-api-key`, not `Authorization: Bearer`. The `Authorization` header is only listed in CORS allowed headers for third-party integrations, not for everything.dev auth.
 - **Missing `credentials: "include"`** — session cookies won't be sent without it. Both `createApiClient` and `createAuthClient` set this automatically; external clients must set it manually.
-- **Not saving the API key secret** — `authClient.apiKey.create()` returns the full key string (`edk_...`) only once. Subsequent calls to `list` or `update` return only the prefix and metadata.
+- **Not saving the API key secret** — `authClient.apiKey.create()` returns the full key string (`api_...`) only once. Subsequent calls to `list` or `update` return only the prefix and metadata.
 - **Plugin key vs plugin name confusion** — the client namespace is the `bos.config.json` `plugins` key (e.g., `"apps"`), not the Module Federation `name` field. They often match but are not guaranteed to.
 - **Forgetting to regenerate types** — after adding/removing plugins in `bos.config.json`, run `bos types gen` or restart `bos dev`. Stale `api-types.gen.ts` will have missing or wrong namespace keys.
 
 ## The tasks you will actually be given
 
-**"Call a plugin route from a script"** — create a key in the UI under `/settings/api-keys` (the full `edk_...` secret is shown once — copy it), then use the external `RPCLink` + `x-api-key` snippet from the External / Standalone API Client section above. The procedure path is `POST {hostUrl}/api/rpc/{pluginKey}/{procedure}` — e.g. `client.registry.listRegistryApps({ limit: 24 })`.
+**"Call a plugin route from a script"** — create a key in the UI under `/settings/api-keys` (the full `api_...` secret is shown once — copy it), then use the external `RPCLink` + `x-api-key` snippet from the External / Standalone API Client section above. The procedure path is `POST {hostUrl}/api/rpc/{pluginKey}/{procedure}` — e.g. `client.registry.listRegistryApps({ limit: 24 })`.
+
+**"Load a remote plugin in-process from a script"** — `createPluginRuntime` with `{ remote: url }` registry entries (see the Standalone Plugin Runtime section). For typed clients, augment `RegisteredPlugins` with the contract type downloaded from the deployed manifest. No host and no authored config needed — but no sibling-plugin composition either.
 
 **"Wire a typed API call into a UI route"** — import `useApiClient` from `@/app`, call `apiClient.<pluginKey>.<procedure>()`. If the namespace key is missing in the types, the plugin was added/removed without regenerating: run `bos types gen` (or restart `pnpm run dev`), never hand-edit `ui/src/lib/api-types.gen.ts`.
 
@@ -475,7 +459,7 @@ See the `extends-config` skill for deep merge semantics, per-environment extends
 
 | Error word / shape you see | Meaning | Action |
 |---|---|---|
-| 401 `UNAUTHORIZED` "Authentication required" with `data: { hint: "Sign in or provide an API key" }` | no session cookie and no API key reached the middleware | sign in, or attach `x-api-key: edk_...` |
+| 401 `UNAUTHORIZED` "Authentication required" with `data: { hint: "Sign in or provide an API key" }` | no session cookie and no API key reached the middleware | sign in, or attach `x-api-key: api_...` |
 | 401 `UNAUTHORIZED` "API key required" with `data: { authType: "apiKey", hint: "Provide a valid API key via x-api-key header" }` | the route is `requireApiKey(...)`-protected and your key was absent — usually `Authorization: Bearer` was used instead | switch to the `x-api-key` header |
 | 403 `FORBIDDEN` "API key lacks permission: <resource>:<action>" with `data: { requiredPermissions, keyPermissions }` | the key's `permissions` map does not cover every required resource/action — partial matches are rejected | re-create (server-side) or update the key with the needed permissions |
 | 403 `FORBIDDEN` "Requires role: ..." / "Requires organization role: ..." | session role gate | sign in with an account holding the role; a key cannot satisfy these |

@@ -9,6 +9,7 @@ export {
   createPluginBaseConfig,
   type PluginBaseConfig,
   type PluginBaseConfigOptions,
+  pluginExternals,
 } from "./compose";
 export { DevGenerationPlugin } from "./dev-generation-plugin";
 export { FixMfDataUriPlugin } from "./fix-mf-data-uri-plugin";
