@@ -156,6 +156,7 @@ const runtime = createPluginRuntime({
 
 const { createClient, router, metadata } = await runtime.usePlugin("registry", {
   variables: { registryNamespace: "apps" },
+  secrets: {},
 });
 
 const client = createClient();
@@ -227,89 +228,9 @@ const { data } = orpc.registry.listRegistryApps.useQuery({ limit: 24 });
 
 ## Auth Client (Session-Based)
 
-The auth client uses Better-Auth with SIWN (NEAR wallet sign-in). The framework owns the construction (`everything-dev/ui/auth`) — one canonical instance, `authClient()` from `@/app`, also carried on the router context. Components read `useAuthClient()` from `@/app`:
+The auth client uses Better-Auth with SIWN (NEAR wallet sign-in). The framework owns the construction (`everything-dev/ui/auth`) — one canonical instance, `authClient()` from `@/app`, also carried on the router context; components read `useAuthClient()`. External clients never construct it — session-cookie auth for external callers is the `credentials: "include"` path under [Auth for External Clients](#auth-for-external-clients).
 
-```ts
-import { authClient } from "@/app";
-
-// Anywhere outside a component (helpers, plain modules):
-const authClientInstance = authClient();
-```
-
-```ts
-import { useAuthClient } from "@/app";
-
-// In route components:
-const authClient = useAuthClient();
-```
-
-### SIWN Configuration
-
-The auth client reads NEAR recipient config from `runtimeConfig.auth.variables.siwn`:
-
-```ts
-// runtimeConfig.auth.variables.siwn:
-const siwnConfig = {
-  recipient: "dev.everything.near",           // single network
-  // OR:
-  recipients: {
-    mainnet: "dev.everything.near",
-    testnet: "dev.testnet.near",
-  },
-}
-```
-
-The client resolves `mainnetRecipient` from `recipients.mainnet ?? recipient` and infers `networkId` from the runtime config or the recipient suffix.
-
-### Sign-In Flows
-
-```ts
-// NEAR wallet (SIWN)
-await authClient.signIn.siwn({ networkId: "mainnet" });
-
-// Email/password
-await authClient.signIn.email({ email, password });
-
-// Passkey
-await authClient.signIn.passkey();
-
-// Sign out
-await authClient.signOut();
-
-// Organization switching
-await authClient.organization.setActive({ organizationId: "org_123" });
-```
-
-### Session Query
-
-```ts
-import { sessionQueryOptions } from "@/app";
-
-// In a route loader (SSR-safe with initialData):
-const session = await queryClient.ensureQueryData(
-  sessionQueryOptions(authClient, context.session),
-);
-
-// In a component:
-const { data: currentSession } = useQuery(sessionQueryOptions(authClient));
-```
-
-Session query key is `["session"]` with 1-min stale time and 10-min GC time.
-
-### SSR Cookie Forwarding
-
-On the server, cookies can't be read from `window`. The framework's SSR router mint forwards request headers when it derives the request-scoped client (`authClient()` itself is browser-only — on the server it throws with that exact pointer):
-
-```ts
-// framework plumbing (router-server) — not app code:
-const authClient = authClientFromContext({
-  runtimeConfig,
-  headers: request.headers,    // forwards session cookies
-  cspNonce,
-});
-```
-
-Both API and auth clients use `credentials: "include"` unconditionally. The host's CORS allows any HTTPS origin in production (configurable via `CORS_ORIGIN`).
+In-repo SIWN recipient configuration, sign-in flows, session query options, and SSR cookie forwarding: see [auth-client](references/auth-client.md). Deeper auth wiring lives in the `api-and-auth` skill.
 
 ## API Key Auth
 
