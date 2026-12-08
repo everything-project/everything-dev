@@ -14,6 +14,7 @@
     "dev:api": "node --import tsx --conditions=development packages/everything-dev/src/cli.ts dev --ui remote",
     "dev:proxy": "node --import tsx --conditions=development packages/everything-dev/src/cli.ts dev --proxy",
     "build": "node --import tsx --conditions=development packages/everything-dev/src/cli.ts build",
+    "bench:build": "node scripts/bench-build-times.mjs",
     "deploy": "node --import tsx --conditions=development packages/everything-dev/src/cli.ts deploy",
     "infra:deploy": "cd infra && pnpm exec alchemy deploy",
     "infra:plan": "cd infra && pnpm exec alchemy plan",
