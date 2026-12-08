@@ -1,6 +1,6 @@
 import { Context, Data, Layer } from "effect";
 import { fetchJsonOrNull, fetchRaw } from "../../utils/http-client";
-import { keyPathOf, parseRuntimeRef, type RegistryKey } from "./keys";
+import { keyPathOf, parseRuntimeRef, type RegistryKey, RegistryRefError } from "./keys";
 
 /**
  * The registry transport — the one implementation of FastKV reads. Module is
@@ -169,8 +169,13 @@ async function listLatest(
   opts?: ReadOptions,
 ): Promise<RegistryListResult> {
   const ref = input.ref;
+  if (!ref && input.network === undefined) {
+    throw new RegistryRefError(
+      "list requires a ref or an explicit network — with neither, the namespace would silently resolve to mainnet",
+    );
+  }
   const accountId = ref ? parseRuntimeRef(ref).accountId : REGISTRY_NAMESPACE_MAINNET;
-  const network = input.network ?? (ref ? networkIdForAccount(accountId) : "mainnet");
+  const network = input.network ?? networkIdForAccount(accountId);
   const namespace = registryNamespaceForNetwork(network, opts?.registry);
   const base = registryBaseUrlForNetwork(network);
   const path = ref

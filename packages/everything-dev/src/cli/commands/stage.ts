@@ -21,7 +21,13 @@ export const stageRenderers: Record<string, ResultRenderer> = {
       console.log(`  ${colors.dim("Fly app:")} ${result.app}`);
     }
     if (result.generatedSecret) {
-      console.log(`  ${colors.dim("BETTER_AUTH_SECRET:")} ${result.generatedSecret}`);
+      if (process.stdout.isTTY) {
+        console.log(`  ${colors.dim("BETTER_AUTH_SECRET:")} ${result.generatedSecret}`);
+      } else {
+        console.log(
+          `  ${colors.dim("BETTER_AUTH_SECRET:")} generated and shipped in the stage's machine env (value suppressed on non-interactive stdout — pass --secret to pin your own)`,
+        );
+      }
       if (result.warning) console.log(colors.yellow(`  ⚠ ${result.warning}`));
     }
     console.log();

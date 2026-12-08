@@ -62,10 +62,15 @@ export function parseRuntimeRef(ref: RuntimeRef | string): RuntimeRefParts & { p
   if (!match?.[1] || !match[2]) {
     throw new RegistryRefError(`Invalid runtime ref: ${ref}`);
   }
-  const segments = match[2]
-    .split("/")
-    .filter(Boolean)
-    .map((segment) => decodeURIComponent(segment));
+  let segments: string[];
+  try {
+    segments = match[2]!
+      .split("/")
+      .filter(Boolean)
+      .map((segment) => decodeURIComponent(segment));
+  } catch {
+    throw new RegistryRefError(`Invalid runtime ref: ${ref}`);
+  }
   const [gatewayId, ...path] = segments;
   if (!gatewayId) {
     throw new RegistryRefError(`Invalid runtime ref: ${ref}`);

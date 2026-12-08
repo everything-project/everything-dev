@@ -142,6 +142,28 @@ async function loadRemoteTenantConfig(
   };
 }
 
+function isAbsentConfigError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("No config found for");
+}
+
+const REMOTE_CONFIG_ATTEMPTS = 3;
+const REMOTE_CONFIG_RETRY_DELAY_MS = 250;
+
+async function loadRemoteTenantConfigWithRetry(
+  bosUrl: string,
+  io?: ResolutionIo,
+): Promise<RemoteTenantConfig> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await loadRemoteTenantConfig(bosUrl, io);
+    } catch (error) {
+      if (attempt >= REMOTE_CONFIG_ATTEMPTS || isAbsentConfigError(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, REMOTE_CONFIG_RETRY_DELAY_MS * attempt));
+    }
+  }
+}
+
 function getRemoteConfigCached(bosUrl: string, io?: ResolutionIo) {
   const now = Date.now();
   pruneExpiredCacheEntries(remoteConfigCache, now);
@@ -151,7 +173,7 @@ function getRemoteConfigCached(bosUrl: string, io?: ResolutionIo) {
     return cached.value;
   }
 
-  const value = loadRemoteTenantConfig(bosUrl, io).catch((error) => {
+  const value = loadRemoteTenantConfigWithRetry(bosUrl, io).catch((error) => {
     remoteConfigCache.delete(bosUrl);
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes(`No config found for ${bosUrl}`)) {
