@@ -58,6 +58,7 @@
 (*   - real time: the 5s grace, 250ms kill polls, 200ms watchdog poll are  *)
 (*     nondeterministic steps; weak fairness stands in for the timers      *)
 (*   - pid reuse: children draw fresh identities from a bounded pool       *)
+(*     (three identities: two boot units plus one restart)                 *)
 (*   - restart backoff durations: a restart is a fresh spawn that spends   *)
 (*     the session's bounded restart budget                                *)
 (*   - production strictBoot (BootFailure at session.ts :715-720): dev     *)
@@ -81,7 +82,7 @@ EXTENDS Naturals
 CONSTANTS Units, MaxRestarts, RecordMode, DetachWatchers
 
 Sessions == {"s1", "s2"}
-Children == {"c1", "c2", "c3", "c4"}
+Children == {"c1", "c2", "c3"}
 None == "none"
 NoPort == 0
 
@@ -387,9 +388,6 @@ OrphanReaped_c2 ==
 OrphanReaped_c3 ==
   []( (own["c3"] \in Sessions /\ sess[own["c3"]] = "dead") => ( <> ( cst["c3"] = "dead" ) ) )
 
-OrphanReaped_c4 ==
-  []( (own["c4"] \in Sessions /\ sess[own["c4"]] = "dead") => ( <> ( cst["c4"] = "dead" ) ) )
-
 QuitCompletes_s1 == []( (sess["s1"] = "quitting") => ( <> ( sess["s1"] = "dead" ) ) )
 
 QuitCompletes_s2 == []( (sess["s2"] = "quitting") => ( <> ( sess["s2"] = "dead" ) ) )
@@ -400,7 +398,6 @@ Liveness ==
   /\ OrphanReaped_c1
   /\ OrphanReaped_c2
   /\ OrphanReaped_c3
-  /\ OrphanReaped_c4
   /\ QuitCompletes_s1
   /\ QuitCompletes_s2
 

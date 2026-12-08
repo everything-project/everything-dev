@@ -1,7 +1,7 @@
 {}
 {"action":"Begin","params":["s1"]}
-{"action":"Spawn","params":["s1","c1"],"state":{"cst":{"c1":"running","c2":"unspawned","c3":"unspawned","c4":"unspawned"}}}
-{"action":"Spawn","params":["s1","c2"],"state":{"cst":{"c1":"running","c2":"running","c3":"unspawned","c4":"unspawned"}}}
-{"action":"SessionCrash","params":["s1"],"state":{"cst":{"c1":"running","c2":"running","c3":"unspawned","c4":"unspawned"},"sess":{"s1":"dead","s2":"idle"}}}
-{"action":"WatchdogReap","params":["c1"],"state":{"cst":{"c1":"dead","c2":"running","c3":"unspawned","c4":"unspawned"}}}
-{"action":"WatchdogReap","params":["c2"],"state":{"cst":{"c1":"dead","c2":"dead","c3":"unspawned","c4":"unspawned"}}}
+{"action":"Spawn","params":["s1","c1"],"state":{"cst":{"c1":"running","c2":"unspawned","c3":"unspawned"}}}
+{"action":"Spawn","params":["s1","c2"],"state":{"cst":{"c1":"running","c2":"running","c3":"unspawned"}}}
+{"action":"SessionCrash","params":["s1"],"state":{"cst":{"c1":"running","c2":"running","c3":"unspawned"},"sess":{"s1":"dead","s2":"idle"}}}
+{"action":"WatchdogReap","params":["c1"],"state":{"cst":{"c1":"dead","c2":"running","c3":"unspawned"}}}
+{"action":"WatchdogReap","params":["c2"],"state":{"cst":{"c1":"dead","c2":"dead","c3":"unspawned"}}}
