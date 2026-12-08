@@ -93,6 +93,8 @@ Key rules:
 - `.output(eventIterator(Schema))` enables SSE streaming routes
 - `.errors(Errors)` enables typed error handling in generated clients
 
+**Schema systems:** the template uses Zod. `every-plugin/schema` exports `orpcSchema`, a bridge that lets Effect Schema definitions (`Schema.Struct`, custom `Schema.makeFilter` checks with `toJsonSchema`) serve as oRPC schemas — `plugins/registry` is written entirely this way. Pick one system per plugin and stay consistent.
+
 ## Step 3: Build Services (`src/service.ts`)
 
 Services are plain classes or functions, optionally using Effect:
@@ -296,6 +298,24 @@ The CLI updates the authored config (`bos.app.ts`) automatically when you run `b
 
 **Remote-only plugins:** The `development` key is optional. A plugin can be remote-only (just a `production` URL) — the host/API consume it via `pluginsClient` and HTTP, and types resolve from the deployed manifest. Plugin source does not need to live in the consuming repo. This is how plugins maintained in other repos are mounted.
 
+A plugin entry can also ship a `ui` remote — see [Plugin UI](#plugin-ui) below.
+
+### Adding plugins from sources (`bos plugin add`)
+
+The CLI writes the authored-config entry and regenerates types. The source is a switch, not an additive patch — a remote source replaces a conflicting local `development` ref:
+
+```bash
+bos plugin add local:plugins/your-plugin     # workspace in this repo
+bos plugin add <key>                         # compose from the extends chain (ADR 0058)
+bos plugin add https://cdn.example.com/<plugin>/remoteEntry.js   # remote URL → production entry
+bos plugin add <url-or-key> --as my-key --production https://…   # explicit key / production URL
+```
+
+- Local sources merge the plugin manifest's declared secret names into the entry.
+- `<key>` alone resolves the entry from a runtime in the extends chain; a plugin nothing declares requires an explicit `--source`.
+- The added entry must resolve — an unresolvable add rolls the authored config back.
+- On a composition save whose type regeneration fails, the command says so and asks for `bos types gen` + retry.
+
 ## Step 6: `bos.dev.ts`
 
 Dev server config for local development:
@@ -315,22 +335,19 @@ export default defineConfig({
 });
 ```
 
-## Step 7: Build Config (`rspack.config.js`)
+## Step 7: Build Config (optional)
+
+Most plugins ship **no bundler config at all** — `every-plugin build` / `every-plugin dev` compose the standard rspack stack (contract types, manifest emission, Module Federation build, MF data-URI fix, drizzle migrations) from `createPluginBaseConfig`. For real customization, ship an `rspack.config.js` starting from the factory:
 
 ```js
-const { createRspackConfig } = require("every-plugin/rspack");
+import { createPluginBaseConfig } from "every-plugin/build/rspack";
 
-module.exports = createRspackConfig({
-  name: "your-plugin",
-  exposes: {
-    ".": "./src/index.ts",
-    "./contract": "./src/contract.ts",
-  },
-  plugins: [],
+export default createPluginBaseConfig({
+  externals: ["pg", "@electric-sql/pglite"],
 });
 ```
 
-Key exports:
+A partial override can also ship as `build.config.ts`, which the CLI merges over the base config. Key Module Federation exports:
 - `"."` — the plugin entry point (`createPlugin` export)
 - `"./contract"` — the contract module (for type generation from remote plugins)
 
@@ -393,7 +410,60 @@ Use `createPlugin.withPlugins<PluginsClient>()` to get typed access to other plu
 
 ## Plugin UI
 
-Add a UI remote via the `ui` field in the authored config. Sidebar items are defined manually in `ui/src/components/layout/nav-items.ts`.
+A plugin can ship its own UI as a second Module Federation remote that the host grafts into the core route graph. References: `plugins/ai/ui`, `plugins/auth/ui`.
+
+### Layout
+
+```
+plugins/<key>/ui/
+├── src/
+│   ├── routes/                 # TanStack route tree, grafted into the host graph
+│   │   ├── __root.tsx          # createRootRouteWithContext<RouterContext>
+│   │   └── _authenticated/     # the `_`-segment names the mount
+│   ├── context.ts              # RouterContext extends RouterContextWithApi<ApiClient> from everything-dev/ui/types
+│   ├── components/             # shadcn components (own components.json)
+│   └── styles.css
+├── components.json
+├── postcss.config.mjs
+└── tsconfig.json               # separate project — `typecheck:ui` script
+```
+
+`every-plugin build` builds the API and UI remotes together.
+
+### Registering
+
+Declare the UI remote on the plugin's authored-config entry:
+
+```json
+{
+  "plugins": {
+    "your-plugin": {
+      "ui": { "name": "your-plugin-ui", "path": "plugins/your-plugin/ui" }
+    }
+  }
+}
+```
+
+### Mounts and route ownership (ADR 0008)
+
+The host owns the route graph. Plugin routes compose under a **mount** — a host-owned, pathless layout position named by the `_`-prefixed segment (`_authenticated` → the `authenticated` mount). The mount registry implements `public` (unguarded), `authenticated`, and `admin` (guarded); `org`/`team` are declared vocabulary but rejected at construction until they land. Guards attach host-side at construction, so a plugin route cannot escape its mount's gate.
+
+### Navigation
+
+Routes opt into the sidebar with `staticData.nav` — the nav manifest derives at construction from the composed routes:
+
+```ts
+export const Route = createFileRoute("/_authenticated/chat")({
+  staticData: {
+    nav: { label: "AI Chat", icon: "sparkles", order: 100 },
+  },
+  component: ChatPage,
+});
+```
+
+### Component exposure
+
+`plugins/<key>/ui/src/ui-exports.ts` publishes the plugin's shared UI primitives as the `./ui` subpath (ADR 0010) so other remotes can import them.
 
 ## Deploy
 
@@ -417,6 +487,8 @@ Builds the plugin, pins the deterministic image-native production URL into the p
 **"Add a DB-backed route."** Schema in `src/db/schema.ts` → `drizzle-kit generate` → inside `initialize`, build the repo with `buildScoped(RepoTag, RepoLive.pipe(Layer.provide(DatabaseLive(config.secrets.YOURPLUGIN_DATABASE_URL))))` → handler is `.effect(function* ...)` and does `yield* RepoTag`.
 
 **"Register and deploy a new plugin."** `bos plugin add local:plugins/your-plugin` (writes the authored config + regenerates types) → `pnpm run typecheck` → `bos plugin publish your-plugin` → restart the host.
+
+**"Compose a plugin maintained in another repo."** `bos plugin add <remote-url>` (writes the authored-config entry with `production`, regenerates types from the deployed manifest) — or `bos plugin add <key>` when a runtime in the extends chain already declares it (ADR 0058). `--as` overrides the key; a remote source replaces a conflicting local `development` ref (see [Adding plugins from sources](#adding-plugins-from-sources-bos-plugin-add)).
 
 **"Expose a service to the host, not just oRPC."** Set `servicesTag` on the plugin definition — handlers keep accessing it with `yield* Tag` as normal.
 

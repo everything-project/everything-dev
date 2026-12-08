@@ -7,6 +7,8 @@ metadata:
 
 # FastKV Registry — Efficient Read & Write
 
+> **Not the registry plugin.** This skill is about the FastKV *config registry* (`bos://` refs, `__fastdata_kv`). The **registry plugin** (`plugins/registry` — app discovery, metadata, and KV browsing routes under `/api/rpc/registry`) is a consumer of this registry, not its subject.
+
 ## The one law: namespace = transaction signer
 
 FastKV (`__fastdata_kv` on `dev.everything.near` mainnet / `dev.allthethings.testnet` testnet) has **no ACL** — anyone can write any key. Access control lives entirely in the **read indexing**: entries resolve at `/v0/latest/<contract>/<predecessor_id>/<key>`, where `predecessor_id` is the account that **signed** the write.
