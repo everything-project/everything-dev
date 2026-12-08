@@ -11,15 +11,18 @@ import {
 } from "../../src/services/deploy/version-manifest";
 import { installIntegrityFetchHook } from "../../src/services/federation/service";
 
-let cacheDir: string;
+let sandbox: string;
+const originalCwd = process.cwd();
 
 beforeEach(() => {
   clearRemoteVersionCache();
-  cacheDir = mkdtempSync(join(tmpdir(), "federation-integrity-"));
+  sandbox = mkdtempSync(join(tmpdir(), "federation-integrity-"));
+  process.chdir(sandbox);
 });
 
 afterEach(() => {
-  rmSync(cacheDir, { recursive: true, force: true });
+  process.chdir(originalCwd);
+  rmSync(sandbox, { recursive: true, force: true });
   vi.resetModules();
   vi.doUnmock("@module-federation/enhanced/runtime");
 });
@@ -114,7 +117,7 @@ describe("#642 revival — the integrity-in-pipeline gate", () => {
     tampered[`${base}${dir}/${chunkName}`] = "the parent republished this chunk";
     vi.stubGlobal("fetch", fixtureCdn(tampered));
     const { mf, captured } = hookHarness();
-    installIntegrityFetchHook(mf as never, registry, { cacheDir });
+    installIntegrityFetchHook(mf as never, registry);
     const handler = captured[0]!;
 
     const response = (await handler(`${base}${dir}/${chunkName}`)) as Response;
@@ -137,7 +140,7 @@ describe("#642 revival — the integrity-in-pipeline gate", () => {
       registry.register(url, integrity);
     }
     const { mf, captured } = hookHarness();
-    installIntegrityFetchHook(mf as never, registry, { cacheDir });
+    installIntegrityFetchHook(mf as never, registry);
     const handler = captured[0]!;
 
     vi.stubGlobal("fetch", fixtureCdn(objects()));
@@ -150,7 +153,7 @@ describe("#642 revival — the integrity-in-pipeline gate", () => {
   it("passes unregistered urls through untouched", async () => {
     const registry = new IntegrityRegistry();
     const { mf, captured } = hookHarness();
-    installIntegrityFetchHook(mf as never, registry, { cacheDir });
+    installIntegrityFetchHook(mf as never, registry);
     expect(await captured[0]!("https://unrelated.test/whatever.js")).toBeUndefined();
   });
 
@@ -166,7 +169,7 @@ describe("#642 revival — the integrity-in-pipeline gate", () => {
     });
     const { createPluginRuntime: wrapped } = await import("../../src/services/federation/service");
     const registry = new IntegrityRegistry();
-    wrapped({ registry: {}, secrets: {} } as never, { integrityRegistry: registry, cacheDir });
+    wrapped({ registry: {}, secrets: {} } as never, { integrityRegistry: registry });
     expect((mf as Record<string, unknown>).__everythingDevIntegrityHook).toBe(true);
     expect(captured.length).toBeGreaterThan(0);
     vi.doUnmock("@module-federation/enhanced/runtime");

@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { chdir } from "node:process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computeSriHash, IntegrityRegistry } from "../../src/services/deploy/integrity";
 import { installIntegrityFetchHook } from "../../src/services/federation/service";
@@ -30,10 +31,12 @@ function fakeMf() {
 }
 
 describe("installIntegrityFetchHook — integrity-mismatch cache fallback (ticket 09)", () => {
-  let cacheDir: string;
+  const originalCwd = process.cwd();
+  let sandbox: string;
 
   beforeEach(() => {
-    cacheDir = mkdtempSync(join(tmpdir(), "bos-integrity-fallback-"));
+    sandbox = mkdtempSync(join(tmpdir(), "bos-integrity-fallback-"));
+    chdir(sandbox);
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response(corruptedBytes, { status: 200 })) as unknown as typeof fetch,
@@ -42,14 +45,15 @@ describe("installIntegrityFetchHook — integrity-mismatch cache fallback (ticke
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    rmSync(cacheDir, { recursive: true, force: true });
+    chdir(originalCwd);
+    rmSync(sandbox, { recursive: true, force: true });
   });
 
   const url = "https://cdn.example.test/bundles/a.near/g.app/ui/remoteEntry.8f3a.js";
 
   async function primeCache(bytes: string) {
     const { writeBundleCache } = await import("../../src/services/registry/bundle-cache");
-    await writeBundleCache(url, new TextEncoder().encode(bytes), { cacheDir });
+    await writeBundleCache(url, new TextEncoder().encode(bytes));
   }
 
   it("serves last-known-good cached bytes when the origin serves an SRI mismatch", async () => {
@@ -57,7 +61,7 @@ describe("installIntegrityFetchHook — integrity-mismatch cache fallback (ticke
     const { mf, handler } = fakeMf();
     const registry = new IntegrityRegistry();
     registry.register(url, pin);
-    installIntegrityFetchHook(mf, registry, { cacheDir });
+    installIntegrityFetchHook(mf, registry);
 
     const response = await handler(url);
     expect(response).not.toBeNull();
@@ -70,7 +74,7 @@ describe("installIntegrityFetchHook — integrity-mismatch cache fallback (ticke
     const { mf, handler } = fakeMf();
     const registry = new IntegrityRegistry();
     registry.register(url, pin);
-    installIntegrityFetchHook(mf, registry, { cacheDir });
+    installIntegrityFetchHook(mf, registry);
 
     const response = await handler(url);
     expect(response!.status).toBe(500);
@@ -80,18 +84,18 @@ describe("installIntegrityFetchHook — integrity-mismatch cache fallback (ticke
     const { mf, handler } = fakeMf();
     const registry = new IntegrityRegistry();
     registry.register(url, pin);
-    installIntegrityFetchHook(mf, registry, { cacheDir });
+    installIntegrityFetchHook(mf, registry);
 
     await handler(url);
     const { readBundleCache } = await import("../../src/services/registry/bundle-cache");
-    expect(await readBundleCache(url, { cacheDir })).toBeNull();
+    expect(await readBundleCache(url)).toBeNull();
   });
 
   it("writes through on verified origin bytes", async () => {
     const { mf, handler } = fakeMf();
     const registry = new IntegrityRegistry();
     registry.register(url, pin);
-    installIntegrityFetchHook(mf, registry, { cacheDir });
+    installIntegrityFetchHook(mf, registry);
 
     vi.stubGlobal(
       "fetch",
@@ -101,13 +105,13 @@ describe("installIntegrityFetchHook — integrity-mismatch cache fallback (ticke
     expect(response!.status).toBe(200);
 
     const { readBundleCache } = await import("../../src/services/registry/bundle-cache");
-    const cached = await readBundleCache(url, { cacheDir });
+    const cached = await readBundleCache(url);
     expect(cached && new TextDecoder().decode(cached)).toBe(goodBytes);
   });
 
   it("unpinned URLs pass through untouched", async () => {
     const { mf, handler } = fakeMf();
-    installIntegrityFetchHook(mf, new IntegrityRegistry(), { cacheDir });
+    installIntegrityFetchHook(mf, new IntegrityRegistry());
     expect(handler(url)).toBeUndefined();
   });
 });
