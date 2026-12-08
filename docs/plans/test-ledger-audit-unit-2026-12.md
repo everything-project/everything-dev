@@ -158,7 +158,7 @@ spine); "mocks" = own-`src` `vi.mock`/`vi.spyOn` targets only.
 | version-manifest-deploy | — | KEEP | composes real manifest bodies |
 | version-manifest-resolve | — | KEEP | per-digest fetch-once cache claims are the unit's own |
 | version-observability | — | KEEP | split-brain classification sole coverage |
-| version-only-diff | — | KEEP | real git, real script, zero mocks |
+| version-only-diff | — | RETIRED | script removed 2026-12-08 (audit 102 R1): zero wiring — the shipped version-PR fast path is detect-changes.mjs's `changeset-release/` branch-name check; this row audited test quality, not wiring |
 | status-dist-tag | — | KEEP | pure semver/dist-tag helpers |
 | status-update-target | 6 own modules (spyOn) | CONFIRM | batch's only own-code spy user; no superseder named |
 | rollback-verify | — | KEEP | refusal/dedup behaviors the integration ok-path doesn't pin |
