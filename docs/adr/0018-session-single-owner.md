@@ -91,13 +91,16 @@ across two remotes owned pieces of one concern.
    subpaths (`everything-dev/ui/auth`, `db`, every-plugin's shared runtime)
    resolve built dists; `buildWorkspaceTargets` unconditionally staleness-checks
    and rebuilds the framework prerequisites (`every-plugin`, `everything-dev`,
-   `better-near-auth`) before any target. The train (`bun run build`,
-   `bun run deploy`) is the only supported build path; raw per-workspace builds
-   are unsupported.
+   `better-near-auth`) before any target. The train (`pnpm run build`,
+   `bos deploy`) is the only supported build path (amended 2026-12-08, audit
+   102 C1: the commands predate the pnpm migration as `bun run build` /
+   `bun run deploy`); raw per-workspace builds are unsupported.
 
-- `everything-dev/ui/api` remains per-remote-bundled for now (no cross-remote
-  invariant depends on it); the server-side auth middleware copies rest at
-  advisor-plan 007's convergence point pending the framework-export ticket.
+- `everything-dev/ui/api` remains per-remote-bundled (no cross-remote
+  invariant depends on it). Superseded 2026-12-08 (audit 102 C1): the
+  framework export shipped — `everything-dev/api` exports
+  `createAuthMiddleware` and the auth context types, and consumers import it;
+  any shared-plane move follows ADR 0070's precedent, not this bullet.
 - The plugin unit shape normalization (`src` → `api/src`, `plugin.dev.ts` →
   `bos.dev.ts`, per-unit authored descriptors) is ticketed as the
   plugin-shape slice of the 028 arc (issues 15/16; CI train consumption is
