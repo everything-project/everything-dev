@@ -278,21 +278,18 @@ Add a plugin entry:
       "name": "your-plugin",
       "development": "local:plugins/your-plugin",
       "production": "https://cdn.example.com/your-plugin/remoteEntry.js",
-      "ssr": "https://cdn.example.com/your-plugin/ssr/remoteEntry.js",
       "variables": {
         "baseUrl": "https://api.example.com",
         "timeout": 5000
       },
       "secrets": ["YOURPLUGIN_API_KEY"],
-      "routes": ["ui/src/routes/_layout/_authenticated/your-plugin/**"],
-      "shared": {
-        "react": { "version": "^19.0.0", "singleton": true },
-        "react-dom": { "version": "^19.0.0", "singleton": true }
-      }
+      "ui": { "name": "your-plugin-ui", "path": "plugins/your-plugin/ui" }
     }
   }
 }
 ```
+
+There is no `routes` list and no hand-declared `shared` map: mounts derive from the UI route files' `_`-prefixed segments (see [Plugin UI](#plugin-ui)), and shared singletons are wired by the build stack from the workspace catalog (`bos mf check` verifies them).
 
 The CLI updates the authored config (`bos.app.ts`) automatically when you run `bos plugin add` / `bos plugin remove`.
 
