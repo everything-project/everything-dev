@@ -407,6 +407,51 @@ describe("runDevSession process-death contract (real children)", () => {
     expect(Exit.isSuccess(exit)).toBe(true);
   }, 20_000);
 
+  it("a crashed unit's surviving group members are reaped before the replacement spawns", async () => {
+    const tmp = makeTmp();
+    process.env.BO_PID_REGISTRY_PATH = join(tmp, "pids.json");
+    const ports = await grabPorts();
+    const { handle, done } = startSession(tmp, ports, {
+      exit: (code) => exitCodes.push(code),
+    });
+
+    const entry = await awaitRegistryEntry();
+    const childPids = entry.childPids ?? [];
+    expect(childPids.length).toBe(2);
+    recordAll(childPids);
+
+    const unitPid = childPids[0];
+    const groupMembers = await groupMembersOf(unitPid);
+    const grandchild = groupMembers.find((pid) => pid !== unitPid);
+    expect(grandchild, "the fixture unit should have a watcher grandchild").toBeDefined();
+    recordAll([grandchild]);
+
+    process.kill(unitPid, "SIGKILL");
+
+    await vi.waitFor(
+      () => {
+        expect(isPidAlive(grandchild!)).toBe(false);
+      },
+      { timeout: 5000, interval: 100 },
+    );
+
+    await vi.waitFor(
+      async () => {
+        const next = readRegistry().find((e) => e.pid === process.pid);
+        const replacement = (next?.childPids ?? []).find(
+          (pid) => pid !== unitPid && isPidAlive(pid),
+        );
+        expect(replacement, "the session must spawn a replacement after the crash").toBeDefined();
+      },
+      { timeout: 15_000, interval: 100 },
+    );
+
+    handle().shutdown("graceful");
+    const exit = await done;
+    expect(Exit.isSuccess(exit)).toBe(true);
+    await expectAllDead([unitPid]);
+  }, 30_000);
+
   it("records replacement children: a crashed-and-restarted unit's pid replaces the old one in the registry", async () => {
     const tmp = makeTmp();
     const exitCodes: number[] = [];
