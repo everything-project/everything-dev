@@ -12,6 +12,7 @@ const CHECKS = [
   { trace: "dev-session-orphan.jsonl", spec: "DevSession.tla", hidden: 0 },
   { trace: "dev-session-graceful.jsonl", spec: "DevSession.tla", hidden: 2 },
   { trace: "snapshot-swap.jsonl", spec: "SnapshotSwap.tla", hidden: 2 },
+  { trace: "init-boot.jsonl", spec: "InitBoot.tla", hidden: 2, cfg: "InitBootNoSeed.cfg" },
 ];
 
 const only = process.argv[2];
@@ -25,7 +26,9 @@ for (const check of CHECKS) {
     failures += 1;
     continue;
   }
-  const args = ["conform", "-hidden", String(check.hidden), "-trace", tracePath, check.spec];
+  const args = ["conform", "-hidden", String(check.hidden)];
+  if (check.cfg) args.push("-config", join(specs, check.cfg));
+  args.push("-trace", tracePath, check.spec);
   console.log(
     `::group::everystate conform ${check.trace} → ${check.spec} (hidden ${check.hidden})`,
   );

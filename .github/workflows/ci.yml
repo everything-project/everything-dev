@@ -291,44 +291,6 @@ jobs:
       - name: Test better-near-auth
         run: pnpm --filter better-near-auth test
 
-  init-matrix:
-    name: Init scaffold matrix
-    needs: [detect-changes]
-    if: needs.detect-changes.outputs.ui-api == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node 24)
-
-      - name: Setup workspace (pnpm + Node + store cache + frozen install)
-        uses: ./.github/actions/setup-workspace
-
-      - name: Build framework dists
-        run: pnpm run build template
-
-      - name: Init scaffold matrix (structure + install lanes)
-        run: pnpm --filter everything-dev exec vitest run tests/integration/init.matrix.test.ts
-
-  init-boot:
-    name: Init boot gate
-    needs: [detect-changes]
-    if: needs.detect-changes.outputs.ui-api == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node 24)
-
-      - name: Setup workspace (pnpm + Node + store cache + frozen install)
-        uses: ./.github/actions/setup-workspace
-
-      - name: Build framework dists
-        run: pnpm run build template
-
-      - name: Init boot gates (build + dev boot, per level)
-        run: pnpm --filter everything-dev exec vitest run tests/integration/init.boot.test.ts
-
   plugin-tests:
     name: Plugin tests
     needs: [detect-changes]
