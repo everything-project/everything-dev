@@ -1,6 +1,6 @@
 # 0062 — Nodes and stages: the tenancy model
 
-Date: 2026-12-01. Status: accepted (implements the decision ticket [#1046](https://github.com/everything-project/everything-dev/issues/1046), the hosting amendment on [#1010](https://github.com/everything-project/everything-dev/issues/1010), and the deployment work of plan [078](../plans/078-silo-fly-spike.md)).
+Date: 2026-12-01. Status: accepted (implements the decision ticket [#1046](https://github.com/everything-project/everything-dev/issues/1046), the hosting amendment on [#1010](https://github.com/everything-project/everything-dev/issues/1010), and the deployment work of plan [078](../plans/078-silo-fly-spike.md); amended 2026-12-08 — the `BOS_STAGE_ROUTING` override was removed with zero recorded use: stage routing is auto-only, `fly-replay` when the host runs on Fly, a 302 elsewhere).
 
 ## Context
 

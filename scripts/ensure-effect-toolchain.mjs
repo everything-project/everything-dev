@@ -1,4 +1,9 @@
 #!/usr/bin/env node
+// Self-heals the Effect toolchain (vendored clone + patched tsc/oxlint).
+// Network repairs run only when invoked as prepare (--as-prepare, what
+// `pnpm run prepare` passes) — hooks pass no flag and refuse to clone so CI
+// never fetches silently. BOS_ENSURE_ALLOW_NETWORK=1 opts a hook-context run
+// into the same network repair.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";

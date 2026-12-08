@@ -79,16 +79,12 @@ describe("stageDirectiveFromBinding", () => {
 describe("stageRoutingMode", () => {
   it("prefers replay when the host runs on fly", () => {
     const previousApp = process.env.FLY_APP_NAME;
-    const previousRouting = process.env.BOS_STAGE_ROUTING;
     process.env.FLY_APP_NAME = "zone-host";
-    delete process.env.BOS_STAGE_ROUTING;
     try {
       expect(stageRoutingMode()).toBe("replay");
     } finally {
       if (previousApp === undefined) delete process.env.FLY_APP_NAME;
       else process.env.FLY_APP_NAME = previousApp;
-      if (previousRouting === undefined) delete process.env.BOS_STAGE_ROUTING;
-      else process.env.BOS_STAGE_ROUTING = previousRouting;
     }
   });
 });

@@ -11,11 +11,7 @@ export interface ResolvedStageRouting {
   readonly stageRouting?: StageRoutingDirective | undefined;
 }
 
-type StageRoutingMode = "replay" | "redirect" | "auto";
-
 export function stageRoutingMode(): "replay" | "redirect" {
-  const configured = (process.env.BOS_STAGE_ROUTING as StageRoutingMode | undefined)?.toLowerCase();
-  if (configured === "replay" || configured === "redirect") return configured;
   return process.env.FLY_APP_NAME || process.env.FLY_MACHINE_ID ? "replay" : "redirect";
 }
 
