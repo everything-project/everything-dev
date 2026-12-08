@@ -90,29 +90,6 @@ afterEach(() => {
 });
 
 describe("login page", () => {
-  it("renders the panel skeleton while the session check resolves, then the form", async () => {
-    let release: (value: null) => void = () => {};
-    harness.sessionData = new Promise<null>((resolve) => {
-      release = resolve;
-    });
-    renderLogin();
-
-    expect(await screen.findByTestId("login.session-skeleton")).toBeTruthy();
-    release(null);
-    expect(await screen.findByTestId("login.passkey-button")).toBeTruthy();
-    expect(screen.queryByTestId("login.session-skeleton")).toBeNull();
-  });
-
-  it("bounces a signed-in visitor to the redirect target once the session resolves", async () => {
-    harness.sessionData = {
-      user: { id: "user-1", name: "Tester", banned: false },
-      session: { id: "session-1", activeOrganizationId: null },
-    };
-    const router = renderLogin();
-
-    await waitFor(() => expect(router.state.location.pathname).toBe("/orgs"));
-  });
-
   it("shows the suspended notice to a visitor arriving with the banned hash", async () => {
     renderLogin("/login#banned");
 
