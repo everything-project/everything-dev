@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
 
 import { join } from "node:path";
 import { normalizePackageManifestsInTree } from "../packages/everything-dev/src/services/release/manifest-normalizer";
