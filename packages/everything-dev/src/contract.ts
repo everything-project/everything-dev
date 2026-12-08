@@ -39,6 +39,12 @@ export const DevOptionsSchema = z.object({
   authPort: z.number().optional(),
   pluginPortStart: z.number().optional(),
   interactive: z.boolean().optional(),
+  verbose: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Print boot timings after ready (phases, per-unit ready, total; also gates the bootstrap phase summary) — recorded in .bos/boot-metrics.json regardless",
+    ),
   logLevel: z
     .enum(["error", "warn", "info", "debug"])
     .optional()
@@ -58,6 +64,12 @@ export const DevResultSchema = z.object({
 export const StartOptionsSchema = z.object({
   port: z.number().optional(),
   interactive: z.boolean().optional(),
+  verbose: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Print boot timings after ready (phases, per-unit ready, total) — recorded in .bos/boot-metrics.json regardless",
+    ),
   account: z.string().optional().describe("New project NEAR account (auto-derived from extends)"),
 
   domain: z.string().optional(),

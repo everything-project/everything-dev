@@ -288,6 +288,14 @@ const ensure = async () => {
     removeContainers([name]);
     process.exit(1);
   }
+
+  spawnSync(
+    "docker",
+    ["cp", `${name}:/app/.bos/boot-metrics.json`, path.join(root, ".bos", "boot-metrics.json")],
+    {
+      stdio: "ignore",
+    },
+  );
   log(`production stack (${variant}) ready and detached at ${regressionEnv.baseUrl}`);
 };
 
