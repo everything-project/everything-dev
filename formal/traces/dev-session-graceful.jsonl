@@ -1,7 +1,7 @@
 {}
 {"action":"Begin","params":["s1"]}
-{"action":"Spawn","params":["s1","c1"],"state":{"cst":{"c1":"running","c2":"unspawned","c3":"unspawned","c4":"unspawned"}}}
-{"action":"Spawn","params":["s1","c2"],"state":{"cst":{"c1":"running","c2":"running","c3":"unspawned","c4":"unspawned"}}}
+{"action":"Spawn","params":["s1","c1"],"state":{"cst":{"c1":"running","c2":"unspawned","c3":"unspawned"}}}
+{"action":"Spawn","params":["s1","c2"],"state":{"cst":{"c1":"running","c2":"running","c3":"unspawned"}}}
 {"action":"MarkReady","params":["s1"],"state":{"sess":{"s1":"ready","s2":"idle"}}}
-{"action":"Quit","params":["s1"],"state":{"cst":{"c1":"running","c2":"running","c3":"unspawned","c4":"unspawned"},"sess":{"s1":"quitting","s2":"idle"}}}
-{"action":"FinishQuit","params":["s1"],"state":{"cst":{"c1":"dead","c2":"dead","c3":"unspawned","c4":"unspawned"},"sess":{"s1":"dead","s2":"idle"}}}
+{"action":"Quit","params":["s1"],"state":{"cst":{"c1":"running","c2":"running","c3":"unspawned"},"sess":{"s1":"quitting","s2":"idle"}}}
+{"action":"FinishQuit","params":["s1"],"state":{"cst":{"c1":"dead","c2":"dead","c3":"unspawned"},"sess":{"s1":"dead","s2":"idle"}}}
