@@ -355,16 +355,24 @@ export const runDevSession = (
 
         for (const port of ownedPorts) {
           const probe = yield* probePortBindable(port);
-          if (!probe.bindable) {
-            const owner = yield* ownerOfPort(port);
-            yield* Effect.logError(
-              `[Dev] Port ${port} still bound after teardown${
-                owner
-                  ? ` — pid ${owner.pid} (${owner.command})`
-                  : " — owner unknown (lsof unavailable)"
-              }`,
-            );
+          if (probe.bindable) continue;
+          const owner = yield* ownerOfPort(port);
+          if (owner && owner.pid > 1 && owner.pid !== process.pid) {
+            yield* Effect.sync(() => reapGroup(owner.pid));
+            if ((yield* probePortBindable(port)).bindable) {
+              yield* Effect.logWarning(
+                `[Dev] Port ${port} was still bound — reaped the surviving listener (pid ${owner.pid}, ${owner.command})`,
+              );
+              continue;
+            }
           }
+          yield* Effect.logError(
+            `[Dev] Port ${port} still bound after teardown${
+              owner
+                ? ` — pid ${owner.pid} (${owner.command})`
+                : " — owner unknown (lsof unavailable)"
+            }`,
+          );
         }
 
         yield* Effect.sync(() => {
@@ -540,6 +548,7 @@ export const runDevSession = (
               callbacks.onLog(pkg, event.line, event.stderr);
               return;
             }
+            if (handle.pid !== undefined && handle.pid > 1) reapGroup(handle.pid);
             if (!readyUnits.has(pkg)) {
               startFailures.push(pkg);
               exitedBeforeReady.add(pkg);
