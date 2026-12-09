@@ -42,10 +42,11 @@ critical vulnerabilities addressed within 14 days.
   secret is `true`; otherwise they post a warning. A timed-out or errored audit is reported
   as skipped.
 - **Effect toolchain in lockstep.** `@effect/tsgo`, `oxlint`, and `oxlint-tsgolint` are
-  version-locked and bumped together. On CI,
-  [scripts/ensure-effect-toolchain.mjs](scripts/ensure-effect-toolchain.mjs) refuses to fetch
-  the vendored Effect clone unless it runs as `prepare` (or with `BOS_ENSURE_ALLOW_NETWORK=1`);
-  a git hook cannot. See the "Effect DevTools" section of [AGENTS.md](AGENTS.md).
+  version-locked and bumped together. On CI and in git hooks,
+  [scripts/ensure-effect-toolchain.mjs](scripts/ensure-effect-toolchain.mjs) never fetches
+  the vendored Effect clone — `--verify` (the hook invocation) checks only; the repair
+  path exists solely in the default invocation that `pnpm run prepare` uses.
+  See the "Effect DevTools" section of [AGENTS.md](AGENTS.md).
 
 ## If a Dependency Is Compromised
 
