@@ -17,8 +17,8 @@ pre-push:
     catalog-mirror:
       run: node --import tsx scripts/check-catalog-mirror.ts
     typecheck:
-      run: node scripts/ensure-effect-toolchain.mjs && pnpm run typecheck
+      run: node scripts/ensure-effect-toolchain.mjs --verify && pnpm run typecheck
     effect-lint:
-      run: node scripts/ensure-effect-toolchain.mjs && pnpm run lint:effect
+      run: node scripts/ensure-effect-toolchain.mjs --verify && pnpm run lint:effect
     comment-budget:
       run: pnpm run lint:comments

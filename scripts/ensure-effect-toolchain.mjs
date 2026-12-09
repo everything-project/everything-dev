@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// Self-heals the Effect toolchain (vendored clone + patched tsc/oxlint).
-// Network repairs run only when invoked as prepare (--as-prepare, what
-// `pnpm run prepare` passes) — hooks pass no flag and refuse to clone so CI
-// never fetches silently. BOS_ENSURE_ALLOW_NETWORK=1 opts a hook-context run
-// into the same network repair.
+// Effect toolchain gate (vendored clone + patched tsc/oxlint). Default
+// invocation (prepare, bootstrap): check, then repair — clone and patch are
+// allowed. --verify (hooks): check only, fail loud with the bootstrap remedy;
+// the repair path is unreachable in this mode.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -122,13 +121,12 @@ const runPatchUnderLock = async () => {
   }
 };
 
-const ciMode = process.env.CI === "true" || process.env.BOS_CI === "1";
-const asPrepare =
-  process.argv.includes("--as-prepare") || process.env.BOS_ENSURE_ALLOW_NETWORK === "1";
-const CI_HOOK_REMEDY =
-  "hooks must not clone on a CI runner — the workflow that runs this checkout provisions the toolchain with `pnpm install --ignore-scripts` followed by `pnpm run prepare` (locally: `pnpm install && pnpm run prepare`)";
+const VERIFY_REMEDY =
+  "the toolchain is unhealthy — hooks verify only and never repair: run `pnpm install && pnpm run prepare`";
 const PREPARE_REMEDY = `the repair ran but the checkout is still unhealthy — check network access to ${EFFECT_REPO_URL} and the catalog.effect pin in pnpm-workspace.yaml, then re-run \`pnpm run prepare\``;
 const LOCAL_REMEDY = "pnpm install && pnpm run prepare";
+
+const verifyOnly = process.argv.includes("--verify");
 
 const initial = problems();
 if (initial.length === 0) process.exit(0);
@@ -138,17 +136,16 @@ if (installMissing) {
   fail(initial, LOCAL_REMEDY);
 }
 
-if (!ciMode || asPrepare) {
-  console.log(
-    `ensure-effect-toolchain: repairing ${initial.length} problem${initial.length === 1 ? "" : "s"}`,
-  );
+if (verifyOnly) {
+  fail(initial, VERIFY_REMEDY);
 }
+
+console.log(
+  `ensure-effect-toolchain: repairing ${initial.length} problem${initial.length === 1 ? "" : "s"}`,
+);
 
 const needsClone = initial.some((problem) => problem.startsWith("repos/effect"));
 if (needsClone) {
-  if (ciMode && !asPrepare) {
-    fail(initial, CI_HOOK_REMEDY);
-  }
   const pin = readEffectPin();
   if (pin === null) {
     fail(
@@ -183,4 +180,4 @@ if (remaining.length === 0) {
   console.log("ensure-effect-toolchain: repaired — vendored Effect present, oxlint/tsc patched");
   process.exit(0);
 }
-fail(remaining, asPrepare ? PREPARE_REMEDY : ciMode ? CI_HOOK_REMEDY : LOCAL_REMEDY);
+fail(remaining, PREPARE_REMEDY);

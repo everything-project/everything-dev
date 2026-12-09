@@ -773,12 +773,12 @@ The repo standardizes on the Effect v4 dev toolchain:
   and `new-promise` have no `-in-effect` variants in the preset, so turning them off
   removes even in-Effect coverage for those. Rules that are **errors** must be fixed in
   code, not suppressed.
-- **Toolchain self-heal** — `scripts/ensure-effect-toolchain.mjs` (called by `prepare`
-  with `--as-prepare`, and ahead of the pre-push typecheck and Effect lint) no-ops when
-  the vendored clone and the patch markers are healthy,
-  repairs locally otherwise — and on CI runners when invoked with the flag — and fails
-  loud with `pnpm install && pnpm run prepare` when a CI hook hits a network repair it
-  must refuse.
+- **Toolchain gate** — `scripts/ensure-effect-toolchain.mjs` no-ops when the vendored
+  clone and the patch markers are healthy. Two invocations, one stated permission:
+  the default (what `pnpm run prepare` runs) checks then repairs — clone and patch
+  allowed; `--verify` (what the pre-push typecheck and Effect lint hooks run) checks
+  only and fails loud with `pnpm install && pnpm run prepare` — the repair path is
+  unreachable in verify mode, so a hook can never fetch.
 - **CI** — because CI installs with `--ignore-scripts`, the `lint-and-typecheck` job
   runs `pnpm run prepare` explicitly before lint/typecheck.
 - **Lockstep** — `oxlint` and `oxlint-tsgolint` are version-locked to `@effect/tsgo`
