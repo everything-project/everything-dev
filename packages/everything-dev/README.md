@@ -33,6 +33,22 @@ npm run build
 bos dev
 ```
 
+## Quick Start
+
+### Standalone CLI
+
+The published package ships the `bos` CLI, usable without this repository:
+
+```bash
+pnpm --package=everything-dev@<version> dlx bos init
+```
+
+Standalone installs are gated in CI against npm, pnpm 10, and the workspace
+pnpm (`tests/integration/standalone-install.test.ts`). One rule keeps that
+matrix green: a runtime-required dependency must never also be declared as an
+optional peer — pnpm 10 skips the install of such dual declarations, which
+used to crash every CLI command before it started (#1435).
+
 ## Architecture
 
 ```

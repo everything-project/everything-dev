@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execa } from "execa";
@@ -6,38 +6,119 @@ import { afterAll, beforeAll, describe, it } from "vitest";
 import { getFrameworkTarballs } from "./framework-packages";
 
 const REPO_ROOT = join(import.meta.dirname, "../../../..");
+const OLDEST_PNPM = process.env.BOS_STANDALONE_PNPM ?? "10.24.0";
 
-// The gate #365 asked for: everything-dev packed exactly as npm consumers
-// receive it (no workspace overrides, no tarball rewrites) must install and
-// import standalone — rc.5–rc.8 failed here on a leaked `workspace:^` dep.
-describe.skipIf(process.env.CI !== "true")("standalone npm install gate", () => {
-  let projectDir: string;
+// The gate #365 asked for: the packed tarball must install and run exactly as
+// npm consumers receive it — rc.5–rc.8 leaked a workspace:^ dep, and rc.48
+// died under pnpm 10, which skips installs of optional peers (#1435).
+describe.skipIf(process.env.CI !== "true")("standalone install gates", () => {
+  let everythingDevTarball: string;
 
   beforeAll(async () => {
-    projectDir = mkdtempSync(join(tmpdir(), "bos-standalone-"));
+    everythingDevTarball = (await getFrameworkTarballs(REPO_ROOT))["everything-dev"];
+  }, 600_000);
+
+  function makeProject(prefix: string): string {
+    const dir = mkdtempSync(join(tmpdir(), prefix));
     writeFileSync(
-      join(projectDir, "package.json"),
+      join(dir, "package.json"),
       `${JSON.stringify({ name: "standalone-gate", private: true })}\n`,
     );
-  }, 180_000);
+    return dir;
+  }
 
-  afterAll(() => {
-    rmSync(projectDir, { recursive: true, force: true });
-  }, 120_000);
+  const bosBin = (projectDir: string) => join(projectDir, "node_modules", ".bin", "bos");
 
-  it("installs the packed everything-dev tarball in an empty project and imports", async () => {
-    const tarballs = await getFrameworkTarballs(REPO_ROOT);
+  describe("pnpm 10 — the installer that skips optional peers (#1435)", () => {
+    let projectDir: string;
 
-    await execa("pnpm", ["add", tarballs["everything-dev"]], { cwd: projectDir });
+    beforeAll(async () => {
+      projectDir = makeProject("bos-standalone-pnpm10-");
+      await execa("npx", ["-y", `pnpm@${OLDEST_PNPM}`, "add", everythingDevTarball], {
+        cwd: projectDir,
+      });
+    }, 600_000);
 
-    await execa(
-      "node",
-      [
-        "--input-type=module",
-        "--eval",
-        `import("everything-dev/ui/manifest").then((m) => { if (typeof m.constructTree !== "function") throw new Error("missing export"); })`,
-      ],
-      { cwd: projectDir },
-    );
-  }, 300_000);
+    afterAll(() => {
+      rmSync(projectDir, { recursive: true, force: true });
+    }, 120_000);
+
+    it("starts the CLI: bos init --help exits 0", async () => {
+      await execa(bosBin(projectDir), ["init", "--help"], { cwd: projectDir });
+    }, 120_000);
+
+    it("scaffolds a real project: bos init --no-install exits 0", async () => {
+      const childDir = mkdtempSync(join(tmpdir(), "bos-standalone-init-child-"));
+      try {
+        await execa(
+          bosBin(projectDir),
+          [
+            "init",
+            "--no-interactive",
+            "--no-install",
+            "--allow-unreleased-source",
+            "--source",
+            REPO_ROOT,
+            "--account",
+            "test.near",
+            "--domain",
+            "test.dev",
+            "--directory",
+            childDir,
+          ],
+          { cwd: projectDir },
+        );
+        if (!existsSync(join(childDir, "bos.app.ts"))) {
+          throw new Error(`bos init --no-install produced no bos.app.ts in ${childDir}`);
+        }
+      } finally {
+        rmSync(childDir, { recursive: true, force: true });
+      }
+    }, 600_000);
+  });
+
+  describe("npm", () => {
+    let projectDir: string;
+
+    beforeAll(async () => {
+      projectDir = makeProject("bos-standalone-npm-");
+      await execa("npm", ["install", "--ignore-scripts", everythingDevTarball], {
+        cwd: projectDir,
+      });
+    }, 600_000);
+
+    afterAll(() => {
+      rmSync(projectDir, { recursive: true, force: true });
+    }, 120_000);
+
+    it("starts the CLI: bos init --help exits 0", async () => {
+      await execa(bosBin(projectDir), ["init", "--help"], { cwd: projectDir });
+    }, 120_000);
+  });
+
+  describe("the workspace pnpm", () => {
+    let projectDir: string;
+
+    beforeAll(() => {
+      projectDir = makeProject("bos-standalone-");
+    }, 60_000);
+
+    afterAll(() => {
+      rmSync(projectDir, { recursive: true, force: true });
+    }, 120_000);
+
+    it("installs the packed everything-dev tarball in an empty project and imports", async () => {
+      await execa("pnpm", ["add", everythingDevTarball], { cwd: projectDir });
+
+      await execa(
+        "node",
+        [
+          "--input-type=module",
+          "--eval",
+          `import("everything-dev/ui/manifest").then((m) => { if (typeof m.constructTree !== "function") throw new Error("missing export"); })`,
+        ],
+        { cwd: projectDir },
+      );
+    }, 300_000);
+  });
 });

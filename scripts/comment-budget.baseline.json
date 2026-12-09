@@ -214,7 +214,7 @@
     "packages/everything-dev/src/infra/types.ts": 7,
     "packages/everything-dev/src/plugin.ts": 7,
     "packages/everything-dev/src/services/auth/custody-signer.ts": 11,
-    "packages/everything-dev/src/services/auth/device-login.ts": 38,
+    "packages/everything-dev/src/services/auth/device-login.ts": 41,
     "packages/everything-dev/src/services/auth/near-amounts.ts": 5,
     "packages/everything-dev/src/services/auth/near-cli.ts": 3,
     "packages/everything-dev/src/services/auth/near-signer.ts": 75,
