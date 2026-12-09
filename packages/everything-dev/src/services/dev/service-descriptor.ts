@@ -4,7 +4,11 @@ import path from "node:path";
 import { Context, Layer } from "effect";
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
 import { ensureGeneratedRspackConfig } from "every-plugin/build/rspack";
-import { ensureGeneratedUiRsbuildConfig, hasFolderFormUi } from "every-plugin/build/ui";
+import {
+  ensureGeneratedUiRsbuildConfig,
+  hasFolderFormUi,
+  uiDistDirFor,
+} from "every-plugin/build/ui";
 import { DEFAULT_HOST_PORT } from "../../infra/ports";
 import type { JsonObject, RuntimeConfig, SourceMode } from "../../types";
 
@@ -68,6 +72,7 @@ export interface ServiceDescriptor {
   uiPort?: number;
   /** Builder unit (#1212): a supervisor-sibling watcher — readiness is spawn-alive. */
   builder?: boolean;
+  oneshot?: boolean;
 }
 
 export class ServiceDescriptorMap extends Context.Service<
@@ -155,16 +160,8 @@ export interface StaticSlotCandidate {
   pluginId: string;
   localPath: string;
   uiPort?: number;
+  oneshot: boolean;
 }
-
-const envFilterMatch = (
-  filter: { all: boolean; keys: Set<string> } | null,
-  slotKey: string,
-  pluginId: string,
-): boolean => {
-  if (!filter) return false;
-  return filter.all || filter.keys.has(slotKey) || filter.keys.has(pluginId);
-};
 
 const isAuthMirrorUi = (runtimeConfig: RuntimeConfig): number | undefined => {
   const mirror = runtimeConfig.plugins?.auth;
@@ -176,11 +173,10 @@ const isAuthMirrorUi = (runtimeConfig: RuntimeConfig): number | undefined => {
   return mirror.ui?.port;
 };
 
-/** The static-slot plan (#1212): authored mode or the env gate; BOS_NO_WATCH keeps the legacy shape. */
+/** The static-slot plan: static by default; authored `mode: "full"` opts out. */
 export const staticSlotCandidates = (runtimeConfig: RuntimeConfig): StaticSlotCandidate[] => {
   if (runtimeConfig.env !== "development") return [];
-  if (process.env.BOS_NO_WATCH === "1") return [];
-  const filter = devStaticSlotFilter();
+  const oneshot = process.env.BOS_NO_WATCH === "1";
   const candidates: StaticSlotCandidate[] = [];
 
   const backendSlot = (
@@ -189,19 +185,20 @@ export const staticSlotCandidates = (runtimeConfig: RuntimeConfig): StaticSlotCa
       | {
           source: SourceMode;
           localPath?: string;
-          dev?: { mode?: "static" };
+          dev?: { mode?: "static" | "full" };
           uiPort?: number;
         }
       | undefined,
   ): void => {
     if (!entry || entry.source !== "local" || !entry.localPath) return;
-    const staticMode = entry.dev?.mode === "static";
-    if (!staticMode && !envFilterMatch(filter, slotKey, slotKey)) return;
+    // KEEP: authored opt-out outranks the env gate — the slot owner decides.
+    if (entry.dev?.mode === "full") return;
     candidates.push({
       slotKey,
       pluginId: slotKey,
       localPath: entry.localPath,
       uiPort: entry.uiPort,
+      oneshot,
     });
   };
 
@@ -218,16 +215,14 @@ export const staticSlotCandidates = (runtimeConfig: RuntimeConfig): StaticSlotCa
     if (isAuthMirrorPluginEntry(runtimeConfig.auth, pluginId, pluginConfig)) continue;
     if (pluginConfig.contractUrl) continue;
     const slotKey = `plugin:${pluginId}`;
-    const staticMode = pluginConfig.dev?.mode === "static";
-    if (!staticMode && !envFilterMatch(filter, slotKey, pluginId)) continue;
+    if (pluginConfig.dev?.mode === "full") continue;
     // KEEP: same cwd-based check as the builder-ui minting — planner and boot must agree.
     const uiPort = hasFolderFormUi(pluginConfig.localPath) ? pluginConfig.ui?.port : undefined;
-    candidates.push({ slotKey, pluginId, localPath: pluginConfig.localPath, uiPort });
+    candidates.push({ slotKey, pluginId, localPath: pluginConfig.localPath, uiPort, oneshot });
   }
   return candidates;
 };
 
-/** Reshape the slot to the thin static-server spawn — no tsx, no serve-module graph. */
 const applyDevStaticSlot = (descriptor: ServiceDescriptor): boolean => {
   if (descriptor.source !== "local" || !descriptor.localPath || !descriptor.command) return false;
   const port = descriptor.port ?? descriptor.defaultPort;
@@ -241,6 +236,7 @@ const applyDevStaticSlot = (descriptor: ServiceDescriptor): boolean => {
     "--name",
     descriptor.name,
   ];
+  descriptor.readinessPath = "/health";
   descriptor.env = {
     ...descriptor.env,
     // KEEP: the boot's auth child-DB decision reads this handshake.
@@ -258,6 +254,17 @@ const staticBuilderDescriptors = (
   const localPath = descriptor.localPath!;
   const builders: ServiceDescriptor[] = [];
   const rspackConfig = ensureGeneratedRspackConfig(localPath);
+  const rspackArgs = candidate.oneshot
+    ? ["exec", "rspack", "build", ...(rspackConfig ? ["--config", rspackConfig] : [])]
+    : [
+        "exec",
+        "rspack",
+        "build",
+        "--watch",
+        "--mode",
+        "development",
+        ...(rspackConfig ? ["--config", rspackConfig] : []),
+      ];
   builders.push({
     key: `builder:${descriptor.key}`,
     source: "local",
@@ -268,37 +275,70 @@ const staticBuilderDescriptors = (
     port: 0,
     defaultPort: 0,
     builder: true,
+    oneshot: candidate.oneshot,
     command: "pnpm",
-    args: [
-      "exec",
-      "rspack",
-      "build",
-      "--watch",
-      "--mode",
-      "development",
-      ...(rspackConfig ? ["--config", rspackConfig] : []),
-    ],
+    args: rspackArgs,
     readinessPath: "/",
   });
   const uiPort = candidate.uiPort ?? descriptor.uiPort;
   if (uiPort !== undefined) {
     const uiConfig = ensureGeneratedUiRsbuildConfig(localPath);
     if (uiConfig) {
-      builders.push({
-        key: `builder-ui:${descriptor.key}`,
-        source: "local",
-        url: `http://localhost:${uiPort}`,
-        entry: "",
-        name: descriptor.name,
-        localPath,
-        port: uiPort,
-        defaultPort: uiPort,
-        builder: true,
-        command: "pnpm",
-        args: ["exec", "rsbuild", "dev", "--config", uiConfig],
-        env: { BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
-        readinessPath: "/",
-      });
+      if (candidate.oneshot) {
+        builders.push({
+          key: `builder-ui:${descriptor.key}`,
+          source: "local",
+          url: `http://localhost:${uiPort}`,
+          entry: "",
+          name: descriptor.name,
+          localPath,
+          port: 0,
+          defaultPort: 0,
+          builder: true,
+          oneshot: true,
+          command: "pnpm",
+          args: ["exec", "rsbuild", "build", "--config", uiConfig],
+          env: { BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
+          readinessPath: "/",
+        });
+        builders.push({
+          key: `ui-static:${descriptor.key}`,
+          source: "local",
+          url: `http://localhost:${uiPort}`,
+          entry: "",
+          name: descriptor.name,
+          localPath,
+          port: uiPort,
+          defaultPort: uiPort,
+          command: process.execPath,
+          args: [
+            staticServerBinFor(localPath),
+            "--dir",
+            uiDistDirFor(localPath),
+            "--port",
+            String(uiPort),
+            "--name",
+            descriptor.name,
+          ],
+          readinessPath: "/health",
+        });
+      } else {
+        builders.push({
+          key: `builder-ui:${descriptor.key}`,
+          source: "local",
+          url: `http://localhost:${uiPort}`,
+          entry: "",
+          name: descriptor.name,
+          localPath,
+          port: uiPort,
+          defaultPort: uiPort,
+          builder: true,
+          command: "pnpm",
+          args: ["exec", "rsbuild", "dev", "--config", uiConfig],
+          env: { BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
+          readinessPath: "/",
+        });
+      }
     }
   }
   return builders;

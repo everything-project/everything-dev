@@ -46,6 +46,7 @@ export const ATTACHMENT_FIELDS = [
   "connectSrc",
   "requires",
   "version",
+  "dev",
 ] as const;
 
 /**

@@ -334,6 +334,8 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
 
     const services = buildServiceDescriptorMapFromPlan(plan, { ssr, proxy });
 
+    plan.orchestrator.packages = [...services.keys()];
+
     const coherenceFailures = devUiCoherenceFailures(plan.runtimeConfig);
 
     const authDescriptor = authSeedUrl ? services.get("auth") : undefined;

@@ -584,6 +584,10 @@ export const runDevSession = (
               callbacks.onStatus(pkg, "error", "exited");
               return;
             }
+            if (services.get(pkg)?.oneshot && event.code === 0) {
+              callbacks.onLog(pkg, "build complete (one-shot)", false);
+              return;
+            }
             const attempts = restartAttempts.get(pkg) ?? 0;
             if (attempts >= MAX_UNIT_RESTARTS) {
               callbacks.onLog(

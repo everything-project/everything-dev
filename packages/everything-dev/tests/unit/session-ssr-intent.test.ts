@@ -209,6 +209,7 @@ describe("descriptor intent matrix (#1345 — remote core ui, local plugin ui)",
     expect(map.get("plugin:counter")?.env).toEqual({
       BOS_UI_PORT: "3011",
       BOS_UI_SSR_BUILD: "1",
+      BOS_DEV_STATIC: "1",
     });
     expect(map.get("host")?.env?.BOS_DEV_SSR_INTENT).toBe("1");
   });
@@ -220,6 +221,7 @@ describe("descriptor intent matrix (#1345 — remote core ui, local plugin ui)",
     expect(map.get("plugin:counter")?.env).toEqual({
       BOS_UI_PORT: "3011",
       BOS_UI_SSR_BUILD: "0",
+      BOS_DEV_STATIC: "1",
     });
     expect(map.get("host")?.env?.BOS_DEV_SSR_INTENT).toBe("0");
   });
