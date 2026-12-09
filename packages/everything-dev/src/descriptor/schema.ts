@@ -1,5 +1,6 @@
 import * as z from "zod";
 import {
+  DevModeConfigSchema,
   JsonObjectSchema,
   RemoteDigestSchema,
   SeedConfigSchema,
@@ -51,6 +52,7 @@ export const AttachmentRefSchema = DevelopmentRefSchema.extend({
       z.literal(false),
     ])
     .optional(),
+  dev: DevModeConfigSchema.optional(),
 });
 export type AttachmentRef = z.infer<typeof AttachmentRefSchema>;
 export type AttachmentInput = AttachmentRef;
@@ -82,6 +84,7 @@ export const ApiRefSchema = DevelopmentRefSchema.extend({
   routes: z.array(z.string()).optional(),
   shared: SharedDepMapSchema.optional(),
   requires: z.array(z.string()).optional(),
+  dev: DevModeConfigSchema.optional(),
 }).strict();
 export type ApiRef = z.infer<typeof ApiRefSchema>;
 export type ApiInput = ApiRef;

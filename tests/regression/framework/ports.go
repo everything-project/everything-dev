@@ -24,6 +24,7 @@ const (
 	blockNextBootAdopt    = 5970
 	blockSignalQuitInt    = 6000
 	blockBosKillAll       = 6100
+	blockStaticFleet      = 6200
 )
 
 // frameworkBlocks lists every block the suite may boot on; the survivor scan
@@ -40,6 +41,7 @@ var frameworkBlocks = []int{
 	blockNextBootAdopt,
 	blockSignalQuitInt,
 	blockBosKillAll,
+	blockStaticFleet,
 }
 
 // TestPortBlocksDisjoint fails if any two blocks' port ranges overlap — the

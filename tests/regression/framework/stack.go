@@ -71,9 +71,9 @@ type Stack struct {
 	// configDir is the cwd the CLI runs in (its config-resolution anchor and
 	// the registry entry's configDir). Full stacks: repoRoot. Confined
 	// stacks: the death-contract fixture dir.
-	configDir    string
-	basePort     int
-	wrappedPid   int
+	configDir  string
+	basePort   int
+	wrappedPid int
 
 	Ports     map[string]int
 	ChildPids []int
@@ -226,9 +226,17 @@ func buildDevCommand(t *testing.T, basePort int, registryPath string, interactiv
 // An optional configDir confines the stack to the death-contract fixture
 // (fake services); empty boots the full stack from the repo root.
 func StartStack(t *testing.T, basePort int, registryPath string, configDir ...string) *Stack {
+	return StartStackWithEnv(t, basePort, registryPath, nil, configDir...)
+}
+
+// StartStackWithEnv is StartStack with extra environment entries layered on
+// top of the standard invocation — the gate for mode flags under test
+// (BOS_DEV_STATIC fleet gates and the like).
+func StartStackWithEnv(t *testing.T, basePort int, registryPath string, extraEnv []string, configDir ...string) *Stack {
 	t.Helper()
 
 	cmd, logFile, repoRoot := buildDevCommand(t, basePort, registryPath, false, firstOrEmpty(configDir))
+	cmd.Env = append(cmd.Env, extraEnv...)
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
 
@@ -394,7 +402,8 @@ func (s *Stack) RunBosKill(extraArgs ...string) {
 	s.t.Logf("bos kill output: %s", tailString(string(out), 20))
 }
 
-func exitCodeOf(cmd *exec.Cmd, err error) int {	if err == nil {
+func exitCodeOf(cmd *exec.Cmd, err error) int {
+	if err == nil {
 		return 0
 	}
 	if exitErr, ok := err.(*exec.ExitError); ok {
