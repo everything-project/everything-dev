@@ -74,8 +74,20 @@ Execute in this order unless a plan's dependencies say otherwise.
 | [101](./101-effect-ui-readiness.md) | Effect UI readiness — the renderer evaluation, its residuals (pure-logic extraction, client error taxonomy, dead-dependency sweep), and the swap trigger; durable replacement for the lost `.scratch` ledger | P3 | ADR 0050 | DEFERRED (residuals independently pickable; the renderer evaluation reopened 2026-12-08 as exploratory #1421–#1424 — `@effect/ui` is snapshot-only by design and `@effect/ui-native` is the mobile path; no migration proceeds on that map's authority) |
 | [103](./103-shallow-mechanisms.md) | Shallow mechanisms — the dual-switch / env-permission audit (dual-switch merges, env-permission deepens, zero-setter removals); supersedes plan 102's K1/K2 verdicts | P2 | — | TODO — findings report; PR sequencing inside |
 | [104](./104-baseline-report-1105.md) | Baseline report — the #1105 phase-2 measured tables vs plan 062's baseline (dev boot anatomy cold/warm, start boot, build times, fleet 61 vs ≤26 bar, double-init) | P2 | — | DONE — report; feeds #1105 phase 3 |
+| [105](./105-services-phase-static-slot-ab.md) | Decide the dev services phase — the static-slot A/B with honest readiness (#1105 lead: the services waterfall owns 73–77% of warm boot; spawn is parallel, per-unit spawn→ready spreads 4.3–11.9s) | P1 | — | TODO |
+| [106](./106-dev-loop-clock-and-reload-anatomy.md) | De-quantize the churn clock (2s → 200ms) and attribute the post-#1170 adopt handoff — reload timing + rebuild→serving decomposition (#1105 lead: ~2s of the 3.4s loop) | P1 | — | TODO |
+| [107](./107-migrate-on-boot-hash-gate.md) | Measure migrate-on-boot, then gate the no-op run on journal completeness — timing line first, then skip the locked transaction when the journal holds the full local set (#1105 lead: migrate-on-boot per adopt reload) | P2 | 106 (soft) | TODO |
 
 Dependency notes:
+
+- **105 / 106 are independent** — different planes (boot vs edit→serving
+  loop); run in either order.
+- **107 reads 106's reload attribution** — the gate's adopt-path after-number
+  is plan 106's reload log line; boot-side numbers are self-sufficient, so
+  107 may start its measurement steps before 106 lands.
+- **105's verdict gates a follow-up** — if the static topology wins the A/B,
+  the default flip (descriptor default + ADR amendment) is its own plan;
+  107's double-init numbers should be re-recorded after any topology flip.
 
 - **059 before 060 and 062** — 059's timings are the baseline 060 reports against and
   062's acceptance bar is measured with. (059 landed 2026-11-29; the printed
@@ -104,6 +116,30 @@ Dependency notes:
   one-prompt contract and composition policy are 080's, unchanged. The
   `alchemy` catalog bump (beta.87 → beta.88, Effect `~4.1.7` lockstep) is a
   separate small decision the spike deliberately does not gate.
+
+### #1105 phase-3 lead verdicts (spawn gate, 2026-12-08)
+
+Ran before drafting plans 105–107: each lead was verified against latest main
+and the merged-PR window, per [the spawn gate](../agents/issue-tracker.md).
+
+- **Production-mode watcher bundles (#1077): LANDED — no plan.** PR #1091
+  (2026-11-30) passes `--mode development` on every dev watch spawn:
+  the every-plugin serve (`packages/every-plugin/src/dev/serve.ts:172-173`),
+  the supervisor's builder units
+  (`service-descriptor.ts:277`, `session.ts:480`), and the host-path
+  watchers. #1105's table row is stale.
+- **Settle→build-done signal (#1103): LANDED — no plan.** PR #1170
+  (2026-12-01) arms the adopt from the builders' `dist/dev-generation.json`
+  ready marker (`every-plugin/dev-generation` contract, from #1109);
+  the 3s settle window is now the fallback for slots without a marker.
+  The dev-loop lead was re-aimed into plan 106 (the post-#1170 remainder:
+  clock quantization + reload attribution). #1105's table row is stale.
+- **rspack persistent cache: already default-on in development-mode builds**
+  (#677's `node_modules/.cache` observation); the stale-cache failure mode
+  after dependency upgrades is surfaced with its remedy in the SharedIdentity
+  refusal's dev hint (`packages/every-plugin/src/runtime/services/shared-identity.ts:58-61`).
+  Automatic cache invalidation on shared-dep changes is deferred — pick it up
+  only if a stale-cache incident recurs.
 
 Launch-readiness plans (2026-12-04, from the rc.46/rc.47 dogfooding cluster
 #1332–#1351; execute in numeric order unless a note says otherwise):
