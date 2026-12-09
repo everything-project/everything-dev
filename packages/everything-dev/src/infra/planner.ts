@@ -8,7 +8,11 @@ import {
   isFolderFormUiSource,
   isHostPathSlotUrl,
 } from "../services/dev/service-descriptor";
-import { staticSlotCandidates } from "../services/dev/static-slots";
+import {
+  planStaticSlots,
+  type StaticSlotPlan,
+  staticSlotEnvOf,
+} from "../services/dev/static-slots";
 import { loadPortState, savePortState } from "../services/infra";
 import type { RuntimeConfig } from "../types";
 import { shouldPersistPortState } from "./materializer";
@@ -234,6 +238,7 @@ function allocateServices(
 export function buildServiceDescriptors(
   runtimeConfig: RuntimeConfig,
   resolvedPorts: ResolvedPorts,
+  staticSlots: StaticSlotPlan = planStaticSlots(runtimeConfig, staticSlotEnvOf()),
 ): ServiceDescriptorPlan[] {
   const descriptors: ServiceDescriptorPlan[] = [];
   // Assigned urls already carry host paths when gated (see the planInfra
@@ -333,37 +338,33 @@ export function buildServiceDescriptors(
     }
   }
 
-  appendStaticSlotBuilders(descriptors, runtimeConfig);
-
-  return descriptors;
+  return [...descriptors, ...staticSlotBuilderPlans(descriptors, staticSlots)];
 }
 
-function appendStaticSlotBuilders(
-  descriptors: ServiceDescriptorPlan[],
-  runtimeConfig: RuntimeConfig,
-): void {
-  for (const candidate of staticSlotCandidates(runtimeConfig)) {
-    const slot = descriptors.find((d) => d.key === candidate.slotKey && d.source === "local");
-    if (!slot) continue;
-    if (isHostPathSlotUrl(slot.url)) continue;
-    descriptors.push({
-      key: `builder:${candidate.slotKey}`,
+function staticSlotBuilderPlans(
+  served: readonly ServiceDescriptorPlan[],
+  plan: StaticSlotPlan,
+): ServiceDescriptorPlan[] {
+  return plan.slots.flatMap((slot): ServiceDescriptorPlan[] => {
+    const descriptor = served.find((d) => d.key === slot.slotKey && d.source === "local");
+    if (!descriptor || isHostPathSlotUrl(descriptor.url)) return [];
+    const backend: ServiceDescriptorPlan = {
+      key: `builder:${slot.slotKey}`,
       source: "local",
-      url: slot.url,
+      url: descriptor.url,
       port: undefined,
-      localPath: candidate.localPath,
-    });
-    const uiPort = candidate.uiPort;
-    if (uiPort !== undefined) {
-      descriptors.push({
-        key: `builder-ui:${candidate.slotKey}`,
-        source: "local",
-        url: `http://localhost:${uiPort}`,
-        port: uiPort,
-        localPath: candidate.localPath,
-      });
-    }
-  }
+      localPath: slot.localPath,
+    };
+    if (slot.uiPort === undefined) return [backend];
+    const ui: ServiceDescriptorPlan = {
+      key: `builder-ui:${slot.slotKey}`,
+      source: "local",
+      url: `http://localhost:${slot.uiPort}`,
+      port: slot.uiPort,
+      localPath: slot.localPath,
+    };
+    return [backend, ui];
+  });
 }
 
 export function buildLaunchSpec(
@@ -535,7 +536,11 @@ export function planInfra(input: InfraInput): Effect.Effect<InfraPlan, InfraErro
         : undefined,
     };
 
-    const serviceDescriptors = buildServiceDescriptors(assignedRuntimeConfig, resolvedPorts);
+    const serviceDescriptors = buildServiceDescriptors(
+      assignedRuntimeConfig,
+      resolvedPorts,
+      input.staticSlots,
+    );
 
     const launch = buildLaunchSpec(input.bosConfig, resolvedPorts);
     const envGenerated = buildEnvGenerated(resolvedPorts);

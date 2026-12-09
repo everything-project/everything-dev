@@ -1,16 +1,22 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { buildServiceDescriptors } from "../../src/infra/planner";
 import { buildServiceDescriptorMap } from "../../src/services/dev/service-descriptor";
-import { applyStaticSlotPlan, staticSlotCandidates } from "../../src/services/dev/static-slots";
+import {
+  planStaticSlots,
+  staticSlotEnvOf,
+  withStaticSlots,
+} from "../../src/services/dev/static-slots";
 import type { RuntimeConfig } from "../../src/types";
 
-const buildMapWithPlan = (root: string) => {
-  const map = buildServiceDescriptorMap(runtimeConfig(root));
-  applyStaticSlotPlan(map, runtimeConfig(root));
-  return map;
-};
+const applyStaticSlots = (root: string, config = runtimeConfig(root)) =>
+  withStaticSlots(buildServiceDescriptorMap(config), planStaticSlots(config, staticSlotEnvOf()), {
+    ssr: false,
+  });
+
+const buildMapWithPlan = (root: string) => applyStaticSlots(root).descriptors;
 
 const runtimeConfig = (root: string) =>
   ({
@@ -135,23 +141,23 @@ describe("BOS_DEV_STATIC slot gating (plan 069 phase 1)", () => {
     expect(map.get("ui")!.command).toBe("pnpm");
   });
 
-  it("a key matching only a derived builder unit warns — it enables no slot", () => {
-    const warnings: string[] = [];
-    const spy = vi.spyOn(console, "warn").mockImplementation((message: string) => {
-      warnings.push(message);
-    });
-    try {
-      process.env.BOS_DEV_STATIC = "api,builder:api";
-      const map = buildMapWithPlan(tmpRoot);
-      expect(map.get("api")!.command).toBe(process.execPath);
-      expect(map.has("builder:api")).toBe(true);
-      expect(
-        warnings.some((line) => line.includes('"builder:api" matched no local backend slot')),
-      ).toBe(true);
-      expect(warnings.some((line) => line.includes('"api" matched'))).toBe(false);
-    } finally {
-      spy.mockRestore();
-    }
+  it("a key matching only a derived builder unit is reported — it enables no slot", () => {
+    process.env.BOS_DEV_STATIC = "api,builder:api";
+    const { descriptors: map, unmatchedKeys } = applyStaticSlots(tmpRoot);
+    expect(map.get("api")!.command).toBe(process.execPath);
+    expect(map.has("builder:api")).toBe(true);
+    expect(unmatchedKeys).toEqual(["builder:api"]);
+  });
+
+  it("leaves the input map untouched — the application returns a new one", () => {
+    process.env.BOS_DEV_STATIC = "*";
+    const config = runtimeConfig(tmpRoot);
+    const built = buildServiceDescriptorMap(config);
+    const before = new Map(built);
+    applyStaticSlots(tmpRoot, config);
+    expect(built).toEqual(before);
+    expect(built.get("api")!.command).toBe("pnpm");
+    expect(built.has("builder:api")).toBe(false);
   });
 });
 
@@ -199,11 +205,54 @@ describe("builders re-parented onto the supervisor (#1212)", () => {
   });
 });
 
+describe("planStaticSlots", () => {
+  it("reads its gate from the injected env, not the process", () => {
+    const plan = planStaticSlots(runtimeConfig(tmpRoot), { devStatic: "votes", noWatch: false });
+    expect(plan.slots.map((slot) => slot.slotKey)).toEqual(["plugin:votes", "plugin:widget"]);
+    expect(plan.requestedKeys).toEqual(["votes"]);
+  });
+
+  it("plans nothing outside development, and still names the requested keys for the guard", () => {
+    const production = { ...runtimeConfig(tmpRoot), env: "production" } as RuntimeConfig;
+    const plan = planStaticSlots(production, { devStatic: "votes", noWatch: false });
+    expect(plan.slots).toEqual([]);
+    expect(plan.requestedKeys).toEqual(["votes"]);
+  });
+
+  it("one plan drives both consumers — the planner and the application agree on builder keys", () => {
+    const config = runtimeConfig(tmpRoot);
+    const plan = planStaticSlots(config, { devStatic: "*", noWatch: false });
+    const planned = buildServiceDescriptors(
+      config,
+      {
+        api: 3001,
+        auth: 3002,
+        plugins: { votes: { api: 3010 }, widget: { api: 3011 } },
+      },
+      plan,
+    )
+      .map((descriptor) => descriptor.key)
+      .filter((key) => key.startsWith("builder"));
+    const applied = [
+      ...withStaticSlots(buildServiceDescriptorMap(config), plan, {
+        ssr: false,
+      }).descriptors.keys(),
+    ].filter((key) => key.startsWith("builder"));
+    expect([...planned].sort()).toEqual([...applied].sort());
+    expect(applied).toEqual([
+      "builder:api",
+      "builder:auth",
+      "builder:plugin:votes",
+      "builder:plugin:widget",
+    ]);
+  });
+});
+
 describe("no-watch stacks keep the legacy shape", () => {
   it("BOS_NO_WATCH skips the reshape entirely", () => {
     process.env.BOS_DEV_STATIC = "*";
     process.env.BOS_NO_WATCH = "1";
-    expect(staticSlotCandidates(runtimeConfig(tmpRoot))).toEqual([]);
+    expect(planStaticSlots(runtimeConfig(tmpRoot), staticSlotEnvOf()).slots).toEqual([]);
     const map = buildMapWithPlan(tmpRoot);
     expect(map.get("api")!.command).toBe("pnpm");
     expect(map.has("builder:api")).toBe(false);
