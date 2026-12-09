@@ -95,7 +95,7 @@ export async function installWorkspace(opts: {
       extendsChain: [...refreshed.chain],
       runtimeConfig: refreshed.runtime,
       forceRouteTree: true,
-      runtimeMapStrict: true,
+      compositionMapStrict: true,
     });
   } catch (error) {
     types = "failed";

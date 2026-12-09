@@ -1,6 +1,6 @@
 import { deployRecordTsOf } from "./deploy-record";
 import { fetchRegistryKey } from "./fastkv";
-import { keyPathOf, MANIFEST_TAG_REL_KEY, runtimeRefOf } from "./keys";
+import { compositionRefOf, keyPathOf, MANIFEST_TAG_REL_KEY } from "./keys";
 
 export { MANIFEST_TAG_REL_KEY };
 
@@ -14,11 +14,11 @@ export function getVersionRelKey(version: string): string {
 }
 
 export function getManifestKey(accountId: string, gatewayId: string): string {
-  return keyPathOf({ kind: "manifest", ref: runtimeRefOf({ accountId, gatewayId }) });
+  return keyPathOf({ kind: "manifest", ref: compositionRefOf({ accountId, gatewayId }) });
 }
 
 export function getVersionKey(accountId: string, gatewayId: string, version: string): string {
-  return keyPathOf({ kind: "version", ref: runtimeRefOf({ accountId, gatewayId }), version });
+  return keyPathOf({ kind: "version", ref: compositionRefOf({ accountId, gatewayId }), version });
 }
 
 /** The per-deploy audit record's key — the timestamp is munged into a
@@ -30,7 +30,7 @@ export function deployAuditKeyOf(
 ): string {
   return keyPathOf({
     kind: "deployRecord",
-    ref: runtimeRefOf({ accountId, gatewayId }),
+    ref: compositionRefOf({ accountId, gatewayId }),
     ts: deployRecordTsOf(publishedAt),
   });
 }

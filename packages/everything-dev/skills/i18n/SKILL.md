@@ -1,6 +1,6 @@
 ---
 name: i18n
-description: The i18n seam — app-owned lingui catalogs, the AppI18nProvider mount in __root, the language selector affordance, and the `bos capability add i18n` recipe that verifies/scaffolds all of it. Use when translating UI surfaces, adding locales or message ids, fixing RUNTIME-012 / @lingui share-scope failures, or onboarding i18n on a child runtime.
+description: The i18n seam — app-owned lingui catalogs, the AppI18nProvider mount in __root, the language selector affordance, and the `bos capability add i18n` recipe that verifies/scaffolds all of it. Use when translating UI surfaces, adding locales or message ids, fixing RUNTIME-012 / @lingui share-scope failures, or onboarding i18n on a child composition.
 metadata:
   sources: "ui/src/i18n/catalogs.ts,ui/src/i18n/runtime.tsx,ui/src/i18n/catalogs.test.ts,ui/src/routes/__root.tsx,ui/src/components/layout/language-selector.tsx,packages/everything-dev/src/services/scaffold/upgrade-audit/checks/i18n-seam.ts,packages/everything-dev/src/services/scaffold/upgrade-audit/steps/migrate-i18n-seam.ts,packages/everything-dev/src/services/capability-recipes.ts,packages/everything-dev/src/ui/i18n.tsx"
 ---

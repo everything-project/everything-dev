@@ -45,7 +45,7 @@ import {
   RUNTIME_RELEASE,
   RUNTIME_SOURCES,
   UNRESOLVED_SOURCES,
-} from "@/lib/runtime-map.gen";
+} from "@/lib/composition-map.gen";
 import TanStackQueryDevtools from "../integrations/tanstack-query/devtools";
 
 export const Route = createRootRouteWithContext<RouterContext>()({
@@ -75,13 +75,13 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   head: ({ loaderData }) => {
     const runtimeConfig = loaderData?.runtimeConfig;
     const cspNonce = loaderData?.cspNonce;
-    const runtimeBasePath = runtimeConfig?.runtime?.runtimeBasePath ?? "/";
+    const compositionBasePath = runtimeConfig?.composition?.compositionBasePath ?? "/";
     const assetsUrl = runtimeConfig?.assetsUrl?.replace(/\/$/, "");
     const siteUrl = runtimeConfig?.hostUrl
-      ? `${runtimeConfig.hostUrl}${runtimeBasePath === "/" ? "" : runtimeBasePath}`
+      ? `${runtimeConfig.hostUrl}${compositionBasePath === "/" ? "" : compositionBasePath}`
       : "";
-    const title = runtimeConfig?.runtime?.title ?? runtimeConfig?.account ?? "";
-    const description = runtimeConfig?.runtime?.description ?? "";
+    const title = runtimeConfig?.composition?.title ?? runtimeConfig?.account ?? "";
+    const description = runtimeConfig?.composition?.description ?? "";
 
     const structuredData = {
       "@context": "https://schema.org",
@@ -224,7 +224,7 @@ function GlobalShell() {
   const { runtimeConfig } = Route.useRouteContext();
   const isNavigating = useRouterState({ select: (s) => s.status === "pending" });
   const [showBar, setShowBar] = useState(false);
-  const runtimeMap = {
+  const compositionMap = {
     env: RUNTIME_MAP_ENV,
     release: RUNTIME_RELEASE,
     extends: RUNTIME_EXTENDS,
@@ -248,7 +248,7 @@ function GlobalShell() {
 
   return (
     <TooltipProvider>
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
         {showBar && (
           <div className="fixed top-0 left-0 right-0 h-0.5 z-50 overflow-hidden pointer-events-none">
             <div className="h-full w-full bg-brand" />

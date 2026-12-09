@@ -1,6 +1,6 @@
 ---
 title: "09 · Publishing"
-description: How a runtime reaches its users — the on-chain registry, the deploy train, immutable artifacts, the release manifest, and how a child app ships without ever building an image.
+description: How a composition reaches its users — the on-chain registry, the deploy train, immutable artifacts, the release manifest, and how a child app ships without ever building an image.
 order: 90
 tags:
   - book

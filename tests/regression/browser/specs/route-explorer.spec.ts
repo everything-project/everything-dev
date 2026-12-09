@@ -7,23 +7,23 @@ import { collectErrors, expectNoHydrationFailure, waitForApp } from "../helpers/
 import { injectCookies } from "../helpers/seeded";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
-const RUNTIME_MAP_PATH = join(REPO_ROOT, ".bos", "generated", "runtime-map.json");
+const RUNTIME_MAP_PATH = join(REPO_ROOT, ".bos", "generated", "composition-map.json");
 const MODE = process.env.REGRESSION_MODE ?? "dev:ssr";
 
-interface RuntimeMapRoute {
+interface CompositionMapRoute {
   id: string;
   mount: string | null;
   type: string;
   fullPath: string | null;
 }
 
-interface RuntimeMap {
-  routes: RuntimeMapRoute[];
+interface CompositionMap {
+  routes: CompositionMapRoute[];
 }
 
 function composedRouteInventory(): {
-  visitable: RuntimeMapRoute[];
-  instanceBacked: RuntimeMapRoute[];
+  visitable: CompositionMapRoute[];
+  instanceBacked: CompositionMapRoute[];
 } {
   if (!existsSync(RUNTIME_MAP_PATH)) {
     try {
@@ -43,7 +43,7 @@ function composedRouteInventory(): {
       `the composed route inventory is missing after generation: ${RUNTIME_MAP_PATH}`,
     );
   }
-  const map = JSON.parse(readFileSync(RUNTIME_MAP_PATH, "utf8")) as RuntimeMap;
+  const map = JSON.parse(readFileSync(RUNTIME_MAP_PATH, "utf8")) as CompositionMap;
   const leaves = map.routes.filter(
     (route) => route.type === "route" && route.fullPath !== null && route.fullPath !== "",
   );
@@ -57,7 +57,7 @@ function composedRouteInventory(): {
 const { visitable, instanceBacked } = composedRouteInventory();
 
 const AUTHED_ONLY_MOUNTS = new Set(["admin", "authenticated"]);
-const isAuthedOnly = (route: RuntimeMapRoute) =>
+const isAuthedOnly = (route: CompositionMapRoute) =>
   route.mount !== null && AUTHED_ONLY_MOUNTS.has(route.mount);
 
 const authedOnlyRoutes = visitable.filter(isAuthedOnly);
@@ -84,10 +84,10 @@ const collectFailedRequests = (page: Page): string[] => {
   return failed;
 };
 
-const where = (route: RuntimeMapRoute, detail: string) =>
+const where = (route: CompositionMapRoute, detail: string) =>
   `[${MODE}] ${route.fullPath} (${route.id}, mount ${route.mount ?? "none"}): ${detail}`;
 
-async function expectRouteRenderedClean(page: Page, route: RuntimeMapRoute) {
+async function expectRouteRenderedClean(page: Page, route: CompositionMapRoute) {
   const pageErrors = collectErrors(page);
   const failedRequests = collectFailedRequests(page);
 
@@ -115,7 +115,7 @@ async function expectRouteRenderedClean(page: Page, route: RuntimeMapRoute) {
   expectNoHydrationFailure(pageErrors);
 }
 
-test.describe(`route explorer [${MODE}] — the composed surface, derived from the runtime map`, () => {
+test.describe(`route explorer [${MODE}] — the composed surface, derived from the composition map`, () => {
   test("the derived inventory accounts for every composed leaf route", async () => {
     await test
       .info()

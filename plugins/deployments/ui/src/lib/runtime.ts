@@ -6,7 +6,7 @@ export const useApiClient = useFrameworkApiClient<typeof apiContract>;
 
 interface RuntimeConfigLike {
   account?: string | undefined;
-  runtime?: { gatewayId?: string | undefined; title?: string | null | undefined } | undefined;
+  composition?: { gatewayId?: string | undefined; title?: string | null | undefined } | undefined;
 }
 
 export function getAccount(config?: RuntimeConfigLike): string {
@@ -20,10 +20,10 @@ export function getAccount(config?: RuntimeConfigLike): string {
 }
 
 export function getGatewayId(config?: RuntimeConfigLike): string | null {
-  if (config) return config.runtime?.gatewayId ?? null;
+  if (config) return config.composition?.gatewayId ?? null;
   if (typeof window === "undefined") return null;
   try {
-    return getRuntimeConfig().runtime?.gatewayId ?? null;
+    return getRuntimeConfig().composition?.gatewayId ?? null;
   } catch {
     return null;
   }
@@ -33,13 +33,13 @@ function fallbackAppName(): string {
   if (typeof window === "undefined") return "everything.dev";
   try {
     const runtime = getRuntimeConfig();
-    return runtime.runtime?.title ?? runtime.account ?? "everything.dev";
+    return runtime.composition?.title ?? runtime.account ?? "everything.dev";
   } catch {
     return "everything.dev";
   }
 }
 
 export function pageTitle(label: string, config?: RuntimeConfigLike): string {
-  const appName = config?.runtime?.title ?? config?.account ?? fallbackAppName();
+  const appName = config?.composition?.title ?? config?.account ?? fallbackAppName();
   return label ? `${label} · ${appName}` : appName;
 }

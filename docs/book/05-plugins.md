@@ -59,7 +59,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
 
 Three things to notice:
 
-- **`variables` and `secrets` are schemas.** Values come from the runtime's config
+- **`variables` and `secrets` are schemas.** Values come from the composition's config
   and environment; a missing or malformed one fails at boot with a named error.
 - **`initialize` returns a Layer.** The runtime builds it in the plugin's lifecycle
   scope, so scoped resources — database pools, publishers, background fibers — are
@@ -111,7 +111,7 @@ gives you. ([ADR 0033](../adr/0033-database-seam.md))
 ## Check it
 
 - `bos plugin list` — the plugins composed by this runtime, local and remote.
-- `.bos/generated/runtime-map.json` — each backend with its version and contract hash.
+- `.bos/generated/composition-map.json` — each backend with its version and contract hash.
 - `pnpm --filter <plugin> test` — the plugin's own suite.
 
 ## Further reading

@@ -44,7 +44,7 @@ import {
   serializePlatformManifest,
 } from "../../src/services/platform/manifest";
 import { manifestTagOf } from "../../src/services/platform/manifest-schema";
-import { parseRuntimeRef } from "../../src/services/registry/keys";
+import { parseCompositionRef } from "../../src/services/registry/keys";
 import { MANIFEST_TAG_REL_KEY } from "../../src/services/registry/pointer";
 import * as resolutionModule from "../../src/services/registry/resolution";
 import {
@@ -178,11 +178,11 @@ const upgradeSourceOptions: ExtendedRootSourceOptions = {
   fetchParent,
   seams: {
     async readManifestTag(ref) {
-      const { accountId, gatewayId } = parseRuntimeRef(ref);
+      const { accountId, gatewayId } = parseCompositionRef(ref);
       return (registry.get(`apps/${accountId}/${gatewayId}/manifest.json`) as unknown) ?? null;
     },
     async readVersionRecord(ref, release) {
-      const { accountId, gatewayId } = parseRuntimeRef(ref);
+      const { accountId, gatewayId } = parseCompositionRef(ref);
       const value = registry.get(`apps/${accountId}/${gatewayId}/versions/${release}.json`);
       return value === undefined ? null : JSON.stringify(value);
     },

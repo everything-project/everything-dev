@@ -6,13 +6,13 @@ import { Layer, ManagedRuntime } from "effect";
 import { HostingAdapter } from "everything-dev/hosting";
 import { dockerHostingAdapterLayer } from "everything-dev/hosting/docker";
 import {
+  compositionRefOf,
   DeployRecordSchema,
   deployRecordTsOf,
   keyPathOf,
   ManifestSchema,
   ManifestTagSchema,
   type RegistryHistoryEntry,
-  runtimeRefOf,
 } from "everything-dev/registry";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DatabaseLive } from "@/db/layer";
@@ -54,7 +54,7 @@ function removeContainer(name: string): void {
 
 const stateDir = mkdtempSync(join(tmpdir(), "bos-reconciler-e2e-"));
 
-const REF = runtimeRefOf({ accountId: ACCOUNT, gatewayId: GATEWAY });
+const REF = compositionRefOf({ accountId: ACCOUNT, gatewayId: GATEWAY });
 const IMAGE_REF = "nginx";
 const REGISTRY_URL = "https://kv.example.test/v0/latest/ns/ns/bos.config.json";
 

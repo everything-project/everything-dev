@@ -151,6 +151,18 @@ describe("round-trip", () => {
     const lock = lockfileOf({ account: ACCOUNT, gateway: GATEWAY, config });
     expect(() => parseLockfile(serializeLockfile({ ...lock, note: "hand-edited" }))).toThrow();
   });
+
+  it("reads the pre-rename `runtimeRef` field and normalizes it to `compositionRef`", () => {
+    const lock = lockfileOf({ account: ACCOUNT, gateway: GATEWAY, config });
+    const legacy = serializeLockfile(lock).replace(
+      `"compositionRef": "bos://${ACCOUNT}/${GATEWAY}"`,
+      `"runtimeRef": "bos://${ACCOUNT}/${GATEWAY}"`,
+    );
+    expect(legacy).toContain("runtimeRef");
+    const restored = parseLockfile(legacy);
+    expect(restored.compositionRef).toBe(lock.compositionRef);
+    expect(lockfilePointerDigest(restored)).toBe(lock.pointerDigest);
+  });
 });
 
 describe("writeLockfile — the producer seam (ADR 0042 ticket 02)", () => {

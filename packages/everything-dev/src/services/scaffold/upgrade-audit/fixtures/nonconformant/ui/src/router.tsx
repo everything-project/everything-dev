@@ -61,7 +61,7 @@ export function createRouter(opts: CreateRouterOptions) {
   const router = createTanStackRouter({
     routeTree,
     history,
-    basepath: opts.basepath ?? opts.context.runtimeConfig?.runtime?.runtimeBasePath ?? "/",
+    basepath: opts.basepath ?? opts.context.runtimeConfig?.runtime?.compositionBasePath ?? "/",
     context: {
       queryClient,
       runtimeConfig: opts.context.runtimeConfig,

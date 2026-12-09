@@ -7,8 +7,8 @@
  * same core-wins precedence the host's `constructTree` applies at runtime,
  * and emits:
  *
- *   .bos/generated/runtime-map.json   machine/human inventory
- *   ui/src/lib/runtime-map.gen.ts     typed REMOTE_ROUTES union + metadata
+ *   .bos/generated/composition-map.json   machine/human inventory
+ *   ui/src/lib/composition-map.gen.ts     typed REMOTE_ROUTES union + metadata
  *
  * This is a *static model* of composition: nav labels are runtime-only (they
  * live in route options, not manifests) and are reported as null.
@@ -27,7 +27,7 @@ import { Clock, Data, Effect } from "effect";
 import type { RouteTreeWideningResult } from "./route-tree-composed";
 import { widenRouteTreeWithComposedRoutes } from "./route-tree-composed";
 
-export class RuntimeMapError extends Data.TaggedError("RuntimeMapError")<{
+export class CompositionMapError extends Data.TaggedError("CompositionMapError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {
@@ -111,7 +111,7 @@ export interface ComposedRoute {
   nav: null;
 }
 
-export interface ComposedRuntimeMap {
+export interface ComposedCompositionMap {
   mounts: Array<{ id: string; declaredBy: string; recordId: string }>;
   routes: ComposedRoute[];
   declined: Array<{
@@ -213,9 +213,9 @@ function validateManifest(source: SourceDescriptor, manifest: PluginManifest): v
  * Static model of every-plugin's `constructTree` precedence: core ui first,
  * then sources by key; core wins route/mount claims, peer collisions throw.
  */
-export function composeRuntimeMap(
+export function composeCompositionMap(
   sources: Array<SourceDescriptor & { manifest: PluginManifest }>,
-): ComposedRuntimeMap {
+): ComposedCompositionMap {
   const ordered = [
     ...sources.filter((source) => source.key === CORE_UI_KEY),
     ...sources
@@ -225,7 +225,7 @@ export function composeRuntimeMap(
 
   const mounts = new Map<string, { key: string; recordId: string }>();
   const mountByLayoutId = new Map<string, string>();
-  const declined: ComposedRuntimeMap["declined"] = [];
+  const declined: ComposedCompositionMap["declined"] = [];
 
   for (const source of ordered) {
     for (const record of source.manifest.routes) {
@@ -506,7 +506,7 @@ function describeBackend(
   return null;
 }
 
-export interface RuntimeMapResult {
+export interface CompositionMapResult {
   routeCount: number;
   remoteCount: number;
   sourceCount: number;
@@ -558,7 +558,7 @@ export interface BackendRecord {
 
 /** The TS emission requires a local core ui workspace (`ui/src/lib/`); a
  * remote-only core ui skips it with a note. */
-function renderTypeScript(map: GeneratedRuntimeMap): string {
+function renderTypeScript(map: GeneratedCompositionMap): string {
   const remoteRoutes = map.routes
     .filter((route) => !route.core)
     .map((route) => ({
@@ -576,7 +576,7 @@ function renderTypeScript(map: GeneratedRuntimeMap): string {
 // Regenerate with \`bos types gen\` (or \`pnpm run types:gen\`). A static model of the
 // composed runtime: core ui wins route/mount claims; plugin routes are listed
 // below. Nav labels are runtime-only (route options, not manifests).
-// See docs/agents/runtime-map.md for the investigation workflows.
+// See docs/agents/composition-map.md for the investigation workflows.
 
 export const RUNTIME_MAP_GENERATED_AT = ${JSON.stringify(map.generatedAt)};
 export const RUNTIME_MAP_ENV = ${JSON.stringify(map.env)};
@@ -751,7 +751,7 @@ export interface RuntimeLockfileProvenance {
   drift: Array<{ key: string; kind: string; serving: string | null; frozen: string | null }>;
 }
 
-export interface GeneratedRuntimeMap {
+export interface GeneratedCompositionMap {
   generatedAt: string;
   env: string;
   release: string | null;
@@ -798,9 +798,9 @@ function lockfileProvenance(
   lockfile: CompositionLockfile | null | undefined,
   sources: Array<{ key: string; kind: string; digest?: string }>,
   backends: BackendRecord[],
-): GeneratedRuntimeMap["lockfile"] {
+): GeneratedCompositionMap["lockfile"] {
   if (!lockfile) return undefined;
-  const drift: NonNullable<GeneratedRuntimeMap["lockfile"]>["drift"] = [];
+  const drift: NonNullable<GeneratedCompositionMap["lockfile"]>["drift"] = [];
   const check = (key: string, kind: string, lockfileKey: string, serving?: string) => {
     const frozen = frozenDigestFor(lockfile, lockfileKey);
     if (frozen && serving && frozen !== serving) {
@@ -826,7 +826,7 @@ function lockfileProvenance(
   };
 }
 
-export const generateRuntimeMapEffect = Effect.fn("generateRuntimeMap")(function* (
+export const generateCompositionMapEffect = Effect.fn("generateCompositionMap")(function* (
   configDir: string,
   runtimeConfig: RuntimeConfig,
   opts?: {
@@ -836,7 +836,7 @@ export const generateRuntimeMapEffect = Effect.fn("generateRuntimeMap")(function
     extendsChain?: string[];
     lockfile?: CompositionLockfile | null;
   },
-): Effect.fn.Return<RuntimeMapResult | null, Error> {
+): Effect.fn.Return<CompositionMapResult | null, Error> {
   const allowUnresolved = envBool("BOS_MAP_ALLOW_UNRESOLVED");
   const unresolved: UnresolvedSource[] = [];
 
@@ -878,7 +878,7 @@ export const generateRuntimeMapEffect = Effect.fn("generateRuntimeMap")(function
             });
           }
         },
-        catch: (cause) => new RuntimeMapError({ message: String(cause) }),
+        catch: (cause) => new CompositionMapError({ message: String(cause) }),
       });
     }
   }
@@ -921,7 +921,7 @@ export const generateRuntimeMapEffect = Effect.fn("generateRuntimeMap")(function
       }
       return collected;
     },
-    catch: (cause) => new RuntimeMapError({ message: String(cause) }),
+    catch: (cause) => new CompositionMapError({ message: String(cause) }),
   });
 
   const content: ContentSourceRecord[] = [];
@@ -959,19 +959,19 @@ export const generateRuntimeMapEffect = Effect.fn("generateRuntimeMap")(function
   if (unresolved.length > 0 && !allowUnresolved) {
     for (const entry of unresolved) {
       yield* Effect.logError(
-        `[runtime-map] UNRESOLVED ${entry.key} (${entry.kind}): ${entry.reason}`,
+        `[composition-map] UNRESOLVED ${entry.key} (${entry.kind}): ${entry.reason}`,
       );
     }
     if (opts?.strict) {
       // the reasons ride in the error — the wire (e.g. the typesGen JSON)
       // only sees this message, never the console.error lines above
-      return yield* new RuntimeMapError({
-        message: `runtime map is incomplete — ${unresolved.map((entry) => `${entry.key} (${entry.kind}): ${entry.reason}`).join("; ")} — fix the source or set BOS_MAP_ALLOW_UNRESOLVED=1 for offline work`,
+      return yield* new CompositionMapError({
+        message: `composition map is incomplete — ${unresolved.map((entry) => `${entry.key} (${entry.kind}): ${entry.reason}`).join("; ")} — fix the source or set BOS_MAP_ALLOW_UNRESOLVED=1 for offline work`,
       });
     }
   }
 
-  const composed = composeRuntimeMap(sources);
+  const composed = composeCompositionMap(sources);
   const backendKeys = new Set(backends.map((backend) => backend.key));
   const declined = [...composed.declined];
   for (const backend of backends) {
@@ -991,7 +991,7 @@ export const generateRuntimeMapEffect = Effect.fn("generateRuntimeMap")(function
       });
     }
   }
-  const map: GeneratedRuntimeMap = {
+  const map: GeneratedCompositionMap = {
     generatedAt: isoNow(yield* Clock.currentTimeMillis),
     env: opts?.env ?? "unknown",
     release: opts?.release ?? null,
@@ -1020,7 +1020,7 @@ export const generateRuntimeMapEffect = Effect.fn("generateRuntimeMap")(function
     lockfile: lockfileProvenance(opts?.lockfile, sources, backends),
   };
 
-  const jsonPath = join(configDir, ".bos/generated/runtime-map.json");
+  const jsonPath = join(configDir, ".bos/generated/composition-map.json");
   mkdirSync(dirname(jsonPath), { recursive: true });
   writeFileSync(jsonPath, `${JSON.stringify(map, null, 2)}\n`);
 
@@ -1030,7 +1030,7 @@ export const generateRuntimeMapEffect = Effect.fn("generateRuntimeMap")(function
   const uiLocalPath = runtimeConfig.ui?.source === "local" ? runtimeConfig.ui.localPath : undefined;
   let widened: RouteTreeWideningResult | null = null;
   if (uiLocalPath && existsSync(join(uiLocalPath, "src"))) {
-    tsPath = join(uiLocalPath, "src/lib/runtime-map.gen.ts");
+    tsPath = join(uiLocalPath, "src/lib/composition-map.gen.ts");
     mkdirSync(dirname(tsPath), { recursive: true });
     writeFileSync(tsPath, renderTypeScript(map));
 
@@ -1045,27 +1045,27 @@ export const generateRuntimeMapEffect = Effect.fn("generateRuntimeMap")(function
       if (opts?.strict === true) {
         throw new Error(`route-tree widening: ${message}`);
       }
-      yield* Effect.logWarning(`[runtime-map] route-tree widening skipped: ${message}`);
+      yield* Effect.logWarning(`[composition-map] route-tree widening skipped: ${message}`);
     }
   }
 
   const remoteCount = map.routes.filter((route) => !route.core).length;
   const remoteBackends = backends.filter((backend) => backend.source === "remote").length;
   yield* Effect.log(
-    `[runtime-map] ${map.routes.length} routes (${remoteCount} remote) from ${sources.length} sources; ${backends.length} backends (${remoteBackends} remote)`,
+    `[composition-map] ${map.routes.length} routes (${remoteCount} remote) from ${sources.length} sources; ${backends.length} backends (${remoteBackends} remote)`,
   );
   for (const entry of unresolved) {
-    yield* Effect.logWarning(`[runtime-map] unresolved ${entry.key}: ${entry.reason}`);
+    yield* Effect.logWarning(`[composition-map] unresolved ${entry.key}: ${entry.reason}`);
   }
   if (map.lockfile && map.lockfile.drift.length > 0) {
     yield* Effect.logWarning(
-      `[runtime-map] composition lockfile drift — ${map.lockfile.drift
+      `[composition-map] composition lockfile drift — ${map.lockfile.drift
         .map((entry) => `${entry.key} (${entry.frozen} frozen, ${entry.serving} serving)`)
         .join("; ")} — run \`bos lock\` and commit the result`,
     );
   }
   yield* Effect.log(
-    `[runtime-map] wrote ${jsonPath}${tsPath ? ` + ${tsPath}` : " (no local core ui — ts emission skipped)"}`,
+    `[composition-map] wrote ${jsonPath}${tsPath ? ` + ${tsPath}` : " (no local core ui — ts emission skipped)"}`,
   );
 
   return {

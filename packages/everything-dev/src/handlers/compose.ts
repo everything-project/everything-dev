@@ -44,13 +44,13 @@ const readLockfile = (root: string): CompositionLockfile | null => {
   return parseLockfile(readFileSync(path, "utf8"));
 };
 
-const readRuntimeMap = (
+const readCompositionMap = (
   root: string,
 ): {
   routes: Array<{ path: string | null; owner: string; mount: string }>;
   declined: Array<{ owner: string; id: string; cause: string; detail: string }>;
 } | null => {
-  const path = join(root, ".bos", "generated", "runtime-map.json");
+  const path = join(root, ".bos", "generated", "composition-map.json");
   if (!existsSync(path)) return null;
   try {
     const map = JSON.parse(readFileSync(path, "utf8")) as {
@@ -197,7 +197,7 @@ export function registerCompose(builder: BosBuilder) {
         lock,
         lockPointerDigest: lock ? lockfilePointerDigest(lock) : null,
         version,
-        runtimeMap: readRuntimeMap(session.root),
+        compositionMap: readCompositionMap(session.root),
         health,
       });
       return {

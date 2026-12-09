@@ -236,7 +236,7 @@ bos secrets list                # names + set/missing/undeclared, never values
 bos secrets remove AI_API_KEY   # confirmation prompt (skip with --yes)
 ```
 
-The vault is per-deployment: rows go to whichever deployment answers at the credential's site, keyed by the authored config's runtime identity. Reserved names: `BOS_*` and `PORT` (the platform composes them into instance env). → plan 055 for the delivery model (reconciler assembles resolved values into `identityEnv`; ticket 13 swaps the KEK source).
+The vault is per-deployment: rows go to whichever deployment answers at the credential's site, keyed by the authored config's composition identity. Reserved names: `BOS_*` and `PORT` (the platform composes them into instance env). → plan 055 for the delivery model (reconciler assembles resolved values into `identityEnv`; ticket 13 swaps the KEK source).
 
 ## Plugins
 
@@ -303,7 +303,7 @@ bos types gen --dry-run           # preview without writing files
 bos types gen --remote-plugins auth,registry   # fetch contract types remotely
 ```
 
-Generated files: `api-types.gen.ts`, `auth-types.gen.ts` (ui, api, host), `plugins-types.gen.ts`, plus the **runtime map** — `.bos/generated/runtime-map.json` + `ui/src/lib/runtime-map.gen.ts` (the composition inventory: ui sources, backends incl. host/api/auth/plugins — remote ones carry the composed plugin version + contract hash — mounts, owned routes, shadowed claims). Route/service ownership questions ("who owns /settings?", "which auth-plugin version is composing?") are answered from the runtime map — see `docs/agents/runtime-map.md`; never by grepping `node_modules`. Uses `local:` sources in dev and production URLs in production mode.
+Generated files: `api-types.gen.ts`, `auth-types.gen.ts` (ui, api, host), `plugins-types.gen.ts`, plus the **composition map** — `.bos/generated/composition-map.json` + `ui/src/lib/composition-map.gen.ts` (the composition inventory: ui sources, backends incl. host/api/auth/plugins — remote ones carry the composed plugin version + contract hash — mounts, owned routes, shadowed claims). Route/service ownership questions ("who owns /settings?", "which auth-plugin version is composing?") are answered from the composition map — see `docs/agents/composition-map.md`; never by grepping `node_modules`. Uses `local:` sources in dev and production URLs in production mode.
 
 **Runtime-map degradation:** strict in `bos types gen` — an unresolvable remote manifest fails the run so typecheck catches upstream renames; dev/build/train boots warn and continue. `BOS_MAP_ALLOW_UNRESOLVED=1` forces offline tolerance; `BOS_MAP_FETCH_TIMEOUT_MS` tunes the fetch timeout.
 

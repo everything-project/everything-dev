@@ -43,7 +43,7 @@ import { type ConfirmLeg, confirmPublish, describeConfirmTimeout } from "../regi
 import { DeployRecordSchema } from "../registry/deploy-record";
 import { pointerDigest, remoteDigests } from "../registry/digest";
 import { fetchBosConfigFromFastKv, fetchConfigHistory } from "../registry/fastkv";
-import { keyPathOf, parseRuntimeRef, runtimeRefOf } from "../registry/keys";
+import { compositionRefOf, keyPathOf, parseCompositionRef } from "../registry/keys";
 import {
   deployAuditKeyOf,
   getVersionKey,
@@ -911,7 +911,7 @@ export async function runPublishTrain(
 
   const registryKey = keyPathOf({
     kind: "runtimeConfig",
-    ref: runtimeRefOf({ accountId: account, gatewayId: gateway }),
+    ref: compositionRefOf({ accountId: account, gatewayId: gateway }),
   });
   const publishedAt = new Date().toISOString();
   // version identity printed + returned for every deploy
@@ -937,7 +937,7 @@ export async function runPublishTrain(
   };
   const discoveryIndexKey = keyPathOf({
     kind: "discovery",
-    ref: runtimeRefOf({ accountId: account, gatewayId: gateway }),
+    ref: compositionRefOf({ accountId: account, gatewayId: gateway }),
   });
   registryEntries[discoveryIndexKey] = JSON.stringify({
     account,
@@ -1329,7 +1329,7 @@ export async function runPublishTrain(
           kind: "runtimeConfig",
           key: {
             kind: "runtimeConfig",
-            ref: runtimeRefOf({ accountId: account, gatewayId: gateway }),
+            ref: compositionRefOf({ accountId: account, gatewayId: gateway }),
           },
           expected: publishPayload,
         },
@@ -1344,7 +1344,7 @@ export async function runPublishTrain(
                 kind: "manifest" as const,
                 key: {
                   kind: "manifest" as const,
-                  ref: runtimeRefOf({ accountId: account, gatewayId: gateway }),
+                  ref: compositionRefOf({ accountId: account, gatewayId: gateway }),
                 },
                 expected: JSON.parse(platformManifest.tag.value) as unknown,
                 read: () => readManifestTag<unknown>(account, gateway, input.registry),
@@ -1353,7 +1353,7 @@ export async function runPublishTrain(
                 kind: "version" as const,
                 key: {
                   kind: "version" as const,
-                  ref: runtimeRefOf({ accountId: account, gatewayId: gateway }),
+                  ref: compositionRefOf({ accountId: account, gatewayId: gateway }),
                   version: platformManifest.manifest.frameworkVersion,
                 },
                 expected: JSON.parse(platformManifest.record.value) as unknown,
@@ -1384,7 +1384,7 @@ export async function runPublishTrain(
             : {}),
           read: (key) => deps.registry.fetchConfig(key.ref, input.registry),
           history: (key, limit) => {
-            const { accountId, gatewayId } = parseRuntimeRef(key.ref);
+            const { accountId, gatewayId } = parseCompositionRef(key.ref);
             return deps.registry.fetchHistory({
               accountId,
               gatewayId,

@@ -96,9 +96,9 @@ export function buildTenantUrl(
  */
 export function gatewayForAccount(
   accountId: string,
-  config: Pick<ClientRuntimeConfig, "networkId" | "runtime"> = getRuntimeConfig(),
+  config: Pick<ClientRuntimeConfig, "networkId" | "composition"> = getRuntimeConfig(),
 ): string | null {
-  const gatewayId = config.runtime?.gatewayId;
+  const gatewayId = config.composition?.gatewayId;
   if (!gatewayId) return null;
   const testnetAccount = accountId.trim().toLowerCase().endsWith(".testnet");
   return testnetAccount === (config.networkId === "testnet") ? gatewayId : null;

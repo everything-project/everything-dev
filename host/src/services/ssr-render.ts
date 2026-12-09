@@ -112,11 +112,11 @@ function buildClientConfigCached(
     MAX_CLIENT_CONFIG_CACHE_SIZE,
     Date.now(),
     () => {
-      const activeRuntime = resolveActiveRuntime(inputs.effectiveConfig, inputs.request);
+      const activeComposition = resolveActiveRuntime(inputs.effectiveConfig, inputs.request);
       return buildRuntimeClientConfig(
         inputs.effectiveConfig,
         inputs.request,
-        activeRuntime,
+        activeComposition,
         inputs.authAvailable,
         inputs.composePayload,
       );
@@ -180,7 +180,7 @@ export function createSsrRender(deps: SsrRenderDeps) {
     if (stageResponse) return stageResponse;
 
     if (!isSsrAvailable(effectiveConfig)) {
-      const activeRuntime = resolveActiveRuntime(effectiveConfig, request);
+      const activeComposition = resolveActiveRuntime(effectiveConfig, request);
       let composePayload: ComposePayload | undefined;
       try {
         composePayload = (
@@ -195,7 +195,7 @@ export function createSsrRender(deps: SsrRenderDeps) {
       const runtimeConfig = buildRuntimeClientConfig(
         effectiveConfig,
         request,
-        activeRuntime,
+        activeComposition,
         deps.plugins.auth !== null,
         composePayload,
       );
@@ -245,7 +245,7 @@ export function createSsrRender(deps: SsrRenderDeps) {
             : ctx.session
               ? { session: ctx.session, user: ctx.user }
               : null,
-        basepath: runtimeConfig.runtime?.runtimeBasePath,
+        basepath: runtimeConfig.composition?.compositionBasePath,
         runtimeConfig,
         apiClient: ssrApiClient,
         cspNonce: ctx.cspNonce,

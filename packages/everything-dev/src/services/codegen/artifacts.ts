@@ -15,7 +15,7 @@ import { readLockfileIfExists } from "../lockfile/schema";
 import type { BosEnv } from "../resolution/merge";
 import { openResolution } from "../resolution/session";
 import { type ContractBridgeStatus, syncApiContractBridge } from "./api-contract";
-import { generateRuntimeMapEffect } from "./runtime-map";
+import { generateCompositionMapEffect } from "./composition-map";
 import { emitUiFacadesEffect } from "./ui-facade";
 
 export class ArtifactGenError extends Schema.TaggedError<ArtifactGenError>()("ArtifactGenError", {
@@ -154,11 +154,11 @@ export interface GenerateCodeArtifactsOptions {
   extendsChain?: string[];
   runtimeConfig?: RuntimeConfig;
   forceRouteTree?: boolean;
-  /** Strict runtime-map degradation (#594): an unresolvable remote manifest
+  /** Strict composition-map degradation (#594): an unresolvable remote manifest
    * fails the run instead of shrinking the map. `bos types gen` sets this —
    * dev/build/train paths degrade to a warning (a flaky remote must not
    * block a boot). */
-  runtimeMapStrict?: boolean;
+  compositionMapStrict?: boolean;
 }
 
 export const generateCodeArtifactsEffect = Effect.fn("generateCodeArtifacts")(function* (
@@ -246,28 +246,30 @@ export const generateCodeArtifactsEffect = Effect.fn("generateCodeArtifacts")(fu
   const lockfile = yield* Effect.tryPromise(() => readLockfileIfExists(configDir)).pipe(
     Effect.catch(() => Effect.succeed(null)),
   );
-  yield* generateRuntimeMapEffect(configDir, runtimeConfig, {
-    strict: opts?.runtimeMapStrict === true,
+  yield* generateCompositionMapEffect(configDir, runtimeConfig, {
+    strict: opts?.compositionMapStrict === true,
     env,
     release: config.release ?? null,
     ...(opts?.extendsChain ? { extendsChain: opts.extendsChain } : {}),
     lockfile,
   }).pipe(
     Effect.catch((error) => {
-      if (opts?.runtimeMapStrict === true) {
-        return Effect.fail(new ArtifactGenError({ phase: "generate runtime map", cause: error }));
+      if (opts?.compositionMapStrict === true) {
+        return Effect.fail(
+          new ArtifactGenError({ phase: "generate composition map", cause: error }),
+        );
       }
       console.warn(
-        `[runtime-map] generation failed — continuing: ${error instanceof Error ? error.message : String(error)}`,
+        `[composition-map] generation failed — continuing: ${error instanceof Error ? error.message : String(error)}`,
       );
       return Effect.succeed(null);
     }),
   );
   const facades = yield* emitUiFacadesEffect(configDir, runtimeConfig, {
-    strict: opts?.runtimeMapStrict === true,
+    strict: opts?.compositionMapStrict === true,
   }).pipe(
     Effect.catch((error) => {
-      if (opts?.runtimeMapStrict === true) {
+      if (opts?.compositionMapStrict === true) {
         return Effect.fail(new ArtifactGenError({ phase: "emit ui facades", cause: error }));
       }
       console.warn(

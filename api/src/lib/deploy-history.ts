@@ -1,6 +1,7 @@
 import { Context, Data, Effect, Layer } from "effect";
 import { pointerDigest } from "everything-dev/digest";
 import {
+  compositionRefOf,
   type DeployRecord,
   DeployRecordSchema,
   deployRecordTsOf,
@@ -11,7 +12,6 @@ import {
   type RegistryHistoryEntry,
   type RegistryKey,
   registryClientShape,
-  runtimeRefOf,
 } from "everything-dev/registry";
 import { type DeployManifestEntry, fetchDeployManifests } from "everything-dev/registry/fastkv";
 import { z } from "zod";
@@ -104,7 +104,7 @@ export function releaseVersionAtBlock(
 function deployRecordKeyOf(record: DeployRecord): string {
   return keyPathOf({
     kind: "deployRecord",
-    ref: runtimeRefOf({ accountId: record.account, gatewayId: record.gateway }),
+    ref: compositionRefOf({ accountId: record.account, gatewayId: record.gateway }),
     ts: deployRecordTsOf(record.publishedAt),
   });
 }
@@ -198,7 +198,7 @@ export function buildDeployHistoryService(source: DeployHistorySource = DeployHi
   ): Effect.Effect<DeploySummary[], DeployHistoryReadError> =>
     Effect.gen(function* () {
       const limit = Math.max(1, Math.min(input.limit, FASTKV_HISTORY_MAX_LIMIT));
-      const ref = runtimeRefOf({ accountId: input.account, gatewayId: input.gateway });
+      const ref = compositionRefOf({ accountId: input.account, gatewayId: input.gateway });
       const readError = (cause: unknown) =>
         new DeployHistoryReadError({
           message: `FastKV history read failed for ${input.account}/${input.gateway}`,

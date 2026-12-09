@@ -1,6 +1,6 @@
 ---
 name: registry
-description: Read and write the FastKV config registry efficiently — key layout, namespace=signer semantics, integrity, and composing published runtimes into the local authored config. Use when publishing configs, composing another runtime's UI/host/api/plugins, or debugging why a published config doesn't resolve.
+description: Read and write the FastKV config registry efficiently — key layout, namespace=signer semantics, integrity, and composing published compositions into the local authored config. Use when publishing configs, composing another composition's UI/host/api/plugins, or debugging why a published config doesn't resolve.
 metadata:
   sources: "packages/everything-dev/src/services/registry/fastkv.ts,packages/everything-dev/src/services/deploy/train.ts,packages/everything-dev/src/services/auth/signer.ts,packages/everything-dev/src/services/auth/near-signer.ts,packages/everything-dev/src/services/registry/use.ts,packages/everything-dev/src/plugin.ts"
 ---
@@ -56,7 +56,7 @@ The thin tag names `versions/<v>.json`, which carries the platform release manif
 
 Mint the scoped signing key with `bos login --key` (function-call key restricted to `__fastdata_kv` with an allowance — the allowance bounds leak damage; exported to the near-cli-rs keystore, never printed).
 
-## Reading / composing another runtime (bos registry use)
+## Reading / composing another composition (bos registry use)
 
 ```bash
 bos registry use v1.citynode.near/citynode.app --sections app.ui,app.host --dry-run
@@ -67,7 +67,7 @@ bos registry use v1.citynode.near/citynode.app --sections app.ui,plugins.apps
 - Everything else in the local authored config (account, domain, extends, other sections) is preserved.
 - `--dry-run` previews; after writing, run `bos types gen` to refresh generated types.
 
-`extends` (inherit a whole runtime lineage) vs `registry use` (attach specific sections): extends merges the parent's config at resolution time; registry use copies concrete sections into your own config — pick extends for inheritance, registry use for à-la-carte composition.
+`extends` (inherit a whole composition lineage) vs `registry use` (attach specific sections): extends merges the parent's config at resolution time; registry use copies concrete sections into your own config — pick extends for inheritance, registry use for à-la-carte composition.
 
 ## Common mistakes
 

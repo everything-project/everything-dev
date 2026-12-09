@@ -1,9 +1,13 @@
 import { Context, Effect, Layer } from "effect";
-import { parseRuntimeRef, registryClientShape, runtimeRefOf } from "everything-dev/registry";
+import {
+  compositionRefOf,
+  parseCompositionRef,
+  registryClientShape,
+} from "everything-dev/registry";
 
 const refOf = (bosUrl: string) => {
-  const parsed = parseRuntimeRef(bosUrl);
-  return runtimeRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId });
+  const parsed = parseCompositionRef(bosUrl);
+  return compositionRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId });
 };
 
 import { resolveRemoteVersion } from "everything-dev/deploy/version-manifest";

@@ -9,7 +9,7 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { HOST_SURFACE_INSPECT_EVENT } from "everything-dev/ui/host-surface";
 import type { ReactNode } from "react";
-import { getAccount, getActiveRuntime, getAppName, getRepository } from "@/app";
+import { getAccount, getActiveComposition, getAppName, getRepository } from "@/app";
 import { Button, EmptyState } from "@/components";
 import { PageContainer, PageHeader } from "@/components/app-components";
 import { Markdown } from "@/components/markdown";
@@ -80,11 +80,11 @@ function parseGithubRepo(url: string): { owner: string; repo: string } | null {
 
 function About() {
   const { repository, readme, description, runtimeConfig } = Route.useLoaderData();
-  const runtime = getActiveRuntime(runtimeConfig);
+  const composition = getActiveComposition(runtimeConfig);
   const account = getAccount(runtimeConfig);
   const appName = getAppName(runtimeConfig);
 
-  const accountId = runtime?.accountId ?? account;
+  const accountId = composition?.accountId ?? account;
   const githubRepo = repository ? parseGithubRepo(repository) : null;
 
   return (
@@ -148,11 +148,11 @@ function About() {
               <dd className="min-w-0 truncate font-mono text-sm text-foreground">{accountId}</dd>
             </div>
           )}
-          {runtime?.gatewayId && (
+          {composition?.gatewayId && (
             <div className="flex items-baseline justify-between gap-4">
               <dt className="shrink-0 text-muted-foreground">Gateway</dt>
               <dd className="min-w-0 truncate font-mono text-sm text-foreground">
-                {runtime.gatewayId}
+                {composition.gatewayId}
               </dd>
             </div>
           )}

@@ -2,17 +2,17 @@ import { ORPCError } from "@orpc/server";
 import { Context, Data, Effect, Layer } from "effect";
 import { mergeBosConfigWithExtends, resolveExtendsRef } from "everything-dev/config";
 import {
+  compositionRefOf,
   keyPathOf,
   latestUrlFor,
   ManifestSchema,
   networkIdForAccount,
-  parseRuntimeRef,
+  parseCompositionRef,
   type RegistryClientShape,
   type ResolutionOutcome,
   registryBaseUrlForNetwork,
   registryClientShape,
   resolveRelease,
-  runtimeRefOf,
 } from "everything-dev/registry";
 import type { BosConfigInput } from "everything-dev/types";
 import { decodeSignedDelegateAction } from "near-kit";
@@ -391,13 +391,13 @@ export class RegistryService extends Context.Service<
 }
 
 function canonicalConfigKey(accountId: string, gatewayId: string): string {
-  return keyPathOf({ kind: "runtimeConfig", ref: runtimeRefOf({ accountId, gatewayId }) });
+  return keyPathOf({ kind: "runtimeConfig", ref: compositionRefOf({ accountId, gatewayId }) });
 }
 
 /** The app-metadata key — the plugin's own domain surface (claims, title,
  * repo), not a release-contract key. */
 function getRegistryMetadataKey(accountId: string, gatewayId: string): string {
-  return keyPathOf({ kind: "appMetadata", ref: runtimeRefOf({ accountId, gatewayId }) });
+  return keyPathOf({ kind: "appMetadata", ref: compositionRefOf({ accountId, gatewayId }) });
 }
 
 export function createRegistryMethods(
@@ -571,7 +571,7 @@ export function createRegistryMethods(
           normalizeConfigValue(
             await client.readOrNull<unknown>({
               kind: "runtimeConfig",
-              ref: runtimeRefOf({ accountId: item.accountId, gatewayId: item.gatewayId }),
+              ref: compositionRefOf({ accountId: item.accountId, gatewayId: item.gatewayId }),
             }),
           );
         if (!rawConfig) {
@@ -674,7 +674,7 @@ export function createRegistryMethods(
       gatewayId,
       canonicalKey,
       canonicalConfigUrl: latestUrlFor(
-        { kind: "runtimeConfig", ref: runtimeRefOf({ accountId, gatewayId }) },
+        { kind: "runtimeConfig", ref: compositionRefOf({ accountId, gatewayId }) },
         { registry: namespace },
       ),
       startCommand: `bunx everything-dev@latest start --account ${accountId} --domain ${gatewayId}`,
@@ -710,7 +710,7 @@ export function createRegistryMethods(
     accountId: string,
     gatewayId: string,
   ): Promise<RegistryMetadata | null> => {
-    const ref = runtimeRefOf({ accountId, gatewayId });
+    const ref = compositionRefOf({ accountId, gatewayId });
     const current = await client.readOrNull<unknown>({ kind: "appMetadata", ref });
     if (current) {
       return toRegistryMetadata(current);
@@ -889,8 +889,8 @@ export function createRegistryMethods(
     },
 
     getManifest: async (input: ManifestReadInput): Promise<ManifestReadResult> => {
-      const parsed = parseRuntimeRef(input.ref);
-      const ref = runtimeRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId });
+      const parsed = parseCompositionRef(input.ref);
+      const ref = compositionRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId });
       const tag = await client.readOrNull<unknown>({ kind: "manifest", ref });
       let versionRecord: unknown = null;
       if (input.includeVersionRecord && tag && typeof tag === "object" && tag !== null) {
@@ -907,8 +907,8 @@ export function createRegistryMethods(
     },
 
     resolveRuntime: async (input: RuntimeResolveInput): Promise<RuntimeResolveResult> => {
-      const parsed = parseRuntimeRef(input.ref);
-      const refKey = runtimeRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId });
+      const parsed = parseCompositionRef(input.ref);
+      const refKey = compositionRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId });
       const configKey =
         parsed.path.length > 0
           ? { kind: "runtimeConfig" as const, ref: refKey, path: parsed.path }
@@ -936,7 +936,7 @@ export function createRegistryMethods(
             try {
               const parent = await client.readOrNull<BosConfigInput>({
                 kind: "runtimeConfig",
-                ref: runtimeRefOf({ accountId: account, gatewayId: gateway }),
+                ref: compositionRefOf({ accountId: account, gatewayId: gateway }),
               });
               return (parent as Record<string, unknown> | null) ?? null;
             } catch {
@@ -954,7 +954,7 @@ export function createRegistryMethods(
       const accountIdMatch = path.match(/^plugins\/([^/]+)\//);
       const accountId = accountIdMatch?.[1] ?? namespace;
       const page = await client.list({
-        ref: runtimeRefOf({ accountId, gatewayId: namespace }),
+        ref: compositionRefOf({ accountId, gatewayId: namespace }),
         keyPrefix: path,
         limit: 1,
       });
@@ -971,7 +971,7 @@ export function createRegistryMethods(
 
       for (;;) {
         const page = await client.list({
-          ref: runtimeRefOf({ accountId, gatewayId: namespace }),
+          ref: compositionRefOf({ accountId, gatewayId: namespace }),
           keyPrefix: input.prefix,
           limit,
           includeMetadata: true,
@@ -1067,8 +1067,8 @@ export async function resolvePublishedRuntime(
     };
   }
 
-  const parsedParent = parseRuntimeRef(parentRef);
-  const parentKey = runtimeRefOf({
+  const parsedParent = parseCompositionRef(parentRef);
+  const parentKey = compositionRefOf({
     accountId: parsedParent.accountId,
     gatewayId: parsedParent.gatewayId,
   });

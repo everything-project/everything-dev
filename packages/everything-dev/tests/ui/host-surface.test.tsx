@@ -11,9 +11,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HostSurface } from "../../src/ui/host-surface";
-import type { RuntimeMapData, VersionPayload } from "../../src/ui/inspect";
+import type { CompositionMapData, VersionPayload } from "../../src/ui/inspect";
 
-const runtimeMap: RuntimeMapData = {
+const compositionMap: CompositionMapData = {
   env: "development",
   release: "2.0.0-rc.21",
   extends: "bos://dev.everything.near/everything.dev",
@@ -143,7 +143,7 @@ async function renderInRouter(ui: ReactNode, initialPath = "/") {
 
 async function openInspector(initialPath = "/") {
   await renderInRouter(
-    <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+    <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
       <span>app</span>
     </HostSurface>,
     initialPath,
@@ -169,7 +169,7 @@ describe("HostSurface", () => {
     clearStorage();
     hangingFetch();
     await renderInRouter(
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
         <span>app</span>
       </HostSurface>,
     );
@@ -177,7 +177,7 @@ describe("HostSurface", () => {
 
     cleanup();
     await renderInRouter(
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
         <span>app</span>
       </HostSurface>,
     );
@@ -187,7 +187,7 @@ describe("HostSurface", () => {
   it("renders exactly one sphere with an accessible label and the frame", async () => {
     hangingFetch();
     await renderInRouter(
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
         <span>app</span>
       </HostSurface>,
     );
@@ -204,7 +204,7 @@ describe("HostSurface", () => {
       url.includes("/.well-known/version") ? versionPayload({}) : { status: "ready" },
     );
     await renderInRouter(
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
         <span>app</span>
       </HostSurface>,
     );
@@ -219,7 +219,7 @@ describe("HostSurface", () => {
         : { status: "ready" },
     );
     await renderInRouter(
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
         <span>app</span>
       </HostSurface>,
     );
@@ -234,7 +234,7 @@ describe("HostSurface", () => {
         : { status: "ready" },
     );
     await renderInRouter(
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
         <span>app</span>
       </HostSurface>,
     );
@@ -246,7 +246,7 @@ describe("HostSurface", () => {
   it("a failed version fetch reads unknown — it never guesses", async () => {
     stubFetch(() => new Error("HTTP 503"));
     await renderInRouter(
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
         <span>app</span>
       </HostSurface>,
     );
@@ -258,7 +258,7 @@ describe("HostSurface", () => {
   it("the menu opens the inspector; escape closes it and restores focus to the sphere", async () => {
     hangingFetch();
     await renderInRouter(
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
         <span>app</span>
       </HostSurface>,
     );
@@ -333,8 +333,8 @@ describe("HostSurface", () => {
 
   it("says so when a source is unresolved and claims are declined — it never guesses", async () => {
     hangingFetch();
-    const mapWithProblems: RuntimeMapData = {
-      ...runtimeMap,
+    const mapWithProblems: CompositionMapData = {
+      ...compositionMap,
       unresolved: [{ key: "nostr", kind: "plugin-ui", reason: "fetch failed: HTTP 404 Not Found" }],
       declined: [
         {
@@ -346,7 +346,7 @@ describe("HostSurface", () => {
       ],
     };
     await renderInRouter(
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={mapWithProblems}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={mapWithProblems}>
         <span>app</span>
       </HostSurface>,
     );
@@ -369,7 +369,7 @@ describe("HostSurface", () => {
         : { status: "ready" },
     );
     await renderInRouter(
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
         <span>app</span>
       </HostSurface>,
     );
@@ -387,7 +387,7 @@ describe("HostSurface", () => {
       url.includes("/.well-known/version") ? versionPayload({}) : { status: "ready" },
     );
     await renderInRouter(
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
         <span>app</span>
       </HostSurface>,
       "/settings",
@@ -414,7 +414,7 @@ describe("HostSurface", () => {
       configurable: true,
     });
     await renderInRouter(
-      <HostSurface runtimeConfig={runtimeConfig} runtimeMap={runtimeMap}>
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
         <span>app</span>
       </HostSurface>,
     );

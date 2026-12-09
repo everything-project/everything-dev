@@ -1,7 +1,7 @@
 /**
  * The composition lockfile's wire schema (ADR 0042) — a leaf module so the
  * producers (`bos lock`, the deploy train), the boot consumer, and the
- * runtime-map generator can all import it without a cycle. The lockfile
+ * composition-map generator can all import it without a cycle. The lockfile
  * freezes one runtime's exact composition: what the author wants
  * (`bos.app.ts`) resolved to named bytes. The pinned descriptor's `{base,
  * digest}` shape is deliberately the release manifest's `remotes:` entry shape
@@ -48,46 +48,55 @@ const LockfileRemoteSchema = z.discriminatedUnion("kind", [
 ]);
 type LockfileRemote = z.infer<typeof LockfileRemoteSchema>;
 
-const CompositionLockfileSchema = z
-  .object({
-    schemaVersion: z.literal(2),
-    kind: z.literal("everything-dev/composition-lockfile"),
-    runtimeRef: z.string().regex(/^bos:\/\/[^/]+\/[^/]+$/),
-    /** The release the composition resolves to; null when the runtime is
-     * unpinned — the lockfile still freezes what channel resolution
-     * returned. */
-    release: z.string().min(1).nullable(),
-    /** The frozen composition, in `walkRemotes` order (dotted config path →
-     * coordinate). Order is load-bearing: the pointer digest recomputes from it. */
-    remotes: z.record(z.string(), LockfileRemoteSchema),
-    /** Shared-singleton versions the composition is verified against —
-     * recorded when the sources provide them (remote plugin manifests, the
-     * release manifest's `sharedDeps`); tightened as producers mature. */
-    sharedSingletons: z.record(z.string(), z.string()).optional(),
-    /** Per-remote contract hash (`plugin.manifest.json`'s
-     * `contract.types.sha256`). */
-    contracts: z.record(z.string(), z.string()).optional(),
-    /** The template sync baseline (ADR 0047 — the absorbed
-     * `.bos/sync-snapshot.json`): per-file template hashes recorded at
-     * init/sync/import, read by `bos sync`'s three-way comparison. A local
-     * annotation, never produced by `lockfileOf` — writers carry it forward
-     * from the existing file, and it never enters the lockfile digest (the
-     * digest answers "what exact composition was live"; the baseline is not
-     * composition). */
-    template: z
-      .object({
-        syncedAt: z.string().min(1),
-        files: z.record(z.string(), z.string()),
-      })
-      .strict()
-      .optional(),
-    /** THE composition identity — equal to `pointerDigest(config)` by
-     * construction (`lockfileOf`), recomputable from `remotes` alone
-     * (`lockfilePointerDigest`). */
-    pointerDigest: z.string().regex(/^[0-9a-f]{16}$/),
-    resolvedAt: z.string().min(1),
-  })
-  .strict();
+const CompositionLockfileSchema = z.preprocess(
+  (raw) => {
+    if (raw && typeof raw === "object" && "runtimeRef" in raw && !("compositionRef" in raw)) {
+      const { runtimeRef: compositionRef, ...rest } = raw as Record<string, unknown>;
+      return { ...rest, compositionRef };
+    }
+    return raw;
+  },
+  z
+    .object({
+      schemaVersion: z.literal(2),
+      kind: z.literal("everything-dev/composition-lockfile"),
+      compositionRef: z.string().regex(/^bos:\/\/[^/]+\/[^/]+$/),
+      /** The release the composition resolves to; null when the runtime is
+       * unpinned — the lockfile still freezes what channel resolution
+       * returned. */
+      release: z.string().min(1).nullable(),
+      /** The frozen composition, in `walkRemotes` order (dotted config path →
+       * coordinate). Order is load-bearing: the pointer digest recomputes from it. */
+      remotes: z.record(z.string(), LockfileRemoteSchema),
+      /** Shared-singleton versions the composition is verified against —
+       * recorded when the sources provide them (remote plugin manifests, the
+       * release manifest's `sharedDeps`); tightened as producers mature. */
+      sharedSingletons: z.record(z.string(), z.string()).optional(),
+      /** Per-remote contract hash (`plugin.manifest.json`'s
+       * `contract.types.sha256`). */
+      contracts: z.record(z.string(), z.string()).optional(),
+      /** The template sync baseline (ADR 0047 — the absorbed
+       * `.bos/sync-snapshot.json`): per-file template hashes recorded at
+       * init/sync/import, read by `bos sync`'s three-way comparison. A local
+       * annotation, never produced by `lockfileOf` — writers carry it forward
+       * from the existing file, and it never enters the lockfile digest (the
+       * digest answers "what exact composition was live"; the baseline is not
+       * composition). */
+      template: z
+        .object({
+          syncedAt: z.string().min(1),
+          files: z.record(z.string(), z.string()),
+        })
+        .strict()
+        .optional(),
+      /** THE composition identity — equal to `pointerDigest(config)` by
+       * construction (`lockfileOf`), recomputable from `remotes` alone
+       * (`lockfilePointerDigest`). */
+      pointerDigest: z.string().regex(/^[0-9a-f]{16}$/),
+      resolvedAt: z.string().min(1),
+    })
+    .strict(),
+);
 export type CompositionLockfile = z.infer<typeof CompositionLockfileSchema>;
 
 export function lockfilePath(configDir: string = process.cwd()): string {
@@ -156,7 +165,7 @@ export function lockfileOf(input: {
   return CompositionLockfileSchema.parse({
     schemaVersion: 2,
     kind: "everything-dev/composition-lockfile",
-    runtimeRef: `bos://${input.account}/${input.gateway}`,
+    compositionRef: `bos://${input.account}/${input.gateway}`,
     release: input.release ?? null,
     remotes,
     ...(input.sharedSingletons ? { sharedSingletons: input.sharedSingletons } : {}),

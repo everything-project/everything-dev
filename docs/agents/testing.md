@@ -99,7 +99,7 @@ init delivers something new, update the rows in the matrix, not a per-file copy.
 
 - **The composition engine** — `constructTree`, its precedence, mount guards and client bootstrap
   (`packages/everything-dev/tests/ui/`, `packages/every-plugin/tests/unit/construct-precedence.test.ts`) and the
-  runtime map's parity with the real engine (`packages/everything-dev/tests/unit/runtime-map.test.ts`)
+  composition map's parity with the real engine (`packages/everything-dev/tests/unit/composition-map.test.ts`)
 - **The client machinery** — `packages/every-plugin/tests/unit/remote-entry-retry.test.ts` (MF loader retry chain)
   and `packages/everything-dev/tests/ui/session-recovery.test.ts` (session recovery)
 - **The verification spine** ([ADR 0046](../adr/0046-verification-spine.md), `GLOSSARY.md` — "verification spine")

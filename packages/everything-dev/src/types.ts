@@ -271,15 +271,15 @@ export const HostConfigSchema = z.object({
   digest: RemoteDigestSchema.optional(),
 });
 
-const ClientRuntimeInfoSchema = z.object({
+const ClientCompositionInfoSchema = z.object({
   accountId: z.string(),
   gatewayId: z.string(),
-  runtimeBasePath: z.string(),
+  compositionBasePath: z.string(),
   title: z.string().nullable(),
   description: z.string().nullable(),
   hostUrl: z.string().nullable(),
 });
-export type ClientRuntimeInfo = z.infer<typeof ClientRuntimeInfoSchema>;
+export type ClientCompositionInfo = z.infer<typeof ClientCompositionInfoSchema>;
 
 const BosStagingSchema = z.object({
   domain: z.string(),
@@ -601,7 +601,7 @@ export const ClientRuntimeConfigSchema = z.object({
   rpcBase: z.templateLiteral([z.literal("/"), z.string()]),
   repository: z.string().optional(),
   authAvailable: z.boolean().optional(),
-  runtime: ClientRuntimeInfoSchema.optional(),
+  composition: ClientCompositionInfoSchema.optional(),
   ui: z
     .object({
       name: z.string(),

@@ -56,11 +56,11 @@ describe("SSR Social Metadata", () => {
       runtimeConfig: {
         ...clientConfig,
         hostUrl: "https://dev.everything.dev",
-        runtime: {
-          ...clientConfig.runtime,
+        composition: {
+          ...clientConfig.composition,
           accountId: config.account,
           gatewayId: config.domain ?? config.account,
-          runtimeBasePath: "/",
+          compositionBasePath: "/",
           title: "everything.dev",
           description: "Open runtime for apps on NEAR",
           hostUrl: "https://dev.everything.dev",

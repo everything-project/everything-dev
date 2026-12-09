@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ComposedRoute } from "./runtime-map";
+import type { ComposedRoute } from "./composition-map";
 
 /**
  * KEEP: Widens the core ui's route tree TYPES with the composed plugin paths, so
  * literal `to` paths type-check against the tree that actually serves
- * (#346). Contract and limits: docs/agents/runtime-map.md, ADR 0067.
+ * (#346). Contract and limits: docs/agents/composition-map.md, ADR 0067.
  */
 const BEGIN_MARKER = "/* ==== composed-plugin-route widening: BEGIN ====";
 const END_MARKER = "// ==== composed-plugin-route widening: END ====";

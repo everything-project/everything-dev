@@ -12,11 +12,11 @@ export function getExtendsRef(config: Record<string, unknown>): string | undefin
   return undefined;
 }
 
-import { parseRuntimeRef } from "../services/registry/keys";
+import { parseCompositionRef } from "../services/registry/keys";
 
 export function parseBosRef(ref: string): { account: string; gateway: string } | null {
   try {
-    const { accountId, gatewayId } = parseRuntimeRef(ref as `bos://${string}`);
+    const { accountId, gatewayId } = parseCompositionRef(ref as `bos://${string}`);
     return { account: accountId, gateway: gatewayId };
   } catch {
     return null;

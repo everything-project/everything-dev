@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const lockfile = join(root, "pnpm-lock.yaml");
 const installMarker = join(root, ".bos/locks/setup-install");
-const genMarker = join(root, ".bos/generated/runtime-map.json");
+const genMarker = join(root, ".bos/generated/composition-map.json");
 const EFFECT_REPO_URL = "https://github.com/Effect-TS/effect.git";
 
 const step = (name, detail) => console.log(`setup: ${name}${detail ? ` — ${detail}` : ""}`);

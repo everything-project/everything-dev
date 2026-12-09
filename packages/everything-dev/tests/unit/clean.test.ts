@@ -90,7 +90,7 @@ describe("executeClean", () => {
     bos();
     seed(".bos/logs/dev-2026-01-01T00-00-00.log", 100, 2 * HOUR);
     seed(".bos/build-cache.json", 50);
-    seed(".bos/generated/runtime-map.json", 200);
+    seed(".bos/generated/composition-map.json", 200);
 
     const report = executeClean(dir);
 
@@ -127,7 +127,7 @@ describe("executeClean", () => {
 
   it("dryRun reports the same bytes and deletes nothing", () => {
     bos();
-    seed(".bos/generated/runtime-map.json", 200);
+    seed(".bos/generated/composition-map.json", 200);
     seed(".bos/build-cache.json", 50);
 
     const report = executeClean(dir, { dryRun: true });
@@ -137,7 +137,7 @@ describe("executeClean", () => {
     expect(wouldRemove.get("generated")?.action).toBe("would-remove");
     expect(wouldRemove.get("generated")?.bytes).toBe(200);
     expect(report.freedBytes).toBe(250);
-    expect(existsSync(path.join(dir, ".bos", "generated", "runtime-map.json"))).toBe(true);
+    expect(existsSync(path.join(dir, ".bos", "generated", "composition-map.json"))).toBe(true);
     expect(existsSync(path.join(dir, ".bos", "build-cache.json"))).toBe(true);
   });
 

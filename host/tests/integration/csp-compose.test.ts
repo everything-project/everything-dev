@@ -36,15 +36,15 @@ function clientConfigWithCompose(
   request: Request,
   composePayload?: ComposePayload,
 ) {
-  const activeRuntime = {
+  const activeComposition = {
     accountId: config.account,
     gatewayId: config.domain ?? "regression.test",
-    runtimeBasePath: "/",
+    compositionBasePath: "/",
     title: config.title ?? config.account,
     description: null,
     hostUrl: new URL(request.url).origin,
   };
-  return buildRuntimeClientConfig(config, request, activeRuntime, true, composePayload);
+  return buildRuntimeClientConfig(config, request, activeComposition, true, composePayload);
 }
 
 const composePayload: ComposePayload = {

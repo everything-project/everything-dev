@@ -1,6 +1,6 @@
 ---
 title: "01 · The model"
-description: One authored file declares a runtime, a generic host composes it at runtime, and every byte it runs is verified. The five ideas the platform rests on.
+description: One authored file declares a composition, a generic host composes it at runtime, and every byte it runs is verified. The five ideas the platform rests on.
 order: 10
 tags:
   - book

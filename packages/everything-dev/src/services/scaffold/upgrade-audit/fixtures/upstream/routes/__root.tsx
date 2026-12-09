@@ -59,10 +59,10 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   head: ({ loaderData }) => {
     const runtimeConfig = loaderData?.runtimeConfig;
     const cspNonce = loaderData?.cspNonce;
-    const runtimeBasePath = runtimeConfig?.runtime?.runtimeBasePath ?? "/";
+    const compositionBasePath = runtimeConfig?.runtime?.compositionBasePath ?? "/";
     const assetsUrl = runtimeConfig?.assetsUrl?.replace(/\/$/, "");
     const siteUrl = runtimeConfig?.hostUrl
-      ? `${runtimeConfig.hostUrl}${runtimeBasePath === "/" ? "" : runtimeBasePath}`
+      ? `${runtimeConfig.hostUrl}${compositionBasePath === "/" ? "" : compositionBasePath}`
       : "";
     const title = runtimeConfig?.runtime?.title ?? runtimeConfig?.account ?? "";
     const description = runtimeConfig?.runtime?.description ?? "";

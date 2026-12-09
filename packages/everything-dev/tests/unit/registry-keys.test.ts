@@ -8,10 +8,10 @@ import {
 } from "../../src/services/registry/client";
 import { deployRecordTsOf } from "../../src/services/registry/deploy-record";
 import {
+  compositionRefOf,
   keyPathOf,
-  parseRuntimeRef,
+  parseCompositionRef,
   RegistryRefError,
-  runtimeRefOf,
   versionsPrefixOf,
 } from "../../src/services/registry/keys";
 import {
@@ -23,7 +23,7 @@ import {
 /**
  * Golden wire-key tests (sprint registry-primitive, ticket 01): every
  * registry read and write derives its FastKV key from `keyPathOf`, and every
- * runtime ref parses through `parseRuntimeRef` — these tests pin the wire
+ * runtime ref parses through `parseCompositionRef` — these tests pin the wire
  * forms and encode the invariant the whole sprint exists to make provable:
  *
  *   the account segment is the signing namespace (dev.everything.near);
@@ -38,9 +38,9 @@ import {
 
 const ROOT_REF = "bos://dev.everything.near/everything.dev";
 
-describe("parseRuntimeRef / runtimeRefOf", () => {
+describe("parseCompositionRef / compositionRefOf", () => {
   it("parses the production root into account and gateway", () => {
-    expect(parseRuntimeRef(ROOT_REF)).toEqual({
+    expect(parseCompositionRef(ROOT_REF)).toEqual({
       accountId: "dev.everything.near",
       gatewayId: "everything.dev",
       path: [],
@@ -48,27 +48,27 @@ describe("parseRuntimeRef / runtimeRefOf", () => {
   });
 
   it("keeps sub-path segments for nested config keys and strips fragments", () => {
-    expect(parseRuntimeRef("bos://a.near/g.dev/team/app#anchor")).toEqual({
+    expect(parseCompositionRef("bos://a.near/g.dev/team/app#anchor")).toEqual({
       accountId: "a.near",
       gatewayId: "g.dev",
       path: ["team", "app"],
     });
   });
 
-  it("round-trips through runtimeRefOf", () => {
-    expect(runtimeRefOf({ accountId: "dev.everything.near", gatewayId: "everything.dev" })).toBe(
-      ROOT_REF,
-    );
+  it("round-trips through compositionRefOf", () => {
+    expect(
+      compositionRefOf({ accountId: "dev.everything.near", gatewayId: "everything.dev" }),
+    ).toBe(ROOT_REF);
   });
 
   it("rejects malformed refs loudly", () => {
-    expect(() => parseRuntimeRef("https://a.near/g")).toThrow(RegistryRefError);
-    expect(() => parseRuntimeRef("bos://only-account")).toThrow(RegistryRefError);
-    expect(() => runtimeRefOf({ accountId: "", gatewayId: "g" })).toThrow(RegistryRefError);
+    expect(() => parseCompositionRef("https://a.near/g")).toThrow(RegistryRefError);
+    expect(() => parseCompositionRef("bos://only-account")).toThrow(RegistryRefError);
+    expect(() => compositionRefOf({ accountId: "", gatewayId: "g" })).toThrow(RegistryRefError);
   });
 
   it("rejects un-decodable percent sequences as a typed ref error, not a raw URIError", () => {
-    expect(() => parseRuntimeRef("bos://a.near/gateway/%zz")).toThrow(RegistryRefError);
+    expect(() => parseCompositionRef("bos://a.near/gateway/%zz")).toThrow(RegistryRefError);
   });
 });
 
@@ -204,7 +204,7 @@ describe("RegistryClient — read semantics", () => {
 describe("pointer plane derives through the key model", () => {
   const accountId = "a.near";
   const gatewayId = "app.dev";
-  const ref = runtimeRefOf({ accountId, gatewayId });
+  const ref = compositionRefOf({ accountId, gatewayId });
 
   it("getManifestKey is byte-identical to keyPathOf's manifest key", () => {
     expect(getManifestKey(accountId, gatewayId)).toBe(keyPathOf({ kind: "manifest", ref }));

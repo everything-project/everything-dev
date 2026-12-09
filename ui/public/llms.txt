@@ -27,7 +27,7 @@
 ## Runtime
 
 - [Deploys](/deploys): the deployment console — stage status, publish, rollback (requires a session).
-- [Runtime map](/runtime-map): the serving composition, polled live (requires a session).
+- [Composition map](/composition-map): the serving composition, polled live (requires a session).
 
 ## API
 

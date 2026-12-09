@@ -1,6 +1,6 @@
 ---
 title: The everything.dev book
-description: The manual — the model, how a runtime is put together, and how to author, run, publish, verify, and boot one. Fourteen short chapters, each citing the decisions behind it.
+description: The manual — the model, how a composition is put together, and how to author, run, publish, verify, and boot one. Fourteen short chapters, each citing the decisions behind it.
 order: 1
 tags:
   - book
@@ -10,7 +10,7 @@ tags:
 
 The book is the platform's manual. It explains the framework as it is today — the
 ideas, the parts, and how they fit — in reading order. It is written for three kinds
-of builder: the **app author** composing a runtime, the **plugin author** extending
+of builder: the **app author** authoring a composition, the **plugin author** extending
 one, and the **platform contributor** changing this repository.
 
 It is deliberately short. Each chapter gives the big ideas and the concepts you need,

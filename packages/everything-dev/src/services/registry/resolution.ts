@@ -35,7 +35,12 @@ import {
 } from "./cache";
 import { registryClientShape } from "./client";
 import { fetchConfigHistory, fetchRegistryKey, fetchRegistryKeyOrNull } from "./fastkv";
-import { parseRuntimeRef, type RuntimeRef, runtimeRefOf, versionsPrefixOf } from "./keys";
+import {
+  type CompositionRef,
+  compositionRefOf,
+  parseCompositionRef,
+  versionsPrefixOf,
+} from "./keys";
 import { getVersionKey, getVersionRelKey, MANIFEST_TAG_REL_KEY } from "./pointer";
 
 export interface ExtendsChainNode {
@@ -112,16 +117,16 @@ export async function walkExtendsChain(input: {
 // the machine
 
 export type ResolutionQuery =
-  | { readonly kind: "Pinned"; readonly release: string; readonly ref?: RuntimeRef }
+  | { readonly kind: "Pinned"; readonly release: string; readonly ref?: CompositionRef }
   | { readonly kind: "Range"; readonly range: string; readonly platformVersion?: string }
-  | { readonly kind: "Latest"; readonly ref?: RuntimeRef };
+  | { readonly kind: "Latest"; readonly ref?: CompositionRef };
 
 /** What the tag home serves: the thin `{ version, digest }` pointer
  * (post-cutover), the full manifest (the pre-cutover pointer), or nothing. */
 export type TagServes = "thin" | "full" | "none";
 
 export interface DeadEndContext {
-  ref: RuntimeRef;
+  ref: CompositionRef;
   /** The terminus's last registry write, when the history endpoint served one. */
   lastWrite?: string;
 }
@@ -130,7 +135,7 @@ export interface DeadEndContext {
  * `Record<string, unknown>` across the RPC contract boundary. */
 export type ResolutionContext = {
   /** child → root, nearest first — the chain that was scanned */
-  chain: readonly RuntimeRef[];
+  chain: readonly CompositionRef[];
   tagServes: TagServes;
   /** the node a read or parse failed on, when the outcome is unreachable */
   failureAt?: { account: string; gateway: string };
@@ -161,11 +166,11 @@ export type ResolutionOutcome =
 export interface ResolutionSeams {
   /** The tag home (`manifest.json` post-cutover). Null = absent; throws =
    * unreachable. */
-  readManifestTag(ref: RuntimeRef): Promise<unknown>;
+  readManifestTag(ref: CompositionRef): Promise<unknown>;
   /** The immutable version record's raw bytes (the digest chain verifies
    * over text). Null = absent; throws = unreachable. */
-  readVersionRecord(ref: RuntimeRef, release: string): Promise<string | null>;
-  listVersionRecords(ref: RuntimeRef): Promise<string[]>;
+  readVersionRecord(ref: CompositionRef, release: string): Promise<string | null>;
+  listVersionRecords(ref: CompositionRef): Promise<string[]>;
   /** Parse a full manifest or record payload. Throws on a corrupt payload —
    * the machine records it as unreachable. */
   parseManifest(value: unknown): Manifest;
@@ -176,11 +181,11 @@ export interface ResolutionSeams {
   cacheWrite(record: ManifestCacheRecord): void;
   /** Best-effort last-write date for the dead-end diagnostic — failures are
    * swallowed (the field is simply omitted). */
-  lastWriteAt?(ref: RuntimeRef): Promise<string | undefined>;
+  lastWriteAt?(ref: CompositionRef): Promise<string | undefined>;
 }
 
-const refOf = (node: ExtendsChainNode): RuntimeRef =>
-  runtimeRefOf({ accountId: node.account, gatewayId: node.gateway });
+const refOf = (node: ExtendsChainNode): CompositionRef =>
+  compositionRefOf({ accountId: node.account, gatewayId: node.gateway });
 
 /** True when the tag payload is the thin `{ version, digest }` pointer —
  * the post-cutover wire that carries its own integrity reference. */
@@ -561,12 +566,12 @@ const VERSION_LIST_PAGE_LIMIT = 200;
 function productionSeams(configDir: string, now: () => number): ResolutionSeams {
   return {
     async readManifestTag(ref) {
-      const { accountId, gatewayId } = parseRuntimeRef(ref);
+      const { accountId, gatewayId } = parseCompositionRef(ref);
       const raw = await fetchRegistryKeyOrNull<unknown>(accountId, gatewayId, MANIFEST_TAG_REL_KEY);
       return raw ?? null;
     },
     async readVersionRecord(ref, release) {
-      const { accountId, gatewayId } = parseRuntimeRef(ref);
+      const { accountId, gatewayId } = parseCompositionRef(ref);
       // NOT the OrNull variant: a read failure must stay distinguishable
       // from a clean absent record — the machine fails loud with the node
       // named on a failure and treats null as absence. The key is the
@@ -616,7 +621,7 @@ function productionSeams(configDir: string, now: () => number): ResolutionSeams 
     },
     async lastWriteAt(ref) {
       try {
-        const { accountId, gatewayId } = parseRuntimeRef(ref);
+        const { accountId, gatewayId } = parseCompositionRef(ref);
         const entries = await fetchConfigHistory({
           accountId,
           gatewayId,
@@ -688,20 +693,20 @@ export async function resolvePlatformManifest(
   const overrides: Partial<ResolutionSeams> = {};
   if (opts.fetchTag) {
     overrides.readManifestTag = async (ref) => {
-      const { accountId, gatewayId } = parseRuntimeRef(ref);
+      const { accountId, gatewayId } = parseCompositionRef(ref);
       return opts.fetchTag!(accountId, gatewayId);
     };
   }
   if (opts.fetchRecord) {
     overrides.readVersionRecord = async (ref, release) => {
-      const { accountId, gatewayId } = parseRuntimeRef(ref);
+      const { accountId, gatewayId } = parseCompositionRef(ref);
       const raw = await opts.fetchRecord!(accountId, gatewayId, release);
       return raw === null || raw === undefined ? null : JSON.stringify(raw);
     };
   }
   if (opts.listVersions) {
     overrides.listVersionRecords = async (ref) => {
-      const { accountId, gatewayId } = parseRuntimeRef(ref);
+      const { accountId, gatewayId } = parseCompositionRef(ref);
       return opts.listVersions!(accountId, gatewayId);
     };
   }

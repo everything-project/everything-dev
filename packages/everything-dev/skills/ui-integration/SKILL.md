@@ -97,7 +97,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
 
 ```ts
 // Runtime config helpers
-import { getRuntimeConfig, getAccount, getAppName, getActiveRuntime, getRepository, getCspNonce } from "@/app";
+import { getRuntimeConfig, getAccount, getAppName, getActiveComposition, getRepository, getCspNonce } from "@/app";
 
 // API client
 import { createApiClient, useApiClient, useOrpc, type ApiClient } from "@/app";
@@ -115,7 +115,7 @@ import type { ClientRuntimeConfig, RouterContext, CreateRouterOptions, RenderOpt
 const config = getRuntimeConfig();           // Full window.__RUNTIME_CONFIG__
 const account = getAccount(config);           // NEAR account
 const appName = getAppName(config);           // Title or account
-const activeRuntime = getActiveRuntime(config); // { accountId, gatewayId, title }
+const activeComposition = getActiveComposition(config); // { accountId, gatewayId, title }
 const repo = getRepository(config);           // Repository URL
 const nonce = getCspNonce();                  // CSP nonce for inline scripts
 ```

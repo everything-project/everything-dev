@@ -80,11 +80,11 @@ Rule 1 of the plugin composition policy: **placement is the taxonomy** — where
 - **App composition** — entries beside `host`/`ui`/`api` (`auth` is the only one today). Platform capabilities every runtime plausibly wants; they flow to children through ordinary app-section inheritance, exactly as `app.ui` and `app.api` do. `auth: null` omits.
 - **Declared composition** — the `plugins` map (`registry`, `votes`, `ai`, `docs`, …). The declaring runtime's map is its composition: entries compose because the runtime declares them.
 
-**Status:** shipped (ADR 0057) — the merge enforces the taxonomy: `extends` never contributes plugin entries across the `plugins` map, so the deep-merge table above is the live behavior, and the runtime map records each plugin record's `origin: "app" | "declared"` (see `docs/agents/runtime-map.md` for the lookup). Existing children that never declared a map keep their composition through a one-time `bos upgrade` migration that writes their pre-policy inherited entries into `bos.app.ts` as a declared map (deployed entries become targeted `bos://…#plugins.<key>` refs); `bos upgrade --check` surfaces the pending migration. After migration, a child slims down by deleting lines in the map.
+**Status:** shipped (ADR 0057) — the merge enforces the taxonomy: `extends` never contributes plugin entries across the `plugins` map, so the deep-merge table above is the live behavior, and the composition map records each plugin record's `origin: "app" | "declared"` (see `docs/agents/composition-map.md` for the lookup). Existing children that never declared a map keep their composition through a one-time `bos upgrade` migration that writes their pre-policy inherited entries into `bos.app.ts` as a declared map (deployed entries become targeted `bos://…#plugins.<key>` refs); `bos upgrade --check` surfaces the pending migration. After migration, a child slims down by deleting lines in the map.
 
 ## Fixed-Core Tenant Mode
 
-For shared-host tenant setups, `extends` is both the config inheritance mechanism and the lineage edge between runtimes.
+For shared-host tenant setups, `extends` is both the config inheritance mechanism and the lineage edge between compositions.
 
 Example:
 
@@ -100,7 +100,7 @@ Use this mental model:
 - `extends` says which runtime this one remixes or inherits from
 - `account` is the tenant namespace root for this runtime when it is served as a base app
 - `domain` is the public ingress for this runtime
-- a runtime can be a child in lineage and still become a new tenant root on its own domain
+- a composition can be a child in lineage and still become a new tenant root on its own domain
 
 Tenant permissions come from the DB, not env vars. The host fetches the tenant bindings map from the API's `GET /tenants/bindings` endpoint (cached for 30s), and the tenant record's allow flags gate what may be overridden and whether SSR is permitted.
 

@@ -680,13 +680,13 @@ describe("authored requirement validation", () => {
   it("an unknown requirement fails loud at resolve time, naming the slot", () => {
     const config = makeRuntimeConfig({
       plugins: {
-        runtimeMap: makePluginNode("runtimeMap", "http://runtime-map", {
+        compositionMap: makePluginNode("compositionMap", "http://composition-map", {
           requires: ["nope"],
         }),
       },
     } as Partial<RuntimeConfig>);
     expect(() => buildDependencyDAG(config)).toThrow(/nope/);
-    expect(() => buildDependencyDAG(config)).toThrow(/runtimeMap/);
+    expect(() => buildDependencyDAG(config)).toThrow(/compositionMap/);
   });
 
   it("cycle detection still fires through explicit edges", () => {

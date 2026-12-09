@@ -23,7 +23,7 @@ everything.dev is a **Module Federation runtime platform**:
 - **sign-in** via Better Auth + NEAR SIWN, with passkeys, API keys, and organizations — session glue on top of that layer
 - a **CLI** (`bos`) for dev, builds, publishing, and deploys
 
-Apps are composed at runtime: a child runtime `extends` the base platform, overrides only what it changes (its UI, its plugins), and deploys its own instance — no forks, no host rebuilds.
+Apps are composed at runtime: a child composition `extends` the base platform, overrides only what it changes (its UI, its plugins), and deploys its own instance — no forks, no host rebuilds.
 
 ## For builders
 

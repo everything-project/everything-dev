@@ -14,7 +14,7 @@ import type { RuntimeConfig } from "../../src/types";
 // The regression start jobs run strict types gen on a fresh checkout:
 // folder-form plugin uis (no committed rsbuild.config.ts) had no
 // manifest.gen.json until a dev/build compile generated one, so the strict
-// runtime map reported the plugin-ui UNRESOLVED and failed the run on a
+// composition map reported the plugin-ui UNRESOLVED and failed the run on a
 // source typegen itself should have generated (#612 follow-up).
 
 const CDN = "https://cdn.example.test";
@@ -155,7 +155,7 @@ describe("generateCodeArtifactsEffect — strict types gen on a fresh checkout",
     const result = await Effect.runPromise(
       generateCodeArtifactsEffect(tempDir, { release: null } as never, {
         runtimeConfig: runtime,
-        runtimeMapStrict: true,
+        compositionMapStrict: true,
       }),
     );
 
@@ -166,7 +166,9 @@ describe("generateCodeArtifactsEffect — strict types gen on a fresh checkout",
     expect(manifest.name).toBe("ai");
     expect(manifest.routes.map((r: { id: string }) => r.id)).toContain("_authenticated/chat");
 
-    const map = JSON.parse(readFileSync(join(tempDir, ".bos/generated/runtime-map.json"), "utf8"));
+    const map = JSON.parse(
+      readFileSync(join(tempDir, ".bos/generated/composition-map.json"), "utf8"),
+    );
     expect(map.unresolved).toEqual([]);
     expect(map.routes.some((route: { owner: string }) => route.owner === "ai")).toBe(true);
   });
@@ -179,7 +181,7 @@ describe("generateCodeArtifactsEffect — strict types gen on a fresh checkout",
     await Effect.runPromise(
       generateCodeArtifactsEffect(tempDir, { release: null } as never, {
         runtimeConfig: runtime,
-        runtimeMapStrict: true,
+        compositionMapStrict: true,
       }),
     );
 
@@ -202,12 +204,14 @@ describe("generateCodeArtifactsEffect — strict types gen on a fresh checkout",
     await Effect.runPromise(
       generateCodeArtifactsEffect(tempDir, { release: null } as never, {
         runtimeConfig: runtime,
-        runtimeMapStrict: true,
+        compositionMapStrict: true,
       }),
     );
 
     expect(requested).not.toContain(`${CDN}/host/plugin.manifest.json`);
-    const map = JSON.parse(readFileSync(join(tempDir, ".bos/generated/runtime-map.json"), "utf8"));
+    const map = JSON.parse(
+      readFileSync(join(tempDir, ".bos/generated/composition-map.json"), "utf8"),
+    );
     const host = map.backends.find((b: { key: string }) => b.key === "host");
     expect(host).toMatchObject({ kind: "host", source: "remote", location: `${CDN}/host/` });
     expect(host.pluginVersion).toBeUndefined();
@@ -225,11 +229,11 @@ describe("ArtifactGenError — the wire message is never empty", () => {
 
   it("renders phase + cause when no message field exists", () => {
     const error = new ArtifactGenError({
-      phase: "generate runtime map",
-      cause: new Error("runtime map is incomplete — ai (plugin-ui): local path is absent"),
+      phase: "generate composition map",
+      cause: new Error("composition map is incomplete — ai (plugin-ui): local path is absent"),
     });
     expect(error.message).toBe(
-      "artifact generation failed (generate runtime map): runtime map is incomplete — ai (plugin-ui): local path is absent",
+      "artifact generation failed (generate composition map): composition map is incomplete — ai (plugin-ui): local path is absent",
     );
   });
 
@@ -237,8 +241,8 @@ describe("ArtifactGenError — the wire message is never empty", () => {
     expect(new ArtifactGenError({ phase: "write resolved config", cause: "boom" }).message).toBe(
       "artifact generation failed (write resolved config): boom",
     );
-    expect(new ArtifactGenError({ phase: "generate runtime map" }).message).toBe(
-      "artifact generation failed (generate runtime map)",
+    expect(new ArtifactGenError({ phase: "generate composition map" }).message).toBe(
+      "artifact generation failed (generate composition map)",
     );
   });
 
@@ -250,13 +254,13 @@ describe("ArtifactGenError — the wire message is never empty", () => {
     const error = await Effect.runPromise(
       generateCodeArtifactsEffect(tempDir, { release: null } as never, {
         runtimeConfig: runtime,
-        runtimeMapStrict: true,
+        compositionMapStrict: true,
       }),
     ).catch((e) => e);
 
     expect(error).toBeInstanceOf(ArtifactGenError);
     expect(error.message).not.toBe("");
-    expect(error.message).toContain("artifact generation failed (generate runtime map)");
+    expect(error.message).toContain("artifact generation failed (generate composition map)");
     expect(error.message).toContain("ai (plugin-ui)");
   });
 });

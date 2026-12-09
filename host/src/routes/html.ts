@@ -89,7 +89,10 @@ export function renderClientShellHtml(
   }</div></div></div>`;
 
   const title =
-    runtimeConfig.runtime?.title ?? runtimeSourceConfig.title ?? runtimeSourceConfig.account ?? "";
+    runtimeConfig.composition?.title ??
+    runtimeSourceConfig.title ??
+    runtimeSourceConfig.account ??
+    "";
   const hydrateScript =
     (
       getHydrateScript(

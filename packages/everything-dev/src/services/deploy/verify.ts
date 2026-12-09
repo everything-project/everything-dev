@@ -1,6 +1,6 @@
 import type { BosConfigInput } from "../../types";
 import { ManifestTagSchema } from "../platform/manifest-schema";
-import { parseRuntimeRef } from "../registry/keys";
+import { parseCompositionRef } from "../registry/keys";
 import { readManifestTag } from "../registry/pointer";
 import { type VerifyReport, verifyChain } from "../verify/chain";
 
@@ -47,7 +47,7 @@ export async function verifyReleaseFreshness(input: {
   const extendsRef = typeof input.config.extends === "string" ? input.config.extends : undefined;
   if (!pinned || !extendsRef) return undefined;
   try {
-    const ref = parseRuntimeRef(extendsRef);
+    const ref = parseCompositionRef(extendsRef);
     const tagBytes = await readManifestTag(ref.accountId, ref.gatewayId, input.registry);
     if (!tagBytes) {
       return { behind: false, pinned, message: "the parent's release pointer is absent" };

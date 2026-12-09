@@ -118,7 +118,7 @@ Tenant config rules:
 - in fixed-core mode, only UI-facing overrides are applied
 - custom UI remotes must provide integrity
 - custom plugin UI remotes must provide integrity
-- a child runtime with its own `account` and `domain` becomes a new tenant root on that domain even when it extends another runtime
+- a child composition with its own `account` and `domain` becomes a new tenant root on that domain even when it extends another runtime
 
 Tenant SSR rules:
 

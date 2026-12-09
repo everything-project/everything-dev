@@ -46,7 +46,7 @@ credentials — a session or an `x-api-key` header:
 | Typed RPC | `/api/rpc/{procedure}`, `/api/rpc/{plugin}/{procedure}` | Typed JSON-RPC |
 | Deployed state | `/.well-known/version` | Deployment digest and per-remote digests |
 | Deploys console | `/deploys` (session) | Stage status, publish, rollback |
-| Runtime map | `/runtime-map` (session) | The serving composition, polled live |
+| Composition map | `/composition-map` (session) | The serving composition, polled live |
 
 ## Reading the runtime's own state
 
@@ -55,7 +55,7 @@ When a document and the runtime disagree, believe the runtime. `.bos/` is its le
 
 | Surface | Answers |
 |---|---|
-| `.bos/generated/runtime-map.json` | What composed, from where, and who owns each path |
+| `.bos/generated/composition-map.json` | What composed, from where, and who owns each path |
 | `.bos/bos.resolved-config.json` | What resolution produced — which remotes are local overrides |
 | `.bos/logs/` | What actually ran — the truth of last resort |
 | `.bos/deploy-state.json` | What was last published |

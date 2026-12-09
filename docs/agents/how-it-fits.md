@@ -4,7 +4,7 @@ For the human wondering how the authored config, the framework and the deployed
 runtime connect. This repository is the framework's home — `packages/` holds the
 framework, `host/`, `ui/`, `api/` and `plugins/` the platform's own app — and a
 generated app (`bos init`) extends the published platform. Companions:
-[`runtime-map.md`](runtime-map.md) is the **operational** view (local vs remote,
+[`composition-map.md`](composition-map.md) is the **operational** view (local vs remote,
 who owns each path), [`GLOSSARY.md`](../../GLOSSARY.md) the vocabulary, and
 [the book](../book/README.md) the prose. `/teach` can build its lessons from this file.
 
@@ -65,14 +65,14 @@ owning plugin is composed.
 flowchart LR
   T["bos types gen"] --> R["resolved config<br/>+ typed contract clients"]
   T --> M["manifest.gen.json<br/>per local ui source"]
-  M --> G["codegen/runtime-map.ts"]
-  G --> O["runtime-map.json<br/>+ runtime-map.gen.ts (REMOTE_ROUTES)"]
-  O -.-> V["tests/unit/runtime-map.test.ts<br/>engine parity"]
+  M --> G["codegen/composition-map.ts"]
+  G --> O["composition-map.json<br/>+ composition-map.gen.ts (REMOTE_ROUTES)"]
+  O -.-> V["tests/unit/composition-map.test.ts<br/>engine parity"]
 ```
 
 Nothing here is edited by hand. The map is a static model of the composition
 engine, kept honest by a framework test that runs the real `constructTree` and
-asserts the full-path sets match (`packages/everything-dev/tests/unit/runtime-map.test.ts`).
+asserts the full-path sets match (`packages/everything-dev/tests/unit/composition-map.test.ts`).
 `bos types gen` is the strict gate: an unresolvable remote manifest fails the run
 rather than shrinking the map.
 
@@ -82,7 +82,7 @@ rather than shrinking the map.
 
 | Surface | What it teaches |
 |---|---|
-| `.bos/generated/runtime-map.json` + `ui/src/lib/runtime-map.gen.ts` | what composed, from where, who owns each path — the lookups are in [`runtime-map.md`](runtime-map.md) |
+| `.bos/generated/composition-map.json` + `ui/src/lib/composition-map.gen.ts` | what composed, from where, who owns each path — the lookups are in [`composition-map.md`](composition-map.md) |
 | `.bos/bos.resolved-config.json` | what resolution produced. A pinned slot's `digest.manifest` names its versioned manifest relative to its `production` base; a deployment reports what it serves at `/.well-known/version` (`deploymentDigest`, `pointerDigest`, per-remote `remotes`) |
 | `.bos/logs/dev-latest-<pid>.log` + dated `dev-<timestamp>-<pid>.log` | everything every service printed; `bos logs` reads the latest — the truth of last resort when a boot differs from its config |
 | `.bos/manifest.json` | the cached release manifest (`source`, `resolvedAt`, `manifest`), the offline stand-in for a live fetch; the old `platform-manifest.json` location is not read |
@@ -106,6 +106,6 @@ credentials: `bos logout`), `infra-state.json` or `deploy-state.json`.
 | API behaviour | `api/src/contract.ts` + `api/src/index.ts`, or the owning plugin under `plugins/` | its own api and plugins are editable; platform behaviour arrives with a `bos upgrade` |
 | Framework internals (CLI, resolution, composition, typegen) | `packages/everything-dev/src/`, `packages/every-plugin/src/`, `packages/better-near-auth/` | never edited there — it arrives as a released package when the app moves its `release:` with `bos upgrade` |
 | These agent docs, the skills | `docs/agents/`, `.agents/skills/` — the source, synced to apps by `AGENT_SYNC_GLOBS` | local edits are kept until an upgrade moves the framework version; make a change permanent in the platform repository |
-| How the framework works (to read, not change) | `packages/every-plugin/src/ui/manifest/construct.ts` (composition engine), `packages/everything-dev/src/services/codegen/` (typegen, the runtime-map generator), `packages/everything-dev/src/services/scaffold/ownership.ts` (framework-owned inventory) | the same modules, resolved from the packages' built output |
+| How the framework works (to read, not change) | `packages/every-plugin/src/ui/manifest/construct.ts` (composition engine), `packages/everything-dev/src/services/codegen/` (typegen, the composition-map generator), `packages/everything-dev/src/services/scaffold/ownership.ts` (framework-owned inventory) | the same modules, resolved from the packages' built output |
 
 Decisions: [`docs/adr/README.md`](../adr/README.md). Open plans: [`docs/plans/README.md`](../plans/README.md).

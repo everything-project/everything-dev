@@ -81,7 +81,7 @@ The platform site should make one journey observable end to end:
 **Discover → Inspect → Extend → Build → Deploy → Manage**. The direction is that
 every stage renders records that already exist rather than maintaining a second
 catalog: apps and plugins are browsed from registry records, published manifests,
-deploy history, version manifests, and the generated runtime map — nothing is
+deploy history, version manifests, and the generated composition map — nothing is
 entered by hand. ([ADR 0059](../adr/0059-host-surface-and-federated-capabilities.md))
 
 The action vocabulary for taking home someone else's work is three words:
@@ -89,7 +89,7 @@ The action vocabulary for taking home someone else's work is three words:
 | Action | Meaning |
 |---|---|
 | **Use** | Compose another runtime's app or plugin remotely, through `extends` |
-| **Extend** | Start a child runtime that inherits the parent and overrides what it needs |
+| **Extend** | Start a child composition that inherits the parent and overrides what it needs |
 | **Customize** | Import another runtime's pinned source into your own workspace with `bos import` |
 
 On the manage side, the first operations surface is deployment history and rollback

@@ -56,7 +56,7 @@ describe("the composition-events SSE route", () => {
     recordCompositionEvent(
       "join",
       "sse-route-check join",
-      "3 remote(s): ui, docs-ui, runtime-map-ui",
+      "3 remote(s): ui, docs-ui, composition-map-ui",
     );
     recordCompositionEvent("adopt", "sse-route-check adopt", "dev adopt → generation 3");
 
