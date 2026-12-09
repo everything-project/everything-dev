@@ -317,6 +317,10 @@ export class EveryPluginBuild implements RspackPluginInstance {
         use: "builtin:swc-loader",
         exclude: /node_modules/,
       });
+      compiler.options.module.rules.push({
+        test: /\.d\.ts$/,
+        use: "builtin:swc-loader",
+      });
     }
   }
 }
