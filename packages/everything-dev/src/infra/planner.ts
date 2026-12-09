@@ -7,8 +7,8 @@ import {
   isAuthMirrorPluginEntry,
   isFolderFormUiSource,
   isHostPathSlotUrl,
-  staticSlotCandidates,
 } from "../services/dev/service-descriptor";
+import { staticSlotCandidates } from "../services/dev/static-slots";
 import { loadPortState, savePortState } from "../services/infra";
 import type { RuntimeConfig } from "../types";
 import { shouldPersistPortState } from "./materializer";

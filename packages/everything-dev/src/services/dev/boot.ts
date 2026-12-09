@@ -45,6 +45,7 @@ import {
   isHostPathSlotUrl,
 } from "./service-descriptor";
 import type { DevSessionData } from "./session";
+import { applyStaticSlotPlan } from "./static-slots";
 export interface BootstrapDeps {
   readonly session: ResolutionSession | null;
 }
@@ -333,6 +334,7 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
     }
 
     const services = buildServiceDescriptorMapFromPlan(plan, { ssr, proxy });
+    applyStaticSlotPlan(services, plan.runtimeConfig, { ssr });
 
     const coherenceFailures = devUiCoherenceFailures(plan.runtimeConfig);
 

@@ -65,8 +65,18 @@ describe("registry primitive import graph", () => {
     expect(hits).toEqual([]);
   });
 
-  it("the config barrel still statically reaches build tooling — the heavy surface, pinned deliberately", () => {
+  it("the service descriptor surface never statically reaches plugin build tooling", () => {
+    const hits = reaches(join(PKG_DIR, "src/services/dev/service-descriptor.ts"), BANNED_PREFIXES);
+    expect(hits).toEqual([]);
+  });
+
+  it("the config barrel never statically reaches plugin build tooling", () => {
     const hits = reaches(join(PKG_DIR, "src/config.ts"), BANNED_PREFIXES);
+    expect(hits).toEqual([]);
+  });
+
+  it("the dev static-slot plan is the pinned build-tooling consumer", () => {
+    const hits = reaches(join(PKG_DIR, "src/services/dev/static-slots.ts"), BANNED_PREFIXES);
     expect(hits.length).toBeGreaterThan(0);
   });
 });
