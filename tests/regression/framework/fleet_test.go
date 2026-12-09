@@ -2,6 +2,7 @@ package framework
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -47,16 +48,32 @@ func TestStaticSlotFleetGate(t *testing.T) {
 	}
 
 	// The thin static servers are stable unit processes — one per backend slot.
+	// Poll each slot's /health to readiness instead of a settle sleep: every
+	// server must be up before the log assertions below can be trusted.
+	staticPorts := []int{
+		blockStaticFleet + 1, // api
+		blockStaticFleet + 10,
+		blockStaticFleet + 11,
+	}
+	for _, port := range staticPorts {
+		awaitHealthOK(t, "http://127.0.0.1:"+strconv.Itoa(port)+"/health")
+	}
 	if n := countProcesses(t, "every-plugin-static.mjs"); n != fixtureBackendSlots {
 		t.Fatalf("expected %d every-plugin-static.mjs processes (one per backend slot), got %d", fixtureBackendSlots, n)
 	}
 
 	// Zero serve-side initialize: no static slot may log the serve-side load
-	// line — the host executes the backend in-process. Settle first so any
-	// (wrongly) async load would have surfaced.
-	time.Sleep(2 * time.Second)
-	if log := stackLogFile(t, blockStaticFleet); strings.Contains(log, "Plugin ready:") {
+	// line — the host executes the backend in-process. All three servers are
+	// confirmed up, so any (wrongly) spawned full dev serve would by now have
+	// logged its startup line — its absence is the reshape-held assertion (the
+	// fixture has no dist, so a full serve cannot reach "Plugin ready:", making
+	// that line alone too weak here).
+	log := stackLogFile(t, blockStaticFleet)
+	if strings.Contains(log, "Plugin ready:") {
 		t.Fatalf("serve-side initialize ran in a static slot — \"Plugin ready:\" found in the stack log:\n%s", tailString(log, 2000))
+	}
+	if strings.Contains(log, "dev server listening on port") {
+		t.Fatalf("a full dev serve spawned where a static slot was expected:\n%s", tailString(log, 2000))
 	}
 
 	// The slot serves the truthful static shape on its allocated port.
@@ -97,6 +114,28 @@ func stackLogFile(t *testing.T, basePort int) string {
 		t.Fatalf("reading stack log: %v", err)
 	}
 	return string(data)
+}
+
+// awaitHealthOK polls a thin static server's /health until it answers 200 OK
+// (the server's own liveness — independent of whether a dist has landed yet).
+func awaitHealthOK(t *testing.T, url string) {
+	t.Helper()
+	client := &http.Client{Timeout: 5 * time.Second}
+	deadline := time.Now().Add(deadRetryWindow)
+	for {
+		res, err := client.Get(url)
+		if err == nil {
+			body, _ := io.ReadAll(res.Body)
+			res.Body.Close()
+			if res.StatusCode == http.StatusOK && strings.TrimSpace(string(body)) == "OK" {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s never reported health OK: last err %v", url, err)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
 }
 
 func fetchJSON(t *testing.T, url string) map[string]any {

@@ -1,14 +1,7 @@
 #!/usr/bin/env node
-import fs, { createReadStream, promises as fsp } from "node:fs";
+import { createReadStream, promises as fsp } from "node:fs";
 import http from "node:http";
 import path from "node:path";
-
-// The static-slot server (plan 069 phase 1, #1212): built dist + health
-// only — no plugin runtime, no DB, no initialize (the host executes the
-// backend in-process). Spawned directly by the dev supervisor
-// (`node every-plugin-static.mjs --dir <dist> --port <n>`) with NO tsx
-// re-exec and NO serve-module import graph: node builtins only, so the
-// process stays thin and the builders run as supervisor siblings.
 
 const argValue = (flag) => {
   const index = process.argv.indexOf(flag);
@@ -23,12 +16,14 @@ if (!Number.isInteger(port) || port <= 0) {
   process.exit(1);
 }
 
-let name = argValue("--name") ?? "plugin";
-let version = argValue("--version");
+const flagName = argValue("--name");
+const flagVersion = argValue("--version");
+let name = flagName ?? "plugin";
+let version = flagVersion;
 try {
   const pkg = JSON.parse(await fsp.readFile(path.join(dir, "..", "package.json"), "utf8"));
-  name = argValue("--name") ?? pkg.name ?? name;
-  version = argValue("--version") ?? pkg.version;
+  name = flagName ?? pkg.name ?? name;
+  version = flagVersion ?? pkg.version;
 } catch {}
 
 const rpcPrefix = "/api/rpc";

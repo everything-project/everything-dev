@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildServiceDescriptorMap,
   staticSlotCandidates,
@@ -56,8 +56,6 @@ beforeEach(() => {
   const binDir = join(tmpRoot, "node_modules", "every-plugin", "bin");
   mkdirSync(binDir, { recursive: true });
   writeFileSync(join(binDir, "every-plugin-static.mjs"), "export {};\n");
-  // Real workspace dirs with their own rspack.config.js — the generated-config
-  // synthesis is skipped, so the builder args assert the own-config shape.
   for (const dir of [
     join(tmpRoot, "api"),
     join(tmpRoot, "plugins", "auth"),
@@ -131,6 +129,25 @@ describe("BOS_DEV_STATIC slot gating (plan 069 phase 1)", () => {
       expect(descriptor.command).not.toBe(process.execPath);
     }
     expect(map.get("ui")!.command).toBe("pnpm");
+  });
+
+  it("a key matching only a derived builder unit warns — it enables no slot", () => {
+    const warnings: string[] = [];
+    const spy = vi.spyOn(console, "warn").mockImplementation((message: string) => {
+      warnings.push(message);
+    });
+    try {
+      process.env.BOS_DEV_STATIC = "api,builder:api";
+      const map = buildServiceDescriptorMap(runtimeConfig(tmpRoot));
+      expect(map.get("api")!.command).toBe(process.execPath);
+      expect(map.has("builder:api")).toBe(true);
+      expect(
+        warnings.some((line) => line.includes('"builder:api" matched no local backend slot')),
+      ).toBe(true);
+      expect(warnings.some((line) => line.includes('"api" matched'))).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

@@ -4,7 +4,7 @@ import path from "node:path";
 import { Context, Layer } from "effect";
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
 import { ensureGeneratedRspackConfig } from "every-plugin/build/rspack";
-import { ensureGeneratedUiRsbuildConfig } from "every-plugin/build/ui";
+import { ensureGeneratedUiRsbuildConfig, hasFolderFormUi } from "every-plugin/build/ui";
 import { DEFAULT_HOST_PORT } from "../../infra/ports";
 import type { JsonObject, RuntimeConfig, SourceMode } from "../../types";
 
@@ -170,10 +170,10 @@ const isAuthMirrorUi = (runtimeConfig: RuntimeConfig): number | undefined => {
   const mirror = runtimeConfig.plugins?.auth;
   if (!mirror || !runtimeConfig.auth) return undefined;
   if (!isAuthMirrorPluginEntry(runtimeConfig.auth, "auth", mirror)) return undefined;
-  if (mirror.ui?.source !== "local" || !isFolderFormUiSource(mirror.ui.localPath)) {
+  if (!runtimeConfig.auth.localPath || !hasFolderFormUi(runtimeConfig.auth.localPath)) {
     return undefined;
   }
-  return mirror.ui.port;
+  return mirror.ui?.port;
 };
 
 /** The static-slot plan (#1212): authored mode or the env gate; BOS_NO_WATCH keeps the legacy shape. */
@@ -220,10 +220,8 @@ export const staticSlotCandidates = (runtimeConfig: RuntimeConfig): StaticSlotCa
     const slotKey = `plugin:${pluginId}`;
     const staticMode = pluginConfig.dev?.mode === "static";
     if (!staticMode && !envFilterMatch(filter, slotKey, pluginId)) continue;
-    const uiPort =
-      pluginConfig.ui?.source === "local" && isFolderFormUiSource(pluginConfig.ui.localPath)
-        ? pluginConfig.ui.port
-        : undefined;
+    // KEEP: same cwd-based check as the builder-ui minting — planner and boot must agree.
+    const uiPort = hasFolderFormUi(pluginConfig.localPath) ? pluginConfig.ui?.port : undefined;
     candidates.push({ slotKey, pluginId, localPath: pluginConfig.localPath, uiPort });
   }
   return candidates;
@@ -245,7 +243,7 @@ const applyDevStaticSlot = (descriptor: ServiceDescriptor): boolean => {
   ];
   descriptor.env = {
     ...descriptor.env,
-    // The boot's auth child-DB decision reads this handshake.
+    // KEEP: the boot's auth child-DB decision reads this handshake.
     BOS_DEV_STATIC: "1",
   };
   return true;
@@ -314,7 +312,6 @@ export const applyStaticSlotPlan = (
   for (const candidate of staticSlotCandidates(runtimeConfig)) {
     const descriptor = map.get(candidate.slotKey);
     if (!descriptor) continue;
-    // Host-paths mode already owns this slot's topology.
     if (isHostPathSlotUrl(descriptor.url)) continue;
     if (!applyDevStaticSlot(descriptor)) continue;
     for (const builder of staticBuilderDescriptors(descriptor, candidate, options?.ssr ?? false)) {
@@ -521,12 +518,13 @@ export function buildServiceDescriptorMap(
 
   applyStaticSlotPlan(map, runtimeConfig, { ssr });
 
-  // KEEP: fail loud on gate typos — `BOS_DEV_STATIC=vots` matching
-  // nothing otherwise silently leaves every slot on the full runtime.
+  // KEEP: fail loud on gate typos — a misspelled key would silently leave the
+  // slot on the full runtime; builder keys never satisfy the guard.
   const staticFilter = devStaticSlotFilter();
   if (staticFilter && !staticFilter.all) {
     const served = new Set<string>();
     for (const key of map.keys()) {
+      if (key.startsWith("builder") || key.startsWith("plugin-ui:")) continue;
       served.add(key);
       served.add(pluginIdOf(key));
     }
