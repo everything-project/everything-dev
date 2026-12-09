@@ -147,15 +147,12 @@ import { createPluginRuntime } from "every-plugin";
 
 const runtime = createPluginRuntime({
   registry: {
-    registry: { remote: "https://<host>/bundles/<account>/<gateway>/registry/" },
-  },
-  secrets: {
-    REGISTRY_DATABASE_URL: "pglite:.bos/db/registry-demo",
+    registry: { remote: "https://<host>/bundles/<account>/<gateway>/registry/mf-manifest.json" },
   },
 });
 
 const { createClient, router, metadata } = await runtime.usePlugin("registry", {
-  variables: { registryNamespace: "apps" },
+  variables: { registryNamespace: "dev.everything.near" },
   secrets: {},
 });
 
@@ -165,18 +162,37 @@ const { data } = await client.listRegistryApps({ limit: 24 });
 await runtime.shutdown(); // Layer finalizers release scoped resources (DB pools, caches)
 ```
 
-- Bare directory URLs are normalized — `/remoteEntry.js` is appended automatically.
-- `secrets` maps the plugin's declared secret names to values; they hydrate into the config and re-validate against the plugin's schema (the same law the host applies).
+- Point `remote` at the bundle's `mf-manifest.json`. Published entries are content-hashed (`plugin.manifest.json` → `runtime.remoteEntry`, e.g. `remoteEntry.e00619b89085fe93.js`). A bare directory URL gets `/remoteEntry.js` appended — a dev-build filename the CDN doesn't serve, so the load fails with `Unexpected token '<'` from the CDN's HTML 404 page.
+- A published bundle's directory URL is `plugins.<key>.production` in the published config.
+- The root files follow the latest publish. For a fixed release, read `plugins.<key>.digest.manifest` from the published config and load from that version manifest's `dir`, checking the manifest against `digest.integrity`.
+- `variables` are the plugin's own config: the registry's `registryNamespace` is the FastKV contract account (`dev.everything.near` on mainnet), not a key prefix.
+- `secrets` (on `createPluginRuntime`) maps the plugin's declared secret names to values; they hydrate into the config and re-validate against the plugin's schema (the same law the host applies). The registry plugin declares none.
 - `usePlugin` caches per `(pluginId, config)` — JSON-equal configs share one initialized instance.
 - `runtime.shutdown()` runs the plugin's Layer finalizers.
 
 ### Typing a remote entry
 
-Module entries (`{ module: MyPlugin }`) infer types from the import. Remote entries can't — augment `RegisteredPlugins` with the binding shape, using the contract type downloaded from the deployed manifest (`plugin.manifest.json` → `contract.types.path`, SHA-256-verified):
+Module entries (`{ module: MyPlugin }`) infer types from the import. Remote entries can't — augment `RegisteredPlugins` with the binding shape, using the contract type from the deployed manifest. Inside a bos project, `bos types gen` fetches and verifies it. A standalone consumer fetches `plugin.manifest.json`, downloads `contract.types.path` relative to it, and checks the file against `contract.types.sha256`:
+
+```ts
+import { createHash } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+
+const base = "https://<host>/bundles/<account>/<gateway>/registry/";
+const { contract } = await (await fetch(new URL("plugin.manifest.json", base))).json();
+const body = Buffer.from(await (await fetch(new URL(contract.types.path, base))).arrayBuffer());
+if (createHash("sha256").update(body).digest("hex") !== contract.types.sha256) {
+  throw new Error("contract types digest mismatch");
+}
+await mkdir("types", { recursive: true });
+await writeFile("types/contract.d.ts", body);
+```
+
+Then, in a `.ts` file under your `src/` directory:
 
 ```ts
 import type { AnySchema } from "@orpc/contract";
-import type { ContractType } from "./types/contract";
+import type { ContractType } from "../types/contract.js";
 
 declare module "every-plugin" {
   interface RegisteredPlugins {
@@ -193,6 +209,9 @@ declare module "every-plugin" {
 ```
 
 The binding must structurally declare `{ contract, variables, secrets, context }` — otherwise `usePlugin`'s return type *is* the fix-it message (`❌ Plugin "registry" is not properly registered…`).
+
+- Keep the augmentation in a `.ts` file. In a `.d.ts` under `skipLibCheck`, an import that fails to resolve — an extensionless relative path under `NodeNext`, for one — is dropped silently and every route types as `any`.
+- `variables` and `secrets` stay `AnySchema`: the manifest ships contract types only, so a misspelled variable compiles, and the plugin's schema strips it at runtime (the default applies).
 
 ### Composition caveat
 
@@ -331,7 +350,7 @@ npx openapi-typescript-codegen --input https://everything.dev/api --output ./gen
 openapi-generator-cli generate -i https://everything.dev/api -g python -o ./api-client
 ```
 
-REST routes follow the `oc.route({ method, path })` declarations in each plugin's contract. For example, `GET {hostUrl}/api/v1/registry/apps` maps to the `apps` plugin's `listRegistryApps` procedure.
+REST routes follow the `oc.route({ method, path })` declarations in each plugin's contract. For example, `GET {hostUrl}/api/v1/registry/apps` maps to the `registry` plugin's `listRegistryApps` procedure.
 
 ### Plugin Manifests
 
@@ -341,8 +360,8 @@ Each deployed plugin exposes a manifest at `{pluginUrl}/plugin.manifest.json`:
 {
   "schemaVersion": 1,
   "kind": "every-plugin/manifest",
-  "plugin": { "name": "apps", "version": "1.0.0" },
-  "runtime": { "remoteEntry": "./remoteEntry.js" },
+  "plugin": { "name": "@everything-dev/registry-plugin", "version": "1.0.0" },
+  "runtime": { "remoteEntry": "./remoteEntry.<contenthash>.js" },
   "contract": {
     "kind": "orpc",
     "types": {
