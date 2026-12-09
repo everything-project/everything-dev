@@ -1,25 +1,3 @@
-/**
- * The local-bytes plane (#1282): `bos start` materializes the runtime from
- * this checkout's built artifacts — the exact outputs the deploy train would
- * publish — and serves them through the production loading path over loopback
- * HTTP. The ADR 0009 regression fixture proved the shape; this is its
- * generalization into the start command.
- *
- * Three pieces:
- * 1. Slot collection — the authored config's `local:` workspaces that exist
- *    on disk (the existence guard keeps stripped images and remote-only
- *    checkouts verbatim).
- * 2. Local digests — each dist's build reports compose a version manifest
- *    with locally-computed SRI (the loopback server IS the storage boundary
- *    here), yielding the same `digest` pin a deploy writes.
- * 3. The plane — one static server per dist on an ephemeral loopback port,
- *    serving the dist files plus the version-manifest documents from memory.
- *
- * The rewritten config then flows through the unchanged production
- * resolution: pins resolve over loopback, hashed entries derive, and the
- * host composes through MF share scopes and SSR containers exactly as it
- * does against the CDN.
- */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -31,15 +9,8 @@ import { resolveLocalDevelopmentPath } from "../../config";
 import type { BosConfig, RemoteDigest } from "../../types";
 import { readBuildReport } from "../deploy/version-manifest";
 
-/** How a slot's ui surface ships. */
 export type UiSurfaceKind = "none" | "workspace" | "folder";
 
-/**
- * A local workspace slot that will serve its built bytes. `workspace` exists
- * on disk — guarded at collection; `ui` says where the ui surface lives:
- * the core ui builds web+ssr into its own dist, folder-form plugin ui into
- * `<ws>/ui/dist`.
- */
 export interface LocalByteSlot {
   key: string;
   kind: "app" | "plugin";
@@ -47,26 +18,19 @@ export interface LocalByteSlot {
   ui: UiSurfaceKind;
 }
 
-/** One dist's composed version manifest, held for the plane to serve. */
 export interface LocalSlotDigest {
   key: string;
   surface: "backend" | "ui";
-  /** the pin stamped onto the authored slot */
   digest: RemoteDigest;
-  /** the manifest document body served at `versions/<version>.json` */
   document: string;
 }
 
 export interface LocalByteMaterialization {
   slots: LocalByteSlot[];
   digests: LocalSlotDigest[];
-  /** slot key → served origin (`http://127.0.0.1:<port>`) */
   origins: Map<string, string>;
-  /** slot key → folder-form ui origin */
   uiOrigins: Map<string, string>;
-  /** slot key → ui surface kind (mirrors the slots) */
   uiSurfaces: Map<string, UiSurfaceKind>;
-  /** close every plane server — the booting process's lifetime owns them */
   stop: () => Promise<void>;
 }
 
@@ -99,12 +63,6 @@ const localWorkspaceOf = (
   return resolved;
 };
 
-/**
- * The authored config's local slots whose workspaces exist on disk. Slots
- * without an existing workspace stay verbatim (remote-only checkouts,
- * stripped images, inherited remotes) — the rewritten config degrades to
- * exactly the pre-#1282 shape there.
- */
 export function collectLocalByteSlots(config: BosConfig, configDir: string): LocalByteSlot[] {
   const slots: LocalByteSlot[] = [];
   const push = (
@@ -152,23 +110,10 @@ export function collectLocalByteSlots(config: BosConfig, configDir: string): Loc
 const sri384 = (bytes: Buffer): string =>
   `sha384-${createHash("sha384").update(bytes).digest("base64")}`;
 
-/**
- * Compose one dist's version manifest from its build reports and locally
- * computed SRI — the loopback server is the storage boundary (ADR 0009
- * amendment). The document is returned, never written into the dist: the
- * plane serves it from memory, so built trees stay byte-stable for the
- * staleness oracle.
- *
- * A dist without a build report fails loud: the deploy-shaped build always
- * emits one, so absence is a broken build shape, not a legacy tolerance.
- */
 export function digestSlotDist(
   distDir: string,
   ssrDistDir?: string,
-): {
-  digest: RemoteDigest;
-  document: string;
-} {
+): { digest: RemoteDigest; document: string } {
   const report = readBuildReport(distDir);
   if (!report) {
     throw new Error(
@@ -286,12 +231,6 @@ const serverOrigin = (server: Server): string => {
   return `http://127.0.0.1:${port}`;
 };
 
-/**
- * Serve every materialized slot's dists on ephemeral loopback ports, with
- * the composed version-manifest documents served from memory. The servers
- * live in the booting process — the session's lifetime is theirs (the
- * process exiting closes them, exactly like the in-process host module).
- */
 export async function startLocalBytePlane(
   slots: LocalByteSlot[],
   digests: LocalSlotDigest[],
@@ -344,8 +283,6 @@ export async function startLocalBytePlane(
   };
 }
 
-/** The built container name a folder-form ui registers under — the sanitized
- * plugin workspace package name (the authored ui.name can never match it). */
 const builtUiName = (workspace: string, key: string): string => {
   try {
     const pkg = JSON.parse(readFileSync(path.join(workspace, "package.json"), "utf8")) as {
@@ -358,12 +295,23 @@ const builtUiName = (workspace: string, key: string): string => {
   return containerNameFromKey(key);
 };
 
-/**
- * Stamp the materialized origins and digests onto the authored config —
- * the `prepareLocalProductionConfig` shape (ADR 0009) applied in process.
- * Slots without local bytes stay verbatim: the lockfile and authored
- * production URLs keep ruling them.
- */
+const uiSectionOf = (
+  section: unknown,
+  origin: string,
+  digest: RemoteDigest,
+  ssr: boolean,
+  name?: string,
+): Record<string, unknown> => {
+  const ui = (section ?? {}) as Record<string, unknown>;
+  return {
+    ...ui,
+    ...(name !== undefined ? { name } : {}),
+    production: origin,
+    digest,
+    ...(ssr ? { ssr: `${origin}/ssr` } : {}),
+  };
+};
+
 export function rewriteConfigForLocalBytes(
   config: BosConfig,
   materialization: LocalByteMaterialization,
@@ -378,22 +326,6 @@ export function rewriteConfigForLocalBytes(
   };
   const plugins: Record<string, unknown> = { ...config.plugins };
 
-  const uiSectionOf = (
-    section: unknown,
-    origin: string,
-    digest: RemoteDigest,
-    name?: string,
-  ): Record<string, unknown> => {
-    const ui = (section ?? {}) as Record<string, unknown>;
-    return {
-      ...ui,
-      ...(name !== undefined ? { name } : {}),
-      production: origin,
-      digest,
-      ...(options.ssr ? { ssr: `${origin}/ssr` } : {}),
-    };
-  };
-
   for (const slot of materialization.slots) {
     const origin = origins.get(slot.key);
     const digest = digestOf(slot.key, "backend");
@@ -404,8 +336,7 @@ export function rewriteConfigForLocalBytes(
       section.production = origin;
       section.digest = digest;
       if (slot.ui === "workspace") {
-        const uiDigest = digestOf(slot.key, "backend") ?? digest;
-        Object.assign(section, uiSectionOf(section, origin, uiDigest));
+        Object.assign(section, uiSectionOf(section, origin, digest, options.ssr));
       }
       app[slot.key] = section;
       continue;
@@ -423,15 +354,13 @@ export function rewriteConfigForLocalBytes(
         section.ui,
         uiOrigin,
         uiDigest,
+        options.ssr,
         builtUiName(slot.workspace, slot.key),
       );
     }
     plugins[slot.key] = section;
   }
 
-  // The auth mirror (plugins.auth authored with app.auth's development) has
-  // no slot of its own — it stamps from the auth slot's materialization, ui
-  // name included (the built container name the compose registers).
   const mirror = authMirrorDevelopment(config);
   if (mirror !== null) {
     const origin = origins.get("auth");
@@ -449,6 +378,7 @@ export function rewriteConfigForLocalBytes(
           section.ui,
           uiOrigin,
           uiDigest,
+          options.ssr,
           builtUiName(authSlot.workspace, "auth"),
         );
       }
