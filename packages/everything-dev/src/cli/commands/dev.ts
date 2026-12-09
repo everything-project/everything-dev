@@ -98,6 +98,7 @@ export const runStart = async (ctx: CommandContext): Promise<void> => {
 
   const startPhaseLabels: Record<string, string> = {
     config: "Preparing config...",
+    build: "Building local workspaces (deploy-shaped)...",
     "generate artifacts": "Generating code artifacts...",
   };
 

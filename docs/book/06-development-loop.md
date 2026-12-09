@@ -102,6 +102,30 @@ Generated files (`*.gen.*` — route trees, types, entries) are rewritten by `de
 `build`, and `typecheck`. Never edit them, and never expect them to be committed.
 ([ADR 0018](../adr/0018-session-single-owner.md))
 
+## Three commands, three questions
+
+| command | config | bytes | watch | the question it answers |
+|---|---|---|---|---|
+| `bos dev` | local `bos.app.ts` | local source, dev servers, hot reload | ✓ | does my change work? |
+| `bos start` | local `bos.app.ts` | local built dists over loopback | ✗ | does this exact checkout ship? |
+| `bos deploy` | local `bos.app.ts` | built + published to the registry/CDN | ✗ | ship it |
+
+`bos start` is the middle. It runs the staleness-checked build train in the deploy
+shape first — the same prerequisite resolution and env contract the deploy train
+uses — then digests each built dist into a version manifest with locally computed
+SRI (the loopback server is the storage boundary), serves the dists over loopback,
+and boots through the production loading path: in-process host module, MF share
+scopes, SSR containers, the compose payload + digest. Nothing about the loading
+path is dev-shaped; only the bytes' origin is local. A slot whose `local:` workspace
+doesn't exist on disk — an inherited remote, a stripped image — keeps its published
+coordinates: start verifies the checkout's own workspaces, not everyone it extends.
+([ADR 0071](../adr/0071-start-local-bytes.md))
+
+`bos start --published` is the escape to the registry identity's config and
+published bytes — the mode the image smoke runs; it fails loud without
+`BOS_ACCOUNT`/`BOS_GATEWAY`. `--no-ssr` drops the SSR stamps and the compose falls
+to the CSR shell.
+
 ## Working against the platform instead of locally
 
 To find out whether a bug is yours or the platform's, run with the piece in question

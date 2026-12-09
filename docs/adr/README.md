@@ -83,6 +83,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0068](./0068-formal-verification-program.md) | The formal verification program — spec home `formal/`, the guarantee ledger, evidence tiers, test rules | Accepted |
 | [0069](./0069-runtime-image-glibc.md) | The runtime image is glibc (bookworm-slim), not Alpine | Accepted |
 | [0070](./0070-db-surface-shared-runtime-module.md) | The db surface is a shared runtime module (process singleton) | Accepted |
+| [0071](./0071-start-local-bytes.md) | `bos start` serves local bytes — the checkout-verification mode | Accepted |
 
 ## Gaps and renumberings
 

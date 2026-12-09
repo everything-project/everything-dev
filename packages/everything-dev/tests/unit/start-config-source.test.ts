@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isRegistryStart, resolveStartConfigSource } from "../../src/services/start/source";
+import {
+  isRegistryStart,
+  publishedSourceConflict,
+  resolveStartConfigSource,
+} from "../../src/services/start/source";
 
 describe("resolveStartConfigSource", () => {
   it("an explicit config outranks the registry identity", () => {
@@ -37,5 +41,28 @@ describe("isRegistryStart (localhost-origin purge gate)", () => {
 
   it("a bare local start keeps its injected origins", () => {
     expect(isRegistryStart({})).toBe(false);
+  });
+});
+
+describe("publishedSourceConflict (--published guard)", () => {
+  it("passes a published request backed by the registry identity", () => {
+    expect(
+      publishedSourceConflict(true, { registry: { account: "a.near", domain: "b.app" } }),
+    ).toBeNull();
+  });
+
+  it("passes anything when --published is absent", () => {
+    expect(publishedSourceConflict(undefined, {})).toBeNull();
+    expect(publishedSourceConflict(false, { configPath: "/x/bos.app.ts" })).toBeNull();
+  });
+
+  it("refuses --published without an identity", () => {
+    expect(publishedSourceConflict(true, {})).toMatch(/needs the registry identity/);
+  });
+
+  it("refuses --published combined with an explicit config", () => {
+    expect(publishedSourceConflict(true, { configPath: "/x/bos.app.ts" })).toMatch(
+      /cannot combine with --config-path/,
+    );
   });
 });

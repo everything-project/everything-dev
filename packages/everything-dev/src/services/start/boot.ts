@@ -1,3 +1,4 @@
+import path from "node:path";
 import { Data, Effect } from "effect";
 import {
   buildRuntimeConfig,
@@ -29,8 +30,22 @@ import { latestUrlFor } from "../registry/client";
 import { runtimeRefOf } from "../registry/keys";
 import { resolvePublishedConfig } from "../registry/published";
 import { bootSnapshotOf, readBootSnapshot, writeBootSnapshot } from "../snapshot/schema";
+import { buildWorkspaceTargets, selectWorkspaceTargets } from "../workspace/build-train";
+import {
+  collectLocalByteSlots,
+  digestSlotDist,
+  type LocalByteMaterialization,
+  type LocalSlotDigest,
+  rewriteConfigForLocalBytes,
+  startLocalBytePlane,
+} from "./local-bytes";
 import { bootSnapshotEnv, createRegistryConfigSource } from "./snapshot-source";
-import { isRegistryStart, resolveStartConfigSource, type StartConfigSource } from "./source";
+import {
+  isRegistryStart,
+  publishedSourceConflict,
+  resolveStartConfigSource,
+  type StartConfigSource,
+} from "./source";
 
 export class StartFetchFailed extends Data.TaggedError("StartFetchFailed")<{ message: string }> {}
 
@@ -41,6 +56,21 @@ export class StartRemoteConfigMissing extends Data.TaggedError("StartRemoteConfi
 export class StartConfigMissing extends Data.TaggedError("StartConfigMissing")<
   Record<string, never>
 > {}
+
+export class StartInvalidSource extends Data.TaggedError("StartInvalidSource")<{
+  message: string;
+}> {}
+
+export class StartBuildFailed extends Data.TaggedError("StartBuildFailed")<{
+  phase: string;
+  cause?: unknown;
+}> {
+  override get message() {
+    const detail =
+      this.cause instanceof Error ? this.cause.message : String(this.cause ?? "unknown cause");
+    return `${this.phase} failed: ${detail}`;
+  }
+}
 
 /** The degraded-boot rung's seams (ADR 0041): the live registry fetch, the
  * persisted snapshot load, and the persist-on-resolution writer — one source
@@ -93,6 +123,10 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
       BOS_GATEWAY: getProcessEnv("BOS_GATEWAY"),
     });
     const registry = input.registry ?? getProcessEnv("BOS_REGISTRY");
+    const publishedConflict = publishedSourceConflict(input.published, explicitConfig);
+    if (publishedConflict) {
+      return yield* new StartInvalidSource({ message: publishedConflict });
+    }
     setSnapshotWatchIntervalForBoot(explicitConfig, bosEnv);
 
     const warnings: string[] = [];
@@ -150,12 +184,8 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
       }
     }
 
-    // The composition lockfile is the boot's authority for remote coordinates
-    // (ADR 0042): frozen descriptors stamp over the resolved
-    // composition — filling missing pins, overriding drifted ones — and every
-    // disagreement rides the start summary as a warning. Enforcement lives in
-    // CI (`bos lock --check`), not in the boot: a stale lockfile must never
-    // brick a restart.
+    // The lockfile is the boot's authority for remote coordinates (ADR 0042):
+    // frozen descriptors stamp the resolved composition; enforcement is CI's job.
     const lockfile = yield* Effect.tryPromise(() => readLockfileIfExists(sessionRoot)).pipe(
       Effect.catch(() => Effect.succeed(null)),
     );
@@ -173,6 +203,107 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
     }
     const baseConfig: BosConfig = config;
 
+    // The local-bytes mode (#1282, ADR 0071): local config → deploy-shaped
+    // build train → local dists digested and served over loopback as production pins.
+    let workingConfig = baseConfig;
+    if (!isRegistryStart(explicitConfig)) {
+      const localSlots = collectLocalByteSlots(baseConfig, sessionRoot);
+      if (localSlots.length > 0) {
+        yield* emitProgress({ phase: "build", status: "running" });
+        const session = deps.session;
+        const artifactRuntime = session
+          ? yield* Effect.tryPromise({
+              try: () =>
+                session.buildRuntime({
+                  uiSource: baseConfig.app.ui?.development ? "local" : "remote",
+                  apiSource: baseConfig.app.api?.development ? "local" : "remote",
+                  authSource: baseConfig.app.auth?.development ? "local" : "remote",
+                  hostSource: baseConfig.app.host?.development ? "local" : "remote",
+                  env: "development",
+                }),
+              catch: (cause) =>
+                new StartBuildFailed({ phase: "resolve build-time runtime config", cause }),
+            })
+          : null;
+        yield* Effect.tryPromise({
+          try: () =>
+            generateCodeArtifacts(sessionRoot, baseConfig, {
+              env: "development",
+              ...(artifactRuntime ? { runtimeConfig: artifactRuntime } : {}),
+            }),
+          catch: (cause) => new StartBuildFailed({ phase: "generate build inputs", cause }),
+        });
+
+        const trainResult = yield* Effect.tryPromise({
+          try: () =>
+            buildWorkspaceTargets(
+              {
+                configDir: sessionRoot,
+                bosConfig: baseConfig,
+                runtimeConfig: artifactRuntime ?? null,
+                targets: selectWorkspaceTargets("local", baseConfig),
+                deploy: true,
+                verbose: input.verbose,
+              },
+              {
+                render: {
+                  prerequisites: (names: readonly string[]) => {
+                    if (names.length > 0) {
+                      console.log(`[start] rebuilt prerequisites: ${names.join(", ")}`);
+                    }
+                  },
+                  outcome: (outcome) => {
+                    if (!outcome.success) return;
+                    console.log(
+                      `[start] built ${outcome.key} in ${(outcome.durationMs / 1000).toFixed(1)}s`,
+                    );
+                  },
+                },
+              },
+            ),
+          catch: (cause) => new StartBuildFailed({ phase: "build local workspaces", cause }),
+        });
+        const failures = (trainResult.deployResults ?? []).filter((entry) => !entry.success);
+        if (failures.length > 0) {
+          return yield* new StartBuildFailed({
+            phase: "build local workspaces",
+            cause: new Error(
+              failures.map((entry) => `${entry.key}: ${entry.error ?? "build failed"}`).join("\n"),
+            ),
+          });
+        }
+        yield* emitProgress({ phase: "build", status: "done" });
+
+        const digests: LocalSlotDigest[] = [];
+        for (const slot of localSlots) {
+          const backend = digestSlotDist(
+            path.join(slot.workspace, "dist"),
+            slot.ui === "workspace" ? path.join(slot.workspace, "dist", "ssr") : undefined,
+          );
+          digests.push({ key: slot.key, surface: "backend", ...backend });
+          if (slot.ui === "folder") {
+            const ui = digestSlotDist(
+              path.join(slot.workspace, "ui", "dist"),
+              path.join(slot.workspace, "ui", "dist", "ssr"),
+            );
+            digests.push({ key: slot.key, surface: "ui", ...ui });
+          }
+        }
+        const plane: LocalByteMaterialization = yield* Effect.tryPromise({
+          try: () => startLocalBytePlane(localSlots, digests),
+          catch: (cause) => new StartBuildFailed({ phase: "start the local byte plane", cause }),
+        });
+        workingConfig = rewriteConfigForLocalBytes(baseConfig, plane, {
+          ssr: input.noSsr !== true,
+        });
+        warnings.push(
+          `local bytes: serving ${localSlots.map((slot) => slot.key).join(", ")} from built dists ` +
+            `over loopback (${trainResult.built.length} workspace(s) built through the train)` +
+            (input.noSsr === true ? " — SSR disabled (--no-ssr)" : ""),
+        );
+      }
+    }
+
     if (!getProcessEnv("BOS_ACCOUNT") && baseConfig.account) {
       setProcessEnv("BOS_ACCOUNT", baseConfig.account);
     }
@@ -183,12 +314,12 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
     const port = input.port ?? getHostDevelopmentPort(baseConfig.app.host.development);
     const isStaging = bosEnv === "staging";
     const runtimePlugins = yield* Effect.tryPromise({
-      try: () => buildRuntimePluginsForConfig(baseConfig, sessionRoot, "production"),
+      try: () => buildRuntimePluginsForConfig(workingConfig, sessionRoot, "production"),
       catch: (cause) => new DevStepError({ phase: "resolve runtime plugins", cause }),
     });
     const runtimeConfig = yield* Effect.tryPromise({
       try: () =>
-        buildRuntimeConfig(baseConfig, sessionRoot, "production", {
+        buildRuntimeConfig(workingConfig, sessionRoot, "production", {
           uiSource: "remote",
           apiSource: "remote",
           authSource: "remote",
@@ -209,7 +340,7 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
     yield* emitProgress({ phase: "generate artifacts", status: "running" });
     yield* Effect.tryPromise({
       try: () =>
-        generateCodeArtifacts(sessionRoot, baseConfig, {
+        generateCodeArtifacts(sessionRoot, workingConfig, {
           env: "production",
           runtimeConfig,
         }),
@@ -336,6 +467,7 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
     const summary: StartSummary = {
       configSource,
       configSourceHttp,
+      bytesSource: isRegistryStart(explicitConfig) ? "published" : "local",
       account: baseConfig.account,
       domain: baseConfig.domain ?? undefined,
       modules: {

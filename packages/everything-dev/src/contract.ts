@@ -91,6 +91,27 @@ export const StartOptionsSchema = z.object({
     .describe(
       "Boot from a local bos config file — skips FastKV resolution and SRI integrity verification",
     ),
+
+  published: z
+    .boolean()
+    .optional()
+    .describe(
+      "Run the published runtime instead of this checkout: registry identity config + published bytes (the image smoke's mode). Needs BOS_ACCOUNT/BOS_GATEWAY or --account/--domain",
+    ),
+
+  noSsr: z
+    .boolean()
+    .optional()
+    .describe(
+      "Serve web entries only — the compose falls back to the CSR shell instead of rendering SSR containers",
+    ),
+
+  logLevel: z
+    .enum(["error", "warn", "info", "debug"])
+    .optional()
+    .describe(
+      "Log tail level: error, warn (default), info, or debug (overrides BOS_LOG_LEVEL; the file always gets everything)",
+    ),
 });
 
 export const StartResultSchema = z.object({
