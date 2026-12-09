@@ -6,13 +6,7 @@ import {
   buildDescription,
   isAuthMirrorPluginEntry,
   isFolderFormUiSource,
-  isHostPathSlotUrl,
 } from "../services/dev/service-descriptor";
-import {
-  planStaticSlots,
-  type StaticSlotPlan,
-  staticSlotEnvOf,
-} from "../services/dev/static-slots";
 import { loadPortState, savePortState } from "../services/infra";
 import type { RuntimeConfig } from "../types";
 import { shouldPersistPortState } from "./materializer";
@@ -238,7 +232,6 @@ function allocateServices(
 export function buildServiceDescriptors(
   runtimeConfig: RuntimeConfig,
   resolvedPorts: ResolvedPorts,
-  staticSlots: StaticSlotPlan = planStaticSlots(runtimeConfig, staticSlotEnvOf()),
 ): ServiceDescriptorPlan[] {
   const descriptors: ServiceDescriptorPlan[] = [];
   // Assigned urls already carry host paths when gated (see the planInfra
@@ -338,33 +331,7 @@ export function buildServiceDescriptors(
     }
   }
 
-  return [...descriptors, ...staticSlotBuilderPlans(descriptors, staticSlots)];
-}
-
-function staticSlotBuilderPlans(
-  served: readonly ServiceDescriptorPlan[],
-  plan: StaticSlotPlan,
-): ServiceDescriptorPlan[] {
-  return plan.slots.flatMap((slot): ServiceDescriptorPlan[] => {
-    const descriptor = served.find((d) => d.key === slot.slotKey && d.source === "local");
-    if (!descriptor || isHostPathSlotUrl(descriptor.url)) return [];
-    const backend: ServiceDescriptorPlan = {
-      key: `builder:${slot.slotKey}`,
-      source: "local",
-      url: descriptor.url,
-      port: undefined,
-      localPath: slot.localPath,
-    };
-    if (slot.uiPort === undefined) return [backend];
-    const ui: ServiceDescriptorPlan = {
-      key: `builder-ui:${slot.slotKey}`,
-      source: "local",
-      url: `http://localhost:${slot.uiPort}`,
-      port: slot.uiPort,
-      localPath: slot.localPath,
-    };
-    return [backend, ui];
-  });
+  return descriptors;
 }
 
 export function buildLaunchSpec(
@@ -536,11 +503,7 @@ export function planInfra(input: InfraInput): Effect.Effect<InfraPlan, InfraErro
         : undefined,
     };
 
-    const serviceDescriptors = buildServiceDescriptors(
-      assignedRuntimeConfig,
-      resolvedPorts,
-      input.staticSlots,
-    );
+    const serviceDescriptors = buildServiceDescriptors(assignedRuntimeConfig, resolvedPorts);
 
     const launch = buildLaunchSpec(input.bosConfig, resolvedPorts);
     const envGenerated = buildEnvGenerated(resolvedPorts);

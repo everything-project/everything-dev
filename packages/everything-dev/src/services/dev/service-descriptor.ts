@@ -37,6 +37,9 @@ export interface ServiceDescriptor {
   uiPort?: number;
   /** Builder unit (#1212): a supervisor-sibling watcher — readiness is spawn-alive. */
   builder?: boolean;
+  /** One-shot builder (#1427): runs to completion under BOS_NO_WATCH — a clean
+   * exit is completion, never a restart trigger. */
+  oneshot?: boolean;
 }
 
 export class ServiceDescriptorMap extends Context.Service<

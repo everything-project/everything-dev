@@ -289,7 +289,6 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
         configDir: session.root,
         bosConfig: developmentRuntime,
         operatorEnv,
-        staticSlots,
         cli: {
           port: input.port,
           apiPort: input.apiPort,
@@ -345,6 +344,8 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
         `[dev] BOS_DEV_STATIC key "${key}" matched no local backend slot — check the spelling ("*" opts every local backend slot in)`,
       );
     }
+
+    plan.orchestrator.packages = [...services.keys()];
 
     const coherenceFailures = devUiCoherenceFailures(plan.runtimeConfig);
 

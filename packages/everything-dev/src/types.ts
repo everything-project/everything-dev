@@ -33,7 +33,7 @@ export type ExtendsConfig = Extract<Extends, Record<string, string | undefined>>
 export const SourceModeSchema = z.enum(["local", "remote"]);
 export type SourceMode = z.infer<typeof SourceModeSchema>;
 
-export const DevModeConfigSchema = z.object({ mode: z.enum(["static"]) }).strict();
+export const DevModeConfigSchema = z.object({ mode: z.enum(["static", "full"]) }).strict();
 export type DevModeConfig = z.infer<typeof DevModeConfigSchema>;
 
 const SharedConfigSchema = z.object({

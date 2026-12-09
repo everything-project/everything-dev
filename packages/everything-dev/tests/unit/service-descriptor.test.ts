@@ -3,7 +3,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { buildServiceDescriptorMap } from "../../src/services/dev/service-descriptor";
+import {
+  planStaticSlots,
+  staticSlotEnvOf,
+  withStaticSlots,
+} from "../../src/services/dev/static-slots";
 import type { RuntimeConfig } from "../../src/types";
+
+const buildAppliedMap = (config: RuntimeConfig) =>
+  withStaticSlots(buildServiceDescriptorMap(config), planStaticSlots(config, staticSlotEnvOf()), {
+    ssr: false,
+  }).descriptors;
 
 /**
  * Folder-form ui sources (`ui/` dir with routes but no own package.json) are
@@ -95,22 +105,26 @@ function runtimeConfigWith(options: {
 describe("buildServiceDescriptorMap folder-form ui", () => {
   it("rides BOS_UI_PORT on the auth slot for a folder-form auth mirror and spawns no separate ui service", async () => {
     const uiPath = await makeFolderFormUi();
-    const map = buildServiceDescriptorMap(runtimeConfigWith({ authUiLocalPath: uiPath }));
+    const map = buildAppliedMap(runtimeConfigWith({ authUiLocalPath: uiPath }));
 
     expect(map.has("plugin:auth")).toBe(false);
     expect(map.has("plugin-ui:auth")).toBe(false);
 
     const authDescriptor = map.get("auth");
-    expect(authDescriptor?.env).toEqual({ BOS_UI_PORT: "3011", BOS_UI_SSR_BUILD: "0" });
+    expect(authDescriptor?.env).toEqual({
+      BOS_UI_PORT: "3011",
+      BOS_UI_SSR_BUILD: "0",
+      BOS_DEV_STATIC: "1",
+    });
   });
 
   it("keeps the legacy plugin-ui service for workspace-form ui sources", async () => {
     const uiPath = await makeWorkspaceFormUi();
-    const map = buildServiceDescriptorMap(runtimeConfigWith({ authUiLocalPath: uiPath }));
+    const map = buildAppliedMap(runtimeConfigWith({ authUiLocalPath: uiPath }));
 
     expect(map.has("plugin:auth")).toBe(false);
     expect(map.has("plugin-ui:auth")).toBe(true);
-    expect(map.get("auth")?.env).toBeUndefined();
+    expect(map.get("auth")?.env?.BOS_DEV_STATIC).toBe("1");
   });
 
   it("rides BOS_UI_PORT on the plugin descriptor for a non-mirror folder-form plugin", async () => {

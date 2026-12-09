@@ -1,6 +1,5 @@
 import { Data } from "effect";
 import type { AppOrchestrator } from "../services/dev/service-descriptor";
-import type { StaticSlotPlan } from "../services/dev/static-slots";
 import type { RuntimeConfig } from "../types";
 
 export interface CliPorts {
@@ -82,7 +81,6 @@ export interface InfraInput {
    * boot schemas), which is what keeps compose out of the zero-config dev path.
    */
   operatorEnv?: Record<string, string>;
-  staticSlots?: StaticSlotPlan;
   cli: {
     port?: number;
     apiPort?: number;
