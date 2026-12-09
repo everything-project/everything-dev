@@ -18,16 +18,21 @@ import {
   RegistryService,
 } from "./services/registry";
 
+const RELAY_REFUSAL_CODE = {
+  forbidden: "FORBIDDEN",
+  bad_request: "BAD_REQUEST",
+  unauthorized: "UNAUTHORIZED",
+  unavailable: "SERVICE_UNAVAILABLE",
+} as const satisfies Record<RegistryRelayRefused["status"], string>;
+
 export function relayRefusalToContractError(
   refusal: RegistryRelayRefused,
 ): ORPCError<string, unknown> {
-  const code =
-    refusal.status === "forbidden"
-      ? "FORBIDDEN"
-      : refusal.status === "unauthorized"
-        ? "UNAUTHORIZED"
-        : "BAD_REQUEST";
-  return new ORPCError(code, { message: refusal.message, data: { action: "relay" } });
+  return new ORPCError(RELAY_REFUSAL_CODE[refusal.status], {
+    message: refusal.message,
+    data: { action: "relay" },
+    cause: refusal,
+  });
 }
 
 function headersToRecord(
@@ -37,9 +42,11 @@ function headersToRecord(
   return reqHeaders instanceof Headers ? Object.fromEntries(reqHeaders.entries()) : reqHeaders;
 }
 
-function authRelayForwarder(plugins: PluginsClient): RegistryRelayForwarder {
+function authRelayForwarder(plugins: Partial<PluginsClient>): RegistryRelayForwarder | undefined {
+  const auth = plugins.auth;
+  if (!auth) return undefined;
   return async ({ payload, reqHeaders }) => {
-    const client = plugins.auth.client({ reqHeaders: headersToRecord(reqHeaders) });
+    const client = auth.client({ reqHeaders: headersToRecord(reqHeaders) });
     const result = await client.nearRelay({ payload });
     return { txHash: result.txHash, relayerAccountId: result.relayerAccountId ?? null };
   };
@@ -217,6 +224,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
             throw errors.BAD_REQUEST({
               message: error instanceof Error ? error.message : "Failed to relay metadata write",
               data: {},
+              cause: error,
             });
           }
         }),
@@ -271,6 +279,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
             throw errors.BAD_REQUEST({
               message: error instanceof Error ? error.message : "Failed to relay KV write",
               data: {},
+              cause: error,
             });
           }
         }),

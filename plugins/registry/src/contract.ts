@@ -1,7 +1,13 @@
 import "@orpc/openapi/extensions/route";
 import { oc } from "@orpc/contract";
 import { Schema } from "effect";
-import { BAD_REQUEST, FORBIDDEN, NOT_FOUND, UNAUTHORIZED } from "every-plugin/errors";
+import {
+  BAD_REQUEST,
+  FORBIDDEN,
+  NOT_FOUND,
+  SERVICE_UNAVAILABLE,
+  UNAUTHORIZED,
+} from "every-plugin/errors";
 import { orpcSchema } from "every-plugin/schema";
 
 const urlString = Schema.String.check(
@@ -331,7 +337,7 @@ export const contract = oc.router({
     .route({ method: "POST", path: "/v1/registry/metadata/relay" })
     .input(relayRegistryMetadataWriteInput)
     .output(relayRegistryMetadataWriteOutput)
-    .errors({ BAD_REQUEST, FORBIDDEN, UNAUTHORIZED }),
+    .errors({ BAD_REQUEST, FORBIDDEN, UNAUTHORIZED, SERVICE_UNAVAILABLE }),
 
   kvGet: oc
     .route({ method: "GET", path: "/v1/kv" })
@@ -355,7 +361,7 @@ export const contract = oc.router({
     .route({ method: "POST", path: "/v1/kv/relay" })
     .input(kvRelayWriteInput)
     .output(kvRelayWriteOutput)
-    .errors({ BAD_REQUEST, FORBIDDEN, UNAUTHORIZED }),
+    .errors({ BAD_REQUEST, FORBIDDEN, UNAUTHORIZED, SERVICE_UNAVAILABLE }),
 });
 
 export type ContractType = typeof contract;

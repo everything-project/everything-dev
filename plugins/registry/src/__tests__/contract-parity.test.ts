@@ -253,6 +253,20 @@ describe("registry contract OpenAPI generation (Effect Schema via Standard JSON 
     expect(responseSchema.required).toContain("data");
   });
 
+  it("declares relay unavailability as a 503 on both relay routes", async () => {
+    const spec: Record<string, any> = await new OpenAPIGenerator().generate(contract as any, {
+      version: "3.1.1",
+      base: { info: { title: "registry", version: "1" } },
+    });
+    for (const path of ["/v1/registry/metadata/relay", "/v1/kv/relay"]) {
+      const unavailable = spec.paths[path].post.responses["503"];
+      expect(unavailable, path).toBeDefined();
+      expect(JSON.stringify(unavailable.content["application/json"].schema)).toContain(
+        "#/components/schemas/ServiceUnavailable",
+      );
+    }
+  });
+
   it("rejects an invalid host URL through the generated spec schema", async () => {
     const spec: Record<string, any> = await new OpenAPIGenerator().generate(contract as any, {
       version: "3.1.1",
