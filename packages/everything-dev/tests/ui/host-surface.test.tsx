@@ -86,7 +86,7 @@ const runtimeConfig = {
   account: "spike.near",
   repository: "https://github.com/everything-project/everything-dev",
   deploymentDigest: "secret-serving-digest-abc123",
-  runtime: { title: "Spike Runtime", gatewayId: "spike.gateway" },
+  composition: { title: "Spike Composition", gatewayId: "spike.gateway" },
   ui: {
     name: "ui",
     url: "https://ui.test",
