@@ -46,6 +46,15 @@
       "import": "./dist/config.mjs",
       "require": "./dist/config.cjs"
     },
+    "./config/merge": {
+      "development": {
+        "types": "./src/services/resolution/merge.ts",
+        "import": "./src/services/resolution/merge.ts"
+      },
+      "types": "./dist/services/resolution/merge.d.mts",
+      "import": "./dist/services/resolution/merge.mjs",
+      "require": "./dist/services/resolution/merge.cjs"
+    },
     "./db": {
       "development": {
         "types": "./src/db/index.ts",

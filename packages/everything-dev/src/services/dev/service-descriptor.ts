@@ -7,38 +7,10 @@ import { ensureGeneratedRspackConfig } from "every-plugin/build/rspack";
 import { ensureGeneratedUiRsbuildConfig, hasFolderFormUi } from "every-plugin/build/ui";
 import { DEFAULT_HOST_PORT } from "../../infra/ports";
 import type { JsonObject, RuntimeConfig, SourceMode } from "../../types";
+import { isAuthMirrorPluginEntry } from "../registry/dag";
 
-export interface AuthRemoteShape {
-  source: string;
-  localPath?: string;
-  url?: string;
-}
-
-/**
- * True when a `plugins.<id>` entry is the runtime-config mirror of the
- * app-slot auth plugin (same backend target) — the `auth` service already
- * spawns that backend, so the mirror contributes only its `ui` surface.
- * The single implementation; consumed by the service descriptors, the DAG,
- * the infra planner, and the dev session.
- */
-export function isAuthMirrorPluginEntry(
-  authEntry: AuthRemoteShape | undefined,
-  pluginId: string,
-  pluginConfig: AuthRemoteShape,
-): boolean {
-  if (pluginId !== "auth" || !authEntry) return false;
-  if (pluginConfig === authEntry) return true;
-  if (pluginConfig.localPath && pluginConfig.localPath === authEntry.localPath) return true;
-  if (
-    !pluginConfig.localPath &&
-    pluginConfig.source === "remote" &&
-    pluginConfig.url &&
-    pluginConfig.url === authEntry.url
-  ) {
-    return true;
-  }
-  return false;
-}
+export type { AuthRemoteShape } from "../registry/dag";
+export { isAuthMirrorPluginEntry } from "../registry/dag";
 
 export interface ServiceDescriptor {
   key: string;

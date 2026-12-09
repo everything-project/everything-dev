@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { Context, Data, Effect, Layer } from "effect";
-import { mergeBosConfigWithExtends, resolveExtendsRef } from "everything-dev/config";
+import { mergeBosConfigWithExtends, resolveExtendsRef } from "everything-dev/config/merge";
 import {
   keyPathOf,
   latestUrlFor,

@@ -244,6 +244,63 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./config/merge 1`] = `
+[
+  {
+    "kind": "const",
+    "name": "BOS_CONFIG_ORDER",
+  },
+  {
+    "kind": "type",
+    "name": "BosConfigFieldName",
+  },
+  {
+    "kind": "reexport",
+    "name": "bosConfigMerger",
+  },
+  {
+    "kind": "type",
+    "name": "BosEnv",
+  },
+  {
+    "kind": "function",
+    "name": "isPlainObject",
+  },
+  {
+    "kind": "function",
+    "name": "mergeAuthoredOverPublished",
+  },
+  {
+    "kind": "function",
+    "name": "mergeBosConfigWithExtends",
+  },
+  {
+    "kind": "function",
+    "name": "mergeBosConfigWithTemplate",
+  },
+  {
+    "kind": "function",
+    "name": "rebuildOrderedConfig",
+  },
+  {
+    "kind": "interface",
+    "name": "ResolvedConfigMeta",
+  },
+  {
+    "kind": "function",
+    "name": "resolveExtendsRef",
+  },
+  {
+    "kind": "function",
+    "name": "stripLocalDevelopmentTargets",
+  },
+  {
+    "kind": "function",
+    "name": "stripSeedConfig",
+  },
+]
+`;
+
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./db 1`] = `
 [
   {
@@ -1193,6 +1250,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./registry/dag 1`] = `
 [
   {
+    "kind": "interface",
+    "name": "AuthRemoteShape",
+  },
+  {
     "kind": "function",
     "name": "buildDependencyDAG",
   },
@@ -1211,6 +1272,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "function",
     "name": "getSingletonKey",
+  },
+  {
+    "kind": "function",
+    "name": "isAuthMirrorPluginEntry",
   },
   {
     "kind": "function",
@@ -1303,12 +1368,20 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./resolution/session 1`] = `
 [
   {
+    "kind": "reexport",
+    "name": "isConfigNotFound",
+  },
+  {
     "kind": "function",
     "name": "openResolution",
   },
   {
-    "kind": "interface",
+    "kind": "reexport-type",
     "name": "ResolutionIo",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "ResolutionRequest",
   },
   {
     "kind": "class",
@@ -1319,15 +1392,19 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "ResolutionSessionService",
   },
   {
+    "kind": "reexport-type",
+    "name": "ResolvedIo",
+  },
+  {
     "kind": "function",
     "name": "resolveMergedConfigInput",
   },
   {
-    "kind": "function",
+    "kind": "reexport",
     "name": "walkExtendsChain",
   },
   {
-    "kind": "interface",
+    "kind": "reexport-type",
     "name": "WalkLink",
   },
 ]

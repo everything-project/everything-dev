@@ -1,6 +1,30 @@
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
 import type { JsonObject, RuntimeConfig, RuntimeDependencyNode } from "../../types";
-import { isAuthMirrorPluginEntry } from "../dev/service-descriptor";
+
+export interface AuthRemoteShape {
+  source: string;
+  localPath?: string;
+  url?: string;
+}
+
+export function isAuthMirrorPluginEntry(
+  authEntry: AuthRemoteShape | undefined,
+  pluginId: string,
+  pluginConfig: AuthRemoteShape,
+): boolean {
+  if (pluginId !== "auth" || !authEntry) return false;
+  if (pluginConfig === authEntry) return true;
+  if (pluginConfig.localPath && pluginConfig.localPath === authEntry.localPath) return true;
+  if (
+    !pluginConfig.localPath &&
+    pluginConfig.source === "remote" &&
+    pluginConfig.url &&
+    pluginConfig.url === authEntry.url
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export interface DependencyDAG {
   nodes: Map<string, RuntimeDependencyNode>;
