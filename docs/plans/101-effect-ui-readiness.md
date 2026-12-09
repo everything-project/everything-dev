@@ -18,9 +18,12 @@
 - **Depends on**: ADR 0050 (accepted; amended by ADR 0060), ADR 0037 (shared singletons)
 - **Category**: architecture / ui readiness
 - **Planned at**: commit `c996fdc3`, 2026-12-06
-- **Re-enters when**: a second renderer is in scope — `@effect/ui` publishes to npm with
-  SemVer (Renovate- and `minimumReleaseAge`-gateable), or the platform commits to native
-  clients (ns-effect-ui)
+- **Re-enters when**: a second renderer is in scope. **Partly fired 2026-12-08** — the
+  evaluation is reopened as exploratory tickets #1421 (map), #1422 (a web remote through
+  MF), #1423 (SSR + hydration across N remotes) and #1424 (a native client over shared
+  logic). Neither a swap nor a migration: the exploration ends in written findings.
+  `@effect/ui` is still snapshot-only and `exactOptionalPropertyTypes` is still unenabled;
+  neither blocks the exploration, both block a swap
 
 ## Why this record exists
 
@@ -37,12 +40,28 @@ the residuals still worth doing.
 
 ## The evaluation, in brief
 
-**Not now.** `@effect/ui` is experimental — not published on npm (verified 2026-12-06:
-`npm view @effect/ui` is a 404), installed from pkg.pr.new snapshots pinned to commit
-SHAs — and it requires `exactOptionalPropertyTypes`, which this repo does not enable.
-ns-effect-ui targets native platforms the framework does not ship; it stays a watchlist
-item, and only its platform-layer pattern (host-agnostic `Context.Service` definitions
-with per-host implementations) is borrowable today.
+**Not now.** `@effect/ui` is a public preview (published 2026-11-26) and is **off npm by
+design**: every pull request and every `main` push publishes snapshot builds to
+pkg.pr.new, installed as
+`pnpm add @effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@<sha>`. The 404 is the
+intended distribution model, not an availability gap — what is missing is SemVer and a
+stable API, and the package still requires `exactOptionalPropertyTypes`, which this repo
+does not enable.
+
+Two things changed on 2026-12-08, and this plan's earlier reading is corrected for both:
+
+- `@effect/ui/html` now ships routing (`Router`, `RouterStack`), server rendering
+  (`HtmlServer.renderToHtml` — renders once after a data `budget`, so it does **not**
+  stream), hydration (`HtmlHydrate`), head composition (`HtmlHead`) and `serializeState`.
+- `@effect/ui-native` (same repository) is a **React Native Fabric host that renders
+  without React**: `Native.component`, a fixed vocabulary (`view`/`text`/`scroll`/`input`),
+  `NativeRouter` on memory history with Android Back and deep links, `NativeHttpClient`,
+  and `NativeMetro.withEffectUi` (Vite pre-bundle → Metro → Expo).
+
+So ns-effect-ui is no longer the native path: it is a third-party complement
+(NativeScript/MasonKit, plus a macOS AppKit host), and only its platform-layer pattern
+(host-agnostic `Context.Service` definitions with per-host implementations) is borrowable
+today.
 
 **The direction is coherent.** The backend is Effect v4-first (contract → handlers →
 services, ADR 0031); the agent-first thesis wants renderer-neutral logic; and Module
@@ -52,10 +71,26 @@ five places: the contract language, data access inline in components, logic inli
 `.tsx`, the jsdom component-test layer, and React-shaped auth/i18n bindings. Three are
 fixable with zero renderer risk, because the machinery is already renderer-neutral.
 
-**What would make the swap real**: `@effect/ui` on npm with SemVer; an Effect UI router
-at TanStack parity (guards, search-param validation, route masking); an i18n story
-replacing Lingui; `ui-kit` accessibility maturity versus base-ui/Radix. None are true
-today, so this plan prepares and waits.
+**What would make the swap real**: `@effect/ui` on npm with SemVer; the remaining router
+parity gaps (guards, search-param validation, route masking — routing itself now ships);
+an i18n story replacing Lingui; `ui-kit` accessibility maturity versus base-ui/Radix; and,
+for a native client, an answer to how a page of N remotes renders and hydrates. None are
+true today, so this plan prepares and waits.
+
+## Reopened as exploration (2026-12-08)
+
+The composition questions are now testable, so the evaluation reopened as a wayfinder map
+(#1421) with three exploratory children. None of them authorises a migration, and ADR 0050
+stays in force until a finding says otherwise:
+
+| Ticket | Unknown | Why it is asked |
+|---|---|---|
+| #1422 | Does an Effect UI remote load and mount through MF, with `effect` as a shared singleton? | The remote entry contract is "a function the host calls". If the host needs a renderer-specific branch, "renderer is composition metadata" is not true yet |
+| #1423 | Does SSR + hydration compose across N remotes, or does it require one tree? | Today: one React tree, one query cache, streamed. Effect UI: render once after a budget, returning `{ html, head, state }`. N roots would change what ADR 0049's compose digest describes |
+| #1424 | Does one `logic()` module run on both hosts, and is a store binary a pinnable artifact? | The native question is not "can RN run" but "one logic core, two view layers", plus a binary that pins as version+build — tag-grade, not digest-grade |
+
+Residual 1 below (pure-logic extraction) is the prerequisite for #1424, which is the
+argument for doing it now rather than at swap time. The other two residuals are unchanged.
 
 ## What already landed (do not redo)
 
