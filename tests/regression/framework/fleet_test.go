@@ -58,7 +58,9 @@ func TestStaticSlotFleetGate(t *testing.T) {
 	for _, port := range staticPorts {
 		awaitHealthOK(t, "http://127.0.0.1:"+strconv.Itoa(port)+"/health")
 	}
-	if n := countProcesses(t, "every-plugin-static.mjs"); n != fixtureBackendSlots {
+	// Scoped to this stack's ports — sibling fixture tests boot their own
+	// statics concurrently now that static delivery is the default.
+	if n := countFleetStatics(t, staticPorts); n != fixtureBackendSlots {
 		t.Fatalf("expected %d every-plugin-static.mjs processes (one per backend slot), got %d", fixtureBackendSlots, n)
 	}
 
@@ -91,7 +93,56 @@ func TestStaticSlotFleetGate(t *testing.T) {
 	AssertNoRepoSurvivors(t, stack.repoRoot, blockStaticFleet, stack.registryPath)
 }
 
-func countProcesses(t *testing.T, marker string) int {
+// TestStaticSlotAuthoredOptOut covers the authored flag end to end (no env
+// gate): static delivery is the default, and the death-contract-static
+// fixture's `dev: { mode: "full" }` on fakea opts exactly that slot back to
+// the full dev serve — api and fakeb ride the default static shape.
+func TestStaticSlotAuthoredOptOut(t *testing.T) {
+	t.Parallel()
+	acquireStackSlot(t)
+	defer releaseStackSlot()
+
+	stack := StartStackWithEnv(t, blockStaticAuthored, filepath.Join(t.TempDir(), "pids.json"),
+		[]string{"BOS_READINESS_DEADLINE_MS=15000"}, staticFixtureDir(t))
+
+	// host + ui + (api + builder:api) + plugin:fakea (full) + (plugin:fakeb + builder:plugin:fakeb)
+	const expectedUnits = 7
+	if len(stack.ChildPids) != expectedUnits {
+		t.Fatalf("authored opt-out fleet should be exactly %d supervised units, got %d: %v",
+			expectedUnits, len(stack.ChildPids), stack.ChildPids)
+	}
+
+	// Exactly the two default slots serve statically; fakea's full dev serve
+	// (the fake service) does not spawn a static server. Scoped to this
+	// stack's ports — sibling fixture tests boot their own statics concurrently.
+	if n := countFleetStatics(t, []int{blockStaticAuthored + 1, blockStaticAuthored + 11}); n != 2 {
+		t.Fatalf("expected 2 every-plugin-static.mjs processes (api + fakeb), got %d", n)
+	}
+
+	// Both default slots answer health; the opted-out slot's fake service
+	// answers anything on its own port.
+	awaitHealthOK(t, "http://127.0.0.1:"+strconv.Itoa(blockStaticAuthored+1)+"/health")  // api
+	awaitHealthOK(t, "http://127.0.0.1:"+strconv.Itoa(blockStaticAuthored+11)+"/health") // fakeb
+	awaitStatusOK(t, "http://127.0.0.1:"+strconv.Itoa(blockStaticAuthored+10)+"/")       // fakea (fake service: any GET -> 200 "ok")
+
+	log := stackLogFile(t, blockStaticAuthored)
+	if strings.Contains(log, "dev server listening on port") {
+		t.Fatalf("a full dev serve spawned in an all-default fixture:\n%s", tailString(log, 2000))
+	}
+
+	stack.Signal(syscall.SIGTERM)
+	stack.WaitExit(0)
+	AssertTeardownComplete(t, stack.SnapshotPids(), portList(stack), deadRetryWindow)
+	AssertPortsFree(t, portList(stack), deadRetryWindow)
+	AssertRegistryClean(t, stack.registryPath, stack.cmd.Process.Pid)
+	AssertNoRepoSurvivors(t, stack.repoRoot, blockStaticAuthored, stack.registryPath)
+}
+
+// countFleetStatics counts every-plugin-static.mjs processes bound to the
+// given stack's ports (`--port <p>` rides the server argv) — port scoping
+// keeps concurrent fixture stacks out of the count now that static delivery
+// is the default for every dev boot.
+func countFleetStatics(t *testing.T, ports []int) int {
 	t.Helper()
 	lines, err := psCommandLines()
 	if err != nil {
@@ -99,8 +150,14 @@ func countProcesses(t *testing.T, marker string) int {
 	}
 	count := 0
 	for _, line := range lines {
-		if strings.Contains(line, marker) {
-			count++
+		if !strings.Contains(line, "every-plugin-static.mjs") {
+			continue
+		}
+		for _, port := range ports {
+			if strings.Contains(line, "--port "+strconv.Itoa(port)) {
+				count++
+				break
+			}
 		}
 	}
 	return count
@@ -133,6 +190,27 @@ func awaitHealthOK(t *testing.T, url string) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("%s never reported health OK: last err %v", url, err)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}
+
+// awaitStatusOK polls until a URL answers 200 (body-agnostic — the fake
+// services answer any GET with 200 "ok").
+func awaitStatusOK(t *testing.T, url string) {
+	t.Helper()
+	client := &http.Client{Timeout: 5 * time.Second}
+	deadline := time.Now().Add(deadRetryWindow)
+	for {
+		res, err := client.Get(url)
+		if err == nil {
+			res.Body.Close()
+			if res.StatusCode == http.StatusOK {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s never answered 200: last err %v", url, err)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}

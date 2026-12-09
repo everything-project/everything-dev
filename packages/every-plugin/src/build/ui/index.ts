@@ -33,6 +33,7 @@ export {
   ensureGeneratedUiRsbuildConfig,
   hasCoreUiWorkspace,
   hasFolderFormUi,
+  uiDistDirFor,
 } from "./generated-config";
 export {
   type HashArtifactsPluginOptions,

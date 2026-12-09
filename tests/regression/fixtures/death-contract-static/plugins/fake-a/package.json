@@ -1,0 +1,8 @@
+{
+  "name": "death-contract-fake-a",
+  "private": true,
+  "scripts": {
+    "dev": "node ../../fake-service.mjs",
+    "build": "node -e \"process.exit(0)\""
+  }
+}
