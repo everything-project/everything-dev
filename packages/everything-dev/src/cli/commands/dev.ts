@@ -76,7 +76,8 @@ export const runDev = async (ctx: CommandContext): Promise<void> => {
 
   devSpinner.stop();
   clearSpinnerStopLine();
-  printTimingSummary(result.timings);
+  if (input.verbose) printTimingSummary(result.timings);
+  if (input.verbose) process.env.BOS_VERBOSE = "1";
 
   const session = result.session;
   void outdatedWarning;
@@ -122,6 +123,8 @@ export const runStart = async (ctx: CommandContext): Promise<void> => {
   }
 
   startSpinner.stop("Ready");
+
+  if (input.verbose) process.env.BOS_VERBOSE = "1";
 
   const session = result.session;
   const summary = result.summary;

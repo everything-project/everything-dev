@@ -1,7 +1,13 @@
 import path from "node:path";
 import { Clock, DateTime, Deferred, Effect, Exit, Fiber, Layer, type Scope, Stream } from "effect";
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
-import { type BootMetricsService, writeBootMetrics } from "../../boot-metrics";
+import {
+  type BootMetrics,
+  type BootMetricsService,
+  formatBootAnatomy,
+  readPreviousBootMetricsSync,
+  writeBootMetrics,
+} from "../../boot-metrics";
 import type { PhaseTiming } from "../../contract";
 import { getProcessEnv } from "../../env/process-env";
 import { ShellEnvLive } from "../../env/project-env";
@@ -731,6 +737,7 @@ export const runDevSession = (
     const readyAtMs = yield* Clock.currentTimeMillis;
     yield* Effect.sync(() => {
       markSessionReady(process.pid);
+      const previous = readPreviousBootMetricsSync(configDir);
       const bootServices: BootMetricsService[] = orderedPackages.map((pkg) => {
         const startingMs = (spawnTimes.get(pkg) ?? bootStartedAtMs) - bootStartedAtMs;
         const readyTiming = serviceTimings.find((timing) => timing.name === `ready ${pkg}`);
@@ -744,14 +751,20 @@ export const runDevSession = (
           status: ready ? "ready" : failed ? "error" : "starting",
         };
       });
-      void writeBootMetrics(configDir, {
+      const metrics: BootMetrics = {
         mode: runtimeConfig.env,
         startedAt: DateTime.formatIso(DateTime.makeUnsafe(bootStartedAtMs)),
         ssr: services.get("ui")?.ssr === true,
+        cold: previous === null,
         totalToReadyMs: readyAtMs - bootStartedAtMs,
+        previousTotalToReadyMs: previous?.totalToReadyMs ?? null,
         phases: [...(bootstrapTimings ?? []), ...startupPhases],
         services: bootServices,
-      });
+      };
+      void writeBootMetrics(configDir, metrics);
+      if (process.env.BOS_VERBOSE === "1") {
+        for (const line of formatBootAnatomy(metrics)) console.log(`  ${line}`);
+      }
     });
 
     const csrNotice =
