@@ -33,6 +33,9 @@ export type ExtendsConfig = Extract<Extends, Record<string, string | undefined>>
 export const SourceModeSchema = z.enum(["local", "remote"]);
 export type SourceMode = z.infer<typeof SourceModeSchema>;
 
+export const DevModeConfigSchema = z.object({ mode: z.enum(["static"]) }).strict();
+export type DevModeConfig = z.infer<typeof DevModeConfigSchema>;
+
 const SharedConfigSchema = z.object({
   version: z.string(),
   requiredVersion: z.string().optional(),
@@ -114,8 +117,8 @@ const ComposableAppEntrySchema = z.object({
   /** `false` opts a consumer out of the ui the extended provider attaches */
   ui: z.union([PluginUiConfigSchema, z.literal(false)]).optional(),
   digest: RemoteDigestSchema.optional(),
+  dev: DevModeConfigSchema.optional(),
 });
-
 const ApiPluginConfigSchema = ComposableAppEntrySchema.extend({
   requires: z.array(z.string()).optional(),
 });
@@ -201,6 +204,7 @@ const RuntimePluginConfigSchema = z.object({
   /** Call-only attachment: traffic endpoint is `url` (authored `proxy`),
    * types locator is `contractUrl` — the contract ref's stamped production. */
   contractUrl: z.string().optional(),
+  dev: DevModeConfigSchema.optional(),
 });
 export type RuntimePluginConfig = z.infer<typeof RuntimePluginConfigSchema>;
 
@@ -566,6 +570,7 @@ export const RuntimeConfigSchema = z.object({
     secrets: z.array(z.string()).optional(),
     shared: SharedDepMapSchema.optional(),
     requires: z.array(z.string()).optional(),
+    dev: DevModeConfigSchema.optional(),
   }),
   auth: FederationEntrySchema.extend({
     extendsRef: z.string().optional(),
@@ -577,6 +582,7 @@ export const RuntimeConfigSchema = z.object({
     shared: SharedDepMapSchema.optional(),
     requires: z.array(z.string()).optional(),
     ui: PluginRuntimeUiSchema.optional(),
+    dev: DevModeConfigSchema.optional(),
   }).optional(),
   plugins: z.record(PluginKeySchema, RuntimePluginConfigSchema).optional(),
   nodes: z.record(z.string(), RuntimeDependencyNodeSchema).optional(),

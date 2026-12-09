@@ -6,6 +6,8 @@ import {
   buildDescription,
   isAuthMirrorPluginEntry,
   isFolderFormUiSource,
+  isHostPathSlotUrl,
+  staticSlotCandidates,
 } from "../services/dev/service-descriptor";
 import { loadPortState, savePortState } from "../services/infra";
 import type { RuntimeConfig } from "../types";
@@ -331,7 +333,37 @@ export function buildServiceDescriptors(
     }
   }
 
+  appendStaticSlotBuilders(descriptors, runtimeConfig);
+
   return descriptors;
+}
+
+function appendStaticSlotBuilders(
+  descriptors: ServiceDescriptorPlan[],
+  runtimeConfig: RuntimeConfig,
+): void {
+  for (const candidate of staticSlotCandidates(runtimeConfig)) {
+    const slot = descriptors.find((d) => d.key === candidate.slotKey && d.source === "local");
+    if (!slot) continue;
+    if (isHostPathSlotUrl(slot.url)) continue;
+    descriptors.push({
+      key: `builder:${candidate.slotKey}`,
+      source: "local",
+      url: slot.url,
+      port: undefined,
+      localPath: candidate.localPath,
+    });
+    const uiPort = candidate.uiPort;
+    if (uiPort !== undefined) {
+      descriptors.push({
+        key: `builder-ui:${candidate.slotKey}`,
+        source: "local",
+        url: `http://localhost:${uiPort}`,
+        port: uiPort,
+        localPath: candidate.localPath,
+      });
+    }
+  }
 }
 
 export function buildLaunchSpec(

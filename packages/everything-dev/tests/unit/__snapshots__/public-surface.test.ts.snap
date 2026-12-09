@@ -1422,6 +1422,14 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "type",
+    "name": "DevModeConfig",
+  },
+  {
+    "kind": "const",
+    "name": "DevModeConfigSchema",
+  },
+  {
+    "kind": "type",
     "name": "Extends",
   },
   {

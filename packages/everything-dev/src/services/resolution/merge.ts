@@ -226,10 +226,11 @@ const isLocalRef = (value: unknown): boolean =>
   typeof value === "string" && value.startsWith("local:");
 
 /** A config entry (app slot or plugin attachment) with its workspace-relative
- * `local:` development targets removed — sub-slot `ui` included. */
+ * `local:` development targets (and the authored dev mode) removed. */
 function stripLocalTargetsFromEntry(entry: Record<string, unknown>): Record<string, unknown> {
   const next = { ...entry };
   if (isLocalRef(next.development)) delete next.development;
+  delete next.dev;
   const ui = next.ui as Record<string, unknown> | undefined;
   if (ui && typeof ui === "object" && isLocalRef(ui.development)) {
     const strippedUi = { ...ui };

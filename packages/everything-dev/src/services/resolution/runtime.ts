@@ -242,6 +242,7 @@ export const buildRuntimeConfigEffect = Effect.fn("buildRuntimeConfig")(function
         secrets: authConfig.secrets,
         integrity: authRuntime.source === "remote" ? authConfig.integrity : undefined,
         shared: authConfig.shared,
+        dev: env === "development" ? authConfig.dev : undefined,
         ui: buildRuntimeUiConfig(
           "auth",
           env,
@@ -312,6 +313,7 @@ export const buildRuntimeConfigEffect = Effect.fn("buildRuntimeConfig")(function
       integrity: apiIsRemote ? apiConfig.integrity : undefined,
       shared: apiConfig.shared,
       requires: apiConfig.requires ? normalizeStringArray(apiConfig.requires) : undefined,
+      dev: env === "development" ? apiConfig.dev : undefined,
     },
     auth: authEntry,
     plugins: Object.keys(runtimePlugins).length > 0 ? runtimePlugins : undefined,
@@ -790,6 +792,7 @@ function buildRuntimePluginConfig(
     ui,
     routes,
     requires: source.requires ? normalizeStringArray(source.requires) : undefined,
+    dev: env === "development" ? source.dev : undefined,
   };
 }
 

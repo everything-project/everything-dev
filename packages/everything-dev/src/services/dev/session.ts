@@ -489,6 +489,21 @@ export const runDevSession = (
           readiness: { urls: [], deadlineMs: 0 },
         };
       }
+      if (descriptor.builder) {
+        return {
+          name: pkg,
+          phase,
+          payload: {
+            _tag: "process",
+            command: descriptor.command ?? "pnpm",
+            args: descriptor.args ?? [],
+            cwd: descriptor.localPath!,
+            port: descriptor.port ?? 0,
+            env: descriptor.env,
+          },
+          readiness: { urls: [], deadlineMs: 0 },
+        };
+      }
       if (pkg === "host" && descriptor.source === "remote") {
         return {
           name: pkg,
