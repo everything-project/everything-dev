@@ -171,13 +171,6 @@ export const ModuleFederationServiceDefault = Layer.effect(
       if (!manifest) return null;
       const mismatches = compareSharedIdentity(manifest.shared, expectedIdentity);
       if (mismatches.length === 0) return null;
-      const warnOnly = process.env.BOS_MF_IDENTITY === "warn";
-      if (warnOnly) {
-        console.warn(
-          `${describeSharedIdentityMismatch(pluginId, mismatches, "this runtime")} (BOS_MF_IDENTITY=warn: loading anyway)`,
-        );
-        return null;
-      }
       return new ModuleFederationError({
         pluginId,
         remoteUrl: url,

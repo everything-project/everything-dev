@@ -297,11 +297,9 @@ export async function startRuntimeRemoteHost(
   const previousNodeEnv = process.env.NODE_ENV;
   const previousHost = process.env.HOST;
   const previousPort = process.env.PORT;
-  const previousIdentityMode = process.env.BOS_MF_IDENTITY;
   process.env.NODE_ENV = "development";
   process.env.HOST = "127.0.0.1";
   process.env.PORT = String(port);
-  process.env.BOS_MF_IDENTITY = "warn";
 
   if (scenario.proxy) {
     process.argv.push("--proxy");
@@ -317,7 +315,6 @@ export async function startRuntimeRemoteHost(
     process.env.NODE_ENV = previousNodeEnv;
     process.env.HOST = previousHost;
     process.env.PORT = previousPort;
-    process.env.BOS_MF_IDENTITY = previousIdentityMode;
 
     if (scenario.proxy) {
       const proxyIdx = process.argv.indexOf("--proxy");
@@ -338,7 +335,6 @@ export async function startRuntimeRemoteHost(
       process.env.NODE_ENV = previousNodeEnv;
       process.env.HOST = previousHost;
       process.env.PORT = previousPort;
-      process.env.BOS_MF_IDENTITY = previousIdentityMode;
 
       const proxyIdx = process.argv.indexOf("--proxy");
       if (proxyIdx !== -1) {
