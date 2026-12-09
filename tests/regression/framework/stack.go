@@ -124,6 +124,13 @@ func fixtureDir(t *testing.T) string {
 	return filepath.Join(findRepoRoot(t), "tests", "regression", "fixtures", "death-contract")
 }
 
+// staticFixtureDir is the authored-flag fleet fixture: fakea opts out via
+// authored `dev: { mode: "full" }`, api and fakeb ride the default.
+func staticFixtureDir(t *testing.T) string {
+	t.Helper()
+	return filepath.Join(findRepoRoot(t), "tests", "regression", "fixtures", "death-contract-static")
+}
+
 // devInvocation assembles the real `bos dev` invocation shared by the direct
 // and wrapped launch paths: the tsx cli.ts argv, the layered env
 // (.env.test's secret — DB URLs are deliberately NOT passed: each stack runs
