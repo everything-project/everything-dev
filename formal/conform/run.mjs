@@ -34,7 +34,7 @@ for (const check of CHECKS) {
   );
   let result;
   try {
-    result = execFileSync("npx", ["everystate", ...args], {
+    result = execFileSync("npx", ["everystate@0.4.6", ...args], {
       cwd: specs,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],

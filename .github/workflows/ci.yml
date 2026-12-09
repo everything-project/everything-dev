@@ -913,7 +913,7 @@ jobs:
         run: |
           cd formal/specs
           echo "::group::${{ matrix.combo.cfg }}"
-          pnpm dlx everystate -config ${{ matrix.combo.cfg }} ${{ matrix.combo.module }}.tla -workers auto
+          pnpm dlx everystate@0.4.6 -config ${{ matrix.combo.cfg }} ${{ matrix.combo.module }}.tla -workers auto
           echo "::endgroup::"
 
   formal-conform:
