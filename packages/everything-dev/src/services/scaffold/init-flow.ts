@@ -19,6 +19,7 @@ import { sourcePackageVersion } from "../resolution/init-source";
 import { openResolution } from "../resolution/session";
 import { syncResolvedSharedDeps } from "../workspace/shared-deps";
 import {
+  AGENT_SURFACE_COPY_EXCLUSIONS,
   buildCompositionSummary,
   buildDeclaredPluginMap,
   buildInitPatterns,
@@ -455,7 +456,11 @@ export class InitFlowService extends Context.Service<
                 const starterExclusions = overrides.includes("ui")
                   ? buildStarterRouteExclusions(level, parentConfig)
                   : [];
-                const copyIgnore = [...routeExclusions, ...starterExclusions];
+                const copyIgnore = [
+                  ...routeExclusions,
+                  ...starterExclusions,
+                  ...AGENT_SURFACE_COPY_EXCLUSIONS,
+                ];
 
                 filesCopied = await timePhase(timings, "copy files", () =>
                   copyFilteredFiles(sourceDir, targetDir, patterns, {
@@ -536,7 +541,7 @@ export class InitFlowService extends Context.Service<
                 );
 
                 await timePhase(timings, "personalize agents", () =>
-                  personalizeAgentsMd(targetDir, { overrides, plugins }),
+                  personalizeAgentsMd(targetDir),
                 );
               }
 
