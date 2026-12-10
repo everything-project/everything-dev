@@ -317,12 +317,6 @@ async function pointerAuditMain({ account, gateway, expect }) {
 }
 
 async function adoptionMain({ account, gateway, budgetMs, intervalMs }) {
-  if (process.env.BOS_SKIP_ADOPTION_VERIFY === "1") {
-    console.log(
-      "::warning::adoption verification SKIPPED — BOS_SKIP_ADOPTION_VERIFY=1 is set; the deploy is not verified against the serving host",
-    );
-    return;
-  }
   const expectedDigest = await adoptionExpectedDigest(fetch, account, gateway);
   console.log(
     `adoption invariant — polling ${adoptionVersionUrl(gateway)} for pointer digest ` +

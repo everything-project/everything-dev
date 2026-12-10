@@ -615,7 +615,6 @@ jobs:
   # is healthy (clean/swapped), within a budget covering the watch's
   # 5-minute adopt backoff cap with margin. A swap-failed/hostile outcome
   # past the budget fails the workflow loud. Skippable only explicitly:
-  # set the BOS_SKIP_ADOPTION_VERIFY repository variable to 1 — the skip is
   # announced as a workflow warning.
   adoption:
     name: Post-deploy adoption (host adopted the published pointer)
@@ -637,8 +636,6 @@ jobs:
           node-version: "24"
 
       - name: Verify the deployed host adopted the published pointer
-        env:
-          BOS_SKIP_ADOPTION_VERIFY: ${{ vars.BOS_SKIP_ADOPTION_VERIFY }}
         run: node scripts/train-invariant.mjs --adoption-only
 
   # Version bumps structurally outdate the skills' library_version markers,
