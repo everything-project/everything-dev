@@ -72,14 +72,14 @@ export {
   deployRecordTsOf,
   PlatformManifestPinSchema,
 } from "./deploy-record";
-export type { RegistryKey, RuntimeRef, RuntimeRefParts } from "./keys";
+export type { CompositionRef, CompositionRefParts, RegistryKey } from "./keys";
 // keys
 export {
+  compositionRefOf,
   keyPathOf,
   MANIFEST_TAG_REL_KEY,
-  parseRuntimeRef,
+  parseCompositionRef,
   RegistryRefError,
-  runtimeRefOf,
   versionsPrefixOf,
 } from "./keys";
 export type {

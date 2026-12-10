@@ -381,7 +381,7 @@ function generatedTreeSnapshot(dir: string): Record<string, string> {
       const parsed = JSON.parse(content) as { _resolved?: { resolvedAt?: string } };
       if (parsed._resolved) delete parsed._resolved.resolvedAt;
       content = `${JSON.stringify(parsed, null, 2)}\n`;
-    } else if (relative === join(".bos", "generated", "runtime-map.json")) {
+    } else if (relative === join(".bos", "generated", "composition-map.json")) {
       const parsed = JSON.parse(content) as { generatedAt?: string };
       delete parsed.generatedAt;
       content = `${JSON.stringify(parsed, null, 2)}\n`;

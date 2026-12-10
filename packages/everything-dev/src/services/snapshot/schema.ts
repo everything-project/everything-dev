@@ -15,7 +15,7 @@ import path from "node:path";
 import { z } from "zod";
 import { type BosConfig, BosConfigSchema } from "../../types";
 import { pointerDigest } from "../registry/digest";
-import { parseRuntimeRef } from "../registry/keys";
+import { parseCompositionRef } from "../registry/keys";
 import { walkRemotes } from "../remotes";
 
 /** The immutable descriptor a pinned remote composes — the release manifest's
@@ -34,7 +34,7 @@ export const BootSnapshotSchema = z
   .object({
     schemaVersion: z.literal(2),
     kind: z.literal("everything-dev/boot-snapshot"),
-    runtimeRef: z.string().regex(/^bos:\/\/[^/]+\/[^/]+$/),
+    compositionRef: z.string().regex(/^bos:\/\/[^/]+\/[^/]+$/),
     /** The manifest tag `{version, digest}` that authorized the generation —
      * null when the generation came from a registry config resolution that
      * read no release tag. Authorization facts come from the tag + version
@@ -107,7 +107,7 @@ export function bootSnapshotOf(input: {
   return BootSnapshotSchema.parse({
     schemaVersion: 2,
     kind: "everything-dev/boot-snapshot",
-    runtimeRef: `bos://${input.account}/${input.gateway}`,
+    compositionRef: `bos://${input.account}/${input.gateway}`,
     manifestTag: input.manifestTag ?? null,
     pointerDigest: pointerDigest(input.config),
     config: input.config,
@@ -174,7 +174,7 @@ export async function writeBootSnapshot(
   snapshot: BootSnapshot,
   input?: { dir?: string },
 ): Promise<string> {
-  const { accountId, gatewayId } = parseRuntimeRef(snapshot.runtimeRef);
+  const { accountId, gatewayId } = parseCompositionRef(snapshot.compositionRef);
   const target = snapshotPath(accountId, gatewayId, input);
   await mkdir(path.dirname(target), { recursive: true });
   const temp = `${target}.tmp`;

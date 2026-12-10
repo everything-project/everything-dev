@@ -3,7 +3,7 @@ import { createPlugin } from "every-plugin";
 import { z } from "zod";
 import { contract } from "./contract";
 import { ContextSchema } from "./lib/context";
-import { RuntimeMapClient, RuntimeMapService } from "./service";
+import { CompositionMapClient, CompositionMapService } from "./service";
 
 export default createPlugin({
   variables: z.object({}),
@@ -16,13 +16,13 @@ export default createPlugin({
 
   initialize: () =>
     Effect.gen(function* () {
-      yield* Effect.logInfo("[RuntimeMap] Services Initialized");
-      return Layer.succeed(RuntimeMapClient, new RuntimeMapService());
+      yield* Effect.logInfo("[CompositionMap] Services Initialized");
+      return Layer.succeed(CompositionMapClient, new CompositionMapService());
     }),
 
   createRouter: (builder) => ({
     ping: builder.ping.effect(function* () {
-      const service = yield* RuntimeMapClient;
+      const service = yield* CompositionMapClient;
       return yield* service.ping();
     }),
   }),

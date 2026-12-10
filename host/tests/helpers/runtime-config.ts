@@ -89,10 +89,10 @@ export function buildTestClientRuntimeConfig(config: RuntimeConfig): Partial<Cli
     apiBase: "/api",
     rpcBase: "/api/rpc",
     repository: config.repository,
-    runtime: {
+    composition: {
       accountId: config.account,
       gatewayId: config.domain ?? config.account,
-      runtimeBasePath: "/",
+      compositionBasePath: "/",
       title: config.title ?? config.account,
       description: config.description ?? null,
       hostUrl: config.host?.url,

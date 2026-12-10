@@ -13,6 +13,6 @@ export function getGatewayOrigin(
   if (isLocalHostname(current.hostname)) {
     return `${current.protocol}//localhost${current.port ? `:${current.port}` : ""}`;
   }
-  const gatewayId = runtimeConfig?.runtime?.gatewayId;
+  const gatewayId = runtimeConfig?.composition?.gatewayId;
   return gatewayId ? `https://${gatewayId}` : current.origin;
 }

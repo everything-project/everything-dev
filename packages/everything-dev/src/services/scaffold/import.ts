@@ -26,7 +26,7 @@ import { fetchResponse } from "../../utils/http-client";
 import { computeSnapshotHash } from "../../utils/snapshot-hash";
 import { listWorkspaceSubtreeFiles } from "../../utils/workspace-subtree";
 import { computeSriHash } from "../deploy/integrity";
-import { parseRuntimeRef } from "../registry/keys";
+import { parseCompositionRef } from "../registry/keys";
 import { LOCAL_PREFIX } from "../resolution/load";
 import { resolveExtendsRef } from "../resolution/merge";
 import type { ResolutionIo } from "../resolution/session";
@@ -141,7 +141,7 @@ export function parseFromSpec(spec: string): ImportFromSpec {
         `Targeted extends refs are not supported for import sources: ${spec}. Omit the #target and pass the workspace as the positional argument.`,
       );
     }
-    const parsed = parseRuntimeRef(bosPart);
+    const parsed = parseCompositionRef(bosPart);
     if (parsed.path.length > 0) {
       throw new Error(`Unsupported bos:// path — expected bos://<account>/<gateway>: ${spec}`);
     }

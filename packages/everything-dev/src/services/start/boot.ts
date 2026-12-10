@@ -27,7 +27,7 @@ import type { DevSessionData, StartSummary } from "../dev/session";
 import { applyCompositionLockfile, type LockfileDrift } from "../lockfile/boot";
 import { readLockfileIfExists } from "../lockfile/schema";
 import { latestUrlFor } from "../registry/client";
-import { runtimeRefOf } from "../registry/keys";
+import { compositionRefOf } from "../registry/keys";
 import { resolvePublishedConfig } from "../registry/published";
 import { bootSnapshotOf, readBootSnapshot, writeBootSnapshot } from "../snapshot/schema";
 import { buildWorkspaceTargets, selectWorkspaceTargets } from "../workspace/build-train";
@@ -139,7 +139,7 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
     } else if (explicitConfig.registry) {
       const { account, domain } = explicitConfig.registry;
       const expectedUrl = latestUrlFor(
-        { kind: "runtimeConfig", ref: runtimeRefOf({ accountId: account, gatewayId: domain }) },
+        { kind: "runtimeConfig", ref: compositionRefOf({ accountId: account, gatewayId: domain }) },
         registry !== undefined ? { registry } : undefined,
       );
       const resolved = yield* Effect.tryPromise({
@@ -455,7 +455,7 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
       ? latestUrlFor(
           {
             kind: "runtimeConfig",
-            ref: runtimeRefOf({
+            ref: compositionRefOf({
               accountId: explicitConfig.registry.account,
               gatewayId: explicitConfig.registry.domain,
             }),

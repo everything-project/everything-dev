@@ -171,7 +171,7 @@ and the `bos routes` composition inspector.
 
 ## Check it
 
-- `.bos/generated/runtime-map.json` — every route with its owner and mount, every shadowed claim.
+- `.bos/generated/composition-map.json` — every route with its owner and mount, every shadowed claim.
 - `bos types gen` — regenerates the map and the typed cross-plugin route paths.
 - `bos mf check` — every composed remote against the shared singletons it must satisfy.
 
@@ -179,5 +179,5 @@ and the `bos routes` composition inspector.
 
 - ADRs [0008](../adr/0008-manifest-composition.md) and [0024](../adr/0024-composition-stays-manifest-based.md) — the manifest model; [0010](../adr/0010-composition-contracts-kit-and-precedence.md) — precedence and cross-source contracts; [0049](../adr/0049-generation-scoped-ssr-composition.md) — how SSR composition stays coherent.
 - The [`everything-dev#ui-integration`](../../packages/everything-dev/skills/ui-integration/SKILL.md) skill — routes, the API client, SSR hydration, the sidebar.
-- [The runtime map](../agents/runtime-map.md) — reading the composition inventory.
+- [The composition map](../agents/composition-map.md) — reading the composition inventory.
 - Next: [05 · Plugins](05-plugins.md).

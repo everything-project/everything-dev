@@ -1,5 +1,5 @@
 {
-  "name": "@everything-dev/runtime-map-plugin",
+  "name": "@everything-dev/composition-map-plugin",
   "version": "0.1.0",
   "description": "Read-only composition console — renders the serving generation, remote parity, and dev adopt timeline from the host's live endpoints",
   "type": "module",

@@ -1,6 +1,6 @@
 ---
 name: capability-auth
-description: The `bos capability add auth` recipe — compose the auth plugin from the extends chain, verify/scaffold the public sign-in affordance, and set the auth secrets. Use when adding NEAR SIWN sign-in to a child runtime, wiring /login, or answering the auth plugin's declared secrets.
+description: The `bos capability add auth` recipe — compose the auth plugin from the extends chain, verify/scaffold the public sign-in affordance, and set the auth secrets. Use when adding NEAR SIWN sign-in to a child composition, wiring /login, or answering the auth plugin's declared secrets.
 metadata:
   sources: "packages/everything-dev/src/services/capability-recipes.ts,packages/everything-dev/src/services/plugins-admin.ts,packages/everything-dev/src/services/plugin-composition.ts,bos.app.ts,plugins/auth/ui/src/routes/_public/login.tsx,ui/src/components/layout/user-nav.tsx"
 ---

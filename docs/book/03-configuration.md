@@ -58,7 +58,7 @@ name, set with `bos secrets set` or an environment variable, and never echoed ba
 
 `extends` names a parent — a `bos://<account>/<gateway>` reference (one per
 environment, or one for all) or an imported `App` value — and a chain can be several
-runtimes deep. A plugin attachment can extend on its own:
+compositions deep. A plugin attachment can extend on its own:
 `Plugin("notes").extends("bos://<account>/<app>#plugins.notes")` takes that app's
 plugin, and its UI unless you set `ui: false`. A child inherits everything it does
 not declare: the host, the API, auth, the plugins, the CDN, the permission catalog.

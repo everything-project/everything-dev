@@ -9,29 +9,33 @@
  * that reads or writes may derive one from the other.
  *
  * Vocabulary:
- * - `RuntimeRef` — `bos://<account>/<gateway>`: a runtime's identity.
+ * - `CompositionRef` — `bos://<account>/<gateway>`: a runtime's identity.
  * - `RuntimeConfig` — the runtime's composition (bos.config.json).
  * - `Manifest` — the moving release tag (manifest.json, thin: version + digest).
  * - `Version` — the immutable per-release record (versions/<v>.json).
  * - `DeployRecord` — the per-deploy audit trail (deploys/<ts>.json).
  */
 
-export type RuntimeRef = `bos://${string}/${string}`;
+export type CompositionRef = `bos://${string}/${string}`;
 
 export const MANIFEST_TAG_REL_KEY = "manifest.json";
 
-export interface RuntimeRefParts {
+export interface CompositionRefParts {
   accountId: string;
   gatewayId: string;
 }
 
 export type RegistryKey =
-  | { readonly kind: "runtimeConfig"; readonly ref: RuntimeRef; readonly path?: readonly string[] }
-  | { readonly kind: "manifest"; readonly ref: RuntimeRef }
-  | { readonly kind: "version"; readonly ref: RuntimeRef; readonly version: string }
-  | { readonly kind: "deployRecord"; readonly ref: RuntimeRef; readonly ts: string }
-  | { readonly kind: "appMetadata"; readonly ref: RuntimeRef }
-  | { readonly kind: "discovery"; readonly ref: RuntimeRef };
+  | {
+      readonly kind: "runtimeConfig";
+      readonly ref: CompositionRef;
+      readonly path?: readonly string[];
+    }
+  | { readonly kind: "manifest"; readonly ref: CompositionRef }
+  | { readonly kind: "version"; readonly ref: CompositionRef; readonly version: string }
+  | { readonly kind: "deployRecord"; readonly ref: CompositionRef; readonly ts: string }
+  | { readonly kind: "appMetadata"; readonly ref: CompositionRef }
+  | { readonly kind: "discovery"; readonly ref: CompositionRef };
 
 export class RegistryRefError extends Error {
   constructor(message: string) {
@@ -40,8 +44,8 @@ export class RegistryRefError extends Error {
   }
 }
 
-/** `runtimeRefOf({ accountId, gatewayId })` — the runtime identity. */
-export function runtimeRefOf(parts: RuntimeRefParts): RuntimeRef {
+/** `compositionRefOf({ accountId, gatewayId })` — the runtime identity. */
+export function compositionRefOf(parts: CompositionRefParts): CompositionRef {
   if (!parts.accountId || !parts.gatewayId) {
     throw new RegistryRefError(
       `Invalid runtime ref: account "${parts.accountId}", gateway "${parts.gatewayId}" — both segments are required`,
@@ -56,7 +60,9 @@ export function runtimeRefOf(parts: RuntimeRefParts): RuntimeRef {
  * `path: ["team", "app"]`); a `#fragment` is stripped. Throws
  * `RegistryRefError` on any malformed ref.
  */
-export function parseRuntimeRef(ref: RuntimeRef | string): RuntimeRefParts & { path: string[] } {
+export function parseCompositionRef(
+  ref: CompositionRef | string,
+): CompositionRefParts & { path: string[] } {
   const stripped = ref.split("#")[0]!;
   const match = stripped.match(/^bos:\/\/([^/]+)\/(.+)$/);
   if (!match?.[1] || !match[2]) {
@@ -90,7 +96,7 @@ const singleSegment = (value: string, label: string): string => {
 /** The exact wire key for a registry key — raw (unencoded); the client
  * encodes it as a single path segment per the FastKV read API. */
 export function keyPathOf(key: RegistryKey): string {
-  const { accountId, gatewayId } = parseRuntimeRef(key.ref);
+  const { accountId, gatewayId } = parseCompositionRef(key.ref);
   switch (key.kind) {
     case "runtimeConfig": {
       const suffix = (key.path ?? []).map((segment) => singleSegment(segment, "config path"));
@@ -121,7 +127,7 @@ export function keyPathOf(key: RegistryKey): string {
   }
 }
 
-export function versionsPrefixOf(ref: RuntimeRef): string {
-  const { accountId, gatewayId } = parseRuntimeRef(ref);
+export function versionsPrefixOf(ref: CompositionRef): string {
+  const { accountId, gatewayId } = parseCompositionRef(ref);
   return ["apps", accountId, gatewayId, "versions", ""].join("/");
 }

@@ -94,7 +94,7 @@ To scaffold a **new app** instead of modifying this one, use `bos init` — `eve
 - `/skill.md`, `/llms.txt` — raw doc endpoints
 - `/skills/<package>/<skill>/SKILL.md` — the skill family
 - `/deploys` — the deployment console (requires a session)
-- `/runtime-map` — the serving composition, live (requires a session)
+- `/composition-map` — the serving composition, live (requires a session)
 - `/.well-known/mcp.json` — MCP discovery
 - `/.well-known/version` — deployment digest + per-remote digests
 - `/api` (Scalar docs), `/api/spec.json` (OpenAPI), `/api/mcp` (MCP server)

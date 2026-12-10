@@ -1980,7 +1980,7 @@ export function buildChildLlmsTxt(title: string): string {
 
 ## Runtime
 
-- [Deploys](/deploys) and [Runtime map](/runtime-map) appear when those plugins are composed (session required).
+- [Deploys](/deploys) and [Composition map](/composition-map) appear when those plugins are composed (session required).
 
 ## API
 

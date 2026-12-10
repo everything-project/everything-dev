@@ -1,10 +1,15 @@
 import { useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { RuntimeMapData, RuntimeWindowConfig, VersionPayload, WindowStatus } from "./inspect";
+import type {
+  CompositionMapData,
+  RuntimeWindowConfig,
+  VersionPayload,
+  WindowStatus,
+} from "./inspect";
 import { deriveWindowStatus, Inspector, matchRouteOwner, useHostEndpoint } from "./inspect";
 
-export type { RuntimeMapData, RuntimeWindowConfig, WindowStatus };
+export type { CompositionMapData, RuntimeWindowConfig, WindowStatus };
 
 export const HOST_SURFACE_INSPECT_EVENT = "everything-dev:host-surface:inspect";
 
@@ -55,10 +60,10 @@ function introSeen(): boolean {
 interface HostSurfaceProps {
   children: ReactNode;
   runtimeConfig?: RuntimeWindowConfig;
-  runtimeMap?: RuntimeMapData;
+  compositionMap?: CompositionMapData;
 }
 
-export function HostSurface({ children, runtimeConfig, runtimeMap }: HostSurfaceProps) {
+export function HostSurface({ children, runtimeConfig, compositionMap }: HostSurfaceProps) {
   const [inspecting, setInspecting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [introOpen, setIntroOpen] = useState(false);
@@ -67,7 +72,7 @@ export function HostSurface({ children, runtimeConfig, runtimeMap }: HostSurface
   const version = useHostEndpoint<VersionPayload>("/.well-known/version", 30_000);
   const status = deriveWindowStatus(version);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const ownership = matchRouteOwner(pathname, runtimeMap?.routes ?? []);
+  const ownership = matchRouteOwner(pathname, compositionMap?.routes ?? []);
 
   const openInspector = useCallback(() => {
     setIntroOpen(false);
@@ -281,7 +286,7 @@ export function HostSurface({ children, runtimeConfig, runtimeMap }: HostSurface
       {inspecting && (
         <Inspector
           runtimeConfig={runtimeConfig}
-          runtimeMap={runtimeMap}
+          compositionMap={compositionMap}
           status={status}
           version={version}
           composed={runtimeConfig?.ui?.compose?.remotes}

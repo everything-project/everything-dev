@@ -6,6 +6,7 @@ import {
   verifyRollbackSnapshot,
 } from "everything-dev/deploy/rollback";
 import {
+  compositionRefOf,
   DeployRecordSchema,
   deployRecordTsOf,
   keyPathOf,
@@ -13,7 +14,6 @@ import {
   networkIdForAccount,
   type RegistryHistoryEntry,
   registryClientShape,
-  runtimeRefOf,
 } from "everything-dev/registry";
 import {
   buildRegistryConfigUrlForNetwork,
@@ -174,7 +174,7 @@ export function buildRollbackService(
         target.value as Parameters<typeof buildRollbackPayload>[0],
         publishedAt,
       );
-      const ref = runtimeRefOf({ accountId: input.account, gatewayId: input.gateway });
+      const ref = compositionRefOf({ accountId: input.account, gatewayId: input.gateway });
       const args = {
         [keyPathOf({ kind: "runtimeConfig", ref })]: JSON.stringify(payload),
         [keyPathOf({ kind: "deployRecord", ref, ts: deployRecordTsOf(publishedAt) })]:
@@ -215,7 +215,7 @@ const describeCause = (error: unknown): string =>
 export function buildFastKvRollbackDeps(privateKey: string): RollbackDeps {
   const strategy: SigningStrategy = { strategy: "near-kit", privateKey, source: "provided" };
   const configRef = (account: string, gateway: string) =>
-    runtimeRefOf({ accountId: account, gatewayId: gateway });
+    compositionRefOf({ accountId: account, gatewayId: gateway });
   return {
     fetchConfigEntries: ({ account, gateway, limit }) =>
       Effect.tryPromise({

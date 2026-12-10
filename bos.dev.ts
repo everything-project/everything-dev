@@ -68,9 +68,9 @@ export default {
         "AGENT_CONNECT_DATABASE_URL",
       ],
     }),
-    "runtime-map": Plugin("runtime-map").path("plugins/runtime-map", {
-      name: "@everything-dev/runtime-map-plugin",
-      ui: { name: "runtime-map-ui", path: "plugins/runtime-map/ui" },
+    "composition-map": Plugin("composition-map").path("plugins/composition-map", {
+      name: "@everything-dev/composition-map-plugin",
+      ui: { name: "composition-map-ui", path: "plugins/composition-map/ui" },
     }),
   },
 } satisfies Partial<AppDescriptor>;

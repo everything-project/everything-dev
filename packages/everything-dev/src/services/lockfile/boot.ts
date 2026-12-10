@@ -70,15 +70,15 @@ export function applyCompositionLockfile(
   let working: Record<string, unknown> = config as unknown as Record<string, unknown>;
   let mutated = false;
 
-  const runtimeRef = `bos://${config.account}/${config.domain}`;
-  if (lockfile.runtimeRef !== runtimeRef) {
+  const compositionRef = `bos://${config.account}/${config.domain}`;
+  if (lockfile.compositionRef !== compositionRef) {
     return {
       config,
       applied,
       drift: [
         {
           path: "*",
-          detail: `the lockfile freezes ${lockfile.runtimeRef}, not this runtime (${runtimeRef}) — not applied`,
+          detail: `the lockfile freezes ${lockfile.compositionRef}, not this runtime (${compositionRef}) — not applied`,
         },
       ],
     };

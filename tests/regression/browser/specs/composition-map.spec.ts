@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { collectErrors, expectNoHydrationFailure, waitForApp } from "../helpers/page-ready";
 import { injectCookies } from "../helpers/seeded";
 
-test.describe("Runtime map", () => {
+test.describe("Composition map", () => {
   let pageErrors: string[];
 
   test.beforeEach(async ({ page }) => {
@@ -11,12 +11,12 @@ test.describe("Runtime map", () => {
 
   test("the console renders live generation, parity, and remote rows", async ({ page }) => {
     await injectCookies(page);
-    await page.goto("/runtime-map", { waitUntil: "domcontentloaded" });
+    await page.goto("/composition-map", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
 
-    await expect(page.getByTestId("runtime-map.generation")).toBeVisible();
-    await expect(page.getByTestId("runtime-map.parity")).toBeVisible();
-    await expect(page.getByTestId("runtime-map.remote-row.ui")).toBeVisible();
+    await expect(page.getByTestId("composition-map.generation")).toBeVisible();
+    await expect(page.getByTestId("composition-map.parity")).toBeVisible();
+    await expect(page.getByTestId("composition-map.remote-row.ui")).toBeVisible();
 
     expectNoHydrationFailure(pageErrors);
   });
@@ -26,7 +26,7 @@ test.describe("Runtime map", () => {
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
 
-    await expect(page.getByTestId("sidebar-nav-runtime-map")).toHaveCount(1);
+    await expect(page.getByTestId("sidebar-nav-composition-map")).toHaveCount(1);
 
     expectNoHydrationFailure(pageErrors);
   });

@@ -57,7 +57,7 @@ chain walker reuses the engine at three depths — `pointer`, `entries`, `files`
 
 SRI proves *integrity*: these are the bytes the pin names. It does not prove *who*
 published them. **Signed manifests** close that gap: the deploy train signs each
-remote's version manifest with the runtime's publish identity, and the verifying key
+remote's version manifest with the composition's publish identity, and the verifying key
 is recorded inside the on-chain config. A stolen storage credential cannot serve
 bytes a reader accepts without either a chain-signed config change or a forgery.
 Rotating the key is a config publish — never a silent swap.

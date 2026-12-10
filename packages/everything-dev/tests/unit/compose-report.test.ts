@@ -11,7 +11,7 @@ const lock = (remotes: CompositionLockfile["remotes"]): CompositionLockfile =>
   ({
     schemaVersion: 2,
     kind: "everything-dev/composition-lockfile",
-    runtimeRef: "bos://dev.near/dev.everything.dev",
+    compositionRef: "bos://dev.near/dev.everything.dev",
     release: "2.0.0-rc.21",
     pointerDigest: "sha256-frozen00000000000",
     resolvedAt: "2026-12-01T00:00:00.000Z",
@@ -95,7 +95,7 @@ describe("explainSubject", () => {
       lock: frozen,
       lockPointerDigest: "sha256-frozen00000000000",
       version: { remotes: { docs: "sha256-frozen" } },
-      runtimeMap: null,
+      compositionMap: null,
       health: null,
     });
     expect(result.kind).toBe("remote");
@@ -103,13 +103,13 @@ describe("explainSubject", () => {
     expect(result.lines.join("\n")).toContain("serving: sha256-froze… · parity");
   });
 
-  it("traces a route from the runtime map, including declined claims", () => {
+  it("traces a route from the composition map, including declined claims", () => {
     const result = explainSubject({
       subject: "/docs",
       lock: frozen,
       lockPointerDigest: null,
       version: null,
-      runtimeMap: {
+      compositionMap: {
         routes: [{ path: "/docs", owner: "docs", mount: "public" }],
         declined: [
           {
@@ -134,7 +134,7 @@ describe("explainSubject", () => {
       lock: null,
       lockPointerDigest: null,
       version: null,
-      runtimeMap: { routes: [], declined: [] },
+      compositionMap: { routes: [], declined: [] },
       health: null,
     });
     expect(result.lines.join("\n")).toContain("no lockfile");

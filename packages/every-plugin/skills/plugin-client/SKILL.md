@@ -42,10 +42,10 @@ const config = getRuntimeConfig();  // throws if window.__RUNTIME_CONFIG__ is mi
 Or use the `@/app` helpers (in-repo UI only):
 
 ```ts
-import { getAccount, getActiveRuntime, getAppName, getRepository } from "@/app";
+import { getAccount, getActiveComposition, getAppName, getRepository } from "@/app";
 
 const account = getAccount();                          // "dev.everything.near"
-const runtime = getActiveRuntime();                    // { accountId, gatewayId, title, ... }
+const runtime = getActiveComposition();                    // { accountId, gatewayId, title, ... }
 const appName = getAppName();                           // runtime title or account
 ```
 

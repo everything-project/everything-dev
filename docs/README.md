@@ -46,7 +46,7 @@ keep in sync — edit the file, merge, and the site follows.
 |---|---|---|
 | [The book](book/) | The manual — the model, authoring, running, publishing, and trusting a runtime, in reading order | You want to understand the platform |
 | [The ADR ledger](adr/) | Architecture Decision Records — context, decision, consequences; one record per decision | You want to know *why* it is like this |
-| [Agent docs](agents/) | Operating rules: testing, coding standards, Effect patterns, the deploy flow, the runtime map | You are changing the platform |
+| [Agent docs](agents/) | Operating rules: testing, coding standards, Effect patterns, the deploy flow, the composition map | You are changing the platform |
 | [Plans](plans/) | The queue of executor plans and the target-state direction — in-repo only, not published | You are executing planned work |
 | [Plugin docs](plugins/) | An overview of each plugin that ships one | You are using or extending a plugin |
 | [Self-deploy](self-deploy.md), [seed phase](seed-phase.md) | Task-shaped guides | You are shipping an app or seeding data |

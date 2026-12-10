@@ -12,7 +12,7 @@ import { generateCodeArtifacts } from "../codegen/artifacts";
 import { timePhase } from "../dev/progress";
 import type { ResolvedPlatformManifest } from "../platform/manifest";
 import { resolvePlatformManifest } from "../platform/manifest";
-import { parseRuntimeRef } from "../registry/keys";
+import { parseCompositionRef } from "../registry/keys";
 import type { ResolutionSeams } from "../registry/resolution";
 import { recommendableRelease } from "../release/recommendable";
 import { sourcePackageVersion } from "../resolution/init-source";
@@ -147,7 +147,7 @@ export class InitFlowService extends Context.Service<
 
             if (input.extends) {
               try {
-                const { accountId, gatewayId } = parseRuntimeRef(
+                const { accountId, gatewayId } = parseCompositionRef(
                   normalizeExtendsRef(input.extends, ""),
                 );
                 extendsAccount = accountId;

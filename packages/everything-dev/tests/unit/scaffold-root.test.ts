@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keyPathOf, parseRuntimeRef, runtimeRefOf } from "../../src/services/registry/keys";
+import { compositionRefOf, keyPathOf, parseCompositionRef } from "../../src/services/registry/keys";
 import {
   DEFAULT_PARENT_ACCOUNT,
   DEFAULT_PARENT_GATEWAY,
@@ -20,43 +20,43 @@ describe("scaffold root invariant", () => {
   });
 
   it("the default ref parses and keys exactly like the published root", () => {
-    const ref = runtimeRefOf({
+    const ref = compositionRefOf({
       accountId: DEFAULT_PARENT_ACCOUNT,
       gatewayId: DEFAULT_PARENT_GATEWAY,
     });
     expect(ref).toBe("bos://dev.everything.near/everything.dev");
 
-    const parsed = parseRuntimeRef(ref);
+    const parsed = parseCompositionRef(ref);
     expect(parsed.accountId).toBe("dev.everything.near");
     expect(parsed.gatewayId).toBe("everything.dev");
 
     const configKey = keyPathOf({
       kind: "runtimeConfig",
-      ref: runtimeRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId }),
+      ref: compositionRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId }),
     });
     expect(configKey).toBe("apps/dev.everything.near/everything.dev/bos.config.json");
 
     const manifestKey = keyPathOf({
       kind: "manifest",
-      ref: runtimeRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId }),
+      ref: compositionRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId }),
     });
     expect(manifestKey).toBe("apps/dev.everything.near/everything.dev/manifest.json");
 
     const versionKey = keyPathOf({
       kind: "version",
-      ref: runtimeRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId }),
+      ref: compositionRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId }),
       version: "2.0.0-rc.37",
     });
     expect(versionKey).toBe("apps/dev.everything.near/everything.dev/versions/2.0.0-rc.37.json");
   });
 
   it("the dead-end form is a different runtime — the diagnostic keys name it", () => {
-    const deadEnd = runtimeRefOf({
+    const deadEnd = compositionRefOf({
       accountId: "dev.everything.near",
       gatewayId: "dev.everything.dev",
     });
     expect(deadEnd).not.toBe(
-      runtimeRefOf({ accountId: DEFAULT_PARENT_ACCOUNT, gatewayId: DEFAULT_PARENT_GATEWAY }),
+      compositionRefOf({ accountId: DEFAULT_PARENT_ACCOUNT, gatewayId: DEFAULT_PARENT_GATEWAY }),
     );
   });
 });

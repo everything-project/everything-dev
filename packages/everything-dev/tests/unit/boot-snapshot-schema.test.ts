@@ -104,7 +104,7 @@ describe("bootSnapshotOf", () => {
     const snapshot = bootSnapshotOf({ account: ACCOUNT, gateway: GATEWAY, config });
     expect(snapshot.manifestTag).toBeNull();
     expect(snapshot.deployRecordKey).toBeNull();
-    expect(snapshot.runtimeRef).toBe(`bos://${ACCOUNT}/${GATEWAY}`);
+    expect(snapshot.compositionRef).toBe(`bos://${ACCOUNT}/${GATEWAY}`);
   });
 
   it("records the manifest tag and deploy record when the caller has them", () => {

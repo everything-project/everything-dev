@@ -1,9 +1,9 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import type { GeneratedRuntimeMap } from "../services/codegen/runtime-map";
+import type { GeneratedCompositionMap } from "../services/codegen/composition-map";
 import type { ClientRuntimeConfig } from "../types";
 
-export type RuntimeMapData = Partial<GeneratedRuntimeMap>;
+export type CompositionMapData = Partial<GeneratedCompositionMap>;
 export type RuntimeWindowConfig = Partial<ClientRuntimeConfig>;
 
 export interface VersionPayload {
@@ -89,7 +89,7 @@ const segmentMatches = (routeSegment: string, pathSegment: string): boolean =>
 
 export function matchRouteOwner(
   pathname: string,
-  routes: NonNullable<RuntimeMapData["routes"]>,
+  routes: NonNullable<CompositionMapData["routes"]>,
 ): RouteOwnership | null {
   const segments = pathname.split("/").filter(Boolean);
   let literal: RouteOwnership | null = null;
@@ -158,7 +158,7 @@ export type InspectorTab = (typeof TABS)[number]["id"];
 
 export interface InspectorProps {
   runtimeConfig?: RuntimeWindowConfig;
-  runtimeMap?: RuntimeMapData;
+  compositionMap?: CompositionMapData;
   status: WindowStatus;
   version: VersionPayload | null;
   composed?: readonly { key: string; name?: string }[];
@@ -167,7 +167,7 @@ export interface InspectorProps {
 
 export function Inspector({
   runtimeConfig,
-  runtimeMap,
+  compositionMap,
   status,
   version,
   composed,
@@ -185,17 +185,17 @@ export function Inspector({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const ownership = matchRouteOwner(pathname, runtimeMap?.routes ?? []);
+  const ownership = matchRouteOwner(pathname, compositionMap?.routes ?? []);
   const routeCounts = new Map<string, number>();
-  for (const route of runtimeMap?.routes ?? []) {
+  for (const route of compositionMap?.routes ?? []) {
     routeCounts.set(route.owner, (routeCounts.get(route.owner) ?? 0) + 1);
   }
-  const sources = runtimeMap?.sources ?? [];
+  const sources = compositionMap?.sources ?? [];
   const remoteSources = sources.filter((source) => source.source === "remote");
   const repository = runtimeConfig?.repository;
   const servingDigest =
-    runtimeConfig?.deploymentDigest ?? runtimeMap?.lockfile?.pointerDigest ?? null;
-  const drifted = runtimeMap?.lockfile?.drift.length ?? 0;
+    runtimeConfig?.deploymentDigest ?? compositionMap?.lockfile?.pointerDigest ?? null;
+  const drifted = compositionMap?.lockfile?.drift.length ?? 0;
   const devGenerations = Object.keys(health?.devAdopt?.generations ?? {});
 
   return (
@@ -279,22 +279,22 @@ export function Inspector({
             <dl className="flex flex-col gap-2">
               <RuntimeRow
                 label="Runtime"
-                value={runtimeConfig?.runtime?.title ?? runtimeConfig?.account ?? "Unknown"}
+                value={runtimeConfig?.composition?.title ?? runtimeConfig?.account ?? "Unknown"}
               />
               <RuntimeRow label="Account" value={runtimeConfig?.account ?? "Unknown"} />
-              {runtimeConfig?.runtime?.gatewayId && (
-                <RuntimeRow label="Gateway" value={runtimeConfig.runtime.gatewayId} />
+              {runtimeConfig?.composition?.gatewayId && (
+                <RuntimeRow label="Gateway" value={runtimeConfig.composition.gatewayId} />
               )}
-              {runtimeMap?.extends && (
+              {compositionMap?.extends && (
                 <RuntimeRow
                   label="Lineage"
-                  value={runtimeMap.extends}
+                  value={compositionMap.extends}
                   testId="inspect.summary.lineage"
                 />
               )}
               <RuntimeRow
                 label="Release"
-                value={runtimeMap?.release ?? runtimeMap?.env ?? "Unknown"}
+                value={compositionMap?.release ?? compositionMap?.env ?? "Unknown"}
                 testId="inspect.summary.release"
               />
               {servingDigest && (
@@ -376,7 +376,7 @@ export function Inspector({
             <div className="flex flex-col gap-1.5">
               <SectionLabel>Backends</SectionLabel>
               <ul className="flex flex-col gap-1">
-                {(runtimeMap?.backends ?? []).map((backend) => {
+                {(compositionMap?.backends ?? []).map((backend) => {
                   const composed =
                     backend.source === "remote"
                       ? `${backend.pluginVersion ?? "unknown version"} · ${shortDigest(backend.contractSha256 ?? "")}`
@@ -394,11 +394,11 @@ export function Inspector({
               </ul>
             </div>
 
-            {(runtimeMap?.content?.length ?? 0) > 0 && (
+            {(compositionMap?.content?.length ?? 0) > 0 && (
               <div className="flex flex-col gap-1.5">
                 <SectionLabel>Content sources</SectionLabel>
                 <ul className="flex flex-col gap-1">
-                  {(runtimeMap?.content ?? []).map((content) => (
+                  {(compositionMap?.content ?? []).map((content) => (
                     <li key={content.name} className="font-mono text-xs text-muted-foreground">
                       {content.name} → {content.mount} ({content.source})
                     </li>
@@ -407,11 +407,11 @@ export function Inspector({
               </div>
             )}
 
-            {(runtimeMap?.declined?.length ?? 0) > 0 && (
+            {(compositionMap?.declined?.length ?? 0) > 0 && (
               <div className="flex flex-col gap-1.5">
                 <SectionLabel>Declined claims</SectionLabel>
                 <ul className="flex flex-col gap-1" data-testid="inspect.summary.declined">
-                  {(runtimeMap?.declined ?? []).map((claim) => (
+                  {(compositionMap?.declined ?? []).map((claim) => (
                     <li
                       key={claim.id + claim.owner}
                       className="font-mono text-xs text-muted-foreground"
@@ -423,11 +423,11 @@ export function Inspector({
               </div>
             )}
 
-            {(runtimeMap?.unresolved?.length ?? 0) > 0 && (
+            {(compositionMap?.unresolved?.length ?? 0) > 0 && (
               <div className="flex flex-col gap-1.5" data-testid="inspect.summary.unresolved">
                 <SectionLabel>Unresolved sources</SectionLabel>
                 <ul className="flex flex-col gap-1">
-                  {(runtimeMap?.unresolved ?? []).map((unresolved) => (
+                  {(compositionMap?.unresolved ?? []).map((unresolved) => (
                     <li key={unresolved.key} className="font-mono text-xs text-warning-foreground">
                       {unresolved.key} ({unresolved.kind}) — {unresolved.reason}
                     </li>
@@ -484,9 +484,9 @@ export function Inspector({
               </div>
             )}
 
-            {(runtimeMap?.routes?.length ?? 0) === 0 && (
+            {(compositionMap?.routes?.length ?? 0) === 0 && (
               <p className="text-xs text-muted-foreground">
-                No composed plugin routes — the runtime map lists none.
+                No composed plugin routes — the composition map lists none.
               </p>
             )}
           </div>
@@ -524,7 +524,7 @@ export function Inspector({
 
         {tab === "routes" && (
           <div className="flex flex-col gap-1" data-testid="inspect.routes">
-            {(runtimeMap?.routes ?? []).map((route) => {
+            {(compositionMap?.routes ?? []).map((route) => {
               const current = ownership?.path === route.path;
               return (
                 <div
@@ -544,7 +544,7 @@ export function Inspector({
                 </div>
               );
             })}
-            {(runtimeMap?.routes?.length ?? 0) === 0 && (
+            {(compositionMap?.routes?.length ?? 0) === 0 && (
               <p className="text-xs text-muted-foreground">No composed plugin routes.</p>
             )}
           </div>
@@ -555,7 +555,7 @@ export function Inspector({
             className="overflow-x-auto rounded-md border border-border/60 bg-card p-3 font-mono text-xs"
             data-testid="inspect.manifest"
           >
-            {JSON.stringify(redactJson(runtimeMap ?? {}, []), null, 2)}
+            {JSON.stringify(redactJson(compositionMap ?? {}, []), null, 2)}
           </pre>
         )}
 
@@ -593,11 +593,11 @@ export function InspectorLive({ version, health, composed }: InspectorLiveProps)
   const pendingRestart = version?.pendingRestart?.length || health?.pendingRestart?.length;
 
   return (
-    <div className="flex flex-col gap-4" data-testid="runtime-map">
+    <div className="flex flex-col gap-4" data-testid="composition-map">
       {(restartRequired || pendingRestart) && (
         <div
           className="rounded-md border border-border/60 px-3 py-2 text-xs text-warning-foreground"
-          data-testid="runtime-map.restart-banner"
+          data-testid="composition-map.restart-banner"
         >
           {restartRequired
             ? "restartRequired — boot-frozen slots changed pin; restart to serve the adopted generation"
@@ -609,18 +609,18 @@ export function InspectorLive({ version, health, composed }: InspectorLiveProps)
         <RuntimeRow
           label="Generation"
           value={version?.bootId ? shortDigest(version.bootId) : "unknown"}
-          testId="runtime-map.generation"
+          testId="composition-map.generation"
         />
         {version?.deploymentDigest && (
           <RuntimeRow
             label="Serving"
             value={shortDigest(version.deploymentDigest)}
-            testId="runtime-map.serving"
+            testId="composition-map.serving"
           />
         )}
-        <RuntimeRow label="Parity" value={parity} testId="runtime-map.parity" />
+        <RuntimeRow label="Parity" value={parity} testId="composition-map.parity" />
         {health?.status && (
-          <RuntimeRow label="Health" value={health.status} testId="runtime-map.health" />
+          <RuntimeRow label="Health" value={health.status} testId="composition-map.health" />
         )}
       </dl>
 
@@ -632,7 +632,7 @@ export function InspectorLive({ version, health, composed }: InspectorLiveProps)
               <li
                 key={slot}
                 className="font-mono text-xs text-muted-foreground"
-                data-testid={`runtime-map.remote-row.${slot}`}
+                data-testid={`composition-map.remote-row.${slot}`}
               >
                 {slot}
                 {serving[slot] ? ` · serving ${shortDigest(serving[slot]!)}` : " · serving —"}
@@ -649,7 +649,7 @@ export function InspectorLive({ version, health, composed }: InspectorLiveProps)
       {devGenerations.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <SectionLabel>Dev adopt generations</SectionLabel>
-          <ul className="flex flex-col gap-1" data-testid="runtime-map.dev-generations">
+          <ul className="flex flex-col gap-1" data-testid="composition-map.dev-generations">
             {devGenerations.map(([slot, generation]) => (
               <li key={slot} className="font-mono text-xs text-muted-foreground">
                 {slot} → {generation}

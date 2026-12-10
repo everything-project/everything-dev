@@ -6,7 +6,7 @@
 (*           packages/every-plugin/src/ui/manifest/construct.ts            *)
 (*           (mount pass :189-224, route pass :267-437).                   *)
 (* Static  : composeRuntimeMap,                                            *)
-(*           packages/everything-dev/src/services/codegen/runtime-map.ts   *)
+(*           packages/everything-dev/src/services/codegen/composition-map.ts   *)
 (*           (:213-389) -- today kept honest by a fixture parity test.     *)
 (* Target  : ADR 0010 decision 1 -- one precedence rule: the core ui       *)
 (*           first, then plugins in resolved-config order; core-over-      *)

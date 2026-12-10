@@ -27,9 +27,9 @@ export const readCorsOrigins: Effect.Effect<string[], Config.ConfigError> = Conf
   ),
 );
 
-export type ActiveRuntimeState = NonNullable<ClientRuntimeConfig["runtime"]>;
+export type ActiveRuntimeState = NonNullable<ClientRuntimeConfig["composition"]>;
 
-export type RuntimeClientConfig = ClientRuntimeConfig & { runtime?: ActiveRuntimeState };
+export type RuntimeClientConfig = ClientRuntimeConfig & { composition?: ActiveRuntimeState };
 
 function getFallbackGatewayId(config: RuntimeConfig) {
   if (config.domain) {
@@ -54,7 +54,7 @@ export function resolveActiveRuntime(config: RuntimeConfig, request: Request) {
   return {
     accountId: config.account,
     gatewayId: fallbackGatewayId,
-    runtimeBasePath: "/",
+    compositionBasePath: "/",
     title: config.title ?? config.account,
     description: config.description ?? null,
     hostUrl: url.origin,
@@ -64,7 +64,7 @@ export function resolveActiveRuntime(config: RuntimeConfig, request: Request) {
 export function buildRuntimeClientConfig(
   config: RuntimeConfig,
   request: Request,
-  activeRuntime: ActiveRuntimeState,
+  activeComposition: ActiveRuntimeState,
   authAvailable: boolean,
   composePayload?: ComposePayload,
 ): RuntimeClientConfig {
@@ -79,7 +79,7 @@ export function buildRuntimeClientConfig(
 
   return {
     env: config.env,
-    account: activeRuntime.accountId,
+    account: activeComposition.accountId,
     deploymentDigest: config.deploymentDigest,
     networkId: config.account.endsWith(".testnet") ? "testnet" : "mainnet",
     hostUrl: requestUrl.origin,
@@ -146,6 +146,6 @@ export function buildRuntimeClientConfig(
         ],
       ),
     ),
-    runtime: activeRuntime,
+    composition: activeComposition,
   } as RuntimeClientConfig;
 }

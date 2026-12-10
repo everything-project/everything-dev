@@ -4,10 +4,10 @@ import { InspectorLive } from "everything-dev/ui/inspect";
 import { runtimeHealthQueryOptions, runtimeVersionQueryOptions } from "@/lib/queries";
 import "../../styles.css";
 
-export const Route = createFileRoute("/_authenticated/runtime-map")({
+export const Route = createFileRoute("/_authenticated/composition-map")({
   staticData: {
     nav: {
-      label: "Runtime map",
+      label: "Composition map",
       icon: "boxes",
       order: 90,
     },
@@ -20,12 +20,12 @@ export const Route = createFileRoute("/_authenticated/runtime-map")({
     ]);
   },
   head: () => ({
-    meta: [{ title: "Runtime map" }],
+    meta: [{ title: "Composition map" }],
   }),
-  component: RuntimeMapPage,
+  component: CompositionMapPage,
 });
 
-function RuntimeMapPage() {
+function CompositionMapPage() {
   const routerContext = useRouter().options.context;
   const runtimeConfig = routerContext?.runtimeConfig;
   const hostUrl = runtimeConfig?.hostUrl ?? window.location.origin;
@@ -34,7 +34,7 @@ function RuntimeMapPage() {
 
   return (
     <main className="mx-auto w-full max-w-5xl p-6">
-      <h1 className="mb-1 text-lg font-medium">Runtime map</h1>
+      <h1 className="mb-1 text-lg font-medium">Composition map</h1>
       <p className="mb-6 text-sm text-muted-foreground">
         The serving composition, polled live every 5s from the host's own endpoints.
       </p>
@@ -45,11 +45,11 @@ function RuntimeMapPage() {
           composed={runtimeConfig?.ui?.compose?.remotes}
         />
       ) : version.isError ? (
-        <p className="text-sm text-destructive" data-testid="runtime-map.error">
+        <p className="text-sm text-destructive" data-testid="composition-map.error">
           The host's composition endpoints are unreachable — {String(version.error)}
         </p>
       ) : (
-        <p className="text-sm text-muted-foreground" data-testid="runtime-map.loading">
+        <p className="text-sm text-muted-foreground" data-testid="composition-map.loading">
           Polling the host…
         </p>
       )}

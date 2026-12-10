@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getGatewayOrigin } from "./gateway-origin";
 
-const runtimeConfig = { runtime: { gatewayId: "everything.dev" } } as Parameters<
+const runtimeConfig = { composition: { gatewayId: "everything.dev" } } as Parameters<
   typeof getGatewayOrigin
 >[0];
 

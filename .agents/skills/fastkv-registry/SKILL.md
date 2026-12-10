@@ -32,7 +32,7 @@ On mainnet the shared base is `https://kv.main.fastnear.com`; testnet is `https:
 A `bos://<account>/<gateway>` URL resolves to the key `apps/<account>/<gateway>/bos.config.json` under the **global registry receiver** (the ecosystem's canonical contract, e.g. a well-known registry account). This resolution plane is load-bearing:
 
 - Hosts load tenant configs from it at request time.
-- `extends:` chains are walked through it — a child runtime's parent must be resolvable there or the whole lineage fails.
+- `extends:` chains are walked through it — a child composition's parent must be resolvable there or the whole lineage fails.
 
 Therefore:
 

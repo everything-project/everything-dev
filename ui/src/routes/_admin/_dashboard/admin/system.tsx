@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getAccount, getActiveRuntime, getAppName, getRepository } from "@/app";
+import { getAccount, getActiveComposition, getAppName, getRepository } from "@/app";
 import { Badge, InfoRow } from "@/components";
 import { PageContainer, PageHeader, SectionHeader } from "@/components/app-components";
 import { pageTitle } from "@/lib/page-title";
@@ -19,7 +19,7 @@ function AdminSystem() {
   const account = getAccount(runtimeConfig);
   const appName = getAppName(runtimeConfig);
   const repository = getRepository(runtimeConfig);
-  const runtime = getActiveRuntime(runtimeConfig);
+  const composition = getActiveComposition(runtimeConfig);
 
   const env = runtimeConfig?.env;
   const networkId = runtimeConfig?.networkId;
@@ -27,7 +27,7 @@ function AdminSystem() {
   const apiBase = runtimeConfig?.apiBase;
   const rpcBase = runtimeConfig?.rpcBase;
   const assetsUrl = runtimeConfig?.assetsUrl;
-  const runtimeBasePath = runtime?.runtimeBasePath;
+  const compositionBasePath = composition?.compositionBasePath;
 
   return (
     <PageContainer>
@@ -55,12 +55,12 @@ function AdminSystem() {
       />
 
       <section className="flex flex-col gap-6">
-        <SectionHeader title="Runtime" sectionTestId="admin.heading.runtime" />
+        <SectionHeader title="Composition" sectionTestId="admin.heading.composition" />
         <div className="flex flex-col">
-          <InfoRow label="Account" value={runtime?.accountId ?? account} mono />
+          <InfoRow label="Account" value={composition?.accountId ?? account} mono />
           <InfoRow label="Name" value={appName} />
-          <InfoRow label="Gateway" value={runtime?.gatewayId} mono />
-          <InfoRow label="Base path" value={runtimeBasePath ?? "/"} mono />
+          <InfoRow label="Gateway" value={composition?.gatewayId} mono />
+          <InfoRow label="Base path" value={compositionBasePath ?? "/"} mono />
         </div>
       </section>
 

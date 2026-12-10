@@ -107,7 +107,7 @@ export function explainSubject(input: {
   lock: CompositionLockfile | null;
   lockPointerDigest: string | null;
   version: VersionSnapshot | null;
-  runtimeMap: {
+  compositionMap: {
     routes: Array<{ path: string | null; owner: string; mount: string }>;
     declined: Array<{ owner: string; id: string; cause: string; detail: string }>;
   } | null;
@@ -123,15 +123,15 @@ export function explainSubject(input: {
   }
 
   if (isRoute) {
-    const route = input.runtimeMap?.routes.find((entry) => entry.path === input.subject);
+    const route = input.compositionMap?.routes.find((entry) => entry.path === input.subject);
     if (route) {
       lines.push(`route owner: ${route.owner} (mount ${route.mount})`);
     } else {
       lines.push(
-        "route owner: not in the generated runtime map (core ui or stale map — run bos types gen)",
+        "route owner: not in the generated composition map (core ui or stale map — run bos types gen)",
       );
     }
-    const declined = (input.runtimeMap?.declined ?? []).filter(
+    const declined = (input.compositionMap?.declined ?? []).filter(
       (claim) => claim.id === input.subject || `${claim.owner}/${claim.id}` === input.subject,
     );
     for (const claim of declined) {

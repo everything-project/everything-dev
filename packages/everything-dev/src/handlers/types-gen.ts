@@ -139,7 +139,7 @@ export function registerTypesGen(builder: BosBuilder) {
             extendsChain: [...refreshed.chain],
             runtimeConfig: runtime,
             forceRouteTree: true,
-            runtimeMapStrict: true,
+            compositionMapStrict: true,
           });
 
           const hasLocalApiWorkspace = existsSync(join(projectDir, "api", "src"));
@@ -192,13 +192,13 @@ export function registerTypesGen(builder: BosBuilder) {
               ...generated,
               ...(artifacts?.uiFacades ?? []),
               `.bos/${RESOLVED_CONFIG_FILENAME}`,
-              ...(existsSync(join(projectDir, ".bos/generated/runtime-map.json"))
-                ? [".bos/generated/runtime-map.json"]
+              ...(existsSync(join(projectDir, ".bos/generated/composition-map.json"))
+                ? [".bos/generated/composition-map.json"]
                 : []),
               ...(runtime.ui?.source === "local" &&
               runtime.ui.localPath &&
-              existsSync(join(runtime.ui.localPath, "src/lib/runtime-map.gen.ts"))
-                ? ["ui/src/lib/runtime-map.gen.ts"]
+              existsSync(join(runtime.ui.localPath, "src/lib/composition-map.gen.ts"))
+                ? ["ui/src/lib/composition-map.gen.ts"]
                 : []),
             ],
             fetched,

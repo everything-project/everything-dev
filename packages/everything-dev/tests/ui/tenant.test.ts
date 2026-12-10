@@ -102,10 +102,10 @@ describe("buildTenantUrl", () => {
 describe("gatewayForAccount", () => {
   const mainnetConfig = {
     networkId: "mainnet" as const,
-    runtime: {
+    composition: {
       accountId: "dev.everything.near",
       gatewayId: "everything.dev",
-      runtimeBasePath: "/",
+      compositionBasePath: "/",
       title: null,
       description: null,
       hostUrl: null,
@@ -113,10 +113,10 @@ describe("gatewayForAccount", () => {
   };
   const testnetConfig = {
     networkId: "testnet" as const,
-    runtime: {
+    composition: {
       accountId: "dev.everything.testnet",
       gatewayId: "testnet.everything.dev",
-      runtimeBasePath: "/",
+      compositionBasePath: "/",
       title: null,
       description: null,
       hostUrl: null,
@@ -148,10 +148,10 @@ describe("gatewayForAccount", () => {
         assetsUrl: "/",
         apiBase: "/api",
         rpcBase: "/rpc",
-        runtime: {
+        composition: {
           accountId: "dev.everything.near",
           gatewayId: "everything.dev",
-          runtimeBasePath: "/",
+          compositionBasePath: "/",
           title: null,
           description: null,
           hostUrl: null,

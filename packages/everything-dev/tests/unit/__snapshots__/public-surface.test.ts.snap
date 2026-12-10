@@ -982,6 +982,18 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 [
   {
     "kind": "reexport-type",
+    "name": "CompositionRef",
+  },
+  {
+    "kind": "reexport",
+    "name": "compositionRefOf",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "CompositionRefParts",
+  },
+  {
+    "kind": "reexport-type",
     "name": "ConfigConfirmLeg",
   },
   {
@@ -1102,7 +1114,7 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "reexport",
-    "name": "parseRuntimeRef",
+    "name": "parseCompositionRef",
   },
   {
     "kind": "reexport-type",
@@ -1203,18 +1215,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport",
     "name": "resolveRelease",
-  },
-  {
-    "kind": "reexport-type",
-    "name": "RuntimeRef",
-  },
-  {
-    "kind": "reexport",
-    "name": "runtimeRefOf",
-  },
-  {
-    "kind": "reexport-type",
-    "name": "RuntimeRefParts",
   },
   {
     "kind": "reexport-type",
@@ -1487,15 +1487,15 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "type",
+    "name": "ClientCompositionInfo",
+  },
+  {
+    "kind": "type",
     "name": "ClientRuntimeConfig",
   },
   {
     "kind": "const",
     "name": "ClientRuntimeConfigSchema",
-  },
-  {
-    "kind": "type",
-    "name": "ClientRuntimeInfo",
   },
   {
     "kind": "type",
@@ -1905,16 +1905,16 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./ui/host-surface 1`] = `
 [
   {
+    "kind": "reexport-type",
+    "name": "CompositionMapData",
+  },
+  {
     "kind": "const",
     "name": "HOST_SURFACE_INSPECT_EVENT",
   },
   {
     "kind": "function",
     "name": "HostSurface",
-  },
-  {
-    "kind": "reexport-type",
-    "name": "RuntimeMapData",
   },
   {
     "kind": "reexport-type",
@@ -1988,6 +1988,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./ui/inspect 1`] = `
 [
   {
+    "kind": "type",
+    "name": "CompositionMapData",
+  },
+  {
     "kind": "function",
     "name": "deriveWindowStatus",
   },
@@ -2022,10 +2026,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "interface",
     "name": "RouteOwnership",
-  },
-  {
-    "kind": "type",
-    "name": "RuntimeMapData",
   },
   {
     "kind": "type",
@@ -2369,7 +2369,7 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "reexport-type",
-    "name": "ClientRuntimeInfo",
+    "name": "ClientCompositionInfo",
   },
   {
     "kind": "function",

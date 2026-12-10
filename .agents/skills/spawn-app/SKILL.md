@@ -1,12 +1,12 @@
 ---
 name: spawn-app
-description: Spawn a new everything.dev app from a fresh idea — bos init a child runtime into apps/ (or a standalone directory), strip the default canvas down to the idea's authored surface, verify it boots, and feed every friction point back to the framework so the default app gets better each turn. Use when asked to init/create/spawn an app on the everything.dev runtime, turn a one-line idea into a working child repo, or run the "improve the default app" loop.
+description: Spawn a new everything.dev app from a fresh idea — bos init a child repo into apps/ (or a standalone directory), strip the default canvas down to the idea's authored surface, verify it boots, and feed every friction point back to the framework so the default app gets better each turn. Use when asked to init/create/spawn an app on the everything.dev runtime, turn a one-line idea into a working child repo, or run the "improve the default app" loop.
 argument-hint: "<one-line app idea> [target-directory]"
 ---
 
 # Spawn an everything.dev app
 
-Turn one line of idea into a spawned, verified child runtime — and make the
+Turn one line of idea into a spawned, verified child repo — and make the
 framework's default canvas better as a side effect.
 
 ## The prompt (paste into any agent session)
@@ -90,7 +90,7 @@ the composition (inherited app-level slots, declared plugins with their mounts
 and declared secret names, so you know what you'll be asked for before first
 boot). It writes the upgrade snapshot, generates `.env`, installs, generates
 types, migrates databases. `--no-install` skips the last four when you want to
-control the install. The runtime map (`bos types gen`) is the post-boot
+control the install. The composition map (`bos types gen`) is the post-boot
 inspection surface — it must agree with the authored declaration.
 
 ## The strip

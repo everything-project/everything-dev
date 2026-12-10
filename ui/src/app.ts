@@ -94,8 +94,16 @@ function readRuntimeConfig(config?: RuntimeConfigInput) {
   }
 }
 
-export function getActiveRuntime(config?: RuntimeConfigInput) {
-  return readRuntimeConfig(config)?.runtime;
+export function getActiveComposition(config?: RuntimeConfigInput) {
+  const runtimeConfig = readRuntimeConfig(config);
+  return (
+    runtimeConfig?.composition ??
+    (
+      runtimeConfig as
+        | { runtime?: import("everything-dev/types").ClientCompositionInfo }
+        | undefined
+    )?.runtime
+  );
 }
 
 /**
@@ -104,7 +112,7 @@ export function getActiveRuntime(config?: RuntimeConfigInput) {
  * query, failed mutation) — never guess a default gateway.
  */
 export function getGatewayId(config?: RuntimeConfigInput): string | null {
-  return readRuntimeConfig(config)?.runtime?.gatewayId ?? null;
+  return getActiveComposition(config)?.gatewayId ?? null;
 }
 
 export function getAccount(config?: RuntimeConfigInput): string {
@@ -116,7 +124,7 @@ export function getRepository(config?: RuntimeConfigInput): string | undefined {
 }
 
 export function getAppName(config?: RuntimeConfigInput): string {
-  return getActiveRuntime(config)?.title ?? getAccount(config);
+  return getActiveComposition(config)?.title ?? getAccount(config);
 }
 
 /**
@@ -197,8 +205,8 @@ import type {
 import type { SessionData } from "./lib/auth";
 
 export type {
+  ClientCompositionInfo,
   ClientRuntimeConfig,
-  ClientRuntimeInfo,
 } from "everything-dev/types";
 export type {
   HeadData,

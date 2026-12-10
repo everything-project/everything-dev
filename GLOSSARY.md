@@ -1,12 +1,16 @@
 # everything.dev
 
-The open runtime for apps on NEAR — composed from published config and loaded through a shared host, UI, and API runtime.
+The open runtime for composable apps on NEAR — apps publish a composition (`bos.app.ts`), and a shared host, UI, and API load it.
 
 ## Language
 
+**Composition**:
+A published app configuration (`bos.app.ts` authored, resolved through `extends`) that the host loads as remotes. The count noun for the config sense.
+_Avoid_: runtime (reserved for the execution machinery), app (ambiguous between the composition and a tenant), project
+
 **Runtime**:
-A published app configuration (`bos.app.ts` authored, resolved through `extends`) that the host loads as remotes.
-_Avoid_: app (ambiguous between the runtime and a tenant), project
+The execution machinery a composition runs on — the shared host, the plugin and federation runtimes, the universal runtime image. As a modifier it reads "consumed at or by the runtime": the runtime config (`RuntimeConfig`), `getRuntimeConfig()`, `window.__RUNTIME_CONFIG__`, runtime tier (who owns the runtime image).
+_Avoid_: a runtime / runtimes / child runtimes (count noun for the config — that is a composition)
 
 **FastKV**:
 A key-value contract on NEAR. A namespace is its signer — a value is readable under an account only if that account signed the write — and a write is indexed from the transaction rather than executed by a reader (ADR 0001). Runtime configs and release records live here under `apps/<account>/<gateway>/…` (ADR 0040).
@@ -21,11 +25,11 @@ A scoped right to act in one namespace, carried by key material — an FCAK rest
 _Avoid_: permissions (a Better Auth term for API-key grants), role, ownership (the namespace is owned; the authority acts)
 
 **Extends**:
-The lineage edge between runtimes: a child names a parent (a `bos://<account>/<gateway>` reference, one per environment or one for all, or an imported `App` value), inherits everything it does not declare, and wins per key where it does (ADR 0005).
+The lineage edge between compositions: a child names a parent (a `bos://<account>/<gateway>` reference, one per environment or one for all, or an imported `App` value), inherits everything it does not declare, and wins per key where it does (ADR 0005).
 _Avoid_: inherits from (reserve for code), parent/child without saying which is the base, layer
 
 **Tenant**:
-A runtime served through the shared host: it `extends` the base, is rooted at its `account`, is reached on its `domain`, and may override only its UI and its plugins' UIs — the server core stays the base's.
+A composition served through the shared host: it `extends` the base, is rooted at its `account`, is reached on its `domain`, and may override only its UI and its plugins' UIs — the server core stays the base's.
 _Avoid_: app (ambiguous), customer, workspace (that is the pnpm or app root)
 
 **EntryResolver**:
@@ -77,7 +81,7 @@ A dependency negotiated as one copy across the federation graph: UI remotes shar
 _Avoid_: shared dep (the federation config key's name), singleton (unqualified)
 
 **Registry key**:
-One of the four typed keys in `src/services/registry/keys.ts` (ADR 0040), each with one wire form: `runtimeConfig` (`apps/<account>/<gateway>/bos.config.json`), `manifest` (`apps/<account>/<gateway>/manifest.json` — the thin tag: version + digest), `version` (`versions/<v>.json` — the immutable per-release record, written once), `deployRecord` (`deploys/<ts>.json` — the audit trail). A `RuntimeRef` (`bos://<account>/<gateway>`) names the identity every key hangs from. Never hand-build registry paths.
+One of the four typed keys in `src/services/registry/keys.ts` (ADR 0040), each with one wire form: `runtimeConfig` (`apps/<account>/<gateway>/bos.config.json`), `manifest` (`apps/<account>/<gateway>/manifest.json` — the thin tag: version + digest), `version` (`versions/<v>.json` — the immutable per-release record, written once), `deployRecord` (`deploys/<ts>.json` — the audit trail). A `CompositionRef` (`bos://<account>/<gateway>`) names the identity every key hangs from. Never hand-build registry paths.
 _Avoid_: slot (a key is not a slot), hand-built path strings (the golden tests pin the wire forms)
 
 **Platform release manifest**:
@@ -88,12 +92,12 @@ _Avoid_: version manifest (that's the per-workspace deploy pin), plugin manifest
 The child's single authored `release: "<framework-version>"` field in `bos.app.ts` — everything else (catalog entries, the deploy-time image ref `ref@v<version>` with its registry digest, the release-scoped template source, compat verification) derives from the resolved manifest, so no hand-correlated pin pairs remain. Exact in v1: no ranges; absent means latest via extends. Resolution is release-scoped and record-first: the authored release resolves from the chain's immutable `versions/<v>.json` record (ADR 0040), so a root republish that flips the thin tag never invalidates it; only a release whose record never published fails loud. The offline `.bos/manifest.json` cache is an offline-dev aid, not stale-pin grace. The old `ci.image` hand-pin is removed — a deploy fails fast on it. The authored config mirrors package.json identity fields (`name`, `title`, `description`, `repository`), but the release pin is deliberately not one of them: it tracks the platform release the app extends, not the app's own version — `version` stays reserved for package.json semantics.
 _Avoid_: platform version (ambiguous with the manifest's own `frameworkVersion`), image pin (the digest is derived, not authored), version bump, `version` as the authored field name (package.json's `version` means the app itself — the pin means the platform), platform pin (retired — the authored field is `release:`), stale pin (a published record never goes stale — the term survives only for pins whose record never published)
 
-**Runtime map**:
-The generated composition inventory (ADR 0034-adjacent, #591/#594) — every `bos types gen` run composes the ui sources (core, auth-ui, plugin UIs) with core-wins precedence and emits `.bos/generated/runtime-map.json` + `ui/src/lib/runtime-map.gen.ts`: mounts, every route with its owner and full path, declined claims, and the backend inventory (host, api, the auth server, plugin backends — remote ones carry the composed plugin version + contract hash from their published `plugin.manifest.json`). A static model of `constructTree`, kept honest by a parity test against the real engine. The first lookup for route/service ownership and local-vs-upstream classification (`docs/agents/runtime-map.md`); never grep `node_modules`.
+**Composition map**:
+The generated composition inventory (ADR 0034-adjacent, #591/#594) — every `bos types gen` run composes the ui sources (core, auth-ui, plugin UIs) with core-wins precedence and emits `.bos/generated/composition-map.json` + `ui/src/lib/composition-map.gen.ts`: mounts, every route with its owner and full path, declined claims, and the backend inventory (host, api, the auth server, plugin backends — remote ones carry the composed plugin version + contract hash from their published `plugin.manifest.json`). A static model of `constructTree`, kept honest by a parity test against the real engine. The first lookup for route/service ownership and local-vs-upstream classification (`docs/agents/composition-map.md`); never grep `node_modules`.
 _Avoid_: version manifest (that's the per-workspace deploy pin), plugin manifest (the per-plugin bundle metadata), route manifest (the per-ui-source input the map is composed from), composition report
 
 **Declined claim**:
-A route claim composition resolved *against* under core-wins precedence (ADR 0010 decision #1) — recorded, not an error: the core's route composes, the loser's doesn't, and the loser is named (`owner`, `id`, `cause`, `detail`) in the runtime map's `DECLINED_CLAIMS` / `.declined`. Causes: `core-wins` (a core claim superseded a plugin's), `mount-not-declared` (the route's mount doesn't exist in this runtime — a level mismatch, #935), `parent-declined` (cascaded from a declined parent). Earlier revisions and the compose logs said "shadowed"; the logs keep that phrase for continuity with the upgrade-audit tooling.
+A route claim composition resolved *against* under core-wins precedence (ADR 0010 decision #1) — recorded, not an error: the core's route composes, the loser's doesn't, and the loser is named (`owner`, `id`, `cause`, `detail`) in the composition map's `DECLINED_CLAIMS` / `.declined`. Causes: `core-wins` (a core claim superseded a plugin's), `mount-not-declared` (the route's mount doesn't exist in this runtime — a level mismatch, #935), `parent-declined` (cascaded from a declined parent). Earlier revisions and the compose logs said "shadowed"; the logs keep that phrase for continuity with the upgrade-audit tooling.
 _Avoid_: shadowed route, shadow claim
 
 **Query seam**:
@@ -145,7 +149,7 @@ A declared resource-to-actions entry in the permission catalog (`email: ["read"]
 _Avoid_: permission (reserve for a statement:action pair), scope, binding
 
 **Role Grant**:
-The per-statement action grants a Role carries, declared in the runtime's `siwn.permissions.roles` config — the plugin ships no defaults.
+The per-statement action grants a Role carries, declared in the composition's `siwn.permissions.roles` config — the plugin ships no defaults.
 _Avoid_: role permissions, role config
 
 **Effective Permissions**:
@@ -153,7 +157,7 @@ The caller's resolved statement-to-actions map as of the request: session princi
 _Avoid_: permissions (unqualified, when you mean the resolved map), grants (when you mean the map)
 
 **Permission Registry**:
-The runtime's normalized statements catalog plus role grants, built from config at boot and exposed as the auth plugin's registry service.
+The composition's normalized statements catalog plus role grants, built from config at boot and exposed as the auth plugin's registry service.
 _Avoid_: ACL, access list
 
 **Session Data Cookie**:
@@ -277,7 +281,7 @@ A branded artifact that has passed the Verifier engine — bytes whose digest ma
 _Avoid_: checked value, SRI'd value (informal — the brand is the term)
 
 **Attribution**:
-The cryptographic "published by the runtime's identity" property signatures add on top of integrity (ADR 0057): the deploy train signs each slot's version manifest with the existing publish identity, and the verifying key record publishes inside the on-chain config — so the record inherits chain authenticity and rotation is a config publish, never a silent key swap.
+The cryptographic "published by the composition's identity" property signatures add on top of integrity (ADR 0057): the deploy train signs each slot's version manifest with the existing publish identity, and the verifying key record publishes inside the on-chain config — so the record inherits chain authenticity and rotation is a config publish, never a silent key swap.
 _Avoid_: authentication of bytes (overloaded — sessions authenticate, bytes are attributed), trust (the property exists so you don't need it)
 
 **Drift**:
@@ -311,11 +315,11 @@ The attachment's `proxy` value — the live app origin whose `/api/rpc` serves t
 _Avoid_: contract origin (the CDN serving types — the other locator), reverse proxy (uncharged term)
 
 ## App composition
-The entries a runtime composes at the app level — beside `host`/`ui`/`api`: today exactly one plugin, `auth` (sign-in, orgs, API keys). App-level composition flows to extending runtimes through the ordinary app-section inheritance and is omittable explicitly (`auth: null` — ADR 0057). Placement is the taxonomy: app-level = platform plumbing; the `plugins` map = declared usage.
+The entries a composition composes at the app level — beside `host`/`ui`/`api`: today exactly one plugin, `auth` (sign-in, orgs, API keys). App-level composition flows to extending compositions through the ordinary app-section inheritance and is omittable explicitly (`auth: null` — ADR 0057). Placement is the taxonomy: app-level = platform plumbing; the `plugins` map = declared usage.
 _Avoid_: core plugin (there is no marker flag — placement is the taxonomy), default plugin (the declared default is an empty `plugins` map)
 
 ## Declared composition
-The authored `plugins` map of a runtime — the explicit list of plugins it composes. Under ADR 0057 it never merges across `extends`: the declaring runtime's map is its composition. Authored by `bos init` per starter level, editable by `bos plugin add/remove` (ADR 0058), preserved verbatim by the upgrade migration. The resolved config and runtime map are the inspection surface for what a composition actually loads.
+The authored `plugins` map of a composition — the explicit list of plugins it composes. Under ADR 0057 it never merges across `extends`: the declaring composition's map is the whole composition. Authored by `bos init` per starter level, editable by `bos plugin add/remove` (ADR 0058), preserved verbatim by the upgrade migration. The resolved config and composition map are the inspection surface for what a composition actually loads.
 _Avoid_: inheritance (declared plugins never inherit), denylist (composition is explicit, not a list of banned things)
 
 ## Capability recipe

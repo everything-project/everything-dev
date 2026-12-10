@@ -1,7 +1,7 @@
 import type { ClientRuntimeConfig } from "../types";
 
 // client runtime info (shared shape with ./types)
-export type { ClientRuntimeInfo } from "../types";
+export type { ClientCompositionInfo } from "../types";
 
 declare global {
   interface Window {
@@ -33,11 +33,11 @@ export function getCspNonce() {
 export function getAppName(config?: Partial<ClientRuntimeConfig>): string {
   const runtimeConfig =
     config ?? (typeof window === "undefined" ? undefined : window.__RUNTIME_CONFIG__);
-  return runtimeConfig?.runtime?.title ?? runtimeConfig?.account ?? "";
+  return runtimeConfig?.composition?.title ?? runtimeConfig?.account ?? "";
 }
 
 export function buildRuntimeHref(pathname: string, runtimeConfig?: Partial<ClientRuntimeConfig>) {
-  const basePath = runtimeConfig?.runtime?.runtimeBasePath ?? "/";
+  const basePath = runtimeConfig?.composition?.compositionBasePath ?? "/";
   if (basePath === "/") {
     return pathname;
   }

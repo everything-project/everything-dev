@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { ComposedRoute } from "../../src/services/codegen/composition-map";
 import { widenRouteTreeWithComposedRoutes } from "../../src/services/codegen/route-tree-composed";
-import type { ComposedRoute } from "../../src/services/codegen/runtime-map";
 
 const STOCK_TREE = `import { createRoute } from "@tanstack/react-router";
 import { rootRoute } from "./root";

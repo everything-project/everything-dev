@@ -5,10 +5,10 @@ import type { PluginManifest } from "every-plugin/ui/manifest";
 import { constructTree } from "every-plugin/ui/manifest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  composeRuntimeMap,
-  generateRuntimeMapEffect,
+  composeCompositionMap,
+  generateCompositionMapEffect,
   type MapSource,
-} from "../../src/services/codegen/runtime-map";
+} from "../../src/services/codegen/composition-map";
 import { lockfileOf } from "../../src/services/lockfile/schema";
 import { BosConfigSchema, type RuntimeConfig } from "../../src/types";
 
@@ -27,9 +27,9 @@ function source(
   };
 }
 
-describe("composeRuntimeMap — the static model of constructTree (#594)", () => {
+describe("composeCompositionMap — the static model of constructTree (#594)", () => {
   it("composes mount-level and nested plugin routes with full paths", () => {
-    const map = composeRuntimeMap([
+    const map = composeCompositionMap([
       source("ui", [
         { id: "_public", type: "layout", mount: "public" },
         { id: "_public/index", type: "route", path: "/", parent: "_public" },
@@ -53,7 +53,7 @@ describe("composeRuntimeMap — the static model of constructTree (#594)", () =>
   });
 
   it("core ui declines a plugin's mount and route claims — reported, not composed", () => {
-    const map = composeRuntimeMap([
+    const map = composeCompositionMap([
       source("ui", [
         { id: "_public", type: "layout", mount: "public" },
         { id: "_public/login", type: "route", path: "/login" },
@@ -72,7 +72,7 @@ describe("composeRuntimeMap — the static model of constructTree (#594)", () =>
 
   it("a peer path collision throws", () => {
     expect(() =>
-      composeRuntimeMap([
+      composeCompositionMap([
         source("ui", [{ id: "_public", type: "layout", mount: "public" }]),
         source("votes", [{ id: "_public/x", type: "route", path: "/x" }]),
         source("proposals", [{ id: "_public/x", type: "route", path: "/x" }]),
@@ -82,12 +82,12 @@ describe("composeRuntimeMap — the static model of constructTree (#594)", () =>
 
   it("a route outside any mount throws", () => {
     expect(() =>
-      composeRuntimeMap([source("votes", [{ id: "orphan", type: "route", path: "/x" }])]),
+      composeCompositionMap([source("votes", [{ id: "orphan", type: "route", path: "/x" }])]),
     ).toThrow(/must live under a mount/);
   });
 
   it("an inherited plugin mounting into an undeclared mount is omitted with a declined entry (#935)", () => {
-    const map = composeRuntimeMap([
+    const map = composeCompositionMap([
       source("ui", [
         { id: "_public", type: "layout", mount: "public" },
         { id: "_public/index", type: "route", path: "/" },
@@ -107,7 +107,7 @@ describe("composeRuntimeMap — the static model of constructTree (#594)", () =>
 
   it("a core source mounting into an undeclared mount still throws", () => {
     expect(() =>
-      composeRuntimeMap([
+      composeCompositionMap([
         source("ui", [
           { id: "_public", type: "layout", mount: "public" },
           { id: "_authenticated/x", type: "route", path: "/x" },
@@ -117,7 +117,7 @@ describe("composeRuntimeMap — the static model of constructTree (#594)", () =>
   });
 
   it("an app's pulled core ui composes under its per-app key, not the core key (#1036)", () => {
-    const map = composeRuntimeMap([
+    const map = composeCompositionMap([
       source("ui", [
         { id: "_public", type: "layout", mount: "public" },
         { id: "_public/index", type: "route", path: "/" },
@@ -137,11 +137,11 @@ describe("composeRuntimeMap — the static model of constructTree (#594)", () =>
   });
 });
 
-describe("engine parity — composeRuntimeMap matches the real constructTree", () => {
+describe("engine parity — composeCompositionMap matches the real constructTree", () => {
   // The static model must agree with the composition engine it models. If
   // the engine's precedence evolves, this test forces the model to follow —
   // instead of silently generating wrong maps (the child's
-  // verify-runtime-map, institutionalized).
+  // verify-composition-map, institutionalized).
   const joinPath = (a: string, b: string): string => {
     const left = a && a !== "/" ? a.replace(/\/+$/, "") : "";
     const right = b && b !== "/" ? b.replace(/^\/+/, "") : "";
@@ -211,7 +211,7 @@ describe("engine parity — composeRuntimeMap matches the real constructTree", (
       location: key,
       manifest: fixtures[key]!,
     }));
-    const map = composeRuntimeMap(sources);
+    const map = composeCompositionMap(sources);
     const mapped = new Set(map.routes.map((route) => route.fullPath));
 
     const tree = await constructTree({
@@ -282,7 +282,7 @@ describe("engine parity — composeRuntimeMap matches the real constructTree", (
       },
     ];
 
-    const map = composeRuntimeMap(sources);
+    const map = composeCompositionMap(sources);
     const tree = await constructTree({
       name: "parity",
       plugins: sources.map((s) => ({ key: s.key, mfName: s.key })),
@@ -326,7 +326,7 @@ describe("engine parity — composeRuntimeMap matches the real constructTree", (
       },
     ];
 
-    const map = composeRuntimeMap(sources);
+    const map = composeCompositionMap(sources);
     expect(map.routes.every((route) => route.owner !== "ai")).toBe(true);
     expect(
       map.declined.some((entry) => entry.owner === "ai" && entry.cause === "mount-not-declared"),
@@ -360,7 +360,7 @@ describe("engine parity — composeRuntimeMap matches the real constructTree", (
   });
 });
 
-describe("generateRuntimeMapEffect — backend inventory (#594 review)", () => {
+describe("generateCompositionMapEffect — backend inventory (#594 review)", () => {
   let tempDir: string;
 
   afterEach(() => {
@@ -383,7 +383,7 @@ describe("generateRuntimeMapEffect — backend inventory (#594 review)", () => {
   });
 
   function fixtureRuntime(): RuntimeConfig {
-    tempDir = mkdtempSync(join(tmpdir(), "runtime-map-backends-"));
+    tempDir = mkdtempSync(join(tmpdir(), "composition-map-backends-"));
     mkdirSync(join(tempDir, "ui", "src", "lib"), { recursive: true });
     mkdirSync(join(tempDir, "plugins", "votes", "src"), { recursive: true });
     writeFileSync(
@@ -447,7 +447,7 @@ describe("generateRuntimeMapEffect — backend inventory (#594 review)", () => {
 
     const result = await vi.importActual<typeof import("effect")>("effect").then(({ Effect }) =>
       Effect.runPromise(
-        generateRuntimeMapEffect(tempDir, runtime, {
+        generateCompositionMapEffect(tempDir, runtime, {
           env: "development",
           release: "2.0.0-rc.21",
           extendsChain: ["/app/bos.app.ts", "bos://dev.everything.near/everything.dev"],
@@ -457,7 +457,9 @@ describe("generateRuntimeMapEffect — backend inventory (#594 review)", () => {
 
     expect(result).not.toBeNull();
     expect(result!.backendCount).toBe(4);
-    const map = JSON.parse(readFileSync(join(tempDir, ".bos/generated/runtime-map.json"), "utf8"));
+    const map = JSON.parse(
+      readFileSync(join(tempDir, ".bos/generated/composition-map.json"), "utf8"),
+    );
     expect(map.release).toBe("2.0.0-rc.21");
     expect(map.extends).toBe("bos://dev.everything.near/everything.dev");
     const byKey = Object.fromEntries(map.backends.map((b: { key: string }) => [b.key, b]));
@@ -474,7 +476,7 @@ describe("generateRuntimeMapEffect — backend inventory (#594 review)", () => {
     });
     expect(byKey.votes).toMatchObject({ kind: "plugin", source: "local" });
     // the TS surface carries the backends
-    const ts = readFileSync(join(tempDir, "ui/src/lib/runtime-map.gen.ts"), "utf8");
+    const ts = readFileSync(join(tempDir, "ui/src/lib/composition-map.gen.ts"), "utf8");
     expect(ts).toContain("RUNTIME_BACKENDS");
     expect(ts).toContain("pluginManifestUrl?: string;");
     expect(ts).toContain("integrity?: string;");
@@ -503,11 +505,13 @@ describe("generateRuntimeMapEffect — backend inventory (#594 review)", () => {
     const result = await vi
       .importActual<typeof import("effect")>("effect")
       .then(({ Effect }) =>
-        Effect.runPromise(generateRuntimeMapEffect(tempDir, runtime, { env: "development" })),
+        Effect.runPromise(generateCompositionMapEffect(tempDir, runtime, { env: "development" })),
       );
 
     expect(result).not.toBeNull();
-    const map = JSON.parse(readFileSync(join(tempDir, ".bos/generated/runtime-map.json"), "utf8"));
+    const map = JSON.parse(
+      readFileSync(join(tempDir, ".bos/generated/composition-map.json"), "utf8"),
+    );
     const votes = map.backends.find((b: { key: string }) => b.key === "votes");
     expect(votes.requires).toEqual(["api", "ghost"]);
     expect(votes.requirementStates).toEqual([
@@ -520,7 +524,7 @@ describe("generateRuntimeMapEffect — backend inventory (#594 review)", () => {
       cause: "requirement-shadowed",
       detail: expect.stringContaining("ghost"),
     });
-    const ts = readFileSync(join(tempDir, "ui/src/lib/runtime-map.gen.ts"), "utf8");
+    const ts = readFileSync(join(tempDir, "ui/src/lib/composition-map.gen.ts"), "utf8");
     expect(ts).toContain("satisfiedBy");
   });
 
@@ -561,9 +565,11 @@ describe("generateRuntimeMapEffect — backend inventory (#594 review)", () => {
     }) as typeof fetch);
 
     const { Effect } = await vi.importActual<typeof import("effect")>("effect");
-    await Effect.runPromise(generateRuntimeMapEffect(tempDir, runtime, { env: "development" }));
+    await Effect.runPromise(generateCompositionMapEffect(tempDir, runtime, { env: "development" }));
 
-    const map = JSON.parse(readFileSync(join(tempDir, ".bos/generated/runtime-map.json"), "utf8"));
+    const map = JSON.parse(
+      readFileSync(join(tempDir, ".bos/generated/composition-map.json"), "utf8"),
+    );
     const sourcesByKey = Object.fromEntries(map.sources.map((s: { key: string }) => [s.key, s]));
     expect(sourcesByKey.auth).toMatchObject({ kind: "auth-ui", origin: "app" });
     expect(sourcesByKey.votes).toMatchObject({ kind: "plugin-ui", origin: "declared" });
@@ -573,7 +579,7 @@ describe("generateRuntimeMapEffect — backend inventory (#594 review)", () => {
     expect(byKey.votes).toMatchObject({ kind: "plugin", origin: "declared" });
     expect(byKey.host.origin).toBeUndefined();
     expect(byKey.api.origin).toBeUndefined();
-    const ts = readFileSync(join(tempDir, "ui/src/lib/runtime-map.gen.ts"), "utf8");
+    const ts = readFileSync(join(tempDir, "ui/src/lib/composition-map.gen.ts"), "utf8");
     expect(ts).toContain('"origin": "app"');
     expect(ts).toContain('"origin": "declared"');
   });
@@ -587,11 +593,13 @@ describe("generateRuntimeMapEffect — backend inventory (#594 review)", () => {
 
     const { Effect } = await vi.importActual<typeof import("effect")>("effect");
     const result = await Effect.runPromise(
-      generateRuntimeMapEffect(tempDir, runtime, { env: "development" }),
+      generateCompositionMapEffect(tempDir, runtime, { env: "development" }),
     );
 
     expect(result?.unresolved.map((entry) => entry.key)).toContain("api");
-    const map = JSON.parse(readFileSync(join(tempDir, ".bos/generated/runtime-map.json"), "utf8"));
+    const map = JSON.parse(
+      readFileSync(join(tempDir, ".bos/generated/composition-map.json"), "utf8"),
+    );
     const apiBackend = map.backends.find((b: { key: string }) => b.key === "api");
     expect(apiBackend.note).toContain("registry unreachable");
     // the other backends still inventory
@@ -634,10 +642,12 @@ describe("generateRuntimeMapEffect — backend inventory (#594 review)", () => {
     const lock = lockfileOf({ account: "child.near", gateway: "child.dev", config: lockConfig });
 
     await Effect.runPromise(
-      generateRuntimeMapEffect(tempDir, runtime, { env: "development", lockfile: lock }),
+      generateCompositionMapEffect(tempDir, runtime, { env: "development", lockfile: lock }),
     );
 
-    const map = JSON.parse(readFileSync(join(tempDir, ".bos/generated/runtime-map.json"), "utf8"));
+    const map = JSON.parse(
+      readFileSync(join(tempDir, ".bos/generated/composition-map.json"), "utf8"),
+    );
     expect(map.lockfile.pointerDigest).toBe(lock.pointerDigest);
     expect(map.lockfile.release).toBeNull();
     const uiDrift = map.lockfile.drift.find((entry: { key: string }) => entry.key === "ui");
@@ -659,13 +669,15 @@ describe("generateRuntimeMapEffect — backend inventory (#594 review)", () => {
   it("no lockfile — the map omits the provenance block entirely", async () => {
     const { Effect } = await vi.importActual<typeof import("effect")>("effect");
     const runtime = fixtureRuntime();
-    await Effect.runPromise(generateRuntimeMapEffect(tempDir, runtime, { env: "development" }));
-    const map = JSON.parse(readFileSync(join(tempDir, ".bos/generated/runtime-map.json"), "utf8"));
+    await Effect.runPromise(generateCompositionMapEffect(tempDir, runtime, { env: "development" }));
+    const map = JSON.parse(
+      readFileSync(join(tempDir, ".bos/generated/composition-map.json"), "utf8"),
+    );
     expect(map.lockfile).toBeUndefined();
   });
 });
 
-describe("generateRuntimeMapEffect — unresolved fetch attribution (#652)", () => {
+describe("generateCompositionMapEffect — unresolved fetch attribution (#652)", () => {
   let tempDir: string;
 
   afterEach(() => {
@@ -687,7 +699,7 @@ describe("generateRuntimeMapEffect — unresolved fetch attribution (#652)", () 
   };
 
   function attributionRuntime(): RuntimeConfig {
-    tempDir = mkdtempSync(join(tmpdir(), "runtime-map-attribution-"));
+    tempDir = mkdtempSync(join(tmpdir(), "composition-map-attribution-"));
     mkdirSync(join(tempDir, "ui", "src", "lib"), { recursive: true });
     writeFileSync(join(tempDir, "ui", "src", "manifest.gen.json"), JSON.stringify(routeManifest));
     return {
@@ -767,7 +779,7 @@ describe("generateRuntimeMapEffect — unresolved fetch attribution (#652)", () 
     stubManifestFetches();
 
     const result = await Effect.runPromise(
-      generateRuntimeMapEffect(tempDir, runtime, { env: "development" }),
+      generateCompositionMapEffect(tempDir, runtime, { env: "development" }),
     );
 
     const uiUnresolved = result!.unresolved.filter((entry) => entry.kind === "plugin-ui");
@@ -790,7 +802,7 @@ describe("generateRuntimeMapEffect — unresolved fetch attribution (#652)", () 
     stubManifestFetches();
 
     const error = await Effect.runPromise(
-      generateRuntimeMapEffect(tempDir, runtime, {
+      generateCompositionMapEffect(tempDir, runtime, {
         env: "development",
         strict: true,
       }),

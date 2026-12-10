@@ -23,7 +23,7 @@ import {
   registryClientShape,
   registryNamespaceForNetwork,
 } from "./client";
-import { keyPathOf, parseRuntimeRef, type RegistryKey, type RuntimeRef } from "./keys";
+import { type CompositionRef, keyPathOf, parseCompositionRef, type RegistryKey } from "./keys";
 
 export function buildRegistryConfigUrlForNetwork(
   network: NetworkId,
@@ -48,7 +48,7 @@ export function getRegistryNamespaceForNetwork(network: NetworkId, registry?: st
 function configKey(accountId: string, gatewayId: string, pathSegments: string[] = []): RegistryKey {
   return {
     kind: "runtimeConfig",
-    ref: runtimeRefOf(accountId, gatewayId),
+    ref: compositionRefOf(accountId, gatewayId),
     ...(pathSegments.length > 0 ? { path: pathSegments } : {}),
   };
 }
@@ -61,12 +61,12 @@ function getRegistryConfigKey(
   return keyPathOf(configKey(accountId, gatewayId, pathSegments));
 }
 
-function runtimeRefOf(accountId: string, gatewayId: string): RuntimeRef {
+function compositionRefOf(accountId: string, gatewayId: string): CompositionRef {
   return `bos://${accountId}/${gatewayId}`;
 }
 
 export async function fetchBosConfigFromFastKv<T>(bosUrl: string, registry?: string): Promise<T> {
-  const { accountId, gatewayId, path } = parseRuntimeRef(bosUrl);
+  const { accountId, gatewayId, path } = parseCompositionRef(bosUrl);
   try {
     return await registryClientShape.read<T>(
       configKey(accountId, gatewayId, path),
