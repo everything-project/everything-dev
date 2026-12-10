@@ -77,6 +77,7 @@ Execute in this order unless a plan's dependencies say otherwise.
 | [105](./105-services-phase-static-slot-ab.md) | Decide the dev services phase — the static-slot A/B with honest readiness (#1105 lead: the services waterfall owns 73–77% of warm boot; spawn is parallel, per-unit spawn→ready spreads 4.3–11.9s) | P1 | — | TODO |
 | [106](./106-dev-loop-clock-and-reload-anatomy.md) | De-quantize the churn clock (2s → 200ms) and attribute the post-#1170 adopt handoff — reload timing + rebuild→serving decomposition (#1105 lead: ~2s of the 3.4s loop) | P1 | — | TODO |
 | [107](./107-migrate-on-boot-hash-gate.md) | Measure migrate-on-boot, then gate the no-op run on journal completeness — timing line first, then skip the locked transaction when the journal holds the full local set (#1105 lead: migrate-on-boot per adopt reload) | P2 | 106 (soft) | TODO |
+| [108](./108-byo-agent.md) | Bring your own agent — the harness-owned loop: the personal-website journey on the stage plane; the stalled-promotion guards (#1460/#1461/#1465), the front door (#1441, #1462), headless economics (#1287, #1464, #1252) | P1 | — | TODO |
 
 Dependency notes:
 
