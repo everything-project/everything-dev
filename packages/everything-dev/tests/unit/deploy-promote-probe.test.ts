@@ -169,7 +169,7 @@ describe("sampleRuntimeState", () => {
       fetchImpl: fetchJsonStub({
         "/.well-known/version": {
           pointerDigest: "p1",
-          watch: { lastOutcome: "swap-failed", consecutiveFailures: 480 },
+          watch: { lastOutcome: "swap-failed", adopt: { failureStreak: 480 } },
         },
         "/health": { status: "ready", uptime: 42 },
       }),

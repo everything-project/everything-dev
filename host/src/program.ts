@@ -256,7 +256,7 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
           ssr: compositionHealth,
           snapshot: {
             ...snapshotBoot,
-            ...(watchLedger.consecutiveFailures > 0 ? { adopt: watchLedger } : {}),
+            ...(watchLedger.failureStreak > 0 ? { adopt: watchLedger } : {}),
           },
           ...(serving.restartRequired?.length
             ? {
@@ -330,12 +330,17 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
               ? {
                   watch: {
                     lastOutcome,
-                    ...(adoptLedger && adoptLedger.consecutiveFailures > 0
+                    ...(adoptLedger && adoptLedger.failureStreak > 0
                       ? {
-                          consecutiveFailures: adoptLedger.consecutiveFailures,
-                          lastFailureAt: adoptLedger.lastFailureAt,
-                          lastFailureOutcome: adoptLedger.lastFailureOutcome,
-                          lastFailureMessage: adoptLedger.lastFailureMessage,
+                          adopt: {
+                            failureStreak: adoptLedger.failureStreak,
+                            ...(adoptLedger.streakDigest
+                              ? { digest: adoptLedger.streakDigest }
+                              : {}),
+                            ...(adoptLedger.lastFailure
+                              ? { lastFailure: adoptLedger.lastFailure }
+                              : {}),
+                          },
                         }
                       : {}),
                   },
