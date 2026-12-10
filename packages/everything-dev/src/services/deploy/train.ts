@@ -1277,6 +1277,8 @@ export async function runPublishTrain(
         skipped,
         deployResults,
         publishConfig: publishPayload,
+        pointerDigest: publishPointerDigest,
+        remoteDigests: publishRemoteDigests,
       };
     }
 

@@ -17,23 +17,30 @@ function flag(name) {
 
 export function fastkvLatestUrl(account, gateway, keyPath) {
   const key = `apps/${account}/${gateway}/${keyPath}`;
+  return fastkvUrlForKey(account, key);
+}
+
+export function fastkvUrlForKey(account, key) {
   return `${FASTKV_MAINNET_URL}/v0/latest/${encodeURIComponent(REGISTRY_NAMESPACE_MAINNET)}/${encodeURIComponent(account)}/${encodeURIComponent(key)}`;
 }
 
-async function readFastkvKey(fetchImpl, account, gateway, keyPath) {
-  const url = fastkvLatestUrl(account, gateway, keyPath);
+async function readFastkvUrl(fetchImpl, url, label) {
   const response = await fetchImpl(url, {
     headers: { accept: "application/json", "content-type": "application/json" },
   });
   if (!response.ok) {
-    throw new Error(`FastKV read ${keyPath} → HTTP ${response.status}`);
+    throw new Error(`FastKV read ${label} → HTTP ${response.status}`);
   }
   const payload = await response.json();
   const value = payload?.entries?.find(Boolean)?.value;
   if (value === undefined || value === null || value === "") {
-    throw new Error(`FastKV key ${keyPath} is absent — the pointer publish did not land`);
+    throw new Error(`FastKV key ${label} is absent — the pointer publish did not land`);
   }
   return typeof value === "string" ? JSON.parse(value) : value;
+}
+
+async function readFastkvKey(fetchImpl, account, gateway, keyPath) {
+  return readFastkvUrl(fetchImpl, fastkvLatestUrl(account, gateway, keyPath), keyPath);
 }
 
 export function distTagFor(version) {
@@ -167,8 +174,133 @@ export async function imageLeg(fetchImpl, image, tag, expectedDigest) {
   };
 }
 
+export function adoptionVersionUrl(gateway) {
+  return `https://${gateway}/.well-known/version`;
+}
+
+export const UNHEALTHY_WATCH_OUTCOMES = ["swap-failed", "held", "pointer-unreachable"];
+
+export function evaluateAdoptionVersion(version, expectedDigest) {
+  if (!version || typeof version !== "object") {
+    return { state: "pending", reason: "version endpoint unreadable" };
+  }
+  const pointerDigest =
+    typeof version.pointerDigest === "string" ? version.pointerDigest : undefined;
+  const outcome =
+    version.watch && typeof version.watch.lastOutcome === "string"
+      ? version.watch.lastOutcome
+      : undefined;
+  const unhealthy = outcome !== undefined && UNHEALTHY_WATCH_OUTCOMES.includes(outcome);
+  if (pointerDigest !== expectedDigest) {
+    return {
+      state: "pending",
+      reason:
+        `serves ${pointerDigest ?? "no pointer"}, expected ${expectedDigest}` +
+        `${unhealthy ? `, watch.lastOutcome: ${outcome}` : ""}`,
+    };
+  }
+  if (unhealthy) {
+    return {
+      state: "unhealthy",
+      reason: `watch.lastOutcome is ${outcome} — the host is not converging on the published pointer`,
+    };
+  }
+  return {
+    state: "adopted",
+    reason:
+      outcome === undefined
+        ? "pointer digest matches; the endpoint serves no watch outcome (host watch off)"
+        : `pointer digest matches and watch.lastOutcome is ${outcome}`,
+  };
+}
+
+export async function adoptionLeg(
+  fetchImpl,
+  gateway,
+  expectedDigest,
+  {
+    budgetMs = 10 * 60_000,
+    intervalMs = 15_000,
+    now = Date.now,
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  } = {},
+) {
+  const url = adoptionVersionUrl(gateway);
+  const deadline = now() + budgetMs;
+  let samples = 0;
+  let reached = false;
+  let lastReason = "the adoption window expired before any sample was taken";
+  let lastOutcome;
+  while (now() < deadline) {
+    let version;
+    try {
+      const response = await fetchImpl(url, { headers: { accept: "application/json" } });
+      version = response.ok ? await response.json() : undefined;
+    } catch {
+      version = undefined;
+    }
+    samples += 1;
+    if (version) reached = true;
+    const verdict = evaluateAdoptionVersion(version, expectedDigest);
+    if (verdict.state === "adopted") {
+      return { ok: true, detail: `${verdict.reason} (${samples} samples)`, samples };
+    }
+    lastReason = verdict.reason;
+    if (verdict.state === "unhealthy") lastOutcome = verdict.reason;
+    const remaining = deadline - now();
+    if (remaining <= 0) break;
+    await sleep(Math.min(intervalMs, remaining));
+  }
+  return {
+    ok: false,
+    detail: reached
+      ? `${lastOutcome ?? lastReason} (${samples} samples over ${Math.round(budgetMs / 60_000)}m)`
+      : `no serving runtime answered ${url} (${samples} samples)`,
+    samples,
+  };
+}
+
+export async function adoptionExpectedDigest(fetchImpl, account, gateway) {
+  const index = await readFastkvUrl(
+    fetchImpl,
+    fastkvUrlForKey(account, `index/${account}/${gateway}.json`),
+    `discovery index ${gateway}`,
+  );
+  const digest = index?.configDigest;
+  if (typeof digest !== "string" || digest === "") {
+    throw new Error(`the discovery index for ${gateway} carries no configDigest`);
+  }
+  return digest;
+}
+
+async function adoptionMain({ account, gateway, budgetMs, intervalMs }) {
+  if (process.env.BOS_SKIP_ADOPTION_VERIFY === "1") {
+    console.log(
+      "::warning::adoption verification SKIPPED — BOS_SKIP_ADOPTION_VERIFY=1 is set; the deploy is not verified against the serving host",
+    );
+    return;
+  }
+  const expectedDigest = await adoptionExpectedDigest(fetch, account, gateway);
+  console.log(
+    `adoption invariant — polling ${adoptionVersionUrl(gateway)} for pointer digest ` +
+      `${expectedDigest} with a healthy watch.lastOutcome`,
+  );
+  const result = await adoptionLeg(fetch, gateway, expectedDigest, { budgetMs, intervalMs });
+  console.log(`  ${result.ok ? "✓" : "✗"} adoption: ${result.detail}`);
+  if (!result.ok) {
+    console.error(
+      `::error::the deployed host has not adopted the published pointer — the config stays live ` +
+        `while the previous generation serves (a mixed generation). Read watch.lastOutcome on ` +
+        `${adoptionVersionUrl(gateway)} and the host log; restart the service or roll back.`,
+    );
+    process.exit(1);
+  }
+  console.log("✓ adoption invariant green — the serving host adopted the published pointer");
+}
+
 async function main() {
   const dryRun = args.includes("--dry-run");
+  const adoptionOnly = args.includes("--adoption-only");
   const rootDir = join(import.meta.dirname, "..");
   let version = flag("--version");
   if (!version) {
@@ -183,6 +315,16 @@ async function main() {
   const gateway = flag("--gateway") ?? process.env.BOS_GATEWAY ?? "everything.dev";
   const npmPackage = flag("--package") ?? "everything-dev";
   const distTag = flag("--dist-tag") ?? distTagFor(version);
+
+  if (adoptionOnly) {
+    await adoptionMain({
+      account,
+      gateway,
+      budgetMs: Number(flag("--budget-ms") ?? 10 * 60_000),
+      intervalMs: Number(flag("--interval-ms") ?? 15_000),
+    });
+    return;
+  }
 
   const plan = [
     `npm dist-tag ${npmPackage}@${distTag} == ${version}`,
@@ -201,7 +343,8 @@ async function main() {
     console.error(
       "::error::--expect-digest is required (the image job's digest output). " +
         "usage: node scripts/train-invariant.mjs --version <v> --image <host/owner/repo> " +
-        "--expect-digest sha256:... [--account A] [--gateway G] [--package everything-dev] [--dry-run]",
+        "--expect-digest sha256:... [--account A] [--gateway G] [--package everything-dev] [--dry-run]" +
+        " | node scripts/train-invariant.mjs --adoption-only [--account A] [--gateway G] [--budget-ms N] [--interval-ms N]",
     );
     process.exit(1);
   }
