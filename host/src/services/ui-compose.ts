@@ -373,6 +373,41 @@ export function sharedSingletonSkew(
   return null;
 }
 
+export class CoreFacadeRemoteMissingError extends Data.TaggedError("CoreFacadeRemoteMissingError")<{
+  readonly key: string;
+  readonly expose: string;
+}> {
+  get message() {
+    return (
+      `UI source "${this.key}" declares the "${this.expose}" components capability but its browser entry is ` +
+      `missing from the compose payload's remotes — every facade-consuming route ` +
+      `(\`remoteModule("${this.key}", "${this.expose}")\` over the @/ui facade) would throw ` +
+      `"remote module is not in the runtime compose payload" client-side at hydrate while SSR keeps rendering. ` +
+      `Its browser entry could not be resolved: likely a stale host generation serving moved CDN bundles ` +
+      `(the mixed-generation incident). Restart or redeploy the host so the resolved config and the ` +
+      `deployed bundles agree.`
+    );
+  }
+}
+
+export function coreFacadeRemoteMissing(
+  composable: ComposableSource[],
+): CoreFacadeRemoteMissingError | null {
+  const remoteKeys = new Set(
+    composable.flatMap(({ source, manifest }) => (source.uiEntry ? [manifest.name] : [])),
+  );
+  if (remoteKeys.size === 0) return null;
+  for (const { source, manifest } of composable) {
+    if (!manifest.components?.length) continue;
+    if (remoteKeys.has(manifest.name)) continue;
+    return new CoreFacadeRemoteMissingError({
+      key: source.key,
+      expose: manifest.components[0]!.expose.replace(/^\.\//, ""),
+    });
+  }
+  return null;
+}
+
 /**
  * Per-source isolation (ADR 0024 §5, extended to local plugin sources by
  * #1259): a plugin source that cannot produce a usable manifest — fetch
@@ -874,6 +909,9 @@ export const composeUi = Effect.fn("composeUi")(function* (
     );
   }
 
+  const facadeMissing = coreFacadeRemoteMissing(healthy);
+  if (facadeMissing) return yield* facadeMissing;
+
   const variant: ComposedUi = {
     routerModule,
     routeTree: constructed.rootRoute,
@@ -921,5 +959,7 @@ export const composeClientPayload = Effect.fn("composeClientPayload")(function* 
   const skew = sharedSingletonSkew(composable);
   if (skew) return yield* skew;
   const digest = yield* digestOfSources(composable);
+  const facadeMissing = coreFacadeRemoteMissing(composable);
+  if (facadeMissing) return yield* facadeMissing;
   return { digest, clientPayload: clientPayloadOf(composable, digest) };
 });

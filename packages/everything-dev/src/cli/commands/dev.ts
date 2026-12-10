@@ -1,9 +1,10 @@
-import * as p from "@clack/prompts";
+import type * as p from "@clack/prompts";
 import type { DevOptions, DevResult, StartOptions, StartResult } from "../../contract";
 import { bootRuntime } from "../../services/boot/boot";
 import type { BootMode } from "../../services/boot/types";
 import { type ProgressEvent, pluginEvents } from "../../services/dev/progress";
 import type { DevSessionData } from "../../services/dev/session";
+import { phaseSpinner } from "../../utils/timing";
 import { exitCodeFor } from "../exit-codes";
 import { clearSpinnerStopLine, printStartSummary, printTimingSummary } from "../render/dev";
 import type { CommandContext } from "./context";
@@ -40,8 +41,7 @@ export const runDev = async (ctx: CommandContext): Promise<void> => {
   const outdatedWarning = ctx.outdatedWarning;
   const projectDir = ctx.projectDir;
   void outdatedWarning;
-  const devSpinner = p.spinner();
-  devSpinner.start("Starting dev environment");
+  const devSpinner = phaseSpinner("Starting dev environment");
 
   const devPhaseLabels: Record<string, string> = {
     "shared deps": "Preparing config...",
@@ -93,8 +93,7 @@ export const runStart = async (ctx: CommandContext): Promise<void> => {
   const outdatedWarning = ctx.outdatedWarning;
   const projectDir = ctx.projectDir;
   void outdatedWarning;
-  const startSpinner = p.spinner();
-  startSpinner.start("Starting production environment");
+  const startSpinner = phaseSpinner("Starting production environment");
 
   const startPhaseLabels: Record<string, string> = {
     config: "Preparing config...",

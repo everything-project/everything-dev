@@ -14,6 +14,7 @@ import { composeRenderers } from "./commands/compose";
 import type { CommandContext } from "./commands/context";
 import { dbRenderers } from "./commands/db";
 import { runDev, runStart } from "./commands/dev";
+import { infoRenderers } from "./commands/info";
 import { runInit } from "./commands/init";
 import { inspectRenderers, typecheckPreCall } from "./commands/inspect";
 import { installRenderers } from "./commands/install";
@@ -48,6 +49,7 @@ const renderers = {
   ...composeRenderers,
   ...dbRenderers,
   ...inspectRenderers,
+  ...infoRenderers,
   ...installRenderers,
   ...lifecycleRenderers,
   ...lockRenderers,

@@ -1,4 +1,4 @@
-# Plan 108: The prompt→app path — agent-entry slimming, custody-first publish, and the AFK loop
+# Plan 109: The prompt→app path — agent-entry slimming, custody-first publish, and the AFK loop
 
 > **Executor instructions**: five workstreams. WS1–WS3 are builds; WS4's
 > deliverable is a design document and WS5's is a measurement — neither
@@ -22,6 +22,16 @@
   [088](./088-headless-custody.md) phase 1 ([#1287](https://github.com/everything-project/everything-dev/issues/1287))
   for WS3; WS1+WS2 merged for WS5's arm B
 - **Category**: direction (dx)
+- **Sibling**: plan
+  [108](./108-byo-agent.md) — the same prompt→app journey from the opposite
+  side. 108 owns the journey and its economics (front door, stage plane,
+  funding); this plan owns the agent's entry context and its measurement.
+  WS3 executes the custody leg of 108's phase 3 (the same ticket,
+  [#1287](https://github.com/everything-project/everything-dev/issues/1287));
+  WS4's design feeds 108's funding decisions
+  ([#1464](https://github.com/everything-project/everything-dev/issues/1464),
+  [#1252](https://github.com/everything-project/everything-dev/issues/1252)) —
+  one sponsor model, not two.
 - **Planned at**: commit `f2d58245`, 2026-12-10
 - **Issues**: [#1452](https://github.com/everything-project/everything-dev/issues/1452) (WS1) ·
   [#1453](https://github.com/everything-project/everything-dev/issues/1453) (WS2) ·
@@ -103,7 +113,11 @@ With 088's env ingestion landed: a stage-zero preflight gate fails loud with
 all three publish recipes (custody env recommended for agents) when no
 identity resolves; the entry skill carries the canonical prompt→URL recipe
 (custody env → `bos init` → build → `bos deploy` → smoke verdict → URL);
-docs mark custody-first for agents, interactive login for humans.
+docs mark custody-first for agents, interactive login for humans. This is the
+gate/recipe half of plan
+[108](./108-byo-agent.md) phase 3's custody-env work — same ticket
+([#1287](https://github.com/everything-project/everything-dev/issues/1287)),
+same landing order.
 
 ## WS4 — Auto-funded custody (design spike, #1455)
 
@@ -114,7 +128,12 @@ is upstream's primitive), the ledger's ownership, user-owned caps (never
 unlimited; ADR 0017's per-user funding caps are the in-repo precedent), and a
 funding permission distinct from the `wk_` key (extending 086's
 `custody: ["read"]` vocabulary). Deliverable:
-`docs/plans/108-auto-funded-custody-design.md` + a `Status: Proposed` ADR.
+`docs/plans/109-auto-funded-custody-design.md` + a `Status: Proposed` ADR.
+This design and plan [108](./108-byo-agent.md)'s funding tickets
+([#1464](https://github.com/everything-project/everything-dev/issues/1464)
+stage-machine subsidy,
+[#1252](https://github.com/everything-project/everything-dev/issues/1252)
+sponsor ADR) must settle on one sponsor model — cite them, don't fork them.
 
 ## WS5 — Measure it: the context A/B (#1456, after WS1+WS2)
 

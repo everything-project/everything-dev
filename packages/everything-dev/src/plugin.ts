@@ -21,6 +21,7 @@ import { registerDb } from "./handlers/db";
 import { registerDeploy } from "./handlers/deploy";
 import { registerDev } from "./handlers/dev";
 import { registerImport } from "./handlers/import";
+import { registerInfo } from "./handlers/info";
 import { registerInit } from "./handlers/init";
 import { registerInstall } from "./handlers/install";
 import { registerKeys } from "./handlers/keys";
@@ -174,6 +175,7 @@ export default createPlugin({
     ...registerImport(builder),
     ...registerUpgrade(builder),
     ...registerCompose(builder),
+    ...registerInfo(builder),
     ...registerTypesGen(builder),
     ...registerVerify(builder),
     ...registerSeed(builder),

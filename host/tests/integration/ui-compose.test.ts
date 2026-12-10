@@ -2,7 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Effect, Exit, Layer, ManagedRuntime } from "effect";
+import { Cause, Effect, Exit, Layer, ManagedRuntime } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildRuntimeClientConfig,
@@ -17,7 +17,22 @@ const federationMocks = vi.hoisted(() => ({
   loadRouterModule: vi.fn(),
   localUiRemoteEntry: vi.fn(),
   waitForLocalContainer: vi.fn(),
+  stripCoreUiEntry: { value: false },
 }));
+
+vi.mock("everything-dev/ui/manifest", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("everything-dev/ui/manifest")>();
+  return {
+    ...actual,
+    entryUrls: (...args: Parameters<typeof actual.entryUrls>) => {
+      const urls = actual.entryUrls(...args);
+      if (federationMocks.stripCoreUiEntry.value && args[0]?.name === "ui") {
+        return { ...urls, ui: "" };
+      }
+      return urls;
+    },
+  };
+});
 
 vi.mock("../../src/services/federation/loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/services/federation/loader")>();
@@ -829,5 +844,58 @@ describe("composeClientPayload", () => {
     cache.remoteManifests.clear();
     const result = await Effect.runPromiseExit(composeClientPayload(configWithPlugin(), cache));
     expect(Exit.isFailure(result)).toBe(true);
+  });
+});
+
+describe("the client payload carries the core facade remote (#1460)", () => {
+  const CORE_MANIFEST_WITH_COMPONENTS = {
+    ...CORE_MANIFEST,
+    components: [{ expose: "./components", exports: ["Button", "Card"] }],
+  };
+
+  const serveFacadeManifests = () => {
+    fetchMock.mockImplementation(async (url: unknown) => {
+      const target = String(url);
+      if (target.startsWith("https://cdn.example.com/base-ui/")) {
+        return manifestResponse(CORE_MANIFEST_WITH_COMPONENTS);
+      }
+      if (target.startsWith("https://cdn.example.com/auth-ui/")) {
+        return manifestResponse(AUTH_MANIFEST);
+      }
+      return { ok: false, status: 404, json: async () => ({}), text: async () => "{}" };
+    });
+    cache.remoteManifests.clear();
+  };
+
+  it("carries the core facade remote when a plugin source consumes the @/ui facade", async () => {
+    serveFacadeManifests();
+    const config = configWithPlugin();
+    const variant = await compose(config);
+    const client = await composeClient(config);
+
+    expect(variant.clientPayload.remotes.map((remote) => remote.key)).toEqual(["auth", "ui"]);
+    expect(client?.clientPayload.remotes.map((remote) => remote.key)).toEqual(["auth", "ui"]);
+    expect(client?.clientPayload).toEqual(variant.clientPayload);
+    expect(client?.digest).toBe(variant.digest);
+  });
+
+  it("refuses to compose when the core's browser entry cannot be resolved — the parity breach fails loud", async () => {
+    serveFacadeManifests();
+    federationMocks.stripCoreUiEntry.value = true;
+    try {
+      const ssr = await composeExit(configWithPlugin());
+      expect(Exit.isFailure(ssr)).toBe(true);
+
+      const client = await Effect.runPromiseExit(composeClientPayload(configWithPlugin(), cache));
+      expect(Exit.isFailure(client)).toBe(true);
+      if (Exit.isSuccess(client)) throw new Error("unreachable");
+      const error = Cause.squash(client.cause) as { _tag?: string; key?: string; message: string };
+      expect(error._tag).toBe("CoreFacadeRemoteMissingError");
+      expect(error.key).toBe("ui");
+      expect(error.message).toContain('remoteModule("ui", "components")');
+      expect(error.message).toContain("remotes");
+    } finally {
+      federationMocks.stripCoreUiEntry.value = false;
+    }
   });
 });

@@ -48,6 +48,14 @@ vi.mock("near-kit", async (importOriginal) => {
   };
 });
 
+vi.mock("./profile.js", () => ({
+  defaultGetProfile: vi.fn(() =>
+    Promise.resolve({ name: "Test User", description: "A test user" }),
+  ),
+  getImageUrl: vi.fn(() => "https://example.com/image.png"),
+  getNetworkFromAccountId: vi.fn((id: string) => (id.endsWith(".testnet") ? "testnet" : "mainnet")),
+}));
+
 let nonceCounter = 0;
 function makeUniqueNonce(): Uint8Array {
   nonceCounter++;

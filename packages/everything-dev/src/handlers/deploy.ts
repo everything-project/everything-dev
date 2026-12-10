@@ -513,6 +513,7 @@ async function deployBody(
     sessionRoot: session.root,
     env: input.env,
     smoke: input.smoke,
+    requireSmoke: input.requireSmoke,
     imageDigestInput,
     railwayService: input.service ?? nextSession.config?.ci?.railway?.service,
     registry: input.registry,
