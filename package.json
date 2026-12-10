@@ -122,5 +122,10 @@
     "everything-dev": "workspace:^",
     "pg": "catalog:",
     "zod": "catalog:"
+  },
+  "intent": {
+    "skills": [
+      "*"
+    ]
   }
 }
