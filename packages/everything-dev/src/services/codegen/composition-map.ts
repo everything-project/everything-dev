@@ -666,9 +666,11 @@ export interface DeclinedClaimEntry {
 export const REMOTE_ROUTES: RemoteRouteEntry[] = ${json(remoteRoutes)};
 export type RemoteRoute = RemoteRouteEntry;
 /** The composed plugin full paths as a literal union — the native "to" vocabulary for plugin-owned routes (#346, ADR 0067). */
-export type RemotePath = ${[...new Set(remoteRoutes.map((route) => route.path))]
-    .map((path) => JSON.stringify(path))
-    .join(" |\n  ")};
+export type RemotePath = ${
+    [...new Set(remoteRoutes.map((route) => route.path))]
+      .map((path) => JSON.stringify(path))
+      .join(" |\n  ") || "never"
+  };
 
 export interface RuntimeMountEntry {
   id: string;
