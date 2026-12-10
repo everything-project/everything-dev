@@ -818,12 +818,6 @@ const runAdoptionLeg = async (
   deps: PostPublishLegsDeps,
   context: { probeBaseUrl?: string; promotionVerified: boolean },
 ): Promise<DeployLegOutcome> => {
-  if (process.env.BOS_SKIP_ADOPTION_VERIFY === "1") {
-    return {
-      status: "skipped",
-      detail: "BOS_SKIP_ADOPTION_VERIFY=1 — adoption verification opted out explicitly",
-    };
-  }
   if (context.promotionVerified) {
     return {
       status: "skipped",
@@ -837,6 +831,13 @@ const runAdoptionLeg = async (
     return {
       status: "skipped",
       detail: "no domain to poll — the authored config names no domain and no probe base URL",
+    };
+  }
+  if (!input.railwayService) {
+    return {
+      status: "skipped",
+      detail:
+        "no ci.railway.service configured — a tenant publish converges per-request through the shared host; per-instance adoption does not apply",
     };
   }
   const poll = await deps.waitForAdoption({

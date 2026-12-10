@@ -1263,11 +1263,11 @@ describe("runPostPublishLegs — the adoption leg (#1465)", () => {
     };
   }
 
-  const uiOnlyChildInput = (sessionRoot: string) => ({
+  const uiOnlyChildInput = (sessionRoot: string, service?: string) => ({
     sessionRoot,
     env: "production" as const,
     smoke: false,
-    runtimeConfig: null,
+    railwayService: service,
     account: "acct",
     domain: "gw",
     publishedPointerDigest: "ptr-digest-train",
@@ -1281,11 +1281,11 @@ describe("runPostPublishLegs — the adoption leg (#1465)", () => {
     return deps;
   };
 
-  it("a ui-only publish that skips Railway still verifies adoption on the live domain", async () => {
+  it("a ui-only publish for a child with its own service still verifies adoption", async () => {
     sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-adopt-ui-only-"));
     const deps = { ...adoptionDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
 
-    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot), deps);
+    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot, "svc"), deps);
 
     expect(outcome.failure).toBeUndefined();
     expect(outcome.legs.railway?.status).toBe("skipped");
@@ -1310,7 +1310,7 @@ describe("runPostPublishLegs — the adoption leg (#1465)", () => {
       neverReachable: false,
     });
 
-    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot), deps);
+    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot, "svc"), deps);
 
     expect(outcome.failure).toContain("adoption failed");
     expect(outcome.failure).toContain("swap-failed");
@@ -1327,7 +1327,7 @@ describe("runPostPublishLegs — the adoption leg (#1465)", () => {
       neverReachable: true,
     });
 
-    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot), deps);
+    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot, "svc"), deps);
 
     expect(outcome.failure).toBeUndefined();
     expect(outcome.legs.adoption?.status).toBe("skipped");
@@ -1376,16 +1376,15 @@ describe("runPostPublishLegs — the adoption leg (#1465)", () => {
     expect(outcome.legs.adoption?.detail).toContain("rotation probe");
   });
 
-  it("BOS_SKIP_ADOPTION_VERIFY=1 is the explicit opt-out and names itself", async () => {
-    sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-adopt-skip-"));
-    vi.stubEnv("BOS_SKIP_ADOPTION_VERIFY", "1");
+  it("a child with no ci.railway.service is a tenant — adoption skips with the named reason", async () => {
+    sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-adopt-tenant-"));
     const deps = { ...adoptionDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
 
     const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot), deps);
 
     expect(outcome.failure).toBeUndefined();
     expect(outcome.legs.adoption?.status).toBe("skipped");
-    expect(outcome.legs.adoption?.detail).toContain("BOS_SKIP_ADOPTION_VERIFY=1");
+    expect(outcome.legs.adoption?.detail).toContain("no ci.railway.service");
     expect(deps.waitForAdoption).not.toHaveBeenCalled();
   });
 });
