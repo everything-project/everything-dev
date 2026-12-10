@@ -124,9 +124,16 @@ function hostSkewRemediation(
   remoteUrl: string,
 ): string {
   const message = cause instanceof Error ? cause.message : String(cause);
-  if (!message.includes(SHARED_DEP_DRIFT_MARKER)) return "";
+  const skewMarkers = [
+    SHARED_DEP_DRIFT_MARKER,
+    'is not defined by "exports"',
+    "ERR_PACKAGE_PATH_NOT_EXPORTED",
+    "Cannot find package",
+    "Cannot find module",
+  ];
+  if (!skewMarkers.some((marker) => message.includes(marker))) return "";
   return (
-    "\nHost release skew — the host bundle's shared singletons do not resolve in this image:\n" +
+    "\nHost release skew — the published host bundle does not resolve in this image:\n" +
     `  image: ${image?.frameworkVersion ?? "unknown"}\n` +
     `  pin:   ${digest ? `${digest.manifest} at ${remoteUrl}` : `${remoteUrl} (unpinned)`}\n` +
     "  fix:   bos upgrade && bos deploy — move the release pin and the image together"
@@ -257,7 +264,32 @@ export const spawnRemoteHost = (
             detail: `${manifestUrl} — not a Module Federation manifest (missing metaData/exposes/shared)`,
           }),
       ),
-      Effect.map(() => manifestUrl),
+      Effect.flatMap((json) => {
+        const metaData = json.metaData as { buildInfo?: { buildVersion?: unknown } } | undefined;
+        const buildVersion =
+          typeof metaData?.buildInfo?.buildVersion === "string"
+            ? metaData.buildInfo.buildVersion
+            : undefined;
+        if (
+          buildVersion &&
+          imageManifest?.frameworkVersion &&
+          buildVersion !== imageManifest.frameworkVersion
+        ) {
+          return Effect.fail(
+            new OrchestratorError({
+              operation: "host release skew",
+              detail:
+                `the published host bundle was built by ${buildVersion} but this image runs ` +
+                `${imageManifest.frameworkVersion} — restarts cannot load foreign host bytes\n` +
+                `  pin:   ${manifestUrl}\n` +
+                `  fix:   complete the deploy train — move the service image to ${buildVersion} ` +
+                `(bos deploy repoints it), then restart; config-only publishes skip the smoke gate ` +
+                `that keeps these coupled`,
+            }),
+          );
+        }
+        return Effect.succeed(manifestUrl);
+      }),
       Effect.mapError((cause) =>
         cause instanceof OrchestratorError
           ? cause

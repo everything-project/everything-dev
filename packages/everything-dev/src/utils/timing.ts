@@ -14,8 +14,37 @@ export function formatDuration(durationMs: number): string {
 }
 
 import type { spinner as clackSpinner } from "@clack/prompts";
+import * as p from "@clack/prompts";
 
 type Spinner = ReturnType<typeof clackSpinner>;
+
+export interface PhaseSpinner {
+  start(label?: string): void;
+  message(label: string): void;
+  stop(message?: string): void;
+}
+
+export function phaseSpinner(startLabel: string): PhaseSpinner {
+  if (process.stdout.isTTY) {
+    const spinner = p.spinner();
+    spinner.start(startLabel);
+    return spinner;
+  }
+  let last: string | undefined;
+  return {
+    start: (label) => {
+      if (label) console.log(label);
+    },
+    message: (label) => {
+      if (label === last) return;
+      console.log(label);
+      last = label;
+    },
+    stop: (message) => {
+      if (message) console.log(message);
+    },
+  };
+}
 
 export interface PhaseTiming {
   name: string;
