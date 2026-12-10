@@ -14,6 +14,7 @@ import { formatUnknownError } from "../utils/errors";
 import { saveBosConfig } from "../utils/save-config";
 import { generateCodeArtifacts } from "./codegen/artifacts";
 import { DeployTrainService } from "./deploy/train";
+import { freezeCompositionLock } from "./lockfile/freeze";
 import {
   entryMountsAndSecrets,
   expressChainEntry,
@@ -42,6 +43,18 @@ const persisted = <A>(thunk: () => Promise<A>): Effect.Effect<A, PluginAdminErro
   Effect.tryPromise({
     try: thunk,
     catch: (cause) => new PluginAdminError({ message: formatUnknownError(cause), cause }),
+  });
+
+/** Re-freeze the composition lock after a deliberate change (ADR 0047) — best-effort: a skip surfaces as a notice and `bos check` names the drift. */
+const refreezeLock = (root: string, resolved?: BosConfig | null): Effect.Effect<string[], never> =>
+  Effect.promise(async () => {
+    const lock = await freezeCompositionLock(root, resolved ?? undefined).catch(() => ({
+      status: "skipped" as const,
+      reason: "the freeze threw",
+    }));
+    return lock.status === "skipped"
+      ? [`composition saved, but the lock freeze skipped — run \`bos lock\` (${lock.reason})`]
+      : [];
   });
 
 const stringField = (value: unknown): string | undefined =>
@@ -117,10 +130,15 @@ export class PluginAdminService extends Context.Service<
 
             const regenerate = () =>
               persisted(async () => {
-                await generateCodeArtifacts(root, config);
+                const artifacts = await generateCodeArtifacts(root, config);
+                return artifacts?.resolvedConfig ?? null;
               }).pipe(
                 Effect.catch((failure) => Effect.succeed(failure)),
-                Effect.map((result) => (result instanceof PluginAdminError ? result : null)),
+                Effect.map((result) =>
+                  result instanceof PluginAdminError
+                    ? { failure: result, resolved: null }
+                    : { failure: null, resolved: result },
+                ),
               );
 
             const saveAuthoredEntry = (entry: Record<string, unknown>) =>
@@ -226,7 +244,7 @@ export class PluginAdminService extends Context.Service<
               }
               const { mounts, secrets } = entryMountsAndSecrets(match.entry);
               yield* saveAuthoredEntry(expressed.entry);
-              const genFailure = yield* regenerate();
+              const { failure: genFailure, resolved: regenerated } = yield* regenerate();
               if (genFailure) {
                 return regenerationFailed(genFailure, {
                   event: "added",
@@ -238,7 +256,8 @@ export class PluginAdminService extends Context.Service<
                   skill: intentSkillFor(key),
                 });
               }
-              return addedResult(expressed.entry, mounts, secrets);
+              const lockNotices = yield* refreezeLock(root, regenerated);
+              return addedResult(expressed.entry, mounts, secrets, undefined, lockNotices);
             }
 
             const isBosRef = sourceInput.startsWith("bos://");
@@ -306,7 +325,7 @@ export class PluginAdminService extends Context.Service<
               }
               resolvedRef = gate.localPath ?? gate.url;
             }
-            const genFailure = yield* regenerate();
+            const { failure: genFailure, resolved: regenerated } = yield* regenerate();
             if (genFailure) {
               return regenerationFailed(genFailure, {
                 event: "added",
@@ -371,8 +390,9 @@ export class PluginAdminService extends Context.Service<
                 }
               }
             }
+            const lockNotices = yield* refreezeLock(root, regenerated);
             const { mounts, secrets } = entryMountsAndSecrets(entry);
-            return addedResult(entry, mounts, secrets, resolvedRef, notices);
+            return addedResult(entry, mounts, secrets, resolvedRef, [...notices, ...lockNotices]);
           }),
 
         remove: (session, input) =>
@@ -424,10 +444,15 @@ export class PluginAdminService extends Context.Service<
 
             const regenerate = () =>
               persisted(async () => {
-                await generateCodeArtifacts(root, config);
+                const artifacts = await generateCodeArtifacts(root, config);
+                return artifacts?.resolvedConfig ?? null;
               }).pipe(
                 Effect.catch((failure) => Effect.succeed(failure)),
-                Effect.map((result) => (result instanceof PluginAdminError ? result : null)),
+                Effect.map((result) =>
+                  result instanceof PluginAdminError
+                    ? { failure: result, resolved: null }
+                    : { failure: null, resolved: result },
+                ),
               );
 
             if (scope === "app") {
@@ -453,7 +478,8 @@ export class PluginAdminService extends Context.Service<
                   }),
                 );
               }
-              const genFailure = yield* regenerate();
+              const { failure: genFailure, resolved: regenerated } = yield* regenerate();
+              yield* refreezeLock(root, regenerated);
               return genFailure
                 ? removedResult(removed, formatUnknownError(genFailure))
                 : removedResult(removed);
@@ -484,7 +510,8 @@ export class PluginAdminService extends Context.Service<
               delete nextPlugins[key];
               yield* persisted(() => saveBosConfig(root, { ...config, plugins: nextPlugins }));
             }
-            const genFailure = yield* regenerate();
+            const { failure: genFailure, resolved: regenerated } = yield* regenerate();
+            yield* refreezeLock(root);
             return genFailure
               ? removedResult(removed, formatUnknownError(genFailure))
               : removedResult(removed);

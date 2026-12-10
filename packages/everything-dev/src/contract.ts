@@ -821,6 +821,8 @@ export const InitOptionsSchema = z.object({
   noInteractive: z.boolean().default(false).describe("Skip prompts, use flags only"),
 
   noInstall: z.boolean().default(false).describe("Skip pnpm install"),
+
+  json: z.boolean().default(false).describe("Print the result as JSON"),
 });
 
 export const InitCompositionEntrySchema = z.object({
@@ -2127,6 +2129,10 @@ export type CliCommandMeta = {
   interactive?: boolean;
   longRunning?: boolean;
   fields?: Record<string, { positional?: boolean; description?: string }>;
+  /** The one-line loop description shown in the front-door help section.
+   * Presence marks the command as one of the five loop commands; the loop
+   * order lives in `frontDoorOrder` (cli/catalog.ts). */
+  frontDoor?: string;
 };
 
 export const cliCommandMeta = {
@@ -2135,6 +2141,7 @@ export const cliCommandMeta = {
     summary: "Start a development session",
     interactive: true,
     longRunning: true,
+    frontDoor: "Run the app locally",
   },
   start: {
     commandPath: ["start"],
@@ -2161,6 +2168,7 @@ export const cliCommandMeta = {
     summary:
       "Run every local gate in one pass — install (package-surface drift), lock (composition freeze), manifest (release compat), mf (federation + facade capability pins) — one report, exit 1 on any red. Serving parity is compose status; served bytes are verify",
     interactive: false,
+    frontDoor: "One gate: install drift, lock, manifest, federation",
   },
   config: {
     commandPath: ["config"],
@@ -2184,6 +2192,7 @@ export const cliCommandMeta = {
     fields: {
       key: { positional: true },
     },
+    frontDoor: "Compose a plugin — types regenerate, the delta prints",
   },
   pluginRemove: {
     commandPath: ["plugin", "remove"],
@@ -2256,6 +2265,7 @@ export const cliCommandMeta = {
     summary:
       "Deploy train: preflight → build → upload bundles → publish config → runtime image (pre-pushed digest or local docker build) → post-publish smoke (optional) → Railway (image-backed, no build)",
     interactive: false,
+    frontDoor: "Build, publish, and ship — the deploy train",
   },
   smoke: {
     commandPath: ["smoke"],
@@ -2281,6 +2291,7 @@ export const cliCommandMeta = {
     fields: {
       domain: { positional: true },
     },
+    frontDoor: "Scaffold a new project that extends a published runtime",
   },
   import: {
     commandPath: ["import"],

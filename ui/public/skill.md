@@ -2,6 +2,20 @@
 
 Use this when you want an agent to run, edit, and publish the **everything.dev** app — the open runtime for apps on NEAR. everything.dev runs on the everything.dev runtime platform (Module Federation host + oRPC API + Better-Auth with NEAR SIWN) and is composed at runtime from the authored `bos.app.ts` config.
 
+## The loop — five commands
+
+Any harness (T3 Code, OpenCode, Claude, Codex) drives the same loop:
+
+| | |
+|---|---|
+| `bos init` | spawn — scaffold a project that extends a published runtime |
+| `bos plugin add <key>` | compose — a plugin joins; types regenerate, the delta prints |
+| `bos dev` | run — the app serves locally |
+| `bos check` | gate — install drift, lock, manifest, federation; one exit code |
+| `bos deploy` | ship — build, publish, and deploy |
+
+Everything else is advanced (`bos --help` groups it). `bos check` is what an agent loop runs after every change.
+
 There are two ways to work with this app:
 
 1. **Talk to the app** — use the API via MCP or REST to read/write data without cloning anything.

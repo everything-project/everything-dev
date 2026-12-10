@@ -16,6 +16,7 @@ import {
   type Composition,
   ensureFrameworkDists,
   findKnownDefect,
+  GateError,
   type GateReport,
   installChild,
   LEVELS,
@@ -29,6 +30,7 @@ import {
   typegenChild,
 } from "../helpers/child-fixture";
 import { getFrameworkTarballs, rewriteFrameworkPackageSpecs } from "./framework-packages";
+import { runCommand } from "./typecheck-utils";
 
 const REPO_ROOT = join(import.meta.dirname, "../../../../");
 const MANIFEST_SPEC = loadManifestNormalizationSpec(REPO_ROOT);
@@ -361,6 +363,7 @@ const INSTALL_GATES = [
   "install",
   "types",
   "born-green:types-idempotent",
+  "born-green:lockfile",
   "born-green:stub-presence",
   "migrations",
   "typecheck",
@@ -484,6 +487,30 @@ describe.each(INSTALL_CELLS)("init $level@$composition — born healthy (install
                   output: `a second types gen rewrote the generated tree:\n${diff}`,
                 });
               }
+            }),
+          },
+          {
+            gate: "born-green:lockfile",
+            effect: Effect.gen(function* () {
+              yield* attempt("born-green:lockfile", "bos lock", async () => {
+                const cli = join(child.dir, "node_modules", "everything-dev", "dist", "cli.mjs");
+                const result = await runCommand(
+                  process.execPath,
+                  [cli, "lock"],
+                  child.dir,
+                  120_000,
+                );
+                if (result.code !== 0) {
+                  throw new Error(
+                    `bos lock failed: ${result.stdout.slice(-300)} ${result.stderr.slice(-300)}`,
+                  );
+                }
+                const parsed = JSON.parse(
+                  readFileSync(join(child.dir, "bos.lock.json"), "utf8"),
+                ) as { compositionRef: string; release: string | null };
+                expect(parsed.compositionRef).toBe("bos://test.near/test.dev");
+                expect(parsed.release).toBeNull();
+              });
             }),
           },
           {
