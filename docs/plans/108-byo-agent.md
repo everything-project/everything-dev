@@ -107,6 +107,11 @@ the journey.
 - **080 (tenant loop)** — this plan is its harness-external sibling: the same
   lifecycle, with the loop owned by the user's agent instead of platform
   machinery. 080's one-prompt contract and composition policy apply unchanged.
+- **109 (prompt→app path)** — the entry-context counterpart: where this plan
+  owns the journey and its economics, 109 owns what the agent loads at entry
+  (AGENTS.md/intent slimming, the custody-first recipe, the A/B measurement).
+  Its WS3 executes phase 3's custody leg (#1287); its WS4 design feeds the
+  funding decisions here (#1464, #1252) — one sponsor model, not two.
 - **078/079 (stage plane)** — the plane this journey rides as its default
   link step. The measurement in phase 2 produces 078's outstanding verdict
   evidence; #1464 funds its machines.
