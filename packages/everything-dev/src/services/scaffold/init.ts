@@ -1136,17 +1136,15 @@ export async function personalizeConfig(
       mkdirSync(publicDir, { recursive: true });
     }
 
+    const appTitle = opts.title ?? opts.account ?? "app";
     const llmsTxtPath = join(publicDir, "llms.txt");
     if (!existsSync(llmsTxtPath)) {
-      const title = opts.title ?? opts.account ?? "app";
-      writeFileSync(llmsTxtPath, buildChildLlmsTxt(title));
+      writeFileSync(llmsTxtPath, buildChildLlmsTxt(appTitle));
     }
 
     const skillMdPath = join(publicDir, "skill.md");
     if (!existsSync(skillMdPath)) {
-      const title = opts.title ?? opts.account ?? "app";
-      const repository = opts.repository ?? "";
-      writeFileSync(skillMdPath, buildChildSkillMd(title, repository));
+      writeFileSync(skillMdPath, buildChildSkillMd(appTitle, opts.repository ?? ""));
     }
 
     for (const agentFilePath of [llmsTxtPath, skillMdPath]) {
@@ -1634,6 +1632,9 @@ export function extractSkillsBlock(content: string): string {
   return match ? match[0] : "";
 }
 
+const WORKFLOW_SKILLS_SUMMARY =
+  "This repo ships agent workflow skills in `.agents/skills/` — the ordered development flow (grill → spec → tickets → implement/tdd → code-review).";
+
 function buildChildAgentsInstructions(): string {
   return `# Agent Instructions
 
@@ -1664,7 +1665,7 @@ Before committing: \`pnpm run test\`, \`pnpm run typecheck\`, \`pnpm run lint\`.
 
 ## Workflow skills
 
-This repo ships agent workflow skills in \`.agents/skills/\` — the ordered development flow (grill → spec → tickets → implement/tdd → code-review). Start \`/everything-dev-app\` to orient and pick the right next step; \`/ask-matt\` is the router if unsure.
+${WORKFLOW_SKILLS_SUMMARY} Start \`/everything-dev-app\` to orient and pick the right next step; \`/ask-matt\` is the router if unsure.
 
 - \`/grill-with-docs\` — sharpen an idea by interview, leaving a paper trail in \`GLOSSARY.md\` and ADRs
 - \`/to-spec\` / \`/to-tickets\` — turn a plan into a spec, then tracer-bullet tickets under \`.scratch/<feature>/issues/\`
@@ -1708,7 +1709,7 @@ const WORKFLOW_SKILLS_NOTE = `
 
 ## Workflow skills
 
-This repo ships agent workflow skills in \`.agents/skills/\` — the ordered development flow (grill → spec → tickets → implement/tdd → code-review). Start with \`/everything-dev-app\` to orient and pick the right next step. See \`AGENTS.md\` → Workflow Skills.
+${WORKFLOW_SKILLS_SUMMARY} Start with \`/everything-dev-app\` to orient and pick the right next step. See \`AGENTS.md\` → Workflow Skills.
 `;
 
 export function buildChildLlmsTxt(title: string): string {
