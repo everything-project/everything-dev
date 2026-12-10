@@ -1,11 +1,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { buildServiceDescriptorMap } from "../../src/services/dev/service-descriptor";
 import {
-  buildServiceDescriptorMap,
-  staticSlotCandidates,
-} from "../../src/services/dev/service-descriptor";
+  planStaticSlots,
+  staticSlotEnvOf,
+  withStaticSlots,
+} from "../../src/services/dev/static-slots";
 import type { RuntimeConfig } from "../../src/types";
 
 const runtimeConfig = (root: string) =>
@@ -109,9 +111,14 @@ const staticServerArgs = (descriptor: { args?: string[] }) => {
   return descriptor.args!;
 };
 
+const buildMapWithPlan = (root: string, config = runtimeConfig(root)) =>
+  withStaticSlots(buildServiceDescriptorMap(config), planStaticSlots(config, staticSlotEnvOf()), {
+    ssr: false,
+  }).descriptors;
+
 describe("static slots are the default (plan 069 phase 1 step 3)", () => {
   it("local backend slots reshape to the thin spawn with builder siblings, no flags needed", () => {
-    const map = buildServiceDescriptorMap(runtimeConfig(tmpRoot));
+    const map = buildMapWithPlan(tmpRoot);
     for (const key of ["api", "auth", "plugin:votes", "plugin:widget"]) {
       const descriptor = map.get(key)!;
       expect(descriptor.command).toBe(process.execPath);
@@ -134,7 +141,7 @@ describe("static slots are the default (plan 069 phase 1 step 3)", () => {
   });
 
   it('authored dev: { mode: "full" } opts a slot back to the full dev serve', () => {
-    const map = buildServiceDescriptorMap(runtimeConfig(tmpRoot));
+    const map = buildMapWithPlan(tmpRoot);
     const legacy = map.get("plugin:legacy")!;
     expect(legacy.command).toBe("pnpm");
     expect(legacy.args).toEqual(["run", "dev"]);
@@ -142,7 +149,7 @@ describe("static slots are the default (plan 069 phase 1 step 3)", () => {
   });
 
   it("host, ui, remote and call-only slots never reshape", () => {
-    const map = buildServiceDescriptorMap(runtimeConfig(tmpRoot));
+    const map = buildMapWithPlan(tmpRoot);
     for (const key of ["host", "ui", "plugin:remoteWidget", "plugin:callOnly"]) {
       expect(map.get(key)!.command).not.toBe(process.execPath);
     }
@@ -156,40 +163,38 @@ describe("static slots are the default (plan 069 phase 1 step 3)", () => {
       ...runtimeConfig(tmpRoot),
       env: "production",
     } as unknown as RuntimeConfig;
-    expect(staticSlotCandidates(config)).toEqual([]);
+    expect(planStaticSlots(config, staticSlotEnvOf()).slots).toEqual([]);
   });
 
   it("the BOS_DEV_STATIC gate still parses — but authored full outranks it", () => {
     process.env.BOS_DEV_STATIC = "plugin:legacy";
-    const map = buildServiceDescriptorMap(runtimeConfig(tmpRoot));
+    const map = buildMapWithPlan(tmpRoot);
     expect(map.get("plugin:legacy")!.command).toBe("pnpm");
     expect(map.has("builder:plugin:legacy")).toBe(false);
   });
 
-  it("a key matching only a derived builder unit warns — it enables no slot", () => {
-    const warnings: string[] = [];
-    const spy = vi.spyOn(console, "warn").mockImplementation((message: string) => {
-      warnings.push(message);
-    });
-    try {
-      process.env.BOS_DEV_STATIC = "api,builder:api";
-      const map = buildServiceDescriptorMap(runtimeConfig(tmpRoot));
-      expect(map.get("api")!.command).toBe(process.execPath);
-      expect(map.has("builder:api")).toBe(true);
-      expect(
-        warnings.some((line) => line.includes('"builder:api" matched no local backend slot')),
-      ).toBe(true);
-      expect(warnings.some((line) => line.includes('"api" matched'))).toBe(false);
-    } finally {
-      spy.mockRestore();
-    }
+  it("a key matching only a derived builder unit is reported — it enables no slot", () => {
+    process.env.BOS_DEV_STATIC = "api,builder:api";
+    const { descriptors: map, unmatchedKeys } = buildApply(tmpRoot);
+    expect(map.get("api")!.command).toBe(process.execPath);
+    expect(map.has("builder:api")).toBe(true);
+    expect(unmatchedKeys).toEqual(["builder:api"]);
+    expect(unmatchedKeys.includes("api")).toBe(false);
   });
 });
+
+function buildApply(root: string, config = runtimeConfig(root)) {
+  return withStaticSlots(
+    buildServiceDescriptorMap(config),
+    planStaticSlots(config, staticSlotEnvOf()),
+    { ssr: false },
+  );
+}
 
 describe("no-watch static slots (regression/CI shape)", () => {
   it("BOS_NO_WATCH picks one-shot builders — production-shape args, ui build + static serve", () => {
     process.env.BOS_NO_WATCH = "1";
-    const map = buildServiceDescriptorMap(runtimeConfig(tmpRoot));
+    const map = buildMapWithPlan(tmpRoot);
     expect(map.get("builder:api")!.args).toEqual(["exec", "rspack", "build"]);
     expect(map.get("builder:api")!.oneshot).toBe(true);
 
@@ -205,7 +210,7 @@ describe("no-watch static slots (regression/CI shape)", () => {
   });
 
   it("watch mode has no ui-static unit — rsbuild dev serves the ui port itself", () => {
-    const map = buildServiceDescriptorMap(runtimeConfig(tmpRoot));
+    const map = buildMapWithPlan(tmpRoot);
     expect(map.get("builder-ui:plugin:widget")!.args).toEqual([
       "exec",
       "rsbuild",
@@ -214,5 +219,31 @@ describe("no-watch static slots (regression/CI shape)", () => {
       expect.any(String),
     ]);
     expect(map.has("ui-static:plugin:widget")).toBe(false);
+  });
+});
+
+describe("the static-slot plan is the single source for both consumers", () => {
+  it("the plan reads its gate from the injected env, not the process", () => {
+    const plan = planStaticSlots(runtimeConfig(tmpRoot), {
+      devStatic: "plugin:legacy",
+      noWatch: false,
+    });
+    expect(plan.slots.map((slot) => slot.slotKey)).toEqual([
+      "api",
+      "auth",
+      "plugin:votes",
+      "plugin:widget",
+    ]);
+    expect(plan.requestedKeys).toEqual(["plugin:legacy"]);
+  });
+
+  it("the application leaves the built map untouched", () => {
+    const config = runtimeConfig(tmpRoot);
+    const built = buildServiceDescriptorMap(config);
+    const before = new Map(built);
+    buildApply(tmpRoot, config);
+    expect(built).toEqual(before);
+    expect(built.get("api")!.command).toBe("pnpm");
+    expect(built.has("builder:api")).toBe(false);
   });
 });

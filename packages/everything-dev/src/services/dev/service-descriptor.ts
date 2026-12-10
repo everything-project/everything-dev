@@ -1,48 +1,13 @@
 import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { Context, Layer } from "effect";
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
-import { ensureGeneratedRspackConfig } from "every-plugin/build/rspack";
-import {
-  ensureGeneratedUiRsbuildConfig,
-  hasFolderFormUi,
-  uiDistDirFor,
-} from "every-plugin/build/ui";
 import { DEFAULT_HOST_PORT } from "../../infra/ports";
 import type { JsonObject, RuntimeConfig, SourceMode } from "../../types";
+import { isAuthMirrorPluginEntry } from "../registry/dag";
 
-export interface AuthRemoteShape {
-  source: string;
-  localPath?: string;
-  url?: string;
-}
-
-/**
- * True when a `plugins.<id>` entry is the runtime-config mirror of the
- * app-slot auth plugin (same backend target) — the `auth` service already
- * spawns that backend, so the mirror contributes only its `ui` surface.
- * The single implementation; consumed by the service descriptors, the DAG,
- * the infra planner, and the dev session.
- */
-export function isAuthMirrorPluginEntry(
-  authEntry: AuthRemoteShape | undefined,
-  pluginId: string,
-  pluginConfig: AuthRemoteShape,
-): boolean {
-  if (pluginId !== "auth" || !authEntry) return false;
-  if (pluginConfig === authEntry) return true;
-  if (pluginConfig.localPath && pluginConfig.localPath === authEntry.localPath) return true;
-  if (
-    !pluginConfig.localPath &&
-    pluginConfig.source === "remote" &&
-    pluginConfig.url &&
-    pluginConfig.url === authEntry.url
-  ) {
-    return true;
-  }
-  return false;
-}
+export type { AuthRemoteShape } from "../registry/dag";
+export { isAuthMirrorPluginEntry } from "../registry/dag";
 
 export interface ServiceDescriptor {
   key: string;
@@ -72,6 +37,8 @@ export interface ServiceDescriptor {
   uiPort?: number;
   /** Builder unit (#1212): a supervisor-sibling watcher — readiness is spawn-alive. */
   builder?: boolean;
+  /** One-shot builder (#1427): runs to completion under BOS_NO_WATCH — a clean
+   * exit is completion, never a restart trigger. */
   oneshot?: boolean;
 }
 
@@ -128,237 +95,6 @@ const SERVICE_CONFIGS = {
   string,
   Pick<ServiceDescriptor, "command" | "args" | "env" | "defaultPort" | "readinessPath">
 >;
-
-const pluginIdOf = (key: string): string =>
-  key.startsWith("plugin:") ? key.slice("plugin:".length) : key;
-
-const staticServerBinFor = (localPath: string): string => {
-  try {
-    const pkgRoot = path.dirname(
-      createRequire(import.meta.url).resolve("every-plugin/package.json"),
-    );
-    const candidate = path.join(pkgRoot, "bin", "every-plugin-static.mjs");
-    if (existsSync(candidate)) return candidate;
-  } catch {}
-  return path.join(localPath, "node_modules", "every-plugin", "bin", "every-plugin-static.mjs");
-};
-
-/** KEEP: `BOS_DEV_STATIC` opts local backend slots into static delivery; `*` = all, else a key list. */
-const devStaticSlotFilter = (): { all: boolean; keys: Set<string> } | null => {
-  const raw = process.env.BOS_DEV_STATIC?.trim();
-  if (!raw) return null;
-  const keys = raw
-    .split(",")
-    .map((key) => key.trim())
-    .filter(Boolean);
-  if (keys.length === 0) return null;
-  return { all: keys.includes("*"), keys: new Set(keys) };
-};
-
-export interface StaticSlotCandidate {
-  slotKey: string;
-  pluginId: string;
-  localPath: string;
-  uiPort?: number;
-  oneshot: boolean;
-}
-
-const isAuthMirrorUi = (runtimeConfig: RuntimeConfig): number | undefined => {
-  const mirror = runtimeConfig.plugins?.auth;
-  if (!mirror || !runtimeConfig.auth) return undefined;
-  if (!isAuthMirrorPluginEntry(runtimeConfig.auth, "auth", mirror)) return undefined;
-  if (!runtimeConfig.auth.localPath || !hasFolderFormUi(runtimeConfig.auth.localPath)) {
-    return undefined;
-  }
-  return mirror.ui?.port;
-};
-
-/** The static-slot plan: static by default; authored `mode: "full"` opts out. */
-export const staticSlotCandidates = (runtimeConfig: RuntimeConfig): StaticSlotCandidate[] => {
-  if (runtimeConfig.env !== "development") return [];
-  const oneshot = process.env.BOS_NO_WATCH === "1";
-  const candidates: StaticSlotCandidate[] = [];
-
-  const backendSlot = (
-    slotKey: string,
-    entry:
-      | {
-          source: SourceMode;
-          localPath?: string;
-          dev?: { mode?: "static" | "full" };
-          uiPort?: number;
-        }
-      | undefined,
-  ): void => {
-    if (!entry || entry.source !== "local" || !entry.localPath) return;
-    // KEEP: authored opt-out outranks the env gate — the slot owner decides.
-    if (entry.dev?.mode === "full") return;
-    candidates.push({
-      slotKey,
-      pluginId: slotKey,
-      localPath: entry.localPath,
-      uiPort: entry.uiPort,
-      oneshot,
-    });
-  };
-
-  backendSlot("api", runtimeConfig.api);
-  backendSlot(
-    "auth",
-    runtimeConfig.auth
-      ? { ...runtimeConfig.auth, uiPort: isAuthMirrorUi(runtimeConfig) }
-      : undefined,
-  );
-
-  for (const [pluginId, pluginConfig] of Object.entries(runtimeConfig.plugins ?? {})) {
-    if (pluginConfig.source !== "local" || !pluginConfig.localPath) continue;
-    if (isAuthMirrorPluginEntry(runtimeConfig.auth, pluginId, pluginConfig)) continue;
-    if (pluginConfig.contractUrl) continue;
-    const slotKey = `plugin:${pluginId}`;
-    if (pluginConfig.dev?.mode === "full") continue;
-    // KEEP: same cwd-based check as the builder-ui minting — planner and boot must agree.
-    const uiPort = hasFolderFormUi(pluginConfig.localPath) ? pluginConfig.ui?.port : undefined;
-    candidates.push({ slotKey, pluginId, localPath: pluginConfig.localPath, uiPort, oneshot });
-  }
-  return candidates;
-};
-
-const applyDevStaticSlot = (descriptor: ServiceDescriptor): boolean => {
-  if (descriptor.source !== "local" || !descriptor.localPath || !descriptor.command) return false;
-  const port = descriptor.port ?? descriptor.defaultPort;
-  descriptor.command = process.execPath;
-  descriptor.args = [
-    staticServerBinFor(descriptor.localPath),
-    "--dir",
-    path.join(descriptor.localPath, "dist"),
-    "--port",
-    String(port),
-    "--name",
-    descriptor.name,
-  ];
-  descriptor.readinessPath = "/health";
-  descriptor.env = {
-    ...descriptor.env,
-    // KEEP: the boot's auth child-DB decision reads this handshake.
-    BOS_DEV_STATIC: "1",
-  };
-  return true;
-};
-
-/** The workspace's builders as supervisor siblings (rspack watcher + folder-form ui's rsbuild). */
-const staticBuilderDescriptors = (
-  descriptor: ServiceDescriptor,
-  candidate: StaticSlotCandidate,
-  ssr: boolean,
-): ServiceDescriptor[] => {
-  const localPath = descriptor.localPath!;
-  const builders: ServiceDescriptor[] = [];
-  const rspackConfig = ensureGeneratedRspackConfig(localPath);
-  const rspackArgs = candidate.oneshot
-    ? ["exec", "rspack", "build", ...(rspackConfig ? ["--config", rspackConfig] : [])]
-    : [
-        "exec",
-        "rspack",
-        "build",
-        "--watch",
-        "--mode",
-        "development",
-        ...(rspackConfig ? ["--config", rspackConfig] : []),
-      ];
-  builders.push({
-    key: `builder:${descriptor.key}`,
-    source: "local",
-    url: descriptor.url,
-    entry: "",
-    name: descriptor.name,
-    localPath,
-    port: 0,
-    defaultPort: 0,
-    builder: true,
-    oneshot: candidate.oneshot,
-    command: "pnpm",
-    args: rspackArgs,
-    readinessPath: "/",
-  });
-  const uiPort = candidate.uiPort ?? descriptor.uiPort;
-  if (uiPort !== undefined) {
-    const uiConfig = ensureGeneratedUiRsbuildConfig(localPath);
-    if (uiConfig) {
-      if (candidate.oneshot) {
-        builders.push({
-          key: `builder-ui:${descriptor.key}`,
-          source: "local",
-          url: `http://localhost:${uiPort}`,
-          entry: "",
-          name: descriptor.name,
-          localPath,
-          port: 0,
-          defaultPort: 0,
-          builder: true,
-          oneshot: true,
-          command: "pnpm",
-          args: ["exec", "rsbuild", "build", "--config", uiConfig],
-          env: { BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
-          readinessPath: "/",
-        });
-        builders.push({
-          key: `ui-static:${descriptor.key}`,
-          source: "local",
-          url: `http://localhost:${uiPort}`,
-          entry: "",
-          name: descriptor.name,
-          localPath,
-          port: uiPort,
-          defaultPort: uiPort,
-          command: process.execPath,
-          args: [
-            staticServerBinFor(localPath),
-            "--dir",
-            uiDistDirFor(localPath),
-            "--port",
-            String(uiPort),
-            "--name",
-            descriptor.name,
-          ],
-          readinessPath: "/health",
-        });
-      } else {
-        builders.push({
-          key: `builder-ui:${descriptor.key}`,
-          source: "local",
-          url: `http://localhost:${uiPort}`,
-          entry: "",
-          name: descriptor.name,
-          localPath,
-          port: uiPort,
-          defaultPort: uiPort,
-          builder: true,
-          command: "pnpm",
-          args: ["exec", "rsbuild", "dev", "--config", uiConfig],
-          env: { BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
-          readinessPath: "/",
-        });
-      }
-    }
-  }
-  return builders;
-};
-
-export const applyStaticSlotPlan = (
-  map: Map<string, ServiceDescriptor>,
-  runtimeConfig: RuntimeConfig,
-  options?: { ssr?: boolean },
-): void => {
-  for (const candidate of staticSlotCandidates(runtimeConfig)) {
-    const descriptor = map.get(candidate.slotKey);
-    if (!descriptor) continue;
-    if (isHostPathSlotUrl(descriptor.url)) continue;
-    if (!applyDevStaticSlot(descriptor)) continue;
-    for (const builder of staticBuilderDescriptors(descriptor, candidate, options?.ssr ?? false)) {
-      map.set(builder.key, builder);
-    }
-  }
-};
 
 /**
  * A folder-form plugin ui source (src/routes but no own package.json) is
@@ -556,26 +292,6 @@ export function buildServiceDescriptorMap(
     }
   }
 
-  applyStaticSlotPlan(map, runtimeConfig, { ssr });
-
-  // KEEP: fail loud on gate typos — a misspelled key would silently leave the
-  // slot on the full runtime; builder keys never satisfy the guard.
-  const staticFilter = devStaticSlotFilter();
-  if (staticFilter && !staticFilter.all) {
-    const served = new Set<string>();
-    for (const key of map.keys()) {
-      if (key.startsWith("builder") || key.startsWith("plugin-ui:")) continue;
-      served.add(key);
-      served.add(pluginIdOf(key));
-    }
-    for (const wanted of staticFilter.keys) {
-      if (!served.has(wanted)) {
-        console.warn(
-          `[dev] BOS_DEV_STATIC key "${wanted}" matched no local backend slot — check the spelling ("*" opts every local backend slot in)`,
-        );
-      }
-    }
-  }
   return map;
 }
 

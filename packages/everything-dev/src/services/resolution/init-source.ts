@@ -4,14 +4,13 @@ import { basename, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { execa } from "execa";
 import { extract as tarExtract } from "tar";
-import { findConfigPath, isAppDescriptorPath, loadAppDescriptorConfig } from "../../config";
 import type { BosConfig } from "../../types";
 import { getExtendsRef, parseBosRef } from "../../utils/bos-ref";
 import { fetchResponse } from "../../utils/http-client";
 import { fetchBosConfigFromFastKv } from "../registry/fastkv";
 import { readWorkspaceCatalog } from "../workspace/catalog";
 import { findWorkspaceRoot } from "../workspace/workspace";
-import { walkExtendsChain } from "./session";
+import { findConfigPath, isAppDescriptorPath, loadAppDescriptorConfig } from "./load";
 
 export { readWorkspaceCatalog };
 
@@ -52,6 +51,7 @@ export async function resolveCatalogChainSource(opts: {
   let repository: string | undefined;
 
   try {
+    const { walkExtendsChain } = await import("./walk");
     await walkExtendsChain(entry, {
       env: "production",
       collectCatalogs: true,

@@ -2,7 +2,7 @@ import { resolveConfigComposableEntries } from "../../config";
 import type { BosConfig } from "../../types";
 import { BosConfigSchema } from "../../types";
 import { PUBLISHED_CONFIG_ENV } from "../resolution/load";
-import { walkExtendsChain } from "../resolution/session";
+import { walkExtendsChain } from "../resolution/walk";
 
 export async function resolvePublishedConfig(
   account: string,

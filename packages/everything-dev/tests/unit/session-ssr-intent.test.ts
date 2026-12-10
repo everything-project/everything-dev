@@ -10,7 +10,19 @@ import {
   sessionSsrIntent,
 } from "../../src/services/dev/boot";
 import { buildServiceDescriptorMap } from "../../src/services/dev/service-descriptor";
+import {
+  planStaticSlots,
+  staticSlotEnvOf,
+  withStaticSlots,
+} from "../../src/services/dev/static-slots";
 import type { RuntimeConfig } from "../../src/types";
+
+const buildAppliedMap = (config: RuntimeConfig, options: { ssr: boolean }) =>
+  withStaticSlots(
+    buildServiceDescriptorMap(config, options),
+    planStaticSlots(config, staticSlotEnvOf()),
+    { ssr: options.ssr },
+  ).descriptors;
 
 const ssrIntent = (uiSource: "local" | "remote", ssr: boolean | undefined) =>
   sessionSsrIntent(uiSource, ssr);
@@ -204,7 +216,7 @@ describe("descriptor intent matrix (#1345 — remote core ui, local plugin ui)",
 
   it("pin present (the base's published ssr) → the plugin ui builds its node env and the intent rides the host", async () => {
     const uiPath = await makeFolderFormUi();
-    const map = buildServiceDescriptorMap(remoteCoreUiWithPlugin(uiPath), { ssr: true });
+    const map = buildAppliedMap(remoteCoreUiWithPlugin(uiPath), { ssr: true });
 
     expect(map.get("plugin:counter")?.env).toEqual({
       BOS_UI_PORT: "3011",
@@ -216,7 +228,7 @@ describe("descriptor intent matrix (#1345 — remote core ui, local plugin ui)",
 
   it("no pin and no flag → the plugin ui gets the explicit off wire (BOS_UI_SSR_BUILD=0)", async () => {
     const uiPath = await makeFolderFormUi();
-    const map = buildServiceDescriptorMap(remoteCoreUiWithPlugin(uiPath), { ssr: false });
+    const map = buildAppliedMap(remoteCoreUiWithPlugin(uiPath), { ssr: false });
 
     expect(map.get("plugin:counter")?.env).toEqual({
       BOS_UI_PORT: "3011",

@@ -45,6 +45,7 @@ import {
   isHostPathSlotUrl,
 } from "./service-descriptor";
 import type { DevSessionData } from "./session";
+import { planStaticSlots, staticSlotEnvOf, withStaticSlots } from "./static-slots";
 export interface BootstrapDeps {
   readonly session: ResolutionSession | null;
 }
@@ -279,6 +280,7 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
     }
 
     const ssr = sessionSsrEnabled(uiSource, input.ssr, developmentRuntime.ui);
+    const staticSlots = planStaticSlots(developmentRuntime, staticSlotEnvOf());
 
     const plan: InfraPlan = yield* timedPhase(
       timings,
@@ -332,7 +334,16 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
       plan.envGenerated.AUTH_DATABASE_URL = authSeedUrl;
     }
 
-    const services = buildServiceDescriptorMapFromPlan(plan, { ssr, proxy });
+    const { descriptors: services, unmatchedKeys } = withStaticSlots(
+      buildServiceDescriptorMapFromPlan(plan, { ssr, proxy }),
+      staticSlots,
+      { ssr },
+    );
+    for (const key of unmatchedKeys) {
+      yield* Effect.logWarning(
+        `[dev] BOS_DEV_STATIC key "${key}" matched no local backend slot — check the spelling ("*" opts every local backend slot in)`,
+      );
+    }
 
     plan.orchestrator.packages = [...services.keys()];
 
