@@ -67,3 +67,9 @@ export declare function adoptionExpectedDigest(
   account: string,
   gateway: string,
 ): Promise<string>;
+
+export declare function readPointerDigest(
+  fetchImpl: typeof fetch,
+  account: string,
+  gateway: string,
+): Promise<string>;

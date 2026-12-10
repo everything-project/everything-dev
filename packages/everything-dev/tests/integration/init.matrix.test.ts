@@ -6,9 +6,10 @@ import { CORE_UI_STUBS } from "every-plugin/build/ui";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { pruneUnusedUiFiles } from "../../src/cli/prune";
+import { frameworkRepoUrl } from "../../src/services/framework-home";
 import { loadManifestNormalizationSpec } from "../../src/services/release/manifest-normalizer";
 import { loadInProcessDescriptor } from "../../src/services/resolution/load";
-import { PNPM_PACKAGE_MANAGER } from "../../src/services/scaffold/init";
+import { extractSkillsBlock, PNPM_PACKAGE_MANAGER } from "../../src/services/scaffold/init";
 import { isFrameworkOwnedSyncFile } from "../../src/services/scaffold/ownership";
 import {
   attempt,
@@ -310,16 +311,37 @@ describe.each(LEVELS)("init %s — structure matrix", (level: Level) => {
       expect(workspace.catalog?.["every-plugin"]).toBe(MANIFEST_SPEC.rootCatalog["every-plugin"]);
     });
 
-    it("AGENTS.md teaches the current runtime, not the legacy one", () => {
+    it("AGENTS.md is the one-page contract, not the legacy one", () => {
       const agentsMd = readFileSync(join(child.dir, "AGENTS.md"), "utf-8");
       expect(agentsMd).toContain("Never use bun");
       expect(agentsMd).not.toMatch(/\bbun (install|run|x)\b/);
-      expect(agentsMd).toContain("sputnik-dao");
       expect(agentsMd).not.toContain("NEAR_SUB_ACCOUNT_PARENT_KEY");
-      expect(agentsMd).toContain(
-        "[`docs/agents/coding-standards.md`](docs/agents/coding-standards.md)",
-      );
-      expect(agentsMd).toContain("[`docs/agents/testing.md`](docs/agents/testing.md)");
+      expect(agentsMd).toContain("*.gen.*");
+      expect(agentsMd).toContain("FRAMEWORK-OWNED");
+      expect(agentsMd).toContain("bos.lock.json");
+      expect(agentsMd).toContain("/everything-dev-app");
+      expect(agentsMd).toContain("bos deploy");
+      expect(agentsMd).not.toContain("railway.com/button.svg");
+      expect(agentsMd).not.toContain("near-cli-rs-installer.sh");
+      const block = extractSkillsBlock(agentsMd);
+      const instructions = agentsMd.slice(agentsMd.indexOf(block) + block.length);
+      expect(instructions.split("\n").length).toBeLessThanOrEqual(150);
+    });
+
+    it("gitignore carves out the agent scratchpad", () => {
+      const gitignore = readFileSync(join(child.dir, ".gitignore"), "utf-8");
+      expect(gitignore).toContain(".scratch/");
+    });
+
+    it("llms.txt and skill.md route agents into this repo, not the framework repo", () => {
+      const frameworkUrl = frameworkRepoUrl();
+      for (const file of [join("ui", "public", "llms.txt"), join("ui", "public", "skill.md")]) {
+        const content = readFileSync(join(child.dir, file), "utf-8");
+        expect(content).toContain("AGENTS.md");
+        expect(content).toContain(".agents/skills/");
+        expect(content).toContain("everything-dev-app");
+        if (file.endsWith("llms.txt")) expect(content).not.toContain(frameworkUrl);
+      }
     });
 
     it("ui surface survives the prune idempotently", () => {

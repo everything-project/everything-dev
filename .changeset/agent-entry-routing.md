@@ -1,0 +1,5 @@
+---
+"everything-dev": minor
+---
+
+Agent-entry routing: the parent AGENTS.md opens with a routing header sending app builders to `bos init` (framework guidance stays for framework work, above the intent-skills managed block, so `intents:refresh` rewrites never eat it); the scaffolded child AGENTS.md is a one-page contract — never-edit invariants (`*.gen.*`, `FRAMEWORK-OWNED`, `bos.lock.json`), quick commands, the ordered workflow-skills list — with the Railway template variables and near-cli self-deploy steps moved into the `everything-dev#publish-sync` skill; child `llms.txt`/`skill.md` now generate instead of inheriting the parent's (the init copy excludes `ui/public/llms.txt`/`ui/public/skill.md`, so the served Source lines point at the child's own AGENTS.md and `.agents/skills/`); the child `.gitignore` gains `.scratch/`; and the `everything-dev-app` skill gains the checkpoint habit — multi-step builds checkpoint state and the next step to `.scratch/<app>/` at subtask boundaries, and nothing in the framework reads it back.

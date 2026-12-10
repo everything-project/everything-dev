@@ -184,6 +184,13 @@ export function buildInitPatterns(
 /** api-override children get the slim generic shell, never the parent's domain API. */
 const API_TEMPLATE_PATTERN = ".github/templates/api/**";
 
+/**
+ * The parent's agent surfaces must not bleed into children: excluding them
+ * from the init copy lets the existsSync guards below generate the child's
+ * own llms.txt / skill.md, pointed at the child's repo.
+ */
+export const AGENT_SURFACE_COPY_EXCLUSIONS = ["ui/public/llms.txt", "ui/public/skill.md"];
+
 export function isApiTemplatePath(filePath: string): boolean {
   return filePath.startsWith(".github/templates/api/");
 }
@@ -1060,9 +1067,6 @@ export async function personalizeConfig(
 
     const catalog: Record<string, string> = { ...localCatalog };
 
-    // The copied root manifest is the parent's — a monorepo root whose
-    // dependencies (workspace members, vendored links) do not exist in the
-    // child. The child root carries exactly the framework packages.
     pkg.dependencies = childFrameworkDependencies();
     const deps = pkg.dependencies as Record<string, string>;
     const spec = opts.workspaceOpts?.sourceDir
@@ -1132,17 +1136,15 @@ export async function personalizeConfig(
       mkdirSync(publicDir, { recursive: true });
     }
 
+    const appTitle = opts.title ?? opts.account ?? "app";
     const llmsTxtPath = join(publicDir, "llms.txt");
     if (!existsSync(llmsTxtPath)) {
-      const title = opts.title ?? opts.account ?? "app";
-      writeFileSync(llmsTxtPath, buildChildLlmsTxt(title));
+      writeFileSync(llmsTxtPath, buildChildLlmsTxt(appTitle));
     }
 
     const skillMdPath = join(publicDir, "skill.md");
     if (!existsSync(skillMdPath)) {
-      const title = opts.title ?? opts.account ?? "app";
-      const repository = opts.repository ?? "";
-      writeFileSync(skillMdPath, buildChildSkillMd(title, repository));
+      writeFileSync(skillMdPath, buildChildSkillMd(appTitle, opts.repository ?? ""));
     }
 
     for (const agentFilePath of [llmsTxtPath, skillMdPath]) {
@@ -1570,11 +1572,6 @@ export async function writeInitSnapshot(
     // Only snapshot what the scaffold actually delivered — files pruned
     // after copy (e.g. unused ui sources) must not come back via bos upgrade.
     if (!existsSync(join(destination, destPath))) continue;
-    // The snapshot records what the scaffold delivered — the destination's
-    // on-disk bytes, not the template source: personalized files (package.json,
-    // AGENTS.md, pnpm-workspace.yaml) already diverge from the parent at init,
-    // and those delivered hashes are the baseline the next upgrade compares
-    // hand edits against (ADR 0034).
     const content = readFileSync(join(destination, destPath));
     fileHashes[destPath] = computeHash(content);
   }
@@ -1635,225 +1632,40 @@ export function extractSkillsBlock(content: string): string {
   return match ? match[0] : "";
 }
 
-function buildChildAgentsInstructions(opts: {
-  overrides: OverrideSection[];
-  plugins?: string[];
-}): string {
-  const has = (section: OverrideSection) => opts.overrides.includes(section);
-  const parts: string[] = [];
+const WORKFLOW_SKILLS_SUMMARY =
+  "This repo ships agent workflow skills in `.agents/skills/` — the ordered development flow (grill → spec → tickets → implement/tdd → code-review).";
 
-  parts.push(`# Agent Instructions
+function buildChildAgentsInstructions(): string {
+  return `# Agent Instructions
 
-This document provides operational guidance for AI agents working in this everything.dev project.
+Operational contract for AI agents in this everything.dev child repo — scaffolded
+by \`bos init\`, extending a parent composition on-chain. Your overrides (typically
+\`ui/\`, maybe \`api/\`, \`plugins/\`) are local; everything else resolves from the
+parent composition via \`extends\`.
 
-## Quick Reference
+## Invariants — never hand-edit
 
-**Never use bun.** CI fails on any \`bun.lock\` artifact — bun re-migrates the workspace (framework ADR 0026, see ${frameworkRepoUrl()}). Run package managers and executables as \`pnpm …\` / \`pnpm exec …\`.
+- \`*.gen.*\` — generated from \`bos.app.ts\` (\`bos types gen\` regenerates; \`pnpm run typecheck\` runs it first). Change the config or the generator, never the artifact.
+- Files carrying the \`FRAMEWORK-OWNED\` header (build configs, db/lib plumbing, workflows) are reconciled from the parent template by \`bos upgrade\` — the template wins on the next sync and your copy is backed up under \`.bos/sync-backup/\`. Edit one only when the work needs it, keep builds green, then file an issue at ${frameworkIssueUrl()} describing the change — an unreported local edit is an undocumented fork the next sync clobbers.
+- \`bos.lock.json\` (beside \`bos.app.ts\`) is the only committed runtime state — the frozen composition plus the sync baseline \`bos upgrade\` reads. Everything under \`.bos/\` is local-only; \`bos lock --check\` and \`bos verify\` are the drift checks.
+- **Never use bun.** CI fails on any \`bun.lock\` artifact — bun re-migrates the workspace (framework ADR 0026). Run package managers and executables as \`pnpm …\` / \`pnpm exec …\`.
 
-**Start Development:**
+## Quick commands
+
 \`\`\`bash
-pnpm install
-pnpm run dev
+pnpm run setup    # Fresh clone: install + prepare + generated types + a fast verify
+pnpm run dev      # UI :3003, API :3001 — creates .env on first run; local data persists in .bos/db (PGlite, no docker)
+bos ps            # Tracked dev processes (PID, role, ports, age)
+bos status        # Project health check
+bos deploy        # The deploy train: preflight → build → upload bundles → publish config → image/Railway
+bos kill          # Stop tracked dev processes
 \`\`\`
 
-**Check Status:**
-\`\`\`bash
-bos ps        # List running processes
-bos status    # Project health check
-bos info      # Show configuration
-\`\`\`
+Before committing: \`pnpm run test\`, \`pnpm run typecheck\`, \`pnpm run lint\`. Hand-editing \`bos.app.ts\`? Run \`bos types gen\` (or restart \`bos dev\`). Deploy and self-hosting detail — Railway variables, NEAR account + publish key, custody — is the \`everything-dev#publish-sync\` skill; what a deploy changes for users is \`docs/agents/deploy-flow.md\`.
 
-**Deploy:**
+## Workflow skills
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/everything-dev-template?referralCode=MuB_vg&utm_medium=integration&utm_source=template&utm_campaign=generic)
-
-The Railway template deploys the everything.dev Docker image. Set these variables:
-
-| Variable | Description | Example |
-|----------|-------------|---------|
-| \`BOS_ACCOUNT\` | The NEAR account that owns this app's published configuration on-chain | \`myapp.near\` |
-| \`BOS_GATEWAY\` | The core domain where this app is served | \`myapp.com\` |
-| \`BETTER_AUTH_SECRET\` | Secret for session encryption — generate with \`openssl rand -base64 32\` | (random) |
-
-**Self-deployed production:**
-
-You don't need to wait for a PR to merge and run through CI/CD. Publish your own config on-chain under your own NEAR account and run your own host instance, inheriting the base platform via \`extends\`.
-
-1. **Install near-cli-rs** (the \`bos\` CLI shells out to it for \`bos publish\` and \`bos login --key\`):
-   \`\`\`bash
-   curl --proto '=https' --tlsv1.2 -LsSf https://github.com/near/near-cli-rs/releases/download/v0.23.5/near-cli-rs-installer.sh | sh
-   \`\`\`
-2. **Create a NEAR account** (testnet or mainnet). Named accounts can own subaccounts; implicit hex accounts cannot:
-   \`\`\`bash
-   near account create-account fund-my-account <your-account>.testnet use-faucet network-config testnet
-   \`\`\`
-3. **Generate a publish key** — a function-call key scoped to the FastKV registry contract:
-   \`\`\`bash
-   bos login --key
-   \`\`\`
-   The key is exported to the near-cli-rs keystore; set \`NEAR_PRIVATE_KEY\` in \`.env\` or CI secrets when running non-interactively.
-4. **Update \`bos.app.ts\`** — set \`account\` to your NEAR account, add \`extends\` to inherit the base platform, keep \`domain\` as the gateway:
-   \`\`\`ts
-   { "extends": "bos://<parent-account>/<parent-gateway>", "account": "<your-account>.near", "domain": "<parent-gateway>" }
-   \`\`\`
- 5. **Publish and deploy:**
-    \`\`\`bash
-    bos deploy           # preflight → build → upload bundles → publish config to FastKV at bos://<your-account>/<gateway> → image/Railway when configured
-    \`\`\`
-6. **Deploy to Railway** (one-click template or \`railway up\`), set \`BOS_ACCOUNT\`, \`BOS_GATEWAY\` (same gateway as parent), and \`BETTER_AUTH_SECRET\`. Your Railway host fetches your config from FastKV and serves live.
-
-\`BOS_GATEWAY\` is the **FastKV lookup key**, not the DNS domain your Railway instance serves on. By keeping the same gateway while using your own \`BOS_ACCOUNT\`, your config lives at a separate FastKV path that \`extends\` the base runtime — you inherit the full platform and override only what you change.
-
-**Tenant creation** (for the admin wizard) is DAO-owned: connect a sputnik-dao account via the Trezu wallet in the admin wizard; the wizard publishes the tenant runtime config under \`bos://<dao-account>/<gateway>\`. No server-side subaccount keys are needed.`);
-
-  const archLines = [
-    "This is an everything.dev child project. Depending on your overrides, it may include:",
-  ];
-  if (has("ui"))
-    archLines.push("- **UI** — React 19 + TanStack Router frontend, loaded via Module Federation");
-  if (has("api")) archLines.push("- **API** — Hono.js + oRPC backend with Effect services");
-  if (has("host"))
-    archLines.push("- **Host** — Server-side runtime with Module Federation orchestration");
-  if (has("plugins"))
-    archLines.push("- **Plugins** — Self-contained business logic modules with oRPC contracts");
-  archLines.push(
-    "",
-    "The parent runtime provides the shared framework; your project provides custom overrides.",
-  );
-  parts.push(`## Architecture\n\n${archLines.join("\n")}`);
-
-  parts.push(`## Development Workflow
-
-### Starting Development
-1. \`pnpm install\`
-2. \`pnpm run dev\`
-3. \`bos dev\` creates \`.env\` on first run; local data is a persistent PGlite data dir (\`.bos/db\`), no docker involved`);
-
-  parts.push(`### Debugging Issues
-
-**API not responding:**
-- Check \`bos ps\` to see if the API process is running
-- Check \`.bos/logs/api.log\` for errors
-
-**UI not loading:**
-- Verify the dev server is running: \`bos ps\`
-- Check browser console for Module Federation errors
-- Clear browser cache and retry
-
-**Type errors:**
-- Run \`pnpm run typecheck\``);
-
-  const changeLines: string[] = ["### Making Changes"];
-  if (has("ui"))
-    changeLines.push("- **UI Changes**: Edit `ui/src/` files → hot reload automatically");
-  if (has("api"))
-    changeLines.push("- **API Changes**: Edit `api/src/` files → hot reload automatically");
-  if (has("host"))
-    changeLines.push(
-      "- **Host Changes**: Edit `host/src/` when changing runtime resolution, auth wiring, SSR, proxying, or plugin mounting",
-    );
-  changeLines.push(
-    "- **New Components**: Create in `ui/src/components/ui/`, export from `ui/src/components/index.ts`",
-  );
-  changeLines.push(
-    "- **New Routes**: Create file in `ui/src/routes/`, TanStack Router auto-generates tree",
-  );
-  parts.push(`## Code Changes\n\n${changeLines.join("\n")}`);
-
-  parts.push(`### Style Requirements
-- Use semantic Tailwind classes: \`bg-background\`, \`text-foreground\`, \`text-muted-foreground\`
-- No hardcoded colors like \`bg-blue-600\`
-- No code comments in implementation
-- Component file naming: lowercase kebab-case (\`data-table.tsx\`, \`user-profile.tsx\`)
-- Follow existing patterns in neighboring files
-
-Review-time rules — the write-once goal, type-safety patterns, the workaround protocol, and the comment \`KEEP\`/\`TODO\` conventions — are in [\`docs/agents/coding-standards.md\`](docs/agents/coding-standards.md).`);
-
-  parts.push(`### Framework-owned files and the upstream-change protocol (ADR 0032)
-
-The files carrying the \`FRAMEWORK-OWNED\` header (build configs, db/lib plumbing, workflows) are reconciled from the parent template by \`bos upgrade\`: template wins on the next upgrade, local copies are backed up under \`.bos/sync-backup/\`, and **same-version upgrades never touch them** (only the framework version change reconciles them).
-
-**Editing them is allowed.** When the work needs it, edit a framework-owned file, keep the build/typecheck/tests green — then **file an accompanying issue at ${frameworkIssueUrl()}** describing the change so it gets implemented in the framework and shipped in package versions. A local edit without an upstream issue is an undocumented fork that the next upgrade will quietly clobber.
-
-When the need is a **bug**, a **missing capability**, or a **pattern improvement**, follow [\`docs/agents/change-placement.md\`](docs/agents/change-placement.md) — including its first rule: sync-owned files are a contribution channel, not a fence. A human-facing diagram tour of the whole runtime lives in [\`docs/agents/how-it-fits.md\`](docs/agents/how-it-fits.md); \`/teach\` builds lessons from it.`);
-
-  if (has("api")) {
-    parts.push(`### Adding API Endpoints
-1. Define in \`api/src/contract.ts\` — the oRPC route definitions and Zod schemas
-2. Implement in \`api/src/index.ts\` — the \`createRouter\` function
-3. Use in UI via \`apiClient\` from \`useApiClient()\` in \`@/app\``);
-  }
-
-  if (has("plugins")) {
-    parts.push(`### Plugin Architecture
-
-Business logic is organized into independent plugins loaded via Module Federation:
-- Each plugin has its own \`contract.ts\` — oRPC route definitions and Zod schemas
-- Each plugin has its own \`index.ts\` — \`createPlugin\` with variables, secrets, context, router
-- Each plugin has its own rspack config for independent deployment
-
-The UI accesses plugin routes via namespaced clients: \`apiClient.<plugin>.<method>()\`.
-
-### Plugin Client (pluginsClient)
-
-The API plugin receives typed client factories for all other plugins via \`createPlugin.withPlugins<PluginsClient>()\`, enabling in-process composition without HTTP roundtrips.
-
-### Generated Types
-
-\`api/src/lib/plugins-types.gen.ts\`, \`api/src/lib/auth-types.gen.ts\`, \`ui/src/lib/api-types.gen.ts\`, and \`ui/src/lib/auth-types.gen.ts\` are generated by \`bos types gen\` from \`bos.app.ts\`. These files are gitignored and auto-regenerated on \`pnpm install\`, \`typecheck\`, \`bos dev\`, \`bos build\`, and bos plugin management commands.
-
-If you hand-edit \`bos.app.ts\`, run \`bos types gen\` or restart \`bos dev\` to regenerate.`);
-  }
-
-  const testCommands: string[] = [];
-  if (has("api") || has("host") || has("ui")) {
-    testCommands.push("pnpm run test    # Run all tests");
-    testCommands.push("pnpm run typecheck   # Type check all packages");
-    testCommands.push("pnpm run lint        # Run linting");
-  }
-  if (testCommands.length > 0) {
-    parts.push(`## Testing & Quality
-
-**Before committing:**
-\`\`\`bash
-${testCommands.join("\n")}
-\`\`\`
-
-When to write a test, which layer, what the parent framework covers vs what
-this repo must cover: [\`docs/agents/testing.md\`](docs/agents/testing.md).`);
-  }
-
-  parts.push(`## Common Patterns
-
-### Authentication Check
-
-Routes requiring auth use \`_authenticated.tsx\` layout:
-\`\`\`typescript
-export const Route = createFileRoute('/_layout/_authenticated')({
-  beforeLoad: async ({ location }) => {
-    const { data: session } = await authClient.getSession();
-    if (!session?.user) {
-      throw redirect({ to: '/login', search: { redirect: location.pathname } });
-    }
-  },
-});
-\`\`\``);
-
-  if (has("ui")) {
-    parts.push(`### API Client Usage
-\`\`\`typescript
-import { useApiClient } from "@/app";
-
-function MyComponent() {
-  const apiClient = useApiClient();
-  const { data } = await apiClient.ping();
-}
-\`\`\``);
-  }
-
-  parts.push(`## Workflow Skills
-
-This repo ships agent workflow skills in \`.agents/skills/\` — the ordered development flow (grill → spec → tickets → implement/tdd → code-review). Start \`/everything-dev-app\` to orient and pick the right next step; \`/ask-matt\` is the router if unsure.
+${WORKFLOW_SKILLS_SUMMARY} Start \`/everything-dev-app\` to orient and pick the right next step; \`/ask-matt\` is the router if unsure.
 
 - \`/grill-with-docs\` — sharpen an idea by interview, leaving a paper trail in \`GLOSSARY.md\` and ADRs
 - \`/to-spec\` / \`/to-tickets\` — turn a plan into a spec, then tracer-bullet tickets under \`.scratch/<feature>/issues/\`
@@ -1861,81 +1673,15 @@ This repo ships agent workflow skills in \`.agents/skills/\` — the ordered dev
 - \`/code-review\` — two-axis review (Standards + Spec) of the diff since a fixed point
 - \`/diagnosing-bugs\` — diagnosis loop for hard bugs and performance regressions
 
-Run \`/setup-matt-pocock-skills\` once before first use. Tracker and triage conventions live in \`docs/agents/\`.`);
-
-  parts.push(`## Agent Communication Surface
-
-The host exposes several surfaces for programmatic agent access:
-
-| Surface | Endpoint | Auth | Use |
-|---------|----------|------|-----|
-| MCP | \`POST /api/mcp\` | \`x-api-key\` header or session cookie | MCP clients — auto-generated tools from OpenAPI spec, stateless Streamable HTTP transport |
-| REST/OpenAPI | \`GET/POST/... /api/{path}\` | \`x-api-key\` header or session cookie | Standard REST; Scalar docs at \`GET /api\`, spec at \`GET /api/spec.json\` |
-| oRPC RPC | \`POST /api/rpc/{procedure}\` | \`x-api-key\` header or session cookie | Typed JSON-RPC for all API procedures |
-| Plugin RPC | \`POST /api/rpc/{plugin}/{procedure}\` | \`x-api-key\` header or session cookie | Per-plugin RPC (e.g. \`/api/rpc/auth/getSession\`) |
-| MCP discovery | \`GET /.well-known/mcp.json\` | None | JSON descriptor with server name, endpoint, and auth scheme |
-
-### Authentication for agents
-
-Every surface requires a session or API key — anonymous requests get \`401\` (including MCP \`tools/list\`).
-
-1. Sign in with your NEAR wallet (SIWN) at the website — or run \`bos login\` from a machine with a browser.
-2. Navigate to **Settings → API Keys** at \`/settings/api-keys\`.
-3. Create a new key — the full secret (\`api_...\`) is shown once. Copy it immediately.
-4. Pass it on every request: \`x-api-key: api_your_key_here\`
-
-### Architecture note: remotes are code bundles
-
-Remotes in \`bos.app.ts\` are **not hosted APIs** — they are code bundles loaded via Module Federation at runtime. The UI, API, auth, and plugins all run in the same host process. There is no remote server to call; everything is loaded in-process through Module Federation and \`every-plugin\`.`);
-
-  parts.push(`## Troubleshooting
-
-**Process won't start:**
-\`\`\`bash
-bos kill        # Kill all tracked processes
-pnpm install    # Ensure dependencies
-pnpm run dev    # Restart
-\`\`\`
-
-**Docker commands hang instead of failing:** the daemon is down (it hangs, not fails — a slow API call masks it). Start Docker Desktop and retry; probe with a short timeout, don't extend the timeout hoping it completes.
-
-**Module Federation errors:**
-- Check \`bos.app.ts\` URLs are accessible
-- Verify shared dependency versions match in package.json
-- Clear browser cache
-
-**Database issues:**
-\`\`\`bash
-pnpm run db:push   # Push schema changes
-pnpm run db:studio # Open Drizzle Studio
-\`\`\`
-
-## Environment
-
-**Required files:**
-- \`.env\` — Secrets (see \`.env.example\`)
-- \`bos.app.ts\` — Runtime configuration (committed)`);
-
-  return `${parts.join("\n\n")}\n`;
+Run \`/setup-matt-pocock-skills\` once before first use. Tracker and triage conventions live in \`docs/agents/\`.
+`;
 }
 
-export function buildChildAgentsMd(
-  skillsBlock: string,
-  opts: {
-    overrides: OverrideSection[];
-    plugins?: string[];
-  },
-): string {
-  return `${skillsBlock}\n\n${buildChildAgentsInstructions(opts)}`;
+export function buildChildAgentsMd(skillsBlock: string): string {
+  return `${skillsBlock}\n\n${buildChildAgentsInstructions()}`;
 }
 
-export async function personalizeAgentsMd(
-  destination: string,
-  opts: {
-    overrides: OverrideSection[];
-    plugins?: string[];
-  },
-): Promise<void> {
+export async function personalizeAgentsMd(destination: string): Promise<void> {
   const agentsMdPath = join(destination, "AGENTS.md");
   if (!existsSync(agentsMdPath)) return;
 
@@ -1943,8 +1689,7 @@ export async function personalizeAgentsMd(
   const skillsBlock = extractSkillsBlock(content);
   if (!skillsBlock) return;
 
-  const childContent = buildChildAgentsMd(skillsBlock, opts);
-  writeFileSync(agentsMdPath, childContent);
+  writeFileSync(agentsMdPath, buildChildAgentsMd(skillsBlock));
 }
 
 function generateGitignore(): string {
@@ -1952,6 +1697,7 @@ function generateGitignore(): string {
 dist/
 .env
 .bos/
+.scratch/
 *.gen.ts
 *.gen.tsx
 ui-types.gen/
@@ -1963,7 +1709,7 @@ const WORKFLOW_SKILLS_NOTE = `
 
 ## Workflow skills
 
-This repo ships agent workflow skills in \`.agents/skills/\` — the ordered development flow (grill → spec → tickets → implement/tdd → code-review). Start with \`/everything-dev-app\` to orient and pick the right next step. See \`AGENTS.md\` → Workflow Skills.
+${WORKFLOW_SKILLS_SUMMARY} Start with \`/everything-dev-app\` to orient and pick the right next step. See \`AGENTS.md\` → Workflow Skills.
 `;
 
 export function buildChildLlmsTxt(title: string): string {
@@ -2007,14 +1753,15 @@ The \`x-api-key\` header works for \`/api/*\` (REST), \`/api/rpc/*\` (oRPC), and
 
 ## Source
 
-- [Repository](${frameworkRepoUrl()}): Clone and read \`AGENTS.md\` for full development instructions, TanStack Intent skills, and workflow guidance.
+- \`AGENTS.md\` at this app's repo root: the operational contract for agents working in the repo — invariants, quick commands, and the workflow-skills list.
+- \`.agents/skills/\` in the repo: workflow skills — start with \`everything-dev-app\`.
 `;
 }
 
 export function buildChildSkillMd(title: string, repository: string): string {
   const repoLink = repository
-    ? `- [Repository](${repository}): Clone and read \`AGENTS.md\` for full development instructions.`
-    : `- Clone the repository and read \`AGENTS.md\` for full development instructions.`;
+    ? `- [Repository](${repository}): clone it and read \`AGENTS.md\` at the repo root — the operational contract for working in the repo. Workflow skills live in \`.agents/skills/\` (start with \`everything-dev-app\`).`
+    : `- Clone the repository and read \`AGENTS.md\` at the repo root — the operational contract for working in the repo. Workflow skills live in \`.agents/skills/\` (start with \`everything-dev-app\`).`;
 
   return `# ${title} skill
 
@@ -2073,7 +1820,7 @@ API keys, troubleshooting refusals).
 
 ### Read AGENTS.md first
 
-After cloning, read **\`AGENTS.md\`** at the repo root. It contains operational guidance, TanStack Intent skills, and workflow instructions.
+After cloning, read **\`AGENTS.md\`** at the repo root — the operational contract for this repo (invariants, quick commands, workflow skills). Start with \`everything-dev-app\` in \`.agents/skills/\`.
 
 ### Workflow skills
 

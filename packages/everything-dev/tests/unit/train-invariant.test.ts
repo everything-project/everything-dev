@@ -10,6 +10,7 @@ import {
   imageLeg,
   npmLeg,
   pointerLeg,
+  readPointerDigest,
   registryManifestUrl,
   slotLeg,
   UNHEALTHY_WATCH_OUTCOMES,
@@ -306,5 +307,33 @@ describe("train invariant — adoption leg (#1465)", () => {
         "g",
       ),
     ).rejects.toThrow("configDigest");
+  });
+});
+
+describe("train invariant — pointer audit reader", () => {
+  it("reads configDigest off the discovery index", async () => {
+    expect(
+      await readPointerDigest(
+        fastkvFetch({ [`index/a/g.json`]: JSON.stringify({ configDigest: "ptr-digest" }) }),
+        "a",
+        "g",
+      ),
+    ).toBe("ptr-digest");
+  });
+
+  it("reads none when the index is absent or carries no digest", async () => {
+    expect(await readPointerDigest(fastkvFetch({}), "a", "g")).toBe("none");
+    expect(
+      await readPointerDigest(
+        fastkvFetch({ [`index/a/g.json`]: JSON.stringify({ account: "a" }) }),
+        "a",
+        "g",
+      ),
+    ).toBe("none");
+  });
+
+  it("fails loud on transport-level failures", async () => {
+    const failing = (async () => json({}, 503)) as typeof fetch;
+    await expect(readPointerDigest(failing, "a", "g")).rejects.toThrow("503");
   });
 });

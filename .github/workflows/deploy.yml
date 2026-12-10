@@ -8,7 +8,8 @@
 #   at last) → image (version tags release-conditional) → bos deploy
 #   (preflight → build → upload → config + platform-manifest publish → smoke
 #   → Railway → promote probe) → post-train invariant → adoption →
-#   skill-drift dispatch.
+#   skill-drift dispatch, plus a pointer audit on every failed or cancelled
+#   deploy (a dead train must not leave an unverified publish live silently).
 #
 # Recovery is re-dispatch from HEAD — every leg is idempotent (npm staging is
 # registry-idempotent, image tags are content-addressed, the config publish
@@ -272,12 +273,18 @@ jobs:
   image:
     name: Build and push runtime image
     needs: [gate, owed, npm]
+    # A release leg builds the image when the npm leg succeeded OR npm was
+    # not owed (manifest-owed-only releases — e.g. the re-dispatch after a
+    # post-npm failure). Gating on `release != 'true'` instead of
+    # `npm-owed != 'true'` made that state skip the image, the deploy, and
+    # every downstream leg while the run stayed green: the release stranded
+    # until a fresh changeset made npm owed again.
     if: >-
       !cancelled() &&
       needs.gate.outputs.deploy == 'true' &&
       needs.owed.result == 'success' &&
-      ((needs.owed.outputs.release != 'true' && needs.npm.result == 'skipped') ||
-       needs.npm.result == 'success')
+      (needs.npm.result == 'success' ||
+       (needs.npm.result == 'skipped' && needs.owed.outputs.npm-owed != 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -407,14 +414,17 @@ jobs:
   deploy:
     name: Deploy Production
     needs: [gate, owed, npm, image]
+    # Mirrors the image job's condition — see the comment there.
     if: >-
       !cancelled() &&
       needs.gate.outputs.deploy == 'true' &&
       needs.image.result == 'success' &&
-      ((needs.owed.outputs.release != 'true' && needs.npm.result == 'skipped') ||
-       needs.npm.result == 'success')
+      (needs.npm.result == 'success' ||
+       (needs.npm.result == 'skipped' && needs.owed.outputs.npm-owed != 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    outputs:
+      pre-pointer-digest: ${{ steps.pointer.outputs.digest }}
     # Secrets and deployment inputs live on the step that consumes them —
     # not at job level, where every step (including third-party actions')
     # would see them.
@@ -464,6 +474,16 @@ jobs:
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
+      # Baseline for the pointer-audit job: the discovery index's configDigest
+      # is the quantity the serving host adopts, so an unchanged digest after a
+      # failed or cancelled deploy proves this run moved nothing live.
+      # Read-only; a failed read degrades to an empty digest and the audit
+      # reports the state as unproven instead of inventing one.
+      - name: Record the pre-deploy pointer digest
+        id: pointer
+        continue-on-error: true
+        run: node scripts/train-invariant.mjs --pointer-digest >> "$GITHUB_OUTPUT"
+
       - name: Deploy (preflight → build → upload → publish → smoke → Railway pin)
         timeout-minutes: 55
         env:
@@ -509,6 +529,43 @@ jobs:
         with:
           name: image-smoke-artifacts
           path: .bos/logs/**
+
+  # Post-failure pointer audit: the train's only live mutation — the config
+  # publish — happens inside the deploy job, and the smoke-failure rollback
+  # runs in that same command. A deploy that dies between publish and verdict
+  # (cancel, timeout, failed rollback) can strand a config the gate never
+  # verified while every downstream leg is skipped. This job runs on a failed
+  # or cancelled deploy and compares the live discovery-index configDigest to
+  # the pre-deploy baseline: unchanged proves this run moved nothing; changed
+  # fails loud with the recovery path. (A merely skipped deploy provably never
+  # reached its writer, so it needs no audit.) It never rolls back on its own:
+  # a train that died mid-promote may be mostly complete, and reverting the
+  # pointer under an already-repointed Railway would manufacture the very
+  # mixed-generation skew this audit guards against.
+  pointer-audit:
+    name: Pointer audit (did the dead train move the live config?)
+    needs: [gate, deploy]
+    if: >-
+      always() &&
+      needs.gate.outputs.deploy == 'true' &&
+      (needs.deploy.result == 'failure' || needs.deploy.result == 'cancelled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node 24)
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Setup Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "24"
+
+      - name: Compare the live pointer to the pre-deploy baseline
+        env:
+          PRE_DIGEST: ${{ needs.deploy.outputs.pre-pointer-digest }}
+        run: node scripts/train-invariant.mjs --pointer-audit --expect "$PRE_DIGEST"
 
   # Post-train invariant (#575): on a release leg, npm's dist-tag, the FastKV
   # pointer, the versioned slot's digest readback, and the image version tag's
@@ -558,7 +615,6 @@ jobs:
   # is healthy (clean/swapped), within a budget covering the watch's
   # 5-minute adopt backoff cap with margin. A swap-failed/hostile outcome
   # past the budget fails the workflow loud. Skippable only explicitly:
-  # set the BOS_SKIP_ADOPTION_VERIFY repository variable to 1 — the skip is
   # announced as a workflow warning.
   adoption:
     name: Post-deploy adoption (host adopted the published pointer)
@@ -580,8 +636,6 @@ jobs:
           node-version: "24"
 
       - name: Verify the deployed host adopted the published pointer
-        env:
-          BOS_SKIP_ADOPTION_VERIFY: ${{ vars.BOS_SKIP_ADOPTION_VERIFY }}
         run: node scripts/train-invariant.mjs --adoption-only
 
   # Version bumps structurally outdate the skills' library_version markers,

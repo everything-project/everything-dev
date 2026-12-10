@@ -72,12 +72,26 @@ You don't need to wait for CI/CD to see changes in production. Publish your own 
 
 **Step-by-step:**
 
-1. Install near-cli-rs (v0.23.5) — only needed for account creation; `bos publish` signs transactions in-process via near-kit
-2. Create a NEAR account via near-cli-rs (testnet or mainnet; named accounts can own subaccounts, implicit hex accounts cannot)
+1. Install near-cli-rs (v0.23.5) — only needed for account creation; `bos publish` signs transactions in-process via near-kit:
+   ```bash
+   curl --proto '=https' --tlsv1.2 -LsSf https://github.com/near/near-cli-rs/releases/download/v0.23.5/near-cli-rs-installer.sh | sh
+   ```
+2. Create a NEAR account (testnet or mainnet; named accounts can own subaccounts, implicit hex accounts cannot):
+   ```bash
+   near account create-account fund-my-account <your-account>.testnet use-faucet network-config testnet
+   ```
 3. `bos login` — one browser approval installs the session, the scoped deploy key, and the publish key the publish path signs with (a function-call key restricted to `__fastdata_kv`, allowance-capped, exported to the near-cli-rs keystore). Headless machines: `bos login --key` mints the same publish key without a browser — set `NEAR_PRIVATE_KEY` only where the keystore isn't readable (CI). `bos logout` revokes the session and removes the exported key.
 4. Update `bos.config.json`: set `account` to your NEAR account, add `"extends": "bos://<parent-account>/<parent-gateway>"`, keep `domain` as the parent gateway
 5. `bos publish --deploy` — builds workspaces, writes deterministic bundle URLs, publishes config to FastKV at `bos://<your-account>/<gateway>`
-6. Deploy to Railway (one-click template or `railway up`), set `BOS_ACCOUNT`, `BOS_GATEWAY` (same as parent), `BETTER_AUTH_SECRET` — the host fetches your config from FastKV and serves live
+6. Deploy to Railway (one-click [template](https://railway.com/deploy/everything-dev-template?referralCode=MuB_vg&utm_medium=integration&utm_source=template&utm_campaign=generic) or `railway up`), set `BOS_ACCOUNT`, `BOS_GATEWAY` (same as parent), `BETTER_AUTH_SECRET` — the host fetches your config from FastKV and serves live
+
+**Railway variables** (the template deploys the everything.dev Docker image):
+
+| Variable | Description | Example |
+|----------|-------------|---------|
+| `BOS_ACCOUNT` | The NEAR account that owns this app's published configuration on-chain | `myapp.near` |
+| `BOS_GATEWAY` | The core domain where this app is served | `myapp.com` |
+| `BETTER_AUTH_SECRET` | Secret for session encryption — generate with `openssl rand -base64 32` | (random) |
 
 After that one-time setup, `bos deploy` (with `RAILWAY_TOKEN` + `ci.railway.service`) redeploys the service on every publish — a child runtime needs no image digest; `railway redeploy --from-source` reloads the universal image against the freshly published config.
 

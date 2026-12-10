@@ -256,7 +256,7 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
           ssr: compositionHealth,
           snapshot: {
             ...snapshotBoot,
-            ...(watchLedger.consecutiveFailures > 0 ? { adopt: watchLedger } : {}),
+            ...(watchLedger.failureStreak > 0 ? { adopt: watchLedger } : {}),
           },
           ...(serving.restartRequired?.length
             ? {
@@ -295,6 +295,7 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
           const coordinator = yield* Effect.serviceOption(SnapshotCoordinator);
           const lastOutcome = Option.isSome(watch) ? watch.value.lastOutcome : undefined;
           const adoptLedger = Option.isSome(watch) ? watch.value.adoptLedger : undefined;
+          const lastReplacement = Option.isSome(watch) ? watch.value.lastReplacement : undefined;
           const pendingRestart = Option.isSome(coordinator)
             ? yield* coordinator.value.pendingRestart
             : [];
@@ -330,14 +331,23 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
               ? {
                   watch: {
                     lastOutcome,
-                    ...(adoptLedger && adoptLedger.consecutiveFailures > 0
+                    ...(adoptLedger && adoptLedger.failureStreak > 0
                       ? {
-                          consecutiveFailures: adoptLedger.consecutiveFailures,
-                          lastFailureAt: adoptLedger.lastFailureAt,
-                          lastFailureOutcome: adoptLedger.lastFailureOutcome,
-                          lastFailureMessage: adoptLedger.lastFailureMessage,
+                          adopt: {
+                            failureStreak: adoptLedger.failureStreak,
+                            ...(adoptLedger.streakDigest
+                              ? { digest: adoptLedger.streakDigest }
+                              : {}),
+                            ...(adoptLedger.streakSince !== undefined
+                              ? { streakSince: adoptLedger.streakSince }
+                              : {}),
+                            ...(adoptLedger.lastFailure
+                              ? { lastFailure: adoptLedger.lastFailure }
+                              : {}),
+                          },
                         }
                       : {}),
+                    ...(lastReplacement ? { lastReplacement } : {}),
                   },
                 }
               : {}),
@@ -536,6 +546,7 @@ export const runServer = (input: ServerInput): ServerHandle => {
     Layer.provide(CoordinatorLive),
     Layer.provide(SnapshotLive),
     Layer.provide(ConfigLive),
+    Layer.provide(InstanceReplacement.layer),
   );
   const ReconcilerLive = SnapshotReconciler.layer(watchIntervalMs()).pipe(
     Layer.provide(CoordinatorLive),
