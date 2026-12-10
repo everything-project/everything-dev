@@ -38,3 +38,32 @@ export declare function imageLeg(
   tag: string,
   expectedDigest: string,
 ): Promise<InvariantLegResult>;
+
+export declare function fastkvUrlForKey(account: string, key: string): string;
+
+export declare function adoptionVersionUrl(gateway: string): string;
+
+export declare const UNHEALTHY_WATCH_OUTCOMES: string[];
+
+export declare function evaluateAdoptionVersion(
+  version: unknown,
+  expectedDigest: string,
+): { state: "adopted" | "pending" | "unhealthy"; reason: string };
+
+export declare function adoptionLeg(
+  fetchImpl: typeof fetch,
+  gateway: string,
+  expectedDigest: string,
+  options?: {
+    budgetMs?: number;
+    intervalMs?: number;
+    now?: () => number;
+    sleep?: (ms: number) => Promise<void>;
+  },
+): Promise<InvariantLegResult & { samples?: number }>;
+
+export declare function adoptionExpectedDigest(
+  fetchImpl: typeof fetch,
+  account: string,
+  gateway: string,
+): Promise<string>;

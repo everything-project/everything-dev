@@ -256,7 +256,7 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
           ssr: compositionHealth,
           snapshot: {
             ...snapshotBoot,
-            ...(watchLedger.consecutiveFailures > 0 ? { adopt: watchLedger } : {}),
+            ...(watchLedger.failureStreak > 0 ? { adopt: watchLedger } : {}),
           },
           ...(serving.restartRequired?.length
             ? {
@@ -294,6 +294,7 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
           const watch = yield* Effect.serviceOption(SnapshotWatch);
           const coordinator = yield* Effect.serviceOption(SnapshotCoordinator);
           const lastOutcome = Option.isSome(watch) ? watch.value.lastOutcome : undefined;
+          const adoptLedger = Option.isSome(watch) ? watch.value.adoptLedger : undefined;
           const pendingRestart = Option.isSome(coordinator)
             ? yield* coordinator.value.pendingRestart
             : [];
@@ -325,7 +326,26 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
                   },
                 }
               : {}),
-            ...(lastOutcome !== undefined ? { watch: { lastOutcome } } : {}),
+            ...(lastOutcome !== undefined
+              ? {
+                  watch: {
+                    lastOutcome,
+                    ...(adoptLedger && adoptLedger.failureStreak > 0
+                      ? {
+                          adopt: {
+                            failureStreak: adoptLedger.failureStreak,
+                            ...(adoptLedger.streakDigest
+                              ? { digest: adoptLedger.streakDigest }
+                              : {}),
+                            ...(adoptLedger.lastFailure
+                              ? { lastFailure: adoptLedger.lastFailure }
+                              : {}),
+                          },
+                        }
+                      : {}),
+                  },
+                }
+              : {}),
           };
         }),
       );

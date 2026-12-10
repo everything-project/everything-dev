@@ -105,6 +105,46 @@ describe("evaluateRotationSample", () => {
     });
     expect(verdict.verified).toBe(false);
   });
+
+  it("rejects a fresh process whose watch is failing to converge (#1465)", () => {
+    const before = sample({ bootId: "boot-1" });
+    for (const outcome of ["swap-failed", "held", "pointer-unreachable"]) {
+      const verdict = evaluateRotationSample({
+        before,
+        after: sample({ bootId: "boot-2", watchLastOutcome: outcome }),
+        expectedPointerDigest: EXPECTED,
+      });
+      expect(verdict.verified).toBe(false);
+      expect(verdict.reason).toContain(outcome);
+    }
+  });
+
+  it("names the failing watch when the host has not adopted the pointer", () => {
+    const verdict = evaluateRotationSample({
+      before: sample({ bootId: "boot-1" }),
+      after: sample({
+        bootId: "boot-1",
+        pointerDigest: "ptr-digest-old",
+        watchLastOutcome: "swap-failed",
+      }),
+      expectedPointerDigest: EXPECTED,
+    });
+    expect(verdict.verified).toBe(false);
+    expect(verdict.reason).toContain("has not adopted");
+    expect(verdict.reason).toContain("swap-failed");
+  });
+
+  it("accepts a fresh process whose watch reports clean or swapped", () => {
+    const before = sample({ bootId: "boot-1" });
+    for (const outcome of [undefined, "clean", "swapped"]) {
+      const verdict = evaluateRotationSample({
+        before,
+        after: sample({ bootId: "boot-2", watchLastOutcome: outcome }),
+        expectedPointerDigest: EXPECTED,
+      });
+      expect(verdict.verified).toBe(true);
+    }
+  });
 });
 
 describe("sampleRuntimeState", () => {
@@ -121,6 +161,21 @@ describe("sampleRuntimeState", () => {
     expect(sampleAt.deploymentDigest).toBe("d1");
     expect(sampleAt.status).toBe("ready");
     expect(sampleAt.processStartAt).toBe(NOW - 42_000);
+    expect(sampleAt.watchLastOutcome).toBeUndefined();
+  });
+
+  it("maps watch.lastOutcome from the version payload (#1465)", async () => {
+    const sampleAt = await sampleRuntimeState("https://a.test/", {
+      fetchImpl: fetchJsonStub({
+        "/.well-known/version": {
+          pointerDigest: "p1",
+          watch: { lastOutcome: "swap-failed", adopt: { failureStreak: 480 } },
+        },
+        "/health": { status: "ready", uptime: 42 },
+      }),
+      now: () => NOW,
+    });
+    expect(sampleAt.watchLastOutcome).toBe("swap-failed");
   });
 
   it("is unreachable when the version endpoint fails", async () => {

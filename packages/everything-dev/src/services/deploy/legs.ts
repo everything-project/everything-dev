@@ -5,6 +5,7 @@ import type { DeployLegOutcome } from "../../contract";
 import { colors, icons } from "../../utils/theme";
 import { ManifestTagSchema } from "../platform/manifest-schema";
 import { readManifestTag } from "../registry/pointer";
+import { ADOPTION_VERIFY_BUDGET_MS, waitForAdoption } from "./adoption-verify";
 import { isUiOnlyDiff, type PublishedDiff } from "./changed-slots";
 import {
   buildAndPushImage,
@@ -37,6 +38,7 @@ export interface DeployLegs {
   image?: DeployLegOutcome;
   smoke?: DeployLegOutcome;
   railway?: DeployLegOutcome;
+  adoption?: DeployLegOutcome;
 }
 
 /**
@@ -57,10 +59,9 @@ export function resolveRuntimeTier(input: {
   return input.imageEnv || input.hasDockerfile ? "root" : "child";
 }
 
-/** The child image pin (ADR 0034): `ref:v<version>` from the resolved
- * platform release manifest, with the tag's digest resolved from the
- * registry. The Railway service source repoints to the ref and the smoke
- * gate boots the digest. */
+/** The child image pin (ADR 0034): `ref:v<version>` from the resolved release
+ * manifest; the registry resolves the tag's digest — Railway repoints to the
+ * ref and the smoke gate boots it. */
 export interface ChildImagePin {
   image: string;
   tag: string;
@@ -364,6 +365,7 @@ export interface PostPublishLegsDeps {
   rollbackToPreviousSnapshot: typeof rollbackToPreviousSnapshot;
   sampleRuntimeState: typeof sampleRuntimeState;
   waitForPromotion: typeof waitForPromotion;
+  waitForAdoption: typeof waitForAdoption;
   waitForRailwayDeployment?: typeof waitForRailwayDeployment;
 }
 
@@ -377,6 +379,7 @@ export const realPostPublishLegsDeps: PostPublishLegsDeps = {
   rollbackToPreviousSnapshot,
   sampleRuntimeState,
   waitForPromotion,
+  waitForAdoption,
   waitForRailwayDeployment,
 };
 
@@ -632,6 +635,10 @@ export async function runPostPublishLegs(
   // project token var is deleted even when empty: the railway CLI reads
   // Some("") as a set token and keeps failing the connect.
   phase("Promote — Railway");
+  const probeBaseUrl =
+    input.probeBaseUrl ??
+    (input.runtimeConfig?.domain ? `https://${input.runtimeConfig.domain}` : undefined);
+  let promotionVerified = false;
   const workspaceToken = process.env.RAILWAY_API_TOKEN;
   if (workspaceToken) {
     const projectToken = process.env.RAILWAY_TOKEN;
@@ -688,9 +695,6 @@ export async function runPostPublishLegs(
           configDir: input.sessionRoot,
         });
       }
-      const probeBaseUrl =
-        input.probeBaseUrl ??
-        (input.runtimeConfig?.domain ? `https://${input.runtimeConfig.domain}` : undefined);
       let before: RuntimeStateSample | undefined;
       if (probeBaseUrl && input.publishedPointerDigest) {
         try {
@@ -732,6 +736,7 @@ export async function runPostPublishLegs(
             ),
           );
         }
+        promotionVerified = true;
         const poll = await deps.waitForPromotion({
           baseUrl: probeBaseUrl,
           expectedPointerDigest: input.publishedPointerDigest,
@@ -791,5 +796,75 @@ export async function runPostPublishLegs(
     }
   }
 
+  legs.adoption = await runAdoptionLeg(input, deps, { probeBaseUrl, promotionVerified });
+  if (legs.adoption.status === "failed") {
+    return {
+      legs,
+      image,
+      imageDigest,
+      service,
+      failure: `Config published but ${legs.adoption.detail}`,
+    };
+  }
+
   return { image, imageDigest, service, legs };
 }
+
+/** The adoption leg (#1465) — published is not deployed until a host adopts it. */
+const runAdoptionLeg = async (
+  input: PostPublishLegsInput,
+  deps: PostPublishLegsDeps,
+  context: { probeBaseUrl?: string; promotionVerified: boolean },
+): Promise<DeployLegOutcome> => {
+  if (process.env.BOS_SKIP_ADOPTION_VERIFY === "1") {
+    return {
+      status: "skipped",
+      detail: "BOS_SKIP_ADOPTION_VERIFY=1 — adoption verification opted out explicitly",
+    };
+  }
+  if (context.promotionVerified) {
+    return {
+      status: "skipped",
+      detail: "the rotation probe verified this promotion (fresh process + healthy watch)",
+    };
+  }
+  if (!input.publishedPointerDigest) {
+    return { status: "skipped", detail: "no published pointer digest — nothing to verify" };
+  }
+  if (!context.probeBaseUrl) {
+    return {
+      status: "skipped",
+      detail: "no domain to poll — the authored config names no domain and no probe base URL",
+    };
+  }
+  const poll = await deps.waitForAdoption({
+    baseUrl: context.probeBaseUrl,
+    expectedPointerDigest: input.publishedPointerDigest,
+    budgetMs: ADOPTION_VERIFY_BUDGET_MS,
+  });
+  if (poll.adopted) {
+    return { status: "ok", detail: `${poll.reason} (${poll.samples} samples)` };
+  }
+  if (poll.neverReachable) {
+    console.log();
+    console.log(
+      colors.yellow(
+        `  Adoption unverifiable: no serving runtime answered ${context.probeBaseUrl} — ` +
+          "nothing is serving the domain, so no adoption could be observed",
+      ),
+    );
+    return {
+      status: "skipped",
+      detail: `no serving runtime answered ${context.probeBaseUrl} — adoption unverifiable`,
+    };
+  }
+  const detail =
+    `adoption failed — ${poll.reason} (${poll.samples} samples over ` +
+    `${ADOPTION_VERIFY_BUDGET_MS / 60_000}m against ${context.probeBaseUrl}). The published config ` +
+    `stays live while the host serves the previous generation — a mixed generation. ` +
+    `Read watch.lastOutcome and the host log; restart the service to re-adopt the boot generation, ` +
+    `or roll back with bos rollback.`;
+  console.log();
+  console.log(colors.yellow(`  ${detail}`));
+  return { status: "failed", detail };
+};
