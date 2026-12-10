@@ -154,11 +154,6 @@ export class HostModuleInvalid extends Data.TaggedError("HostModuleInvalid")<Rec
   }
 }
 
-/** The pinned host bundle was built by a framework generation this image
- * does not run — evaluating its bytes would crash-loop inside Module
- * Federation (the rc.46-image/rc.48-pins incident). Structured so callers
- * can branch on the class and render both versions; rides the boot error
- * channel as an `OrchestratorError` cause. */
 export class HostReleaseSkew extends Data.TaggedError("HostReleaseSkew")<{
   readonly bundleBuildVersion: string;
   readonly imageFrameworkVersion: string;
