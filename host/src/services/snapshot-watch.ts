@@ -120,6 +120,9 @@ export interface WatchTickDeps {
   verifyEntries: (config: RuntimeConfig) => Promise<void>;
   recordPointer: (published: BosConfig) => Effect.Effect<void>;
   lastSeen: string | undefined;
+  /** Whether this failure deserves the full error log — the layer dedupes
+   * against the adopt ledger so an identical repeat failure logs short. */
+  logFailure?: (failure: TickFailure) => boolean;
 }
 
 /**
@@ -179,10 +182,13 @@ export const runWatchTick = (
           onFailure: (cause) => {
             const message = describeCauseChain(cause);
             failure = { digest, message };
-            logger.error(
-              `[SnapshotWatch] adopt failed for ${digest} — retrying next tick:`,
-              message,
-            );
+            const repeat = deps.logFailure !== undefined && !deps.logFailure({ digest, message });
+            if (!repeat) {
+              logger.error(
+                `[SnapshotWatch] adopt failed for ${digest} — retrying next tick:`,
+                message,
+              );
+            }
             return undefined;
           },
         }),
@@ -407,6 +413,12 @@ export class SnapshotWatch extends Context.Service<
             recordPointer: (published) =>
               snapshot.recordPointer(published as unknown as Record<string, unknown>),
             lastSeen,
+            logFailure: (failure) =>
+              !(
+                adoptLedger.consecutiveFailures > 0 &&
+                adoptLedger.lastFailureDigest === failure.digest &&
+                adoptLedger.lastFailureMessage === failure.message
+              ),
           });
           lastSeen = result.lastSeen;
           lastOutcome = result.outcome;
@@ -468,13 +480,13 @@ export class SnapshotWatch extends Context.Service<
                 yield* Effect.sleep(adoptBackoffMs(intervalMs, consecutiveAdoptFailures));
               }
               firstTick = false;
-              const { outcome } = yield* tick;
+              const { outcome, failure } = yield* tick;
               if (outcome === "swap-failed") {
                 consecutiveAdoptFailures += 1;
                 if (consecutiveAdoptFailures > 1) {
                   const nextDelayS = adoptBackoffMs(intervalMs, consecutiveAdoptFailures) / 1000;
                   logger.warn(
-                    `[SnapshotWatch] adopt still failing — next attempt in ${nextDelayS}s`,
+                    `[SnapshotWatch] adopt still failing for ${failure?.digest ?? "…"} — next attempt in ${nextDelayS}s`,
                   );
                 }
               } else {

@@ -154,6 +154,33 @@ export class HostModuleInvalid extends Data.TaggedError("HostModuleInvalid")<Rec
   }
 }
 
+/** The pinned host bundle was built by a framework generation this image
+ * does not run — evaluating its bytes would crash-loop inside Module
+ * Federation (the rc.46-image/rc.48-pins incident). Structured so callers
+ * can branch on the class and render both versions; rides the boot error
+ * channel as an `OrchestratorError` cause. */
+export class HostReleaseSkew extends Data.TaggedError("HostReleaseSkew")<{
+  readonly bundleBuildVersion: string;
+  readonly imageFrameworkVersion: string;
+  readonly manifestUrl: string;
+}> {
+  override get message() {
+    return (
+      `the published host bundle was built by ${this.bundleBuildVersion} but this image runs ` +
+      `${this.imageFrameworkVersion} — restarts cannot load foreign host bytes`
+    );
+  }
+
+  get remediation() {
+    return (
+      `  pin:   ${this.manifestUrl}\n` +
+      `  fix:   complete the deploy train — move the service image to ${this.bundleBuildVersion} ` +
+      `(bos deploy repoints it), then restart; config-only publishes skip the smoke gate ` +
+      `that keeps these coupled`
+    );
+  }
+}
+
 /** The load-failure marker the shared-singleton resolver throws with — its
  * bare package error hides the drift story (#874), so the two plane
  * identities and the remediation ride the same failure detail. */
@@ -275,16 +302,16 @@ export const spawnRemoteHost = (
           imageManifest?.frameworkVersion &&
           buildVersion !== imageManifest.frameworkVersion
         ) {
+          const skew = new HostReleaseSkew({
+            bundleBuildVersion: buildVersion,
+            imageFrameworkVersion: imageManifest.frameworkVersion,
+            manifestUrl,
+          });
           return Effect.fail(
             new OrchestratorError({
               operation: "host release skew",
-              detail:
-                `the published host bundle was built by ${buildVersion} but this image runs ` +
-                `${imageManifest.frameworkVersion} — restarts cannot load foreign host bytes\n` +
-                `  pin:   ${manifestUrl}\n` +
-                `  fix:   complete the deploy train — move the service image to ${buildVersion} ` +
-                `(bos deploy repoints it), then restart; config-only publishes skip the smoke gate ` +
-                `that keeps these coupled`,
+              detail: `${skew.message}\n${skew.remediation}`,
+              cause: skew,
             }),
           );
         }
