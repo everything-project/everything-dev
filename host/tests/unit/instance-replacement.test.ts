@@ -15,7 +15,11 @@ describe("InstanceReplacement — the default actuator", () => {
       }).pipe(Effect.provide(InstanceReplacement.layer)),
     );
 
-    await Effect.runPromise(replacement.replace(["ui", "api"]));
+    await Effect.runPromise(
+      replacement.replace(
+        "the published generation moved app.api and backends cannot reload in-process",
+      ),
+    );
 
     expect(kill).toHaveBeenCalledTimes(1);
     expect(kill).toHaveBeenCalledWith(process.pid, "SIGTERM");

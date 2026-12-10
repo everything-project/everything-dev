@@ -15,17 +15,17 @@ import { logger } from "../utils/logger";
 export class InstanceReplacement extends Context.Service<
   InstanceReplacement,
   {
-    /** Commit the replacement of this instance for the held generation. */
-    readonly replace: (held: readonly string[]) => Effect.Effect<void>;
+    /** Commit the replacement of this instance, with the operator-facing reason. */
+    readonly replace: (reason: string) => Effect.Effect<void>;
   }
 >()("host/InstanceReplacement") {
   static readonly layer = Layer.succeed(
     InstanceReplacement,
     InstanceReplacement.of({
-      replace: (held) =>
+      replace: (reason) =>
         Effect.sync(() => {
           logger.warn(
-            `[InstanceReplacement] replacing the instance — the published generation moved ${held.join(", ")} and backends cannot reload in-process; terminating so the supervisor's replacement boots it whole`,
+            `[InstanceReplacement] replacing the instance — ${reason}; terminating so the supervisor's replacement boots it whole`,
           );
           process.kill(process.pid, "SIGTERM");
         }),
