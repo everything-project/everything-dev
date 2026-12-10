@@ -1,18 +1,10 @@
 #!/usr/bin/env node
 /**
- * The spawn-loop probe (#1441): an agent-only pass over the front door from
- * a clean machine — spawn (`bos init`), compose (`bos plugin add`), gate
- * (`bos check`), serve (`bos dev` → time-to-URL) — with the deploy train's
- * duration as the publish-leg reference. Clean machine = this process's
- * assumptions: no repo checkout needed beyond this script, no pnpm store,
- * no NEAR account (local dev needs none).
- *
- * Outputs:
- *   --summary <file>   markdown table appended (CI: $GITHUB_STEP_SUMMARY)
- *   --json <file>      the machine result (legs, timings, environment)
- *   --friction <file>  written on failure — the issue body for the workflow
- *
- * Exit 1 when any leg fails. The publish reference never fails the run.
+ * The spawn-loop probe (#1441): an agent-only pass over the front door from a
+ * clean machine — install the published CLI, spawn (`bos init`), compose
+ * (`bos plugin add`), gate (`bos check`), serve (`bos dev` → time-to-URL) —
+ * scheduled by .github/workflows/spawn-loop.yml; failed legs file issues.
+ * Outputs --summary/--json/--friction; exits 1 when any leg fails.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
