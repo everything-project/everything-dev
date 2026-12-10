@@ -147,6 +147,19 @@ bos status
 
 Output includes installed vs latest versions for each workspace package, whether the parent extends reference is reachable, whether `.env` exists, and when the last sync ran. No flags.
 
+### `bos info <domain>`
+
+Tenant health for a *deployed* runtime — the published FastKV pointer (account, gateway, pointer digest, release) beside what the gateway actually serves at `/.well-known/version` (deployment digest, framework/image generation, bootId + startedAt, `restartRequired[]`, `watch.lastOutcome`). One verdict line: `lockstep` (green), `RESTART PENDING` (`restartRequired` non-empty), `ADOPT FAILING` (`watch.lastOutcome: "swap-failed"` — **exit 1**, the restart-crash-loop precursor), or `UNREACHABLE` (exit 0 — read-only probe).
+
+**Flags:** `<domain>` (positional) `--json` (every field, banner suppressed) `--timeout-ms <n>`
+
+```bash
+bos info citynode.app             # verdict table for a deployed tenant
+bos info everything.dev --json    # machine-readable, all fields incl. served pointer digest
+```
+
+→ [`publish-sync`](.) for what a deploy changes per plane; `docs/agents/mixed-generation-ssr.md` for the trigger pair this command surfaces.
+
 ### `bos manifest`
 
 Show the resolved platform release manifest (ADR 0034) — the contract of the framework release this runtime is pinned to.

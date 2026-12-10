@@ -1396,6 +1396,34 @@ export const ComposeExplainResultSchema = z.object({
   error: z.string().optional(),
 });
 
+export const InfoOptionsSchema = z.object({
+  domain: z.string().min(1).describe("A deployed tenant domain (the gateway, e.g. citynode.app)"),
+  json: z.boolean().default(false).describe("Print the report as JSON"),
+  timeoutMs: z.number().default(15_000),
+});
+
+export const InfoResultSchema = z.object({
+  status: z.enum(["lockstep", "restart-pending", "adopt-failing", "unreachable", "error"]),
+  domain: z.string(),
+  account: z.string().nullish(),
+  gateway: z.string().nullish(),
+  release: z.string().nullish(),
+  pointerDigest: z.string().nullish(),
+  deploymentDigest: z.string().nullish(),
+  servedPointerDigest: z.string().nullish(),
+  bootId: z.string().nullish(),
+  startedAt: z.string().nullish(),
+  frameworkVersion: z.string().nullish(),
+  imageRef: z.string().nullish(),
+  imageTags: z.array(z.string()).nullish(),
+  remotes: z.record(z.string(), z.string()).nullish(),
+  restartRequired: z.array(z.string()).nullish(),
+  lastOutcome: z.string().nullish(),
+  note: z.string().nullish(),
+  versionUrl: z.string().nullish(),
+  error: z.string().optional(),
+});
+
 export const InstallOptionsSchema = z.object({
   check: z
     .boolean()
@@ -1503,6 +1531,8 @@ export type ComposeLogOptions = z.infer<typeof ComposeLogOptionsSchema>;
 export type ComposeLogResult = z.infer<typeof ComposeLogResultSchema>;
 export type ComposeExplainOptions = z.infer<typeof ComposeExplainOptionsSchema>;
 export type ComposeExplainResult = z.infer<typeof ComposeExplainResultSchema>;
+export type InfoOptions = z.infer<typeof InfoOptionsSchema>;
+export type InfoResult = z.infer<typeof InfoResultSchema>;
 
 export type InstallDrift = z.infer<typeof InstallDriftSchema>;
 export type InstallResult = z.infer<typeof InstallResultSchema>;
@@ -1823,6 +1853,7 @@ export const commandOptionSchemas = {
   composeStatus: ComposeStatusOptionsSchema,
   composeLog: ComposeLogOptionsSchema,
   composeExplain: ComposeExplainOptionsSchema,
+  info: InfoOptionsSchema,
   manifest: ManifestOptionsSchema,
   verify: VerifyOptionsSchema,
   secretsSet: SecretsSetOptionsSchema,
@@ -1999,6 +2030,17 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/compose/explain" })
     .input(ComposeExplainOptionsSchema)
     .output(ComposeExplainResultSchema),
+  info: oc
+    .route({
+      method: "POST",
+      path: "/info",
+      summary: "Tenant health from the published pointer + /.well-known/version",
+      description:
+        "Resolve a domain to its published FastKV pointer (account, gateway, pointer digest, release), then probe /.well-known/version (boot generation, restartRequired, watch.lastOutcome). Verdict: lockstep | restart-pending | adopt-failing | unreachable. Exit 1 only on adopt-failing — the restart-crash-loop precursor.",
+      tags: ["Deploy"],
+    })
+    .input(InfoOptionsSchema)
+    .output(InfoResultSchema),
   manifest: oc
     .route({ method: "POST", path: "/manifest" })
     .input(ManifestOptionsSchema)
@@ -2331,6 +2373,15 @@ export const cliCommandMeta = {
     interactive: false,
     fields: {
       subject: { positional: true },
+    },
+  },
+  info: {
+    commandPath: ["info"],
+    summary:
+      "Tenant health from the published pointer + /.well-known/version — verdict lockstep / restart pending / adopt failing (exit 1, the restart-crash-loop precursor) / unreachable (exit 0); --json carries every field",
+    interactive: false,
+    fields: {
+      domain: { positional: true },
     },
   },
   manifest: {
