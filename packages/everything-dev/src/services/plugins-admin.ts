@@ -14,6 +14,7 @@ import { formatUnknownError } from "../utils/errors";
 import { saveBosConfig } from "../utils/save-config";
 import { generateCodeArtifacts } from "./codegen/artifacts";
 import { DeployTrainService } from "./deploy/train";
+import { freezeCompositionLock } from "./lockfile/freeze";
 import {
   entryMountsAndSecrets,
   expressChainEntry,
@@ -121,6 +122,22 @@ export class PluginAdminService extends Context.Service<
               }).pipe(
                 Effect.catch((failure) => Effect.succeed(failure)),
                 Effect.map((result) => (result instanceof PluginAdminError ? result : null)),
+              );
+
+            const refreeze = () =>
+              persisted(async () => {
+                const lock = await freezeCompositionLock(root).catch(() => ({
+                  status: "skipped" as const,
+                  reason: "the freeze threw",
+                }));
+                return lock.status === "skipped"
+                  ? [
+                      `composition saved, but the lock freeze skipped — run \`bos lock\` (${lock.reason})`,
+                    ]
+                  : [];
+              }).pipe(
+                Effect.catch(() => Effect.succeed([] as string[])),
+                Effect.map((result) => (Array.isArray(result) ? result : [])),
               );
 
             const saveAuthoredEntry = (entry: Record<string, unknown>) =>
@@ -238,7 +255,8 @@ export class PluginAdminService extends Context.Service<
                   skill: intentSkillFor(key),
                 });
               }
-              return addedResult(expressed.entry, mounts, secrets);
+              const lockNotices = yield* refreeze();
+              return addedResult(expressed.entry, mounts, secrets, undefined, lockNotices);
             }
 
             const isBosRef = sourceInput.startsWith("bos://");
@@ -371,8 +389,9 @@ export class PluginAdminService extends Context.Service<
                 }
               }
             }
+            const lockNotices = yield* refreeze();
             const { mounts, secrets } = entryMountsAndSecrets(entry);
-            return addedResult(entry, mounts, secrets, resolvedRef, notices);
+            return addedResult(entry, mounts, secrets, resolvedRef, [...notices, ...lockNotices]);
           }),
 
         remove: (session, input) =>
@@ -430,6 +449,14 @@ export class PluginAdminService extends Context.Service<
                 Effect.map((result) => (result instanceof PluginAdminError ? result : null)),
               );
 
+            const refreeze = () =>
+              persisted(async () => {
+                await freezeCompositionLock(root);
+              }).pipe(
+                Effect.catch(() => Effect.succeed(null)),
+                Effect.map(() => null),
+              );
+
             if (scope === "app") {
               const authoredAuth =
                 authored && isPlainObject(authored.app) ? authored.app.auth : undefined;
@@ -454,6 +481,7 @@ export class PluginAdminService extends Context.Service<
                 );
               }
               const genFailure = yield* regenerate();
+              yield* refreeze();
               return genFailure
                 ? removedResult(removed, formatUnknownError(genFailure))
                 : removedResult(removed);
@@ -485,6 +513,7 @@ export class PluginAdminService extends Context.Service<
               yield* persisted(() => saveBosConfig(root, { ...config, plugins: nextPlugins }));
             }
             const genFailure = yield* regenerate();
+            yield* refreeze();
             return genFailure
               ? removedResult(removed, formatUnknownError(genFailure))
               : removedResult(removed);

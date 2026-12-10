@@ -6,6 +6,7 @@ import { CORE_UI_STUBS } from "every-plugin/build/ui";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { pruneUnusedUiFiles } from "../../src/cli/prune";
+import { freezeCompositionLock } from "../../src/services/lockfile/freeze";
 import { loadManifestNormalizationSpec } from "../../src/services/release/manifest-normalizer";
 import { loadInProcessDescriptor } from "../../src/services/resolution/load";
 import { PNPM_PACKAGE_MANAGER } from "../../src/services/scaffold/init";
@@ -360,6 +361,7 @@ const INSTALL_GATES = [
   "framework-packs",
   "install",
   "types",
+  "born-green:lockfile",
   "born-green:types-idempotent",
   "born-green:stub-presence",
   "migrations",
@@ -462,6 +464,22 @@ describe.each(INSTALL_CELLS)("init $level@$composition — born healthy (install
             gate: "types",
             effect: Effect.gen(function* () {
               typed = yield* typegenChild(child);
+            }),
+          },
+          {
+            gate: "born-green:lockfile",
+            effect: Effect.gen(function* () {
+              yield* attempt("born-green:lockfile", "freezeCompositionLock", async () => {
+                const lock = await freezeCompositionLock(child.dir);
+                if (lock.status !== "written") {
+                  throw new Error(`the composition lockfile freeze skipped: ${lock.reason}`);
+                }
+                const parsed = JSON.parse(
+                  readFileSync(join(child.dir, "bos.lock.json"), "utf8"),
+                ) as { compositionRef: string; release: string | null };
+                expect(parsed.compositionRef).toBe("bos://test.near/test.dev");
+                expect(parsed.release).toBeNull();
+              });
             }),
           },
           {

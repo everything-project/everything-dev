@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Schema } from "effect";
@@ -123,16 +123,27 @@ export function isAppDescriptorPath(configPath: string): boolean {
  * inlined parent, resolved through `resolveApp`), or `extends` can name a
  * published config (`bos://…`) / a local file, which flows into the JSON
  * extends chain unchanged.
+ *
+ * Same-process reloads: Node caches modules per URL — a reload after a rewrite
+ * evaluates the current source cache-free (the data-URL path; DSL imports shim).
  */
+const descriptorImportMtimes = new Map<string, number>();
+
+async function importDescriptorModule(resolvedPath: string): Promise<Record<string, unknown>> {
+  // webpackIgnore: the path is inherently runtime-resolved — bundlers must not
+  // statically analyze it (rsbuild warns "Critical dependency: the request of
+  // a dependency is an expression").
+  return (await import(pathToFileURL(resolvedPath).href)) as Record<string, unknown>;
+}
+
 export async function loadAppDescriptorConfig(resolvedPath: string): Promise<BosConfigInput> {
-  // webpackIgnore: the path is inherently runtime-resolved — bundlers must
-  // not try to statically analyze it (rsbuild otherwise warns "Critical
-  // dependency: the request of a dependency is an expression").
-  const mod = (await import(/* webpackIgnore: true */ pathToFileURL(resolvedPath).href)) as Record<
-    string,
-    unknown
-  >;
-  return parseAppDescriptorModule(mod, resolvedPath);
+  const mtime = existsSync(resolvedPath) ? statSync(resolvedPath).mtimeMs : Date.now();
+  const seen = descriptorImportMtimes.get(resolvedPath);
+  if (seen === undefined || seen === mtime) {
+    descriptorImportMtimes.set(resolvedPath, mtime);
+    return parseAppDescriptorModule(await importDescriptorModule(resolvedPath), resolvedPath);
+  }
+  return loadInProcessDescriptor(readFileSync(resolvedPath, "utf8"), resolvedPath);
 }
 
 /**

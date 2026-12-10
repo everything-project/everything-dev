@@ -10,6 +10,7 @@ import { saveBosConfig } from "../../utils/save-config";
 import { parsePlatformPin } from "../../utils/semver";
 import { generateCodeArtifacts } from "../codegen/artifacts";
 import { timePhase } from "../dev/progress";
+import { freezeCompositionLock } from "../lockfile/freeze";
 import type { ResolvedPlatformManifest } from "../platform/manifest";
 import { resolvePlatformManifest } from "../platform/manifest";
 import { parseCompositionRef } from "../registry/keys";
@@ -555,12 +556,26 @@ export class InitFlowService extends Context.Service<
                 await timePhase(timings, "generate migrations", () =>
                   generateDatabaseMigrations(targetDir),
                 );
+                await timePhase(timings, "write lockfile", async () => {
+                  const lock = await freezeCompositionLock(targetDir);
+                  if (lock.status === "skipped") {
+                    flowWarn(
+                      `[init] No composition lockfile written (${lock.reason}) — run \`bos lock\` in the project and commit bos.lock.json (ADR 0047)`,
+                    );
+                  }
+                });
               }
 
               const initArtifactsConfig = initConfig?.config;
               if (input.noInstall && initArtifactsConfig) {
                 await timePhase(timings, "generate code artifacts", () =>
                   generateCodeArtifacts(targetDir, initArtifactsConfig),
+                );
+              }
+
+              if (input.noInstall) {
+                flowWarn(
+                  "[init] No composition lockfile written (--no-install) — run `bos lock` after installing and commit bos.lock.json (ADR 0047)",
                 );
               }
 

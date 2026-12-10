@@ -259,7 +259,22 @@ export async function writeLockfile(
         drift: ["bos.lock.json is missing — run `bos lock` and commit the result"],
       };
     }
-    if (existing !== serialized) {
+    let onDisk: string;
+    let computed: string;
+    try {
+      const parsedOnDisk = parseLockfile(existing);
+      parsedOnDisk.resolvedAt = lock.resolvedAt;
+      onDisk = serializeLockfile(parsedOnDisk);
+      computed = serializeLockfile(parseLockfile(serialized));
+    } catch {
+      return {
+        status: "drift",
+        path: target,
+        pointerDigest: lock.pointerDigest,
+        drift: ["bos.lock.json is unparseable — run `bos lock` and commit the result"],
+      };
+    }
+    if (onDisk !== computed) {
       return {
         status: "drift",
         path: target,

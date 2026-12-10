@@ -9,7 +9,20 @@ metadata:
 
 # CLI Command Reference
 
-21 `bos` commands organised by workflow category.
+The `bos` commands, front door first, organised by workflow category. The full
+list — five loop commands, everything else under **Advanced** — is `bos --help`.
+
+## The loop — five commands
+
+| | |
+|---|---|
+| `bos init` | spawn — scaffold a project that extends a published runtime |
+| `bos plugin add <key>` | compose — a plugin joins; types regenerate, the delta prints |
+| `bos dev` | run — the app serves locally |
+| `bos check` | gate — install drift, lock, manifest, federation; one exit code |
+| `bos deploy` | ship — build, publish, and deploy |
+
+`bos check` is what a harness-owned agent loop runs after every change.
 
 ## Development
 
@@ -76,22 +89,46 @@ bos config --full # print fully resolved config (extends + deep merge)
 
 → [`extends-config`](.) skill for deep merge semantics and resolved config lifecycle.
 
+## The gate
+
+### `bos check`
+
+Run every local gate in one pass — install (package-surface drift), lock
+(composition freeze), manifest (release compat), mf (federation + facade
+capability pins) — one report, exit 1 on any red. This is the command a
+harness-owned agent loop runs after every change.
+
+**Flags:** `--json`
+
+```bash
+bos check        # one report, exit 1 on any red
+```
+
+Serving parity is `bos compose status`; served bytes are `bos verify`.
+
+→ [`publish-sync`](.) skill for the lockfile and the verification spine.
+
 ## Lifecycle
 
 ### `bos init`
 
 Scaffold a new project from a deployed app or template. Interactive by default.
 
-**Flags:** `--extends <ref>` `--directory <dir>` `--account <id>` `--domain <d>` `--source <dir>` `--plugins <list>` `--compose <list>` `--overrides <sections>` `--level <simple|advanced>` `--no-interactive` `--no-install`
+**Flags:** `--extends <ref>` `--directory <dir>` `--account <id>` `--domain <d>` `--source <dir>` `--plugins <list>` `--compose <list>` `--overrides <sections>` `--level <simple|advanced>` `--no-interactive` `--no-install` `--json`
 
 ```bash
 bos init                                       # interactive wizard
-bos init mysite.everything.dev                 # quick scaffold from current config
+bos init mysite.everything.dev                 # quick scaffold (the positional is the domain)
 bos init --extends bos://account/gateway       # from a specific parent
 bos init --overrides ui,api,host,plugins       # customise local sections
 bos init --source ./my-app --no-interactive    # from local source, skip prompts
 bos init --level simple --compose docs         # declare the composed plugin set (ADR 0057)
+bos init --directory ./my-app --no-interactive --json   # machine-readable result + phase timings
 ```
+
+The first positional is the **domain**, not a directory — directories go to
+`--directory`. With `--json` the only stdout line is the result JSON
+(status, timings per phase, composition), so a harness can parse it.
 
 Init writes the child's declared `plugins` map per starter level — `simple` an
 empty map (pure static shell), `advanced` the parent's starter set (`ai`,
@@ -100,6 +137,11 @@ the composition: inherited app-level slots (core, host, ui, api, auth), the
 declared plugins, their mounts, and their declared secret names. See ADR 0057:
 plugin maps never inherit across `extends` — the declared map is the whole
 composition; delete lines to slim it.
+
+The scaffold is **born green**: the install leg ends by freezing the resolved
+composition into `bos.lock.json` (ADR 0047), so the first `bos check` passes
+without a manual `bos lock`. `--no-install` skips the freeze — run `bos lock`
+after installing.
 
 → [`init-upgrade`](.) skill for template download, file selection, snapshots, and conflict wiring.
 

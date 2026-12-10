@@ -3,6 +3,7 @@ import type { InitOptions, InitResult, OverrideSection } from "../../contract";
 import { fetchInitParent } from "../../handlers/init";
 import { type ProgressEvent, pluginEvents } from "../../services/dev/progress";
 import { colors } from "../../utils/theme";
+import { phaseLabel, phaseSpinner } from "../../utils/timing";
 import { exitCodeFor } from "../exit-codes";
 import { promptInitBasic, promptInitOverrides } from "../prompts";
 import { printComposition } from "../render/composition";
@@ -13,6 +14,7 @@ export const runInit = async (ctx: CommandContext): Promise<void> => {
   const client = ctx.client;
   const input = ctx.input;
   let initInput: InitOptions = { ...(input as InitOptions) };
+  const jsonOutput = initInput.json === true;
 
   if (!initInput.noInteractive) {
     const basic = await promptInitBasic({
@@ -28,8 +30,7 @@ export const runInit = async (ctx: CommandContext): Promise<void> => {
       plugins?: Record<string, unknown>;
     } | null = null;
 
-    const fetchSpinner = p.spinner();
-    fetchSpinner.start("Fetching parent config");
+    const fetchSpinner = phaseSpinner("Fetching parent config");
     try {
       const parent = await fetchInitParent(basic.extendsAccount, basic.extendsGateway);
       parentConfig = parent.parentConfig;
@@ -83,29 +84,13 @@ export const runInit = async (ctx: CommandContext): Promise<void> => {
     };
   }
 
-  const initSpinner = p.spinner();
-  initSpinner.start("Initializing project");
-
-  const phaseLabels: Record<string, string> = {
-    "parent config": "Fetching parent config...",
-    "template source": "Resolving template source...",
-    "scaffold project": "Creating project scaffold...",
-    "copy files": "Copying template files...",
-    "personalize config": "Personalizing config...",
-    "write snapshot": "Writing snapshot...",
-    "resolve config": "Resolving config...",
-    "generate env": "Generating environment config...",
-    "create env file": "Creating .env file...",
-    "install dependencies": "Installing dependencies...",
-    "generate types": "Generating types...",
-    "generate migrations": "Generating database migrations...",
-    "generate code artifacts": "Generating code artifacts...",
-  };
+  const initSpinner = jsonOutput
+    ? { start: () => {}, message: () => {}, stop: () => {} }
+    : phaseSpinner("Initializing project");
 
   const onProgress = (event: ProgressEvent) => {
-    const label = phaseLabels[event.phase] ?? event.phase;
-    if (event.status === "running") {
-      initSpinner.message(label);
+    if (!jsonOutput && event.status === "running") {
+      initSpinner.message(phaseLabel(event.phase));
     }
   };
   pluginEvents.on("progress", onProgress);
@@ -115,6 +100,12 @@ export const runInit = async (ctx: CommandContext): Promise<void> => {
     result = await client.init(initInput);
   } finally {
     pluginEvents.off("progress", onProgress);
+  }
+
+  if (jsonOutput) {
+    console.log(JSON.stringify(result));
+    if (exitCodeFor(result) === 1) process.exit(1);
+    return;
   }
 
   if (exitCodeFor(result) === 1) {
