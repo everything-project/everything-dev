@@ -43,6 +43,9 @@ cheap and decisive:
 3. Check `/.well-known/version`: `restartRequired` non-empty +
    `watch.lastOutcome: "swap-failed"` is the trigger pair — pins have moved
    ahead of the serving generation and the adopt loop is failing.
+   `bos info <domain>` reads these signals in one command (published pointer
+   digest beside the serving generation) and exits 1 exactly when the pair
+   is present.
 
 ## Why the adopt loop cannot self-heal
 

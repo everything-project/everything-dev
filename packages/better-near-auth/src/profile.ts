@@ -30,6 +30,8 @@ interface KvResponse {
   entries: KvEntry[];
 }
 
+const PROFILE_FETCH_TIMEOUT_MS = 5_000;
+
 async function defaultGetProfile(accountId: AccountId, apiKey?: string): Promise<Profile | null> {
   const network = getNetworkFromAccountId(accountId);
 
@@ -45,6 +47,7 @@ async function defaultGetProfile(accountId: AccountId, apiKey?: string): Promise
 
     const response = await fetch(`${kvUrl}/v0/latest/social.near/${accountId}/profile/**`, {
       headers,
+      signal: AbortSignal.timeout(PROFILE_FETCH_TIMEOUT_MS),
     });
 
     if (response.ok) {
@@ -77,6 +80,7 @@ async function defaultGetProfile(accountId: AccountId, apiKey?: string): Promise
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ keys }),
+      signal: AbortSignal.timeout(PROFILE_FETCH_TIMEOUT_MS),
     });
 
     if (!fallbackResponse.ok) {

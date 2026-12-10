@@ -1,0 +1,5 @@
+---
+"everything-dev": minor
+---
+
+New `bos info <domain>` command — tenant health from the published pointer plus `/.well-known/version`. Resolves the domain to its published FastKV runtime-config pointer (account, gateway, pointer digest, release — children keyed under a parent gateway are matched by their config's `domain`, roots preferred on a multi-claim), probes the gateway's public version endpoint, and renders one verdict table: pointer vs deployment digest, framework/image generation, bootId + startedAt, `restartRequired[]`, `watch.lastOutcome`. Verdicts: `lockstep` (green), `RESTART PENDING` (restartRequired non-empty, yellow), `ADOPT FAILING` (`watch.lastOutcome: "swap-failed"` — exit 1, the restart-crash-loop precursor, with the fix line), `UNREACHABLE` (gray, exit 0 — read-only probe). `--json` prints every field including the served pointer digest for the published-vs-served skew check. Surfaces the December 2026 `dev.everything.near` incident's early-warning pair (issue #1447); wired into the `cli-reference` skill and the mixed-generation SSR diagnosis doc.
