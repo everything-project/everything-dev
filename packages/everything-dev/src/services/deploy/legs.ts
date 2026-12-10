@@ -315,6 +315,7 @@ export interface PostPublishLegsInput {
   sessionRoot: string;
   env: "production" | "staging";
   smoke: boolean;
+  requireSmoke?: boolean;
   imageDigestInput?: string;
   railwayService?: string;
   registry?: string;
@@ -577,6 +578,7 @@ export async function runPostPublishLegs(
             image: ref,
             account: input.account,
             gateway: input.domain,
+            requireSmoke: input.requireSmoke ?? false,
           });
           if (!smokeResult.ok) {
             cause = smokeResult.error ?? "unknown failure";
