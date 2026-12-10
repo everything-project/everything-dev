@@ -47,6 +47,9 @@ interface GeneratedArtifacts {
   uiFacades: string[];
   /** Facade skip/degrade notes — the CLI report surfaces them. */
   uiFacadeNotes: string[];
+  /** The authored config the pass ran against and the runtime built for it — reuse for the freeze. */
+  resolvedConfig: BosConfig;
+  runtimeConfig: RuntimeConfig;
 }
 
 interface UiManifestTarget {
@@ -286,6 +289,8 @@ export const generateCodeArtifactsEffect = Effect.fn("generateCodeArtifacts")(fu
     uiStubs,
     uiFacades: facades.generated,
     uiFacadeNotes: facades.skipped,
+    resolvedConfig: config,
+    runtimeConfig,
   };
 });
 

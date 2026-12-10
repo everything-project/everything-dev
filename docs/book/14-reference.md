@@ -12,6 +12,18 @@ The lookup tables the rest of the book points back at.
 
 ## `bos` commands by task
 
+The front door is five commands, in loop order — spawn, compose, run, gate, ship:
+
+| Loop step | Command |
+|---|---|
+| Spawn | `bos init` — scaffold a project that extends a published runtime |
+| Compose | `bos plugin add <key>` — a plugin joins; types regenerate, the delta prints |
+| Run | `bos dev` — the app serves locally |
+| Gate | `bos check` — install drift, lock, manifest, federation; one exit code |
+| Ship | `bos deploy` — build, publish, and deploy |
+
+Everything else is advanced, grouped under **Advanced** in `bos --help`:
+
 | Task | Commands |
 |---|---|
 | Develop | `bos dev` · `bos ps` · `bos kill` · `bos logs` · `bos config` |

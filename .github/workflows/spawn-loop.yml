@@ -1,0 +1,74 @@
+# The spawn-loop measurement (#1441): weekly, an agent-only pass over the
+# front door from a clean machine — install the published CLI, spawn
+# (`bos init`), compose (`bos plugin add`), gate (`bos check`), serve
+# (`bos dev` → time-to-URL) — with the deploy train's last green duration as
+# the publish-leg reference. Frictions (failed legs) are filed as issues so
+# the front door stays walkable; every run records timings in the job
+# summary. Precedent: vibestack's weekly `everything-dev-live.yml`.
+name: Spawn loop
+
+on:
+  schedule:
+    # Mondays 04:41 UTC — off the top-of-hour runner-queue surge.
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  loop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    env:
+      CI: "true"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node 24)
+
+      - name: Setup Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "24"
+
+      # The scaffold's install leg shells out to `pnpm`; corepack resolves the
+      # version the child's packageManager pins — no version copied here.
+      - name: Enable corepack (pnpm for the child's install leg)
+        run: corepack enable pnpm
+
+      - name: Run the spawn loop
+        run: node scripts/spawn-loop.mjs --summary "$GITHUB_STEP_SUMMARY" --json spawn-loop-result.json --friction spawn-loop-friction.md
+
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: spawn-loop-result
+          path: |
+            spawn-loop-result.json
+            spawn-loop-friction.md
+          if-no-files-found: ignore
+
+      - name: File the friction
+        if: failure()
+        run: |
+          if [ ! -s spawn-loop-friction.md ]; then
+            echo "no friction file — the failure predates the probe script"; exit 0
+          fi
+          LEGS=$(jq -r '[.legs[] | select((.reference // false) | not) | select(.code != 0) | .name] | join(", ")' spawn-loop-result.json)
+          TITLE="spawn-loop friction: $LEGS"
+          NUMBER=$(gh issue list --state open --search "spawn-loop friction" --limit 50 --json number,title | jq -r --arg t "$TITLE" '.[] | select(.title == $t) | .number' | head -1)
+          if [ -n "$NUMBER" ]; then
+            gh issue comment "$NUMBER" --body-file spawn-loop-friction.md
+          else
+            gh issue create --title "$TITLE" --body-file spawn-loop-friction.md --label "needs-triage"
+          fi

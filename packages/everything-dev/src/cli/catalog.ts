@@ -50,3 +50,23 @@ export function findCommandDescriptor(
   }
   return null;
 }
+
+/** The five loop commands in loop order — spawn → compose → run → gate → ship (#1441); the short help lines live in each meta's `frontDoor` field. */
+export const frontDoorOrder = [
+  "init",
+  "pluginAdd",
+  "dev",
+  "check",
+  "deploy",
+] as const satisfies readonly CommandDescriptor["key"][];
+
+const catalogByKey = new Map(commandCatalog.map((command) => [command.key as string, command]));
+
+export const frontDoorCatalog: CommandDescriptor[] = frontDoorOrder.flatMap((key) => {
+  const found = catalogByKey.get(key);
+  return found ? [found] : [];
+});
+
+export const advancedCatalog: CommandDescriptor[] = commandCatalog.filter(
+  (command) => !frontDoorOrder.includes(command.key as (typeof frontDoorOrder)[number]),
+);
