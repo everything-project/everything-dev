@@ -35,12 +35,10 @@ export type RegistryRelayForwarder = (
 ) => Promise<RegistryRelayForwardResult>;
 
 export class RegistryRelayRefused extends Data.TaggedError("RegistryRelayRefused")<{
-  status: "forbidden" | "bad_request" | "unauthorized";
+  status: "forbidden" | "bad_request" | "unauthorized" | "unavailable";
   message: string;
+  cause?: unknown;
 }> {}
-
-const RELAY_UNAVAILABLE_MESSAGE =
-  "Registry relay is unavailable — the auth relayer dependency did not load";
 
 export function relayRefusalFromUpstream(error: unknown): RegistryRelayRefused {
   const code = error instanceof ORPCError ? error.code : undefined;
@@ -49,22 +47,32 @@ export function relayRefusalFromUpstream(error: unknown): RegistryRelayRefused {
       return new RegistryRelayRefused({
         status: "forbidden",
         message: "Relay refused: the target contract is not allowlisted by the platform relayer",
+        cause: error,
       });
     case "BAD_REQUEST":
       return new RegistryRelayRefused({
         status: "bad_request",
         message:
           "Relay refused: the signed actions exceed the platform relayer's gas or deposit limit",
+        cause: error,
       });
     case "UNAUTHORIZED":
       return new RegistryRelayRefused({
         status: "unauthorized",
         message: "Relay refused: the delegate sender must match your linked NEAR account",
+        cause: error,
+      });
+    case "SERVICE_UNAVAILABLE":
+      return new RegistryRelayRefused({
+        status: "unavailable",
+        message: "Registry relay is unavailable — the platform relayer is not configured",
+        cause: error,
       });
     default:
       return new RegistryRelayRefused({
         status: "bad_request",
         message: "Relay refused by the platform relayer",
+        cause: error,
       });
   }
 }
@@ -74,7 +82,10 @@ async function forwardToRelayer(
   input: RegistryRelayForwardInput,
 ): Promise<RegistryRelayForwardResult> {
   if (!relay) {
-    throw new Error(RELAY_UNAVAILABLE_MESSAGE);
+    throw new RegistryRelayRefused({
+      status: "unavailable",
+      message: "Registry relay is unavailable — the auth relayer dependency did not load",
+    });
   }
   try {
     return await relay(input);
@@ -82,7 +93,12 @@ async function forwardToRelayer(
     if (error instanceof ORPCError) {
       throw relayRefusalFromUpstream(error);
     }
-    throw new Error(RELAY_UNAVAILABLE_MESSAGE);
+    logRegistrySkip("relay forward failed", error);
+    throw new RegistryRelayRefused({
+      status: "unavailable",
+      message: "Registry relay is unavailable — the platform relayer could not be reached",
+      cause: error,
+    });
   }
 }
 
@@ -380,7 +396,7 @@ export class RegistryService extends Context.Service<
     ) => Promise<RegistryRelayResult>;
   }
 >()("registry/RegistryService") {
-  static Live = (relay: RegistryRelayForwarder) =>
+  static Live = (relay?: RegistryRelayForwarder) =>
     Layer.effect(
       RegistryService,
       Effect.gen(function* () {
@@ -951,19 +967,17 @@ export function createRegistryMethods(
     },
 
     kvGet: async (path: string) => {
-      const accountIdMatch = path.match(/^plugins\/([^/]+)\//);
-      const accountId = accountIdMatch?.[1] ?? namespace;
       const page = await client.list({
-        ref: compositionRefOf({ accountId, gatewayId: namespace }),
+        ref: kvReadRef(path, namespace),
         keyPrefix: path,
         limit: 1,
       });
-      return page.entries[0]?.value ?? null;
+      const entry = page.entries[0];
+      return entry?.key === path ? (entry.value ?? null) : null;
     },
 
     kvList: async (input: KvListInput) => {
-      const accountIdMatch = input.prefix.match(/^plugins\/([^/]+)\//);
-      const accountId = accountIdMatch?.[1] ?? namespace;
+      const ref = kvReadRef(input.prefix, namespace);
       const limit = clamp(input.limit ?? 50, 1, 200);
       const allEntries: KvEntry[] = [];
       let pageToken: string | null = input.cursor ?? null;
@@ -971,7 +985,7 @@ export function createRegistryMethods(
 
       for (;;) {
         const page = await client.list({
-          ref: compositionRefOf({ accountId, gatewayId: namespace }),
+          ref,
           keyPrefix: input.prefix,
           limit,
           includeMetadata: true,
@@ -1130,6 +1144,11 @@ function normalizeConfigValue(value: unknown): BosConfigInput | null {
   }
 
   return null;
+}
+
+function kvReadRef(path: string, namespace: string) {
+  const accountId = path.match(/^(?:apps|index|plugins)\/([^/]+)\//)?.[1] ?? namespace;
+  return compositionRefOf({ accountId, gatewayId: namespace });
 }
 
 function parseRegistryConfigKey(key: string): { accountId: string; gatewayId: string } | null {

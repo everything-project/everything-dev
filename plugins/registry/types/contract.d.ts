@@ -1597,6 +1597,14 @@ export declare const contract: {
                 }>>;
             }, import("zod/v4/core").$strip>;
         };
+        SERVICE_UNAVAILABLE: {
+            readonly status: 503;
+            readonly data: import("zod").ZodObject<{
+                retryAfter: import("zod").ZodOptional<import("zod").ZodNumber>;
+                maintenanceWindow: import("zod").ZodDefault<import("zod").ZodBoolean>;
+                estimatedUptime: import("zod").ZodOptional<import("zod").ZodString>;
+            }, import("zod/v4/core").$strip>;
+        };
     }>;
     kvGet: import("@orpc/contract").ProcedureContract<import("effect/StandardSchema").StandardJSONSchemaV1<{
         readonly path: string;
@@ -1885,6 +1893,14 @@ export declare const contract: {
                     oauth: "oauth";
                     token: "token";
                 }>>;
+            }, import("zod/v4/core").$strip>;
+        };
+        SERVICE_UNAVAILABLE: {
+            readonly status: 503;
+            readonly data: import("zod").ZodObject<{
+                retryAfter: import("zod").ZodOptional<import("zod").ZodNumber>;
+                maintenanceWindow: import("zod").ZodDefault<import("zod").ZodBoolean>;
+                estimatedUptime: import("zod").ZodOptional<import("zod").ZodString>;
             }, import("zod/v4/core").$strip>;
         };
     }>;

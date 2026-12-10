@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { createPluginRuntime } from "every-plugin";
 import {
   type RegistryClientShape,
   type RegistryEntry,
@@ -9,7 +10,7 @@ import {
 } from "everything-dev/registry";
 import { encodeSignedDelegateAction } from "near-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { relayRefusalToContractError } from "../index";
+import RegistryPlugin, { relayRefusalToContractError } from "../index";
 import { DEFAULT_REGISTRY_NAMESPACE, type RegistryConfig } from "../services/config";
 import {
   createRegistryMethods,
@@ -827,6 +828,10 @@ function forwardMock(
 const relayMethodNames = ["relayRegistryMetadataWrite", "kvRelayWrite"] as const;
 
 describe("relay — forwarded to the auth relayer", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it.each(
     relayMethodNames,
   )("%s forwards the signed delegate and returns the tx hash", async (method) => {
@@ -937,9 +942,31 @@ describe("relay — forwarded to the auth relayer", () => {
   )("%s reports an unwired relayer dependency as unavailable", async (method) => {
     const service = createRegistryMethods(registryConfig, fakeClient());
 
-    await expect(service[method](signedDelegatePayload({}))).rejects.toThrow(
-      "Registry relay is unavailable",
+    await expect(service[method](signedDelegatePayload({}))).rejects.toMatchObject({
+      _tag: "RegistryRelayRefused",
+      status: "unavailable",
+      message: expect.stringContaining("Registry relay is unavailable"),
+    });
+  });
+
+  it.each(
+    relayMethodNames,
+  )("%s reports a relayer transport failure as unreachable, not as a missing dependency", async (method) => {
+    const transportFailure = new TypeError("fetch failed");
+    const forward = forwardMock(async () => {
+      throw transportFailure;
+    });
+    const service = createRegistryMethods(registryConfig, fakeClient(), forward);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const refusal = await service[method](signedDelegatePayload({})).catch(
+      (error: unknown) => error,
     );
+
+    expect(refusal).toMatchObject({ _tag: "RegistryRelayRefused", status: "unavailable" });
+    expect((refusal as RegistryRelayRefused).message).toContain("could not be reached");
+    expect((refusal as RegistryRelayRefused).cause).toBe(transportFailure);
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("relay forward failed"));
   });
 
   it("keeps sender extraction intact for the handler's session check", () => {
@@ -965,10 +992,13 @@ describe("relayRefusalFromUpstream — the auth-relayer refusal table", () => {
     ["FORBIDDEN", "forbidden"],
     ["BAD_REQUEST", "bad_request"],
     ["UNAUTHORIZED", "unauthorized"],
+    ["SERVICE_UNAVAILABLE", "unavailable"],
   ] as const)("%s maps to %s", (code, status) => {
-    const refusal = relayRefusalFromUpstream(new ORPCError(code, { message: "raw internal" }));
+    const upstream = new ORPCError(code, { message: "raw internal" });
+    const refusal = relayRefusalFromUpstream(upstream);
     expect(refusal).toMatchObject({ status });
     expect(refusal.message).not.toContain("raw internal");
+    expect(refusal.cause).toBe(upstream);
   });
 
   it("treats unknown codes as a generic bad_request refusal", () => {
@@ -985,12 +1015,133 @@ describe("relayRefusalToContractError — the route's declared error shapes", ()
     ["forbidden", "FORBIDDEN"],
     ["bad_request", "BAD_REQUEST"],
     ["unauthorized", "UNAUTHORIZED"],
+    ["unavailable", "SERVICE_UNAVAILABLE"],
   ] as const)("%s refusal surfaces as the declared %s error", (status, code) => {
-    const error = relayRefusalToContractError(
-      new RegistryRelayRefused({ status, message: "Relay refused" }),
-    );
+    const refusal = new RegistryRelayRefused({ status, message: "Relay refused" });
+    const error = relayRefusalToContractError(refusal);
     expect(error.code).toBe(code);
     expect(error.message).toBe("Relay refused");
     expect(error.data).toEqual({ action: "relay" });
+    expect(error.cause).toBe(refusal);
+  });
+});
+
+describe("kvGet — exact key, not prefix", () => {
+  function prefixClient(keys: string[]) {
+    const list = vi.fn(async (input: RegistryListInput) =>
+      listResult(
+        keys
+          .filter((key) => key.startsWith(input.keyPrefix ?? ""))
+          .slice(0, input.limit ?? 50)
+          .map((key) => ({ key, value: key })),
+      ),
+    );
+    return fakeClient({ list });
+  }
+
+  it("returns the value stored at exactly the requested path", async () => {
+    const service = createRegistryMethods(registryConfig, prefixClient(["ns/a", "ns/ab"]));
+    expect(await service.kvGet("ns/a")).toBe("ns/a");
+  });
+
+  it("returns null when only longer keys share the path as a prefix", async () => {
+    const service = createRegistryMethods(registryConfig, prefixClient(["ns/ab", "ns/abc"]));
+    expect(await service.kvGet("ns/a")).toBeNull();
+  });
+});
+
+describe("kv reads — addressed to the account the path names", () => {
+  const thirdParty = "apps/alice.near/alice.app/bos.config.json";
+
+  function capturingClient() {
+    const list = vi.fn(async (_input: RegistryListInput) => listResult([]));
+    return { client: fakeClient({ list }), list };
+  }
+
+  it("kvGet reads a third-party key under that account", async () => {
+    const { client, list } = capturingClient();
+    await createRegistryMethods(registryConfig, client).kvGet(thirdParty);
+    expect(list.mock.calls[0]?.[0]).toMatchObject({ ref: "bos://alice.near/dev.everything.near" });
+  });
+
+  it("kvList reads a third-party prefix under that account", async () => {
+    const { client, list } = capturingClient();
+    await createRegistryMethods(registryConfig, client).kvList({ prefix: "index/alice.near/" });
+    expect(list.mock.calls[0]?.[0]).toMatchObject({ ref: "bos://alice.near/dev.everything.near" });
+  });
+
+  it.each([
+    "apps/",
+    "notes/theme/dark",
+  ])("falls back to the namespace account when %s names no registry account", async (prefix) => {
+    const { client, list } = capturingClient();
+    await createRegistryMethods(registryConfig, client).kvList({ prefix });
+    expect(list.mock.calls[0]?.[0]).toMatchObject({
+      ref: "bos://dev.everything.near/dev.everything.near",
+    });
+  });
+});
+
+describe("standalone runtime — no auth sibling", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function standaloneClient() {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ entries: [] }), {
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    );
+    const runtime = createPluginRuntime({ registry: { registry: { module: RegistryPlugin } } });
+    const { createClient } = await runtime.usePlugin("registry", {
+      variables: { registryNamespace: registryConfig.namespace },
+      secrets: {},
+    });
+    const client = createClient({
+      near: { primaryAccountId: "alice.near" },
+      reqHeaders: {},
+    } as unknown as Parameters<typeof createClient>[0]);
+    return { client, runtime };
+  }
+
+  it("reports the relay as disabled", async () => {
+    const { client, runtime } = await standaloneClient();
+    try {
+      const status = await client.getRegistryStatus();
+      expect(status.relayEnabled).toBe(false);
+    } finally {
+      await runtime.shutdown();
+    }
+  });
+
+  it.each(relayMethodNames)("%s keeps the cause of a malformed payload", async (method) => {
+    const { client, runtime } = await standaloneClient();
+    try {
+      const error = await client[method]({ payload: "not-a-signed-delegate" }).catch(
+        (caught: unknown) => caught,
+      );
+      expect(error).toMatchObject({ code: "BAD_REQUEST" });
+      expect((error as ORPCError<string, unknown>).cause).toBeInstanceOf(Error);
+    } finally {
+      await runtime.shutdown();
+    }
+  });
+
+  it.each(relayMethodNames)("%s answers SERVICE_UNAVAILABLE", async (method) => {
+    const { client, runtime } = await standaloneClient();
+    try {
+      const error = await client[method]({ payload: signedDelegatePayload({}) }).catch(
+        (caught: unknown) => caught,
+      );
+      expect(error).toBeInstanceOf(ORPCError);
+      expect(error).toMatchObject({ code: "SERVICE_UNAVAILABLE", defined: true });
+    } finally {
+      await runtime.shutdown();
+    }
   });
 });
