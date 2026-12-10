@@ -155,10 +155,7 @@ export async function loadAppDescriptorConfig(resolvedPath: string): Promise<Bos
  * dynamic import is both fragile and here served stale, mangled transforms
  * under vitest).
  */
-async function evaluateDescriptorSource(
-  source: string,
-  label: string,
-): Promise<Record<string, unknown>> {
+async function evaluateDescriptorSource(source: string): Promise<Record<string, unknown>> {
   const body = source
     .split("\n")
     .filter((line) => !/^\s*import\b/.test(line))
@@ -182,7 +179,7 @@ export async function loadInProcessDescriptor(
   source: string,
   label: string,
 ): Promise<BosConfigInput> {
-  return parseAppDescriptorModule(await evaluateDescriptorSource(source, label), label);
+  return parseAppDescriptorModule(await evaluateDescriptorSource(source), label);
 }
 
 /**
