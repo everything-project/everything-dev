@@ -4,7 +4,7 @@ import type { DeployLegs } from "../../services/deploy/legs";
 import { nearblocksUrl } from "../../services/deploy/output";
 import { colors, icons } from "../../utils/theme";
 
-const DEPLOY_LEG_NAMES = ["image", "smoke", "railway"] as const;
+const DEPLOY_LEG_NAMES = ["image", "smoke", "railway", "adoption"] as const;
 
 /** The per-leg ✓/-/✗ table under a deploy result. */
 export function renderDeployLegs(legs: DeployLegs | undefined): void {

@@ -16,8 +16,8 @@ How a merge becomes what users see: what a deploy changes, how each kind of chan
 
 ```
 root   push to main → Deploy: gate → owed → [regression → npm] → image → bos deploy --smoke
-       → Railway redeploy → promote probe → [invariant] → [skill dispatch]
-child  CI completes on main → bos deploy → Railway leg (by token) → bos verify (non-blocking)
+       → Railway redeploy → promote probe → adoption verify → [invariant] → [skill dispatch]
+child  CI completes on main → bos deploy → Railway leg (by token) → adoption verify → bos verify (non-blocking)
 both   bos deploy = preflight → build → upload bundles → publish config to FastKV
        → the running host's pointer watch adopts the UI surfaces → banner on signed-in tabs → Refresh
        → boot-frozen backends (api, auth, host, plugins) arrive on the instance's next restart
@@ -97,7 +97,8 @@ A child's `.github/workflows/*.yml` wrappers do not track `@main`: `bos init` an
 | Post-publish smoke failed | The pinned image did not boot cleanly against the new config; the train then republishes the previous snapshot and says whether that succeeded | Read the captured logs under `.bos/logs/smoke`, fix the breakage, deploy again |
 | `Railway deployment <id> ended FAILED` (or `CRASHED`), reported as `Config published but …` | The config is published and stays published, but Railway reports the deployment this train triggered as failed; the previous deployment keeps serving | Read that deployment's log in the Railway dashboard for the service, fix the breakage, redeploy |
 | `Railway deploy unverified`, reported as `Config published but …` | The config is published and stays published, but no fresh process was confirmed serving this deploy's pointer. The leg waits for Railway to report the deployment it triggered, then gives the runtime 90 seconds to answer `/.well-known/version` with a different `bootId` and the published `pointerDigest`; when Railway cannot say, it polls for up to 8 minutes instead (`packages/everything-dev/src/services/deploy/promote-probe.ts`) | The reason names what was missing. Check the Railway dashboard (is a new deployment active for the service, did a replacement crash, does `RAILWAY_ENVIRONMENT_ID` target the environment the domain is attached to), then read `/.well-known/version` itself |
-| Deploy green, no banner | The tab is anonymous or hidden, the serving digest did not change, or the watch is failing | Sign in and keep the tab visible; read `watch.lastOutcome` on `/.well-known/version` (`clean`, `swapped`, `held`, `swap-failed` or `pointer-unreachable`). Adopt failures retry with backoff capped at 5 minutes |
+| `Adoption failed`, reported as `Config published but …` — the adoption leg (#1465) | The config is published but no serving host adopted it: the leg polls `/.well-known/version` until `pointerDigest` matches the deploy's and `watch.lastOutcome` is healthy, within a 10-minute budget (the watch's adopt retries back off to 5 minutes). A host stuck on `swap-failed`/`held`/`pointer-unreachable` — or one that never adopts — fails the deploy; a skipped Railway leg (ui-only publish, no token) is exactly the path this covers, since the promote probe only runs when Railway redeployed | The published config stays live, so the mixed generation persists: read `watch.lastOutcome` and the host log (the watch logs an `ADOPTION STUCK` escalation once its failure streak crosses ~12 minutes), then fix the adopt failure, restart the service, or `bos rollback` |
+| Deploy green, no banner | The tab is anonymous or hidden, or the serving digest did not change | Sign in and keep the tab visible; read `watch.lastOutcome` on `/.well-known/version` (`clean`, `swapped`, `held`, `swap-failed` or `pointer-unreachable`). Adopt failures retry with backoff capped at 5 minutes; the train's adoption leg fails a deploy whose host cannot adopt |
 
 ## Verification
 

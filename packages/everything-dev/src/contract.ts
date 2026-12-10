@@ -633,6 +633,7 @@ export const DeployResultSchema = z.object({
       image: DeployLegOutcomeSchema.optional(),
       smoke: DeployLegOutcomeSchema.optional(),
       railway: DeployLegOutcomeSchema.optional(),
+      adoption: DeployLegOutcomeSchema.optional(),
     })
     .optional(),
   error: z.string().optional(),

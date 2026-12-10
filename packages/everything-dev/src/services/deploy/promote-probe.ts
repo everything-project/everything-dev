@@ -15,9 +15,19 @@ export interface RuntimeStateSample {
   bootId?: string;
   startedAt?: number;
   processStartAt?: number;
+  watchLastOutcome?: string;
   sampledAt: number;
   error?: string;
 }
+
+export const UNHEALTHY_WATCH_OUTCOMES: readonly string[] = [
+  "swap-failed",
+  "held",
+  "pointer-unreachable",
+];
+
+export const isUnhealthyWatchOutcome = (outcome: string | undefined): outcome is string =>
+  outcome !== undefined && UNHEALTHY_WATCH_OUTCOMES.includes(outcome);
 
 export interface RotationVerdict {
   verified: boolean;
@@ -56,6 +66,7 @@ export async function sampleRuntimeState(
         deploymentDigest?: unknown;
         bootId?: unknown;
         startedAt?: unknown;
+        watch?: { lastOutcome?: unknown };
       }
     | undefined;
   if (!version || typeof version !== "object") {
@@ -80,6 +91,10 @@ export async function sampleRuntimeState(
     bootId: typeof version.bootId === "string" ? version.bootId : undefined,
     startedAt: typeof version.startedAt === "number" ? version.startedAt : undefined,
     processStartAt: uptime !== undefined ? sampledAt - uptime * 1000 : undefined,
+    watchLastOutcome:
+      version.watch && typeof version.watch.lastOutcome === "string"
+        ? version.watch.lastOutcome
+        : undefined,
     sampledAt,
   };
 }
@@ -166,7 +181,18 @@ export function evaluateRotationSample(input: {
   if (after.pointerDigest !== expectedPointerDigest) {
     return {
       verified: false,
-      reason: "the serving runtime has not adopted this train's published pointer",
+      reason: isUnhealthyWatchOutcome(after.watchLastOutcome)
+        ? `the serving runtime has not adopted this train's published pointer ` +
+          `(watch.lastOutcome: ${after.watchLastOutcome} — the host's adopt is failing)`
+        : "the serving runtime has not adopted this train's published pointer",
+    };
+  }
+  if (isUnhealthyWatchOutcome(after.watchLastOutcome)) {
+    return {
+      verified: false,
+      reason:
+        `the serving runtime reports watch.lastOutcome ${after.watchLastOutcome} — ` +
+        "the pointer watch is not converging on this generation",
     };
   }
   const windowStart =

@@ -30,6 +30,12 @@ export const adoptBackoffMs = (intervalMs: number, consecutiveFailures: number):
   return Math.min(intervalMs * 2 ** (consecutiveFailures - 1), ADOPT_BACKOFF_CAP_MS);
 };
 
+/** Escalate once per failing streak — the watch itself never gives up. */
+export const ADOPT_ESCALATION_FAILURES = 6;
+
+export const adoptionEscalationDue = (consecutiveFailures: number): boolean =>
+  consecutiveFailures === ADOPT_ESCALATION_FAILURES;
+
 /** Read BOS_SNAPSHOT_WATCH_INTERVAL_MS with the 30s default; 0 disables the
  * watch (a config-path boot's config is the truth — see the start stack). */
 export function watchIntervalMs(): number {
@@ -37,12 +43,8 @@ export function watchIntervalMs(): number {
   return Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_WATCH_INTERVAL_MS;
 }
 
-/**
- * The published pointer's version identity: a hash over every remote's
- * `pin` — cheap to compute (no version-manifest fetch), and stable exactly
- * when the deployed set is. A pointer-digest change is what triggers
- * the adopt transaction.
- */
+/** The published pointer's version identity: a hash over every remote's `pin`,
+ * stable exactly when the deployed set is — a change triggers the adopt. */
 export { pointerDigest } from "everything-dev/digest";
 
 export type WatchTickOutcome = "clean" | "swapped" | "held" | "swap-failed" | "pointer-unreachable";
@@ -489,6 +491,16 @@ export class SnapshotWatch extends Context.Service<
                 }
               } else {
                 consecutiveAdoptFailures = 0;
+              }
+              if (adoptionEscalationDue(adoptLedger.consecutiveFailures)) {
+                logger.error(
+                  `[SnapshotWatch] ADOPTION STUCK — ${adoptLedger.consecutiveFailures} consecutive ` +
+                    `failed ticks for ${adoptLedger.lastFailureDigest ?? "an unreadable pointer"} ` +
+                    `(${adoptLedger.lastFailureOutcome}: ${adoptLedger.lastFailureMessage ?? "no detail"}). ` +
+                    `The previous generation keeps serving; watch.lastOutcome on /.well-known/version ` +
+                    `carries the state. Investigate the adopt failures above, or restart the service ` +
+                    `to re-adopt the boot generation whole.`,
+                );
               }
             }
           }),

@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error root CI script — types via scripts/train-invariant.d.mts
 import {
+  adoptionExpectedDigest,
+  adoptionLeg,
+  adoptionVersionUrl,
   distTagFor,
+  evaluateAdoptionVersion,
   fastkvLatestUrl,
   imageLeg,
   npmLeg,
   pointerLeg,
   registryManifestUrl,
   slotLeg,
+  UNHEALTHY_WATCH_OUTCOMES,
 } from "../../../../scripts/train-invariant.mjs";
 
 const json = (body: unknown, status = 200) =>
@@ -186,5 +191,120 @@ describe("train invariant — image leg", () => {
     );
     expect(absent.ok).toBe(false);
     expect(absent.detail).toContain("no manifest");
+  });
+});
+
+describe("train invariant — adoption leg (#1465)", () => {
+  const EXPECTED = "ptr-digest-train";
+
+  const versionFetch = (bodies: Record<string, unknown>, status = 200) =>
+    (async (input: RequestInfo | URL) => {
+      const path = new URL(typeof input === "string" ? input : input.href).pathname;
+      const body = bodies[path];
+      if (status !== 200 || body === undefined) return new Response("nope", { status: 500 });
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+
+  const now = (() => {
+    let at = 1_000_000;
+    return () => (at += 1000);
+  })();
+  const noSleep = async () => {};
+
+  it("adoptionVersionUrl targets the deployed domain's version endpoint", () => {
+    expect(adoptionVersionUrl("everything.dev")).toBe("https://everything.dev/.well-known/version");
+  });
+
+  it("evaluateAdoptionVersion: a matched digest with a healthy watch adopts", () => {
+    for (const outcome of [undefined, "clean", "swapped"]) {
+      const verdict = evaluateAdoptionVersion(
+        { pointerDigest: EXPECTED, ...(outcome ? { watch: { lastOutcome: outcome } } : {}) },
+        EXPECTED,
+      );
+      expect(verdict.state).toBe("adopted");
+    }
+  });
+
+  it("evaluateAdoptionVersion: a matched digest with a failing watch is unhealthy, naming the outcome", () => {
+    for (const outcome of UNHEALTHY_WATCH_OUTCOMES) {
+      const verdict = evaluateAdoptionVersion(
+        { pointerDigest: EXPECTED, watch: { lastOutcome: outcome } },
+        EXPECTED,
+      );
+      expect(verdict.state).toBe("unhealthy");
+      expect(verdict.reason).toContain(outcome);
+    }
+  });
+
+  it("evaluateAdoptionVersion: a stale digest stays pending and names both digests", () => {
+    const verdict = evaluateAdoptionVersion(
+      { pointerDigest: "ptr-old", watch: { lastOutcome: "swap-failed" } },
+      EXPECTED,
+    );
+    expect(verdict.state).toBe("pending");
+    expect(verdict.reason).toContain("ptr-old");
+    expect(verdict.reason).toContain(EXPECTED);
+    expect(verdict.reason).toContain("swap-failed");
+  });
+
+  it("evaluateAdoptionVersion: an unreadable endpoint stays pending", () => {
+    expect(evaluateAdoptionVersion(undefined, EXPECTED).state).toBe("pending");
+  });
+
+  it("adoptionLeg: green on the first healthy sample", async () => {
+    const result = await adoptionLeg(
+      versionFetch({
+        "/.well-known/version": { pointerDigest: EXPECTED, watch: { lastOutcome: "clean" } },
+      }),
+      "gw.test",
+      EXPECTED,
+      { budgetMs: 5000, intervalMs: 1, now, sleep: noSleep },
+    );
+    expect(result.ok).toBe(true);
+    expect(result.samples).toBe(1);
+  });
+
+  it("adoptionLeg: expires naming the stuck outcome", async () => {
+    const result = await adoptionLeg(
+      versionFetch({
+        "/.well-known/version": { pointerDigest: "ptr-old", watch: { lastOutcome: "swap-failed" } },
+      }),
+      "gw.test",
+      EXPECTED,
+      { budgetMs: 5000, intervalMs: 1, now, sleep: noSleep },
+    );
+    expect(result.ok).toBe(false);
+    expect(result.detail).toContain("swap-failed");
+    expect(result.samples).toBeGreaterThan(0);
+  });
+
+  it("adoptionLeg: a domain nothing serves reports unreachable", async () => {
+    const result = await adoptionLeg(versionFetch({}), "gw.test", EXPECTED, {
+      budgetMs: 5000,
+      intervalMs: 1,
+      now,
+      sleep: noSleep,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.detail).toContain("no serving runtime answered");
+  });
+
+  it("adoptionExpectedDigest reads configDigest off the discovery index", async () => {
+    const digest = await adoptionExpectedDigest(
+      fastkvFetch({
+        [`index/a/g.json`]: JSON.stringify({ account: "a", gateway: "g", configDigest: EXPECTED }),
+      }),
+      "a",
+      "g",
+    );
+    expect(digest).toBe(EXPECTED);
+    await expect(adoptionExpectedDigest(fastkvFetch({}), "a", "g")).rejects.toThrow();
+    await expect(
+      adoptionExpectedDigest(
+        fastkvFetch({ [`index/a/g.json`]: JSON.stringify({ account: "a" }) }),
+        "a",
+        "g",
+      ),
+    ).rejects.toThrow("configDigest");
   });
 });

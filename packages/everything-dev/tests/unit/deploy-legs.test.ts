@@ -539,6 +539,12 @@ describe("runPostPublishLegs", () => {
       rollbackToPreviousSnapshot: vi.fn(),
       sampleRuntimeState: vi.fn().mockResolvedValue(undefined),
       waitForPromotion: vi.fn().mockResolvedValue({ verified: true, reason: "ok", samples: 3 }),
+      waitForAdoption: vi.fn().mockResolvedValue({
+        adopted: true,
+        reason: "the pointer digest matches and watch.lastOutcome is clean",
+        samples: 1,
+        neverReachable: false,
+      }),
       detectOwedWork: vi.fn().mockResolvedValue({
         npmOwed: false,
         manifestOwed: false,
@@ -1225,5 +1231,161 @@ describe("runPostPublishLegs", () => {
     expect(outcome.failure).toBeUndefined();
     const poll = deps.waitForPromotion.mock.calls[0]?.[0] as { budgetMs: number };
     expect(poll.budgetMs).toBeGreaterThan(PROMOTE_PROBE_CONFIRM_BUDGET_MS);
+  });
+});
+
+describe("runPostPublishLegs — the adoption leg (#1465)", () => {
+  let sessionRoot: string | undefined;
+
+  afterEach(() => {
+    if (sessionRoot) rmSync(sessionRoot, { recursive: true, force: true });
+    vi.unstubAllEnvs();
+    vi.clearAllMocks();
+  });
+
+  function baseDeps() {
+    return {
+      buildAndPushImage: vi.fn(),
+      hasDocker: vi.fn().mockResolvedValue(true),
+      runSmoke: vi.fn().mockResolvedValue({ ok: true, image: "x", summary: "boot ok" }),
+      deployImageToRailway: vi.fn().mockResolvedValue(undefined),
+      repointServiceSource: vi.fn().mockResolvedValue(undefined),
+      resolveChildImagePin: vi.fn().mockResolvedValue(undefined),
+      rollbackToPreviousSnapshot: vi.fn(),
+      sampleRuntimeState: vi.fn().mockResolvedValue(undefined),
+      waitForPromotion: vi.fn().mockResolvedValue({ verified: true, reason: "ok", samples: 3 }),
+      waitForAdoption: vi.fn().mockResolvedValue({
+        adopted: true,
+        reason: "the pointer digest matches and watch.lastOutcome is clean",
+        samples: 1,
+        neverReachable: false,
+      }),
+    };
+  }
+
+  const uiOnlyChildInput = (sessionRoot: string) => ({
+    sessionRoot,
+    env: "production" as const,
+    smoke: false,
+    runtimeConfig: null,
+    account: "acct",
+    domain: "gw",
+    publishedPointerDigest: "ptr-digest-train",
+    probeBaseUrl: "https://gw.example.test",
+    diff: { changedRemotes: ["app.ui"], configChanged: false },
+  });
+
+  const adoptionDeps = () => {
+    vi.stubEnv("BOS_IMAGE", "");
+    const deps = { ...baseDeps() };
+    return deps;
+  };
+
+  it("a ui-only publish that skips Railway still verifies adoption on the live domain", async () => {
+    sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-adopt-ui-only-"));
+    const deps = { ...adoptionDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
+
+    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot), deps);
+
+    expect(outcome.failure).toBeUndefined();
+    expect(outcome.legs.railway?.status).toBe("skipped");
+    expect(outcome.legs.adoption?.status).toBe("ok");
+    expect(deps.waitForAdoption).toHaveBeenCalledWith(
+      expect.objectContaining({
+        baseUrl: "https://gw.example.test",
+        expectedPointerDigest: "ptr-digest-train",
+      }),
+    );
+  });
+
+  it("an adoption that expires stuck on swap-failed fails the deploy loud", async () => {
+    sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-adopt-stuck-"));
+    const deps = { ...adoptionDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
+    deps.waitForAdoption.mockResolvedValue({
+      adopted: false,
+      reason:
+        "the serving runtime has not adopted the published pointer (serves ptr-digest-old, expected ptr-digest-train, watch.lastOutcome: swap-failed)",
+      samples: 40,
+      lastUnhealthyOutcome: "swap-failed",
+      neverReachable: false,
+    });
+
+    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot), deps);
+
+    expect(outcome.failure).toContain("adoption failed");
+    expect(outcome.failure).toContain("swap-failed");
+    expect(outcome.legs.adoption?.status).toBe("failed");
+  });
+
+  it("a domain with no serving runtime is unverifiable, not failed", async () => {
+    sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-adopt-dark-"));
+    const deps = { ...adoptionDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
+    deps.waitForAdoption.mockResolvedValue({
+      adopted: false,
+      reason: "the serving runtime is unreachable",
+      samples: 40,
+      neverReachable: true,
+    });
+
+    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot), deps);
+
+    expect(outcome.failure).toBeUndefined();
+    expect(outcome.legs.adoption?.status).toBe("skipped");
+    expect(outcome.legs.adoption?.detail).toContain("no serving runtime answered");
+  });
+
+  it("a train with no domain to poll skips the leg naming the reason", async () => {
+    sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-adopt-nodomain-"));
+    const deps = { ...adoptionDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
+
+    const outcome = await runPostPublishLegs(
+      { ...uiOnlyChildInput(sessionRoot), probeBaseUrl: undefined, runtimeConfig: null },
+      deps,
+    );
+
+    expect(outcome.failure).toBeUndefined();
+    expect(outcome.legs.adoption?.status).toBe("skipped");
+    expect(outcome.legs.adoption?.detail).toContain("no domain to poll");
+    expect(deps.waitForAdoption).not.toHaveBeenCalled();
+  });
+
+  it("a verified rotation stands the leg down — the probe already verified adoption", async () => {
+    sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-adopt-rotated-"));
+    vi.stubEnv("RAILWAY_TOKEN", "project-token");
+    const deps = { ...adoptionDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
+
+    const outcome = await runPostPublishLegs(
+      {
+        sessionRoot,
+        env: "production",
+        smoke: false,
+        railwayService: "app",
+        runtimeConfig: null,
+        account: "acct",
+        domain: "gw",
+        publishedPointerDigest: "ptr-digest-train",
+        probeBaseUrl: "https://gw.example.test",
+      },
+      deps,
+    );
+
+    expect(outcome.failure).toBeUndefined();
+    expect(deps.waitForPromotion).toHaveBeenCalled();
+    expect(deps.waitForAdoption).not.toHaveBeenCalled();
+    expect(outcome.legs.adoption?.status).toBe("skipped");
+    expect(outcome.legs.adoption?.detail).toContain("rotation probe");
+  });
+
+  it("BOS_SKIP_ADOPTION_VERIFY=1 is the explicit opt-out and names itself", async () => {
+    sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-adopt-skip-"));
+    vi.stubEnv("BOS_SKIP_ADOPTION_VERIFY", "1");
+    const deps = { ...adoptionDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
+
+    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot), deps);
+
+    expect(outcome.failure).toBeUndefined();
+    expect(outcome.legs.adoption?.status).toBe("skipped");
+    expect(outcome.legs.adoption?.detail).toContain("BOS_SKIP_ADOPTION_VERIFY=1");
+    expect(deps.waitForAdoption).not.toHaveBeenCalled();
   });
 });
