@@ -11,6 +11,13 @@ export function printStartSummary(summary: StartSummary) {
   }
   console.log(`  ${colors.dim("Account:")}        ${summary.account}`);
   console.log(`  ${colors.dim("Domain:")}         ${summary.domain ?? "not configured"}`);
+  console.log(
+    `  ${colors.dim("Bytes:")}          ${
+      summary.bytesSource === "local"
+        ? "local built dists (this checkout)"
+        : "published pins (registry identity)"
+    }`,
+  );
   console.log();
   console.log(`  ${colors.dim("Modules:")}`);
   console.log(`    ${colors.dim("HOST")}  → ${summary.modules.host ?? "local"}`);

@@ -88,10 +88,16 @@ export class DevFlowService extends Context.Service<
           }
 
           const outcome = yield* startBootstrap({ session: activeSession }, input).pipe(
+            Effect.provideService(
+              References.MinimumLogLevel,
+              toEffectLogLevel(resolveLogLevel(process.env as LogLevelEnv, input.logLevel)),
+            ),
             Effect.provide(bootstrapLayers),
             Effect.catchTags({
               StartRemoteConfigMissing: (error) => Effect.succeed({ failed: error.message }),
               StartFetchFailed: (error) => Effect.succeed({ failed: error.message }),
+              StartInvalidSource: (error) => Effect.succeed({ failed: error.message }),
+              StartBuildFailed: (error) => Effect.succeed({ failed: error.message }),
               StartConfigMissing: () =>
                 Effect.succeed({
                   failed:

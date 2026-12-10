@@ -953,6 +953,7 @@ export interface DevSessionData {
 export interface StartSummary {
   configSource: string;
   configSourceHttp?: string;
+  bytesSource: "local" | "published";
   account: string;
   domain?: string;
   modules: { host?: string; ui?: string; api?: string; auth?: string };
