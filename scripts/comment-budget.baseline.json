@@ -285,7 +285,7 @@
     "packages/everything-dev/src/services/lockfile/schema.ts": 61,
     "packages/everything-dev/src/services/platform/manifest-schema.ts": 30,
     "packages/everything-dev/src/services/platform/manifest.ts": 70,
-    "packages/everything-dev/src/services/plugins-admin.ts": 4,
+    "packages/everything-dev/src/services/plugins-admin.ts": 5,
     "packages/everything-dev/src/services/processes/kill.ts": 6,
     "packages/everything-dev/src/services/processes/registry.ts": 13,
     "packages/everything-dev/src/services/processes/service.ts": 2,

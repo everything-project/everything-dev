@@ -15,6 +15,9 @@ export const runInit = async (ctx: CommandContext): Promise<void> => {
   const input = ctx.input;
   let initInput: InitOptions = { ...(input as InitOptions) };
   const jsonOutput = initInput.json === true;
+  if (jsonOutput) {
+    initInput.noInteractive = true;
+  }
 
   if (!initInput.noInteractive) {
     const basic = await promptInitBasic({
