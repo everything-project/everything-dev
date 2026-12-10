@@ -460,18 +460,17 @@ function writeSyncedFile(
  * shared by the dry-run preview and the write path so both agree on when
  * AGENTS.md counts as drifted.
  */
-function expectedChildAgentsMd(
-  sourceDir: string,
-  overrides: Array<"ui" | "api" | "host" | "plugins">,
-  childPlugins: string[],
-): { content: string; hash: string } | null {
+export function expectedChildAgentsMd(sourceDir: string): {
+  content: string;
+  hash: string;
+} | null {
   const agentsMdSourcePath = toSourcePath(sourceDir, "AGENTS.md");
   if (!agentsMdSourcePath) return null;
   const skillsBlock = extractSkillsBlock(
     readFileSync(join(sourceDir, agentsMdSourcePath), "utf-8"),
   );
   if (!skillsBlock) return null;
-  const content = buildChildAgentsMd(skillsBlock, { overrides, plugins: childPlugins });
+  const content = buildChildAgentsMd(skillsBlock);
   return { content, hash: computeHash(content) };
 }
 
@@ -805,12 +804,6 @@ export async function syncTemplate(
       conflicted.push(destPath);
     }
 
-    const overrides: Array<"ui" | "api" | "host" | "plugins"> = [];
-    if (withUi) overrides.push("ui");
-    if (withApi) overrides.push("api");
-    if (withHost) overrides.push("host");
-    if (withPlugins) overrides.push("plugins");
-
     // The approved write set (interactive upgrade): when present, files
     // outside it are preserved — recorded as skipped, never an abort.
     const selection = options.overwrite ? new Set(options.overwrite) : undefined;
@@ -847,7 +840,7 @@ export async function syncTemplate(
     }
 
     if (options.dryRun) {
-      const agentsMd = expectedChildAgentsMd(sourceDir, overrides, childPlugins);
+      const agentsMd = expectedChildAgentsMd(sourceDir);
       if (agentsMd && computeLocalHash(projectDir, "AGENTS.md") !== agentsMd.hash) {
         updated.push("AGENTS.md");
       }
@@ -908,7 +901,7 @@ export async function syncTemplate(
       }
     }
 
-    const agentsMd = expectedChildAgentsMd(sourceDir, overrides, childPlugins);
+    const agentsMd = expectedChildAgentsMd(sourceDir);
     if (agentsMd) {
       if (computeLocalHash(projectDir, "AGENTS.md") !== agentsMd.hash) {
         writeFileSync(join(projectDir, "AGENTS.md"), agentsMd.content);

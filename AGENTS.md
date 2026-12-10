@@ -1,3 +1,5 @@
+> **Building an app on this platform?** Don't start here — run `bos init` to scaffold a child repo and work there, starting from the `everything-dev-app` skill. This file is guidance for developing the framework itself.
+
 <!-- intent-skills:start -->
 ## Skill Loading
 
