@@ -78,6 +78,7 @@ Execute in this order unless a plan's dependencies say otherwise.
 | [106](./106-dev-loop-clock-and-reload-anatomy.md) | De-quantize the churn clock (2s → 200ms) and attribute the post-#1170 adopt handoff — reload timing + rebuild→serving decomposition (#1105 lead: ~2s of the 3.4s loop) | P1 | — | TODO |
 | [107](./107-migrate-on-boot-hash-gate.md) | Measure migrate-on-boot, then gate the no-op run on journal completeness — timing line first, then skip the locked transaction when the journal holds the full local set (#1105 lead: migrate-on-boot per adopt reload) | P2 | 106 (soft) | TODO |
 | [108](./108-byo-agent.md) | Bring your own agent — the harness-owned loop: the personal-website journey on the stage plane; the stalled-promotion guards (#1460/#1461/#1465), the front door (#1441, #1462), headless economics (#1287, #1464, #1252) | P1 | — | TODO |
+| [109](./109-slim-stack.md) | The slim stack — the current graph, the feedback loops, and the delta to the target invariants; the serving-plane gaps become tickets #1480/#1481/#1482 | P1 | — | TODO |
 | [109](./109-prompt-to-app-path.md) | The prompt→app path — agent-entry slimming (Intent pull model, one-page child contract, scratch-dir convention), custody-first headless publish, auto-funded custody design spike, and the entry-context A/B · #1452–#1456 | P1 | 088 (WS3), WS1+WS2 (WS5) | TODO |
 
 Dependency notes:
