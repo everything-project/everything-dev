@@ -579,7 +579,6 @@ jobs:
           node-version: "24"
 
       - name: Verify the deployed host adopted the published pointer
-        env:
         run: node scripts/train-invariant.mjs --adoption-only
 
   # Version bumps structurally outdate the skills' library_version markers,
