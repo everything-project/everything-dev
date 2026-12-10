@@ -137,10 +137,11 @@ async function serveLeg(cwd) {
 
 async function publishReference() {
   const token = process.env.GH_TOKEN;
-  if (!token) return;
+  const repo = process.env.GITHUB_REPOSITORY;
+  if (!token || !repo) return;
   try {
     const response = await fetch(
-      "https://api.github.com/repos/everything-project/everything-dev/actions/workflows/deploy.yml/runs?status=success&per_page=1",
+      `https://api.github.com/repos/${repo}/actions/workflows/deploy.yml/runs?status=success&per_page=1`,
       {
         headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
         signal: AbortSignal.timeout(15_000),
