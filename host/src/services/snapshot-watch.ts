@@ -120,7 +120,6 @@ export interface WatchTickDeps {
   verifyEntries: (config: RuntimeConfig) => Promise<void>;
   recordPointer: (published: BosConfig) => Effect.Effect<void>;
   lastSeen: string | undefined;
-  /** False when the ledger already recorded this identical failure — dedupes the repeat log. */
   logFailure?: (failure: TickFailure) => boolean;
 }
 
