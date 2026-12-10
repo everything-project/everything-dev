@@ -1,12 +1,13 @@
+import type { BosConfig } from "../../types";
 import { openResolution } from "../resolution/session";
 import { type CompositionLockfile, lockfileOf, writeLockfile } from "./schema";
 
-/** Freeze the resolved composition into bos.lock.json (ADR 0047) when it deliberately changes: init's install leg, `bos plugin add`/`remove`, the deploy train's persist leg. Needs the framework resolvable (post-install). */
+/** Freeze the resolved composition into bos.lock.json (ADR 0047) when it deliberately changes: init's install leg, `bos plugin add`/`remove`, the deploy train's persist leg. Needs the framework resolvable (post-install); `resolved` feeds a session the caller already opened (init reuses the types-gen resolution instead of re-resolving). */
 export async function freezeCompositionLock(
   configDir: string,
+  resolved?: BosConfig,
 ): Promise<{ status: "written" | "skipped"; path?: string; reason?: string }> {
-  const session = await openResolution({ cwd: configDir }).catch(() => null);
-  const config = session?.config;
+  const config = resolved ?? (await openResolution({ cwd: configDir }).catch(() => null))?.config;
   const gateway = config?.domain;
   if (!config || !gateway) {
     return { status: "skipped", reason: "resolution produced no config" };

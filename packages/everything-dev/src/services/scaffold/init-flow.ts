@@ -1,10 +1,9 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { Context, Effect, Layer } from "effect";
 import type { InitResult, OverrideSection, PhaseTiming } from "../../contract";
 import { makeProjectEnv } from "../../env/project-env";
-import { materializeViaLayer } from "../../infra/materializer";
 import type { BosConfig, BosConfigInput, StarterLevel } from "../../types";
 import { saveBosConfig } from "../../utils/save-config";
 import { parsePlatformPin } from "../../utils/semver";
@@ -37,7 +36,6 @@ import {
   resolveSourceDir,
   runPnpmApproveAll,
   runPnpmInstall,
-  runTypesGen,
   scaffoldMinimalProject,
   starterPluginKeys,
   writeDevOverlayTemplate,
@@ -162,9 +160,38 @@ export class InitFlowService extends Context.Service<
             extendsAccount = extendsAccount || DEFAULT_PARENT_ACCOUNT;
             extendsGateway = extendsGateway || DEFAULT_PARENT_GATEWAY;
 
+            const fail = (message: string) => ({
+              status: "error" as const,
+              directory: directory ?? "",
+              extendsRef: `bos://${extendsAccount}/${extendsGateway}`,
+              account,
+              domain,
+              extends: `bos://${extendsAccount}/${extendsGateway}`,
+              plugins,
+              overrides,
+              filesCopied: 0,
+              timings,
+              error: message,
+            });
+
+            if (
+              domain &&
+              (/[\\/]/.test(domain) || domain.startsWith("~") || domain.startsWith("."))
+            ) {
+              return fail(
+                `"${domain}" looks like a directory, not a domain — domains are bare hostnames (mysite.everything.dev); directories go to --directory (bos init --directory ${domain})`,
+              );
+            }
+
             directory = directory || domain || extendsGateway;
             const targetDir = resolve(directory);
             const extendsRef = `bos://${extendsAccount}/${extendsGateway}`;
+
+            if (existsSync(targetDir) && readdirSync(targetDir).length > 0) {
+              return fail(
+                `${targetDir} already exists and is not empty — init scaffolds a fresh project; choose another --directory or remove it`,
+              );
+            }
 
             let parentPluginKeys: string[] = [];
             let parentConfig: BosConfig | null = null;
@@ -527,56 +554,67 @@ export class InitFlowService extends Context.Service<
               // stale framework resolutions — the fresh install re-resolves.
               removeStrayLockfiles(targetDir);
 
-              const initConfig = await timePhase(timings, "resolve config", () =>
+              await timePhase(timings, "create env file", async () => {
+                await Effect.runPromise(makeProjectEnv().ensureFile(targetDir));
+              });
+
+              if (input.noInstall) {
+                flowWarn(
+                  "[init] No composition lockfile written (--no-install) — run `bos lock` after installing and commit bos.lock.json (ADR 0047)",
+                );
+                return {
+                  status: "initialized" as const,
+                  directory,
+                  extendsRef,
+                  account,
+                  domain,
+                  extends: extendsRef,
+                  plugins,
+                  overrides,
+                  filesCopied,
+                  timings,
+                  targetDir,
+                  composition,
+                };
+              }
+
+              await timePhase(timings, "install dependencies", () => runPnpmInstall(targetDir));
+              await timePhase(timings, "approve pnpm permissions", () =>
+                runPnpmApproveAll(targetDir),
+              );
+
+              // One post-install resolution feeds types, migrations, and the
+              // lock — nothing can resolve before the framework is installed.
+              const resolved = await timePhase(timings, "resolve config", () =>
                 openResolution({ cwd: targetDir }).catch((error: unknown) => {
                   flowWarn(
-                    `[init] Skipping config resolution — the child has no node_modules yet; \`bos dev\` resolves after \`pnpm install\` (${
+                    `[init] Skipping config resolution (${
                       error instanceof Error ? error.message : String(error)
                     })`,
                   );
                   return null;
                 }),
               );
-              const initRuntime = initConfig?.runtime;
-              if (initRuntime) {
-                await timePhase(timings, "generate env", async () => {
-                  await materializeViaLayer(targetDir, initRuntime);
-                });
-              }
-              await timePhase(timings, "create env file", async () => {
-                await Effect.runPromise(makeProjectEnv().ensureFile(targetDir));
-              });
-
-              if (!input.noInstall) {
-                await timePhase(timings, "install dependencies", () => runPnpmInstall(targetDir));
-                await timePhase(timings, "approve pnpm permissions", () =>
-                  runPnpmApproveAll(targetDir),
+              const resolvedConfig = resolved?.config;
+              if (!resolvedConfig) {
+                flowWarn(
+                  "[init] No composition lockfile written — run `bos lock` in the project and commit bos.lock.json (ADR 0047)",
                 );
-                await timePhase(timings, "generate types", () => runTypesGen(targetDir));
+              } else {
+                await timePhase(timings, "generate types", () =>
+                  generateCodeArtifacts(targetDir, resolvedConfig),
+                );
                 await timePhase(timings, "generate migrations", () =>
                   generateDatabaseMigrations(targetDir),
                 );
                 await timePhase(timings, "write lockfile", async () => {
-                  const lock = await freezeCompositionLock(targetDir);
+                  const lock = await freezeCompositionLock(targetDir, resolvedConfig);
                   if (lock.status === "skipped") {
                     flowWarn(
                       `[init] No composition lockfile written (${lock.reason}) — run \`bos lock\` in the project and commit bos.lock.json (ADR 0047)`,
                     );
                   }
                 });
-              }
-
-              const initArtifactsConfig = initConfig?.config;
-              if (input.noInstall && initArtifactsConfig) {
-                await timePhase(timings, "generate code artifacts", () =>
-                  generateCodeArtifacts(targetDir, initArtifactsConfig),
-                );
-              }
-
-              if (input.noInstall) {
-                flowWarn(
-                  "[init] No composition lockfile written (--no-install) — run `bos lock` after installing and commit bos.lock.json (ADR 0047)",
-                );
               }
 
               return {

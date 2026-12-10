@@ -317,7 +317,7 @@
     "packages/everything-dev/src/services/scaffold/cleanout.ts": 15,
     "packages/everything-dev/src/services/scaffold/dev-overlay-migration.ts": 9,
     "packages/everything-dev/src/services/scaffold/import.ts": 6,
-    "packages/everything-dev/src/services/scaffold/init-flow.ts": 25,
+    "packages/everything-dev/src/services/scaffold/init-flow.ts": 27,
     "packages/everything-dev/src/services/scaffold/init.ts": 95,
     "packages/everything-dev/src/services/scaffold/install-remediation.ts": 17,
     "packages/everything-dev/src/services/scaffold/json-config-migration.ts": 18,
