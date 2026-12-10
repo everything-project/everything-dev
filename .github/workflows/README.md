@@ -12,6 +12,7 @@ Workflows:
 - `Release` — changesets version-PR only: consumes pending changesets into the "chore: version packages" PR. It **never publishes** — the npm publish lives in the Deploy train, gated on owed-work detection and the release-tier regression
 - `Full regression` — reusable matrix (`regression-full.yml`): unit + dev + start + backcompat + framework regression as PARALLEL planes (wall = slowest plane), tiered by input — `tier: release` = unit + start + backcompat (the publish gate, called by the Deploy train), `tier: nightly` = the full matrix (the nightly canaries the dev + framework planes)
 - `Backcompat nightly` — nightly main-tip proof: the registry sentinel plus the full regression matrix (`tier: nightly`) via `regression-full.yml`
+- `Spawn loop` — weekly agent-only pass over the front door from a clean machine (#1441): install the published CLI, `bos init` → `bos plugin add` → `bos check` → `bos dev` (time-to-URL), with the deploy train's last green duration as the publish-leg reference (`scripts/spawn-loop.mjs`); every run records timings in the job summary, failed legs file `spawn-loop friction:` issues
 - `Issue reconcile` — daily read-only tracker audit: fixed-but-open issues (merged PR bodies carrying closing keywords), stale `Blocked by:` links, `needs-triage` backlog age; auto-close and report-commenting are `workflow_dispatch` opt-ins (issue #957)
 - `consumer-ci` / `consumer-deploy` / `consumer-staging` — reusable workflows for generated child repos (see [Consumer workflows](#consumer-workflows))
 

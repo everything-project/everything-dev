@@ -1,4 +1,4 @@
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -274,26 +274,10 @@ describe("the template sync baseline (ADR 0047)", () => {
 
   it("--check stays unchanged when the only difference is the carried annotation", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "lockfile-template-check-"));
-    // resolvedAt is pinned: lockfileOf stamps the wall clock per call, and
-    // this test compares serialized bytes across two derivations — a
-    // millisecond boundary between them would read as drift.
-    const seeded = {
-      ...lockfileOf({
-        account: ACCOUNT,
-        gateway: GATEWAY,
-        config,
-        resolvedAt: "2026-11-10T00:00:00.000Z",
-      }),
-      template,
-    };
+    const seeded = { ...lockfileOf({ account: ACCOUNT, gateway: GATEWAY, config }), template };
     await writeLockfile(seeded, dir);
     const result = await writeLockfile(
-      lockfileOf({
-        account: ACCOUNT,
-        gateway: GATEWAY,
-        config,
-        resolvedAt: "2026-11-10T00:00:00.000Z",
-      }),
+      lockfileOf({ account: ACCOUNT, gateway: GATEWAY, config }),
       dir,
       {
         check: true,
@@ -301,5 +285,27 @@ describe("the template sync baseline (ADR 0047)", () => {
     );
     expect(result.status).toBe("unchanged");
     expect(result.drift).toEqual([]);
+  });
+
+  it("--check ignores the wall clock — a fresh lockfileOf passes against a written file", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "lockfile-clock-"));
+    await writeLockfile(lockfileOf({ account: ACCOUNT, gateway: GATEWAY, config }), dir);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const recomputed = lockfileOf({ account: ACCOUNT, gateway: GATEWAY, config });
+    const result = await writeLockfile(recomputed, dir, { check: true });
+    expect(result.status).toBe("unchanged");
+    expect(result.drift).toEqual([]);
+  });
+
+  it("--check drifts loud on an unparseable file", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "lockfile-corrupt-"));
+    await writeFile(path.join(dir, "bos.lock.json"), "{ not json");
+    const result = await writeLockfile(
+      lockfileOf({ account: ACCOUNT, gateway: GATEWAY, config }),
+      dir,
+      { check: true },
+    );
+    expect(result.status).toBe("drift");
+    expect(result.drift[0]).toContain("unparseable");
   });
 });

@@ -27,7 +27,17 @@ Apps are composed at runtime: a child composition `extends` the base platform, o
 
 ## For builders
 
-This repository is the **base runtime** and the source of truth for the published packages (`everything-dev`, `every-plugin`, `better-near-auth`) and the universal runtime image.
+Five commands run the whole loop — spawn, compose, run, gate, ship:
+
+| | |
+|---|---|
+| `bos init` | Scaffold a new project that extends a published runtime |
+| `bos plugin add <key>` | Compose a plugin — types regenerate, the delta prints |
+| `bos dev` | Run the app locally |
+| `bos check` | One gate: install drift, lock, manifest, federation |
+| `bos deploy` | Build, publish, and ship — the deploy train |
+
+Everything else is advanced — `bos --help` groups it under **Advanced**.
 
 Scaffold your own app on the platform:
 
@@ -37,6 +47,9 @@ bos init your-app.everything.dev \
   --account your-account.near \
   --overrides ui \
   --no-interactive
+cd your-app.everything.dev
+bos check        # born green — the lockfile is written at init (ADR 0047)
+pnpm run dev
 ```
 
 ## Documentation

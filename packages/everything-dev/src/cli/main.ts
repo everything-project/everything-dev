@@ -84,7 +84,9 @@ const cliProgram: Effect.Effect<void, CliError> = Effect.tryPromise({
 
     const commandMatch = findCommandDescriptor(invocationArgs);
     if (!commandMatch) {
-      printError(`Unknown command: ${command}`);
+      printError(
+        `Unknown command: ${command} — 'bos --help' lists the five loop commands (init, plugin add, dev, check, deploy) and the advanced set`,
+      );
       process.exit(1);
     }
 

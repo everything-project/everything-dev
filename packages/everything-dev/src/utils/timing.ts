@@ -13,9 +13,36 @@ export function formatDuration(durationMs: number): string {
   return `${minutes}m ${seconds}s`;
 }
 
-import type { spinner as clackSpinner } from "@clack/prompts";
+import * as p from "@clack/prompts";
 
-type Spinner = ReturnType<typeof clackSpinner>;
+export interface PhaseSpinner {
+  start(label?: string): void;
+  message(label: string): void;
+  stop(message?: string): void;
+}
+
+/** Clack spinner on a TTY; one plain line per phase transition otherwise — captured (agent, CI) output gets phase changes, never animation frames. */
+export function phaseSpinner(startLabel: string): PhaseSpinner {
+  if (process.stdout.isTTY) {
+    const spinner = p.spinner();
+    spinner.start(startLabel);
+    return spinner;
+  }
+  let last: string | undefined;
+  return {
+    start: (label) => {
+      if (label) console.log(label);
+    },
+    message: (label) => {
+      if (label === last) return;
+      console.log(label);
+      last = label;
+    },
+    stop: (message) => {
+      if (message) console.log(message);
+    },
+  };
+}
 
 export interface PhaseTiming {
   name: string;
@@ -24,21 +51,30 @@ export interface PhaseTiming {
 
 const PHASE_LABELS: Record<string, string> = {
   "parent config": "Fetching parent config...",
+  "platform manifest": "Resolving platform manifest...",
+  "source release check": "Checking source release...",
   "template source": "Resolving template source...",
   "scaffold project": "Creating project scaffold...",
   "copy files": "Copying template files...",
   "personalize config": "Personalizing config...",
+  "authored config form": "Writing the authored config...",
+  "prune unused ui files": "Pruning unused ui files...",
   "write snapshot": "Writing snapshot...",
+  "personalize agents": "Personalizing AGENTS.md...",
+  "sync shared deps": "Syncing shared dependencies...",
   "resolve config": "Resolving config...",
   "generate env": "Generating environment config...",
   "create env file": "Creating .env file...",
   "install dependencies": "Installing dependencies...",
+  "approve pnpm permissions": "Approving pnpm permissions...",
   "generate types": "Generating types...",
   "generate migrations": "Generating database migrations...",
   "generate code artifacts": "Generating code artifacts...",
+  "write lockfile": "Writing composition lockfile...",
 };
 
-function phaseLabel(name: string): string {
+/** The human label for a phase name — the canonical map every phase emitter shares. */
+export function phaseLabel(name: string): string {
   return PHASE_LABELS[name] ?? name;
 }
 
@@ -46,9 +82,7 @@ export async function timePhase<T>(
   timings: PhaseTiming[],
   name: string,
   fn: () => Promise<T>,
-  spinner?: Spinner,
 ): Promise<T> {
-  spinner?.message(phaseLabel(name));
   const startedAt = Date.now();
   try {
     return await fn();
