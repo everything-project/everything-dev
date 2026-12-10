@@ -1,5 +1,4 @@
 import { platform } from "node:os";
-import { BOS_CLI_CLIENT_ID } from "better-near-auth";
 import { Context, Data, Effect, Layer } from "effect";
 import { execa } from "execa";
 import { formatUnknownError } from "../../utils/errors";
@@ -21,7 +20,10 @@ const realSiteClient = {
 
 const DEVICE_CODE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 
-export const DEVICE_LINK_CLIENT_ID = BOS_CLI_CLIENT_ID;
+// Local copy of better-near-auth's BOS_CLI_CLIENT_ID: importing it put
+// better-near-auth on every CLI command's module graph, and pnpm 10 skips
+// installs of optional peers — `bos init` died before it started (#1435).
+export const DEVICE_LINK_CLIENT_ID = "bos-cli";
 const DEFAULT_CLIENT_ID = DEVICE_LINK_CLIENT_ID;
 const DEFAULT_POLL_INTERVAL_SECONDS = 5;
 const SLOW_DOWN_PENALTY_SECONDS = 5;

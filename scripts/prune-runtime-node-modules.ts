@@ -294,7 +294,7 @@ export function verifyRuntimeImports(root: string): void {
   );
 }
 
-// The preserved boot assert: a deep import exercises real ESM resolution across the better-near-auth link.
+// The preserved boot assert (#474): a deep import fails here, not at a user's `bos init`.
 export async function verifyDeepImport(root: string): Promise<void> {
   const distDir = join(root, "packages/everything-dev/dist");
   if (!existsSync(distDir)) return;

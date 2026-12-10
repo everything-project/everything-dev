@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -22,7 +22,12 @@ export function getFrameworkTarballs(repoRoot: string): Promise<FrameworkTarball
 
 async function buildFrameworkTarballs(repoRoot: string): Promise<FrameworkTarballs> {
   const tarballDir = mkdtempSync(join(tmpdir(), "everything-dev-framework-packages-"));
-
+  if (!existsSync(join(repoRoot, "packages/everything-dev/dist/cli.mjs"))) {
+    throw new Error(
+      "everything-dev has no built dist (packages/everything-dev/dist/cli.mjs missing) — " +
+        "run `pnpm run build template` (or `pnpm --filter everything-dev build`) first",
+    );
+  }
   // The train's prerequisite path, not three raw workspace builds: raw
   // `tsdown` runs clean their dist, so concurrent workers packing tarballs
   // race each other's cleans — one worker's everything-dev dts guard read a

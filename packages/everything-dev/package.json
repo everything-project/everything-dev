@@ -510,7 +510,6 @@
     "@tanstack/react-router": ">=1.0.0",
     "alchemy": ">=2.0.0-beta.85 <3.0.0",
     "better-auth": "catalog:",
-    "better-near-auth": "workspace:^",
     "effect": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
@@ -559,9 +558,6 @@
       "optional": true
     },
     "better-auth": {
-      "optional": true
-    },
-    "better-near-auth": {
       "optional": true
     },
     "@alchemy.run/fly": {

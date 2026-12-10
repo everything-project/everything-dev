@@ -1,5 +1,6 @@
+import { BOS_CLI_CLIENT_ID } from "better-near-auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { startDeviceLogin } from "../../src/services/auth/device-login";
+import { DEVICE_LINK_CLIENT_ID, startDeviceLogin } from "../../src/services/auth/device-login";
 
 type FetchCall = { url: string; init: RequestInit };
 
@@ -60,6 +61,10 @@ afterEach(() => {
 });
 
 describe("device login client", () => {
+  it("keeps the local client id equal to better-near-auth's BOS_CLI_CLIENT_ID — importing it broke pnpm 10 standalone installs (#1435)", () => {
+    expect(DEVICE_LINK_CLIENT_ID).toBe(BOS_CLI_CLIENT_ID);
+  });
+
   it("requests a device code, opens the verification URL with flow params, and completes the handoff", async () => {
     const { calls } = stubFetchSequence([
       { match: "/api/auth/device/code", status: 200, body: deviceCodeResponse() },
