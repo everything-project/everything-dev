@@ -17,6 +17,7 @@ describe("recordTickOutcome", () => {
     ledger = recordTickOutcome(ledger, "swap-failed", failure("second"), 2000);
     expect(ledger.failureStreak).toBe(2);
     expect(ledger.streakDigest).toBe("d1");
+    expect(ledger.streakSince).toBe(1000);
     expect(ledger.lastFailure?.at).toBe(2000);
     expect(ledger.lastFailure?.message).toBe("second");
     expect(ledger.lastFailure?.digest).toBe("d1");
@@ -31,6 +32,7 @@ describe("recordTickOutcome", () => {
       5000,
     );
     expect(ledger.failureStreak).toBe(1);
+    expect(ledger.streakSince).toBe(5000);
     expect(ledger.lastFailure?.outcome).toBe("pointer-unreachable");
     expect(ledger.lastFailure?.message).toBe("registry unreachable");
   });
@@ -42,10 +44,11 @@ describe("recordTickOutcome", () => {
     ledger = recordTickOutcome(ledger, "swap-failed", failure("new pointer", "d2"), 3000);
     expect(ledger.failureStreak).toBe(1);
     expect(ledger.streakDigest).toBe("d2");
+    expect(ledger.streakSince).toBe(3000);
     expect(ledger.lastFailure?.digest).toBe("d2");
   });
 
-  it("a pointer-unreachable tick keeps the streak's digest (no re-target without evidence)", () => {
+  it("a pointer-unreachable tick keeps the streak's digest and start (no re-target without evidence)", () => {
     let ledger: AdoptLedger = { ...emptyAdoptLedger };
     ledger = recordTickOutcome(ledger, "swap-failed", failure("stalled", "d1"), 1000);
     ledger = recordTickOutcome(
@@ -56,6 +59,7 @@ describe("recordTickOutcome", () => {
     );
     expect(ledger.failureStreak).toBe(2);
     expect(ledger.streakDigest).toBe("d1");
+    expect(ledger.streakSince).toBe(1000);
     expect(ledger.lastFailure?.digest).toBe("d1");
   });
 
@@ -74,6 +78,16 @@ describe("recordTickOutcome", () => {
   it("a clean tick on an empty ledger returns the same object (no churn)", () => {
     const ledger: AdoptLedger = { ...emptyAdoptLedger };
     expect(recordTickOutcome(ledger, "clean", undefined, 1000)).toBe(ledger);
+  });
+
+  it("a reset clears the streak's start along with the rest of the ledger", () => {
+    const failed = recordTickOutcome({ ...emptyAdoptLedger }, "swap-failed", failure(), 1000);
+    expect(failed.streakSince).toBe(1000);
+    const recovered = recordTickOutcome(failed, "swapped", undefined, 2000);
+    expect(recovered.failureStreak).toBe(0);
+    expect(recovered.streakDigest).toBeUndefined();
+    expect(recovered.streakSince).toBeUndefined();
+    expect(recovered.lastFailure).toBeUndefined();
   });
 });
 

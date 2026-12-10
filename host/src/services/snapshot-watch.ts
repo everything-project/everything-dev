@@ -16,8 +16,17 @@ import type { BosConfig, RuntimeConfig } from "everything-dev/types";
 import { asDigest, fetchVerified } from "everything-dev/verify";
 import { logger } from "../utils/logger";
 import { ConfigService } from "./config";
+import { InstanceReplacement } from "./instance-replacement";
 import { RuntimeSnapshot } from "./runtime-snapshot";
 import { SnapshotCoordinator } from "./snapshot-coordinator";
+import {
+  REPLACEMENT_COOLDOWN_MINUTES,
+  REPLACEMENT_STALL_MINUTES,
+  type ReplacementRecord,
+  readReplacementRecords,
+  recordReplacement,
+  stalledAdoptionReplacementDue,
+} from "./stalled-adoption-replacement";
 
 export const DEFAULT_WATCH_INTERVAL_MS = 30_000;
 
@@ -57,6 +66,7 @@ export interface TickFailure {
 export interface AdoptLedger {
   failureStreak: number;
   streakDigest: string | undefined;
+  streakSince: number | undefined;
   lastFailure:
     | {
         at: number;
@@ -70,6 +80,7 @@ export interface AdoptLedger {
 export const emptyAdoptLedger: AdoptLedger = {
   failureStreak: 0,
   streakDigest: undefined,
+  streakSince: undefined,
   lastFailure: undefined,
 };
 
@@ -90,11 +101,12 @@ export function recordTickOutcome(
     const retargeted =
       digest !== undefined && ledger.streakDigest !== undefined && ledger.streakDigest !== digest;
     if (retargeted) {
-      return { failureStreak: 1, streakDigest: digest, lastFailure };
+      return { failureStreak: 1, streakDigest: digest, streakSince: at, lastFailure };
     }
     return {
       failureStreak: ledger.failureStreak + 1,
       streakDigest: digest ?? ledger.streakDigest,
+      streakSince: ledger.streakSince ?? at,
       lastFailure,
     };
   }
@@ -395,6 +407,7 @@ export class SnapshotWatch extends Context.Service<
     readonly tick: Effect.Effect<{ lastSeen: string | undefined; outcome: WatchTickOutcome }>;
     readonly lastOutcome: WatchTickOutcome | undefined;
     readonly adoptLedger: AdoptLedger;
+    readonly lastReplacement: ReplacementRecord | undefined;
   }
 >()("host/SnapshotWatch") {
   static readonly layer = (intervalMs = watchIntervalMs()) =>
@@ -404,12 +417,14 @@ export class SnapshotWatch extends Context.Service<
         const snapshot = yield* RuntimeSnapshot;
         const coordinator = yield* SnapshotCoordinator;
         const config = yield* ConfigService;
+        const replacement = yield* InstanceReplacement;
         const effectContext = yield* Effect.context();
 
         let lastSeen: string | undefined;
         let lastOutcome: WatchTickOutcome | undefined;
         let consecutiveAdoptFailures = 0;
         let adoptLedger: AdoptLedger = { ...emptyAdoptLedger };
+        let lastReplacementRecord: ReplacementRecord | undefined;
         const watchTarget = config.domain ? `bos://${config.account}/${config.domain}` : undefined;
         const tick = Effect.gen(function* () {
           const result = yield* runWatchTick({
@@ -451,6 +466,9 @@ export class SnapshotWatch extends Context.Service<
             get adoptLedger() {
               return adoptLedger;
             },
+            get lastReplacement() {
+              return lastReplacementRecord;
+            },
           });
         }
 
@@ -465,6 +483,9 @@ export class SnapshotWatch extends Context.Service<
             },
             get adoptLedger() {
               return adoptLedger;
+            },
+            get lastReplacement() {
+              return lastReplacementRecord;
             },
           });
         }
@@ -481,10 +502,14 @@ export class SnapshotWatch extends Context.Service<
             get adoptLedger() {
               return adoptLedger;
             },
+            get lastReplacement() {
+              return lastReplacementRecord;
+            },
           });
         }
 
         logger.info(`[SnapshotWatch] watching ${watchTarget} every ${intervalMs / 1000}s`);
+        let replacements = yield* Effect.promise(() => readReplacementRecords());
         yield* Effect.forkScoped(
           Effect.gen(function* () {
             let firstTick = true;
@@ -515,6 +540,48 @@ export class SnapshotWatch extends Context.Service<
                     `to re-adopt the boot generation whole.`,
                 );
               }
+              const verdict = stalledAdoptionReplacementDue({
+                stallMinutes: REPLACEMENT_STALL_MINUTES,
+                cooldownMinutes: REPLACEMENT_COOLDOWN_MINUTES,
+                ledger: adoptLedger,
+                now: Date.now(),
+                replacements,
+              });
+              if (verdict.replace) {
+                const record: ReplacementRecord = {
+                  pointerDigest: verdict.digest,
+                  at: Date.now(),
+                  reason: verdict.reason,
+                };
+                const persisted = yield* Effect.tryPromise(() => recordReplacement(record)).pipe(
+                  Effect.match({
+                    onSuccess: (records) => {
+                      replacements = records;
+                      return true;
+                    },
+                    onFailure: (cause) => {
+                      logger.error(
+                        `[SnapshotWatch] the replacement-guard record for ${verdict.digest} could not be persisted — deferring the replacement (the cooldown must survive the restart): ${describeCauseChain(cause)}`,
+                      );
+                      return false;
+                    },
+                  }),
+                );
+                if (persisted) {
+                  lastReplacementRecord = record;
+                  const ageMin = Math.round(
+                    (record.at - (adoptLedger.streakSince ?? record.at)) / 60_000,
+                  );
+                  logger.error(
+                    `[SnapshotWatch] REPLACING INSTANCE — adoption of ${verdict.digest} has been ` +
+                      `stalled for ${ageMin}m (${adoptLedger.failureStreak} consecutive failed ticks). ` +
+                      `The published pointer is failing to adopt; this instance terminates itself so ` +
+                      `the supervisor boots the published generation whole — a failed boot means the ` +
+                      `pointer itself is bad (republish a good config).`,
+                  );
+                  yield* replacement.replace(verdict.reason);
+                }
+              }
             }
           }),
         );
@@ -525,6 +592,9 @@ export class SnapshotWatch extends Context.Service<
           },
           get adoptLedger() {
             return adoptLedger;
+          },
+          get lastReplacement() {
+            return lastReplacementRecord;
           },
         });
       }),

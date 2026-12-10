@@ -248,8 +248,12 @@ Carried from the retired wayfinder tickets.
 - **The legacy `bos.config.json`** — the host still accepts it beside `bos.app.ts`;
   when does the JSON form go?
 - **Hot-swap lifecycle in production** — in-flight requests, teardown and ESM disposal
-  during an adopt. Development's answer is ADR 0051; production still waits on an
-  instance replacement.
+  during an adopt. Development's answer is ADR 0051; production's missing replacement
+  actuator has since landed: a stalled adoption ends the instance itself (the
+  replacement-on-stalled-adoption row in
+  [the deploy flow](../../agents/deploy-flow.md)), so what remains open is the polish of
+  the in-process swap — request drain and disposal — not a way to converge a host that
+  cannot.
 - **Build-tooling absorption, phase 2** — the `railway.toml` slice and whatever else of
   the root build tooling belongs in the framework.
 - **Transitive `extends`** — fetched (`bos://`) chains resolve several levels deep;

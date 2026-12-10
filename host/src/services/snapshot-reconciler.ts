@@ -198,7 +198,11 @@ export class SnapshotReconciler extends Context.Service<
             persistApprovedSnapshot: (resolved) =>
               Effect.runPromiseWith(effectContext)(persistBootSnapshot(resolved)),
             replaceInstance: (held) =>
-              Effect.runPromiseWith(effectContext)(replacement.replace(held)),
+              Effect.runPromiseWith(effectContext)(
+                replacement.replace(
+                  `the published generation moved ${held.join(", ")} and backends cannot reload in-process`,
+                ),
+              ),
           });
           lastOutcome = outcome;
           return outcome;
