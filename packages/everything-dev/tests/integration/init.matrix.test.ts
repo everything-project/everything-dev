@@ -6,7 +6,6 @@ import { CORE_UI_STUBS } from "every-plugin/build/ui";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { pruneUnusedUiFiles } from "../../src/cli/prune";
-import { freezeCompositionLock } from "../../src/services/lockfile/freeze";
 import { loadManifestNormalizationSpec } from "../../src/services/release/manifest-normalizer";
 import { loadInProcessDescriptor } from "../../src/services/resolution/load";
 import { PNPM_PACKAGE_MANAGER } from "../../src/services/scaffold/init";
@@ -30,6 +29,7 @@ import {
   typegenChild,
 } from "../helpers/child-fixture";
 import { getFrameworkTarballs, rewriteFrameworkPackageSpecs } from "./framework-packages";
+import { runCommand } from "./typecheck-utils";
 
 const REPO_ROOT = join(import.meta.dirname, "../../../../");
 const MANIFEST_SPEC = loadManifestNormalizationSpec(REPO_ROOT);
@@ -469,10 +469,18 @@ describe.each(INSTALL_CELLS)("init $level@$composition — born healthy (install
           {
             gate: "born-green:lockfile",
             effect: Effect.gen(function* () {
-              yield* attempt("born-green:lockfile", "freezeCompositionLock", async () => {
-                const lock = await freezeCompositionLock(child.dir);
-                if (lock.status !== "written") {
-                  throw new Error(`the composition lockfile freeze skipped: ${lock.reason}`);
+              yield* attempt("born-green:lockfile", "bos lock", async () => {
+                const cli = join(child.dir, "node_modules", "everything-dev", "dist", "cli.mjs");
+                const result = await runCommand(
+                  process.execPath,
+                  [cli, "lock"],
+                  child.dir,
+                  120_000,
+                );
+                if (result.code !== 0) {
+                  throw new Error(
+                    `bos lock failed: ${result.stdout.slice(-300)} ${result.stderr.slice(-300)}`,
+                  );
                 }
                 const parsed = JSON.parse(
                   readFileSync(join(child.dir, "bos.lock.json"), "utf8"),

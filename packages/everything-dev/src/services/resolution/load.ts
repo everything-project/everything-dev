@@ -147,18 +147,18 @@ export async function loadAppDescriptorConfig(resolvedPath: string): Promise<Bos
 }
 
 /**
- * Evaluate an authored descriptor's source text in-process: descriptor-constructor
- * imports (`App`/`API`/`UI`/`Plugin` from `everything-dev/descriptor`) are
- * stubbed with pure-identity shims and the remaining module body is imported
- * from a data URL. Byte-deterministic — no bundler resolution of the
- * descriptor package and no module-cache interference (a tempdir child has no
- * node_modules, so a real dynamic import is both fragile and here served
- * stale, mangled transforms under vitest).
+ * Evaluate descriptor source text in-process: descriptor-constructor imports
+ * (`App`/`API`/`UI`/`Plugin` from `everything-dev/descriptor`) are stripped
+ * and stubbed with pure-identity shims, and the remaining module body is
+ * imported from a data URL — free of Node's module cache and of any
+ * install-shape assumptions (a tempdir child has no node_modules, so a real
+ * dynamic import is both fragile and here served stale, mangled transforms
+ * under vitest).
  */
-export async function loadInProcessDescriptor(
+async function evaluateDescriptorSource(
   source: string,
   label: string,
-): Promise<BosConfigInput> {
+): Promise<Record<string, unknown>> {
   const body = source
     .split("\n")
     .filter((line) => !/^\s*import\b/.test(line))
@@ -173,10 +173,16 @@ export async function loadInProcessDescriptor(
   // webpackIgnore: the data URL is runtime-resolved (Node imports it natively)
   // — bundlers must not try to statically analyze the specifier (rspack
   // otherwise fails the dist build with "Can't resolve 'data:text'").
-  const mod = (await import(
+  return (await import(
     /* webpackIgnore: true */ `data:text/javascript;base64,${encoded}`
   )) as Record<string, unknown>;
-  return parseAppDescriptorModule(mod, label);
+}
+
+export async function loadInProcessDescriptor(
+  source: string,
+  label: string,
+): Promise<BosConfigInput> {
+  return parseAppDescriptorModule(await evaluateDescriptorSource(source, label), label);
 }
 
 /**
