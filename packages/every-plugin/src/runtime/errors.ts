@@ -19,6 +19,20 @@ export class ModuleFederationError extends Data.TaggedError("ModuleFederationErr
   readonly cause?: Error;
 }> {}
 
+export class RemoteCandidatesExhausted extends Data.TaggedError("RemoteCandidatesExhausted")<{
+  readonly candidates: ReadonlyArray<string>;
+  readonly causes: ReadonlyArray<unknown>;
+  readonly cause: unknown;
+}> {
+  override get message() {
+    const tried = this.candidates.map((url, i) => {
+      const reason = extractErrorMessage(this.causes[i]);
+      return reason ? `${url} (${reason})` : url;
+    });
+    return `Could not load the remote from any of: ${tried.join(", ")}`;
+  }
+}
+
 export class ValidationError extends Data.TaggedError("ValidationError")<{
   readonly pluginId: string;
   readonly stage: "config" | "input" | "output" | "state";

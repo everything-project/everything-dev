@@ -3,7 +3,6 @@ import "@orpc/openapi/extensions/route";
 
 import { createRouterClient } from "@orpc/server";
 import { Cause, Effect, Exit, ManagedRuntime, Option } from "effect";
-import { DEV_ENTRY_FILENAME } from "../build/artifact-names";
 import type {
   AnyPlugin,
   AnyPluginConstructor,
@@ -387,16 +386,6 @@ export class PluginRuntime<R = RegisteredPlugins> {
 }
 
 /**
- * Normalizes a remote URL to ensure it points to remoteEntry.js
- * If the URL doesn't end with a file extension, appends /remoteEntry.js
- */
-function normalizeRemoteUrl(url: string): string {
-  if (!url) return url;
-  if (url.endsWith(".js") || url.endsWith(".json")) return url;
-  return `${url.endsWith("/") ? url.slice(0, -1) : url}/${DEV_ENTRY_FILENAME}`;
-}
-
-/**
  * Extract plugin map (module constructors) from registry entries
  */
 function extractPluginMap(
@@ -411,29 +400,6 @@ function extractPluginMap(
   }
 
   return pluginMap;
-}
-
-/**
- * Normalize registry entries - ensure remote URLs are properly formatted
- */
-function normalizeRegistry(registry: Record<string, PluginRegistryEntry>): PluginRegistry {
-  const normalized: Record<string, PluginRegistryEntry> = {};
-
-  for (const [pluginId, entry] of Object.entries(registry)) {
-    if ("module" in entry) {
-      normalized[pluginId] = {
-        ...entry,
-        remote: entry.remote ? normalizeRemoteUrl(entry.remote) : undefined,
-      };
-    } else {
-      normalized[pluginId] = {
-        ...entry,
-        remote: normalizeRemoteUrl(entry.remote),
-      };
-    }
-  }
-
-  return normalized as PluginRegistry;
 }
 
 /**
@@ -458,13 +424,12 @@ export function createPluginRuntime<TRegistry extends Record<string, PluginRegis
   config: PluginRuntimeConfig<TRegistry>,
 ): PluginRuntime<InferRegistryFromEntries<TRegistry>> {
   const secrets = config.secrets || {};
-  const normalizedRegistry = normalizeRegistry(config.registry);
   const pluginMap = extractPluginMap(config.registry);
 
-  const layer = PluginServiceLive(normalizedRegistry, secrets, pluginMap);
+  const layer = PluginServiceLive(config.registry, secrets, pluginMap);
   const runtime = ManagedRuntime.make(layer);
 
-  return new PluginRuntime(runtime, normalizedRegistry) as PluginRuntime<
+  return new PluginRuntime(runtime, config.registry) as PluginRuntime<
     InferRegistryFromEntries<TRegistry>
   >;
 }
