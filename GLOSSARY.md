@@ -112,6 +112,36 @@ _Avoid_: trust layer, security layer (nothing is layered — the planes are peer
 The version-scoped composition surface a release-authored runtime composes from (ADR 0034 consumer boot): every inherited remote — `app.*` and `plugins.*` — stamps at resolution by merging `{ production, pin }` into each inherited entry (`ResolutionSession.releaseManifest` → `release-composition.ts`), so production, local dev, and type generation all share one co-versioned byte set. Child-authored remotes stay untouched; remotes provisioned by later parent releases are omitted from an older release's composition and surfaced at dev boot ("present upstream from rc.N — run `bos upgrade` to inherit") rather than silently live-followed. `bos upgrade` is the release mover.
 _Avoid_: version plane, release plane (retired), plane stamping (the mechanism; the release composition is the outcome), pointer-live (what it replaces: extends inheritance that drifted with the parent's latest deploy), remotes override (it is not a config source — it stamps the inherited entries)
 
+## Serving convergence
+
+**Adopt**:
+The host-side transaction that converges the serving generation to a published pointer — derive, pre-warm, verify, then swap (or hold). **Adoption** is the converged state: the served pointer digest matches the published pointer and the watch is healthy.
+_Avoid_: swap for the whole transaction (the swap is its final act), sync, converge bare
+
+**Swap**:
+The adopt transaction's final act — one atomic write installs the derived generation, config and caches together.
+_Avoid_: flip, deploy (publishes activate through adoption, not deployment)
+
+**Hold**:
+An adopt refused because the pointer moved a boot-frozen pin under `BOS_HOLD_ON_BACKEND_CHANGE` — the old UI+API pair keeps serving and the held remotes are recorded in `pendingRestart`. A held adopt counts as seen.
+_Avoid_: pause; pendingRestart for the condition (that is the ledger recording it)
+
+**Watch outcome**:
+One of five per-tick results: `clean` (nothing to do), `swapped` (an adopt swapped), `held`, `swap-failed` (the adopt transaction failed — the name predates the transaction vocabulary and stays as the wire value), `pointer-unreachable` (the pointer could not be read — an external outage, never a host defect). Healthy means `clean` or `swapped`.
+_Avoid_: tick status, state
+
+**Adopt failure streak**:
+Consecutive failed watch ticks, digest-scoped: a `swap-failed` tick naming a different pointer digest starts a new streak; `pointer-unreachable` advances without re-targeting the digest. Feeds the escalation and the monitor.
+_Avoid_: stuck, consecutive failures (the retired field name)
+
+**Stalled adoption**:
+A failure streak past the escalation threshold — the host's loudest self-report, surfaced as the `ADOPTION STALLED` escalation and the streak fields on the version endpoint. Surfaces once per streak; re-arms on recovery.
+_Avoid_: stuck, wedged (a wedged transaction never settles — a stalled adoption settles every tick, it just fails), terminal
+
+**Replacement**:
+The instance-level act that converges what an in-process adopt cannot — a held generation (the reconciler's trigger) or a stalled adoption (the replacement flag's trigger): the instance ends itself and the supervisor boots the published generation whole.
+_Avoid_: restart (the generic act), reboot, rollback (a republish — a different mechanism)
+
 ## Documentation
 
 **Book**:
@@ -257,7 +287,7 @@ The whole of a console rollback, FastKV-first: re-publish the previous verified 
 _Avoid_: redeploy (the instance half alone), image rollback (implies the image is the unit)
 
 **Reconciler**:
-The platform-side watcher that converges platform-hosted instances to each namespace's latest published pointer digest — making publish the deploy action. Idempotent; failures surface as drift. Distinct from the in-instance reconciler (`host/src/services/snapshot-reconciler.ts`, ADR 0051) — the default-off in-process consumer that commits the replacement of a held generation.
+The platform-side watcher that converges platform-hosted instances to each namespace's latest published pointer digest — making publish the deploy action. Idempotent; failures surface as drift. Distinct from the in-instance reconciler (`host/src/services/snapshot-reconciler.ts`, ADR 0051) — the default-off in-process consumer that commits the replacement of a held generation (and, under the replacement flag, of a stalled adoption).
 _Avoid_: relay, agent, deploy trigger
 
 **Digest identity**:
