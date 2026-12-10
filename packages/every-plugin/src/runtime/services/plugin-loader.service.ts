@@ -13,6 +13,7 @@ import type {
 } from "../../types";
 import type { PluginWarningInfo } from "../errors";
 import { PluginRuntimeError, toPluginRuntimeError } from "../errors";
+import { firstLoadable, remoteCandidates } from "../remote-candidates";
 import { validate } from "../validation";
 import { ModuleFederationService } from "./module-federation.service";
 import { SecretsService } from "./secrets.service";
@@ -168,27 +169,43 @@ export const PluginLoaderServiceDefault = Layer.effect(
 
           const resolvedUrl = resolveUrl(url);
 
-          yield* moduleFederationService.registerRemote(pluginId, resolvedUrl).pipe(
-            Effect.tapError((error) =>
-              Effect.logError(`Plugin ${pluginId} failed during register-remote: ${String(error)}`),
-            ),
-            Effect.mapError((error) =>
-              toPluginRuntimeError(error, pluginId, undefined, "register-remote"),
-            ),
-          );
-
-          yield* Effect.logDebug("Loading plugin from remote", { pluginId, url: resolvedUrl });
-
-          const ctor = yield* moduleFederationService
-            .loadRemoteConstructor(pluginId, resolvedUrl)
-            .pipe(
+          const candidates = remoteCandidates(resolvedUrl);
+          const loadFrom = Effect.fn("loadFrom")(function* (candidate: string) {
+            const isLast = candidate === candidates[candidates.length - 1];
+            const logFailure = isLast ? Effect.logError : Effect.logWarning;
+            yield* moduleFederationService.registerRemote(pluginId, candidate).pipe(
               Effect.tapError((error) =>
-                Effect.logError(`Plugin ${pluginId} failed during load-remote: ${String(error)}`),
+                logFailure(`Plugin ${pluginId} failed during register-remote: ${String(error)}`),
+              ),
+              Effect.mapError((error) =>
+                toPluginRuntimeError(error, pluginId, undefined, "register-remote"),
+              ),
+            );
+
+            yield* Effect.logDebug("Loading plugin from remote", { pluginId, url: candidate });
+
+            return yield* moduleFederationService.loadRemoteConstructor(pluginId, candidate).pipe(
+              Effect.tapError((error) =>
+                logFailure(`Plugin ${pluginId} failed during load-remote: ${String(error)}`),
               ),
               Effect.mapError((error) =>
                 toPluginRuntimeError(error, pluginId, undefined, "load-remote"),
               ),
+              Effect.tapError(() =>
+                isLast
+                  ? Effect.void
+                  : moduleFederationService
+                      .unregisterRemote(pluginId, candidate)
+                      .pipe(Effect.ignore),
+              ),
             );
+          });
+
+          const ctor = yield* firstLoadable(candidates, loadFrom).pipe(
+            Effect.mapError((error) =>
+              toPluginRuntimeError(error, pluginId, undefined, "load-remote"),
+            ),
+          );
 
           return {
             ctor,
