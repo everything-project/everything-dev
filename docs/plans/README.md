@@ -77,8 +77,15 @@ Execute in this order unless a plan's dependencies say otherwise.
 | [105](./105-services-phase-static-slot-ab.md) | Decide the dev services phase — the static-slot A/B with honest readiness (#1105 lead: the services waterfall owns 73–77% of warm boot; spawn is parallel, per-unit spawn→ready spreads 4.3–11.9s) | P1 | — | TODO |
 | [106](./106-dev-loop-clock-and-reload-anatomy.md) | De-quantize the churn clock (2s → 200ms) and attribute the post-#1170 adopt handoff — reload timing + rebuild→serving decomposition (#1105 lead: ~2s of the 3.4s loop) | P1 | — | TODO |
 | [107](./107-migrate-on-boot-hash-gate.md) | Measure migrate-on-boot, then gate the no-op run on journal completeness — timing line first, then skip the locked transaction when the journal holds the full local set (#1105 lead: migrate-on-boot per adopt reload) | P2 | 106 (soft) | TODO |
+| [108](./108-prompt-to-app-path.md) | The prompt→app path — agent-entry slimming (Intent pull model, one-page child contract, scratch-dir convention), custody-first headless publish, auto-funded custody design spike, and the entry-context A/B · #1452–#1456 | P1 | 088 (WS3), WS1+WS2 (WS5) | TODO |
 
 Dependency notes:
+
+- **108's workstreams sequence independently** — WS1/WS2 (entry slimming) are
+  parallel-safe builds; WS3 (custody-first) rides 088 phase 1 (#1287); WS4 is
+  a standalone design spike; WS5's A/B needs WS1+WS2 merged to have an arm B.
+  Its convention surface is the child scratch dir plus the entry-skill
+  checkpoint line — nothing auto-reads it.
 
 - **105 / 106 are independent** — different planes (boot vs edit→serving
   loop); run in either order.
