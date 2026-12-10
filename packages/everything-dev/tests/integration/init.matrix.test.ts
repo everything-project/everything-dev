@@ -16,6 +16,7 @@ import {
   type Composition,
   ensureFrameworkDists,
   findKnownDefect,
+  GateError,
   type GateReport,
   installChild,
   LEVELS,
@@ -361,8 +362,8 @@ const INSTALL_GATES = [
   "framework-packs",
   "install",
   "types",
-  "born-green:lockfile",
   "born-green:types-idempotent",
+  "born-green:lockfile",
   "born-green:stub-presence",
   "migrations",
   "typecheck",
@@ -467,6 +468,28 @@ describe.each(INSTALL_CELLS)("init $level@$composition — born healthy (install
             }),
           },
           {
+            gate: "born-green:types-idempotent",
+            effect: Effect.gen(function* () {
+              const before = generatedTreeSnapshot(child.dir);
+              if (Object.keys(before).length === 0) {
+                return yield* new GateError({
+                  gate: "born-green:types-idempotent",
+                  command: "bos types gen (snapshot)",
+                  output: "the generated-tree snapshot scanned no files — the scanner is broken",
+                });
+              }
+              yield* typegenChild(child);
+              const diff = snapshotDiff(before, generatedTreeSnapshot(child.dir));
+              if (diff.length > 0) {
+                return yield* new GateError({
+                  gate: "born-green:types-idempotent",
+                  command: "bos types gen (second run)",
+                  output: `a second types gen rewrote the generated tree:\n${diff}`,
+                });
+              }
+            }),
+          },
+          {
             gate: "born-green:lockfile",
             effect: Effect.gen(function* () {
               yield* attempt("born-green:lockfile", "bos lock", async () => {
@@ -488,28 +511,6 @@ describe.each(INSTALL_CELLS)("init $level@$composition — born healthy (install
                 expect(parsed.compositionRef).toBe("bos://test.near/test.dev");
                 expect(parsed.release).toBeNull();
               });
-            }),
-          },
-          {
-            gate: "born-green:types-idempotent",
-            effect: Effect.gen(function* () {
-              const before = generatedTreeSnapshot(child.dir);
-              if (Object.keys(before).length === 0) {
-                return yield* new GateError({
-                  gate: "born-green:types-idempotent",
-                  command: "bos types gen (snapshot)",
-                  output: "the generated-tree snapshot scanned no files — the scanner is broken",
-                });
-              }
-              yield* typegenChild(child);
-              const diff = snapshotDiff(before, generatedTreeSnapshot(child.dir));
-              if (diff.length > 0) {
-                return yield* new GateError({
-                  gate: "born-green:types-idempotent",
-                  command: "bos types gen (second run)",
-                  output: `a second types gen rewrote the generated tree:\n${diff}`,
-                });
-              }
             }),
           },
           {

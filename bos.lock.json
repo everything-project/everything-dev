@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 2,
+  "kind": "everything-dev/composition-lockfile",
+  "compositionRef": "bos://dev.everything.near/everything.dev",
+  "release": null,
+  "remotes": {
+    "app.host": {
+      "kind": "descriptor"
+    },
+    "app.ui": {
+      "kind": "descriptor"
+    },
+    "app.api": {
+      "kind": "descriptor"
+    },
+    "app.auth": {
+      "kind": "descriptor"
+    },
+    "app.auth.ui": {
+      "kind": "descriptor"
+    },
+    "plugins.registry": {
+      "kind": "descriptor"
+    },
+    "plugins.template": {
+      "kind": "descriptor"
+    },
+    "plugins.proposals": {
+      "kind": "descriptor"
+    },
+    "plugins.votes": {
+      "kind": "descriptor"
+    },
+    "plugins.deployments": {
+      "kind": "descriptor"
+    },
+    "plugins.deployments.ui": {
+      "kind": "descriptor"
+    },
+    "plugins.ai": {
+      "kind": "descriptor"
+    },
+    "plugins.ai.ui": {
+      "kind": "descriptor"
+    },
+    "plugins.agent-loop": {
+      "kind": "descriptor"
+    },
+    "plugins.agent-loop.ui": {
+      "kind": "descriptor"
+    },
+    "plugins.docs": {
+      "kind": "descriptor"
+    },
+    "plugins.docs.ui": {
+      "kind": "descriptor"
+    },
+    "plugins.agent-connect": {
+      "kind": "descriptor"
+    },
+    "plugins.composition-map": {
+      "kind": "descriptor"
+    },
+    "plugins.composition-map.ui": {
+      "kind": "descriptor"
+    }
+  },
+  "pointerDigest": "cff96a882d4b2d73",
+  "resolvedAt": "2026-12-10T06:51:05.116Z"
+}
