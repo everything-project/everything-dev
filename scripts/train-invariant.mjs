@@ -273,6 +273,49 @@ export async function adoptionExpectedDigest(fetchImpl, account, gateway) {
   return digest;
 }
 
+export async function readPointerDigest(fetchImpl, account, gateway) {
+  const url = fastkvUrlForKey(account, `index/${account}/${gateway}.json`);
+  const response = await fetchImpl(url, {
+    headers: { accept: "application/json", "content-type": "application/json" },
+  });
+  if (!response.ok) {
+    if (response.status === 404) return "none";
+    throw new Error(`discovery index read ${url} → HTTP ${response.status}`);
+  }
+  const payload = await response.json();
+  const value = payload?.entries?.find(Boolean)?.value;
+  const index = typeof value === "string" ? JSON.parse(value) : value;
+  const digest = index?.configDigest;
+  return typeof digest === "string" && digest !== "" ? digest : "none";
+}
+
+async function pointerAuditMain({ account, gateway, expect }) {
+  const current = await readPointerDigest(fetch, account, gateway);
+  if (expect === "") {
+    console.warn(
+      "::warning::pointer audit: no pre-deploy baseline was captured (the deploy job ended " +
+        "before its capture step, or the capture read failed) — the live pointer state is " +
+        "unproven. Check /.well-known/version against the deploy log.",
+    );
+    return;
+  }
+  const name = (digest) => (digest === "none" ? "no pointer" : `${digest.slice(0, 12)}…`);
+  if (current === expect) {
+    console.log(
+      `✓ pointer audit green — the live configDigest is unchanged since the pre-deploy ` +
+        `baseline (${name(current)}): the failed train moved nothing live`,
+    );
+    return;
+  }
+  console.error(
+    `::error::the train ended without completing while the live pointer moved ` +
+      `(${name(expect)} → ${name(current)}) — a config the gate never verified is live and ` +
+      `the serving host may adopt it. Read the deploy log for where the train died, check ` +
+      `/.well-known/version, and recover with bos rollback or a re-dispatch from HEAD after fixing.`,
+  );
+  process.exit(1);
+}
+
 async function adoptionMain({ account, gateway, budgetMs, intervalMs }) {
   if (process.env.BOS_SKIP_ADOPTION_VERIFY === "1") {
     console.log(
@@ -301,6 +344,8 @@ async function adoptionMain({ account, gateway, budgetMs, intervalMs }) {
 async function main() {
   const dryRun = args.includes("--dry-run");
   const adoptionOnly = args.includes("--adoption-only");
+  const pointerDigest = args.includes("--pointer-digest");
+  const pointerAudit = args.includes("--pointer-audit");
   const rootDir = join(import.meta.dirname, "..");
   let version = flag("--version");
   if (!version) {
@@ -326,6 +371,16 @@ async function main() {
     return;
   }
 
+  if (pointerDigest) {
+    console.log(`digest=${await readPointerDigest(fetch, account, gateway)}`);
+    return;
+  }
+
+  if (pointerAudit) {
+    await pointerAuditMain({ account, gateway, expect: flag("--expect") ?? "" });
+    return;
+  }
+
   const plan = [
     `npm dist-tag ${npmPackage}@${distTag} == ${version}`,
     `pointer apps/${account}/${gateway}/manifest.json version == ${version}`,
@@ -344,7 +399,9 @@ async function main() {
       "::error::--expect-digest is required (the image job's digest output). " +
         "usage: node scripts/train-invariant.mjs --version <v> --image <host/owner/repo> " +
         "--expect-digest sha256:... [--account A] [--gateway G] [--package everything-dev] [--dry-run]" +
-        " | node scripts/train-invariant.mjs --adoption-only [--account A] [--gateway G] [--budget-ms N] [--interval-ms N]",
+        " | node scripts/train-invariant.mjs --adoption-only [--account A] [--gateway G] [--budget-ms N] [--interval-ms N]" +
+        " | node scripts/train-invariant.mjs --pointer-digest [--account A] [--gateway G]" +
+        " | node scripts/train-invariant.mjs --pointer-audit --expect <pre-deploy configDigest|none> [--account A] [--gateway G]",
     );
     process.exit(1);
   }
