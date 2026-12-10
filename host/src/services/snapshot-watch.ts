@@ -428,9 +428,9 @@ export class SnapshotWatch extends Context.Service<
             lastSeen,
             logFailure: (failure) =>
               !(
-                adoptLedger.consecutiveFailures > 0 &&
-                adoptLedger.lastFailureDigest === failure.digest &&
-                adoptLedger.lastFailureMessage === failure.message
+                adoptLedger.failureStreak > 0 &&
+                adoptLedger.streakDigest === failure.digest &&
+                adoptLedger.lastFailure?.message === failure.message
               ),
           });
           lastSeen = result.lastSeen;
