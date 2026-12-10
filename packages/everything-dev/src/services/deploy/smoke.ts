@@ -7,14 +7,15 @@ import { pgliteDefaultUrlForSlug } from "../../db/binding";
 import { DEFAULT_HOST_PORT } from "../../infra/ports";
 import { REGISTRY_NAMESPACE_MAINNET } from "../registry/client";
 import { formatElapsed, stepFail, stepOk } from "./output";
+import { type HydrationBrowser, runHydrationLeg } from "./smoke-hydration";
 
 /**
  * The runtime-image boot gate: boots a runtime image the way production
  * boots — identity from BOS_ACCOUNT/BOS_GATEWAY env and the published config
  * from the registry — and asserts the boot surface: /health, one SSR page
  * (including the HostSurface/status-sphere markers on rendered documents —
- * ADR 0059 §1), the OpenAPI spec, `bos mf check` in-image, and the
- * entries-depth chain walk in-image. Health/SSR/API polls run
+ * ADR 0059 §1), the OpenAPI spec, `bos mf check` in-image, and one client
+ * hydration of a plugin route from the served compose payload (#1461). Health/SSR/API polls run
  * concurrently against a shared boot deadline; a container that exits early
  * fails fast (the start stack exits non-zero when a service fails to boot),
  * and the failure path probes the CDN from inside the container to classify
@@ -36,7 +37,9 @@ export interface SmokeOptions {
   readonly apiDatabaseUrl?: string;
   readonly authDatabaseUrl?: string;
   readonly authSecret?: string;
+  readonly requireSmoke?: boolean;
   readonly docker?: DockerAdapter;
+  readonly hydrationBrowser?: HydrationBrowser;
 }
 
 export interface SmokeResult {
@@ -326,6 +329,25 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
     }
     console.log(`  ℹ surface: ${surface}`);
 
+    console.log(`  … plugin page hydration (#1461)`);
+    const hydration = await runHydrationLeg({
+      baseUrl,
+      document,
+      requireSmoke: options.requireSmoke ?? false,
+      ...(options.hydrationBrowser ? { browser: options.hydrationBrowser } : {}),
+    });
+    let hydrateNote: string;
+    if (hydration.status === "failed") {
+      throw new Error(hydration.detail);
+    }
+    if (hydration.status === "skipped") {
+      console.log(`  ⚠ hydrate skipped — ${hydration.detail}`);
+      hydrateNote = `skipped — ${hydration.detail}`;
+    } else {
+      console.log(`  ℹ hydrate: ${hydration.detail}`);
+      hydrateNote = hydration.detail;
+    }
+
     console.log(`  … bos mf check (in-image)`);
     const mf = await pollUntil(
       "bos mf check",
@@ -389,7 +411,7 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
     const mb = (Number(sizeResult.stdout.trim()) / (1024 * 1024)).toFixed(1);
     console.log(`  ℹ image size: ${mb} MB (${image})`);
 
-    const summary = `health: ${health}; ssr: ${ssr}; api: ${api}; surface: ${surface}; mf compat: ${mf}; chain: ${chain}; platform: ${platformVersion}`;
+    const summary = `health: ${health}; ssr: ${ssr}; api: ${api}; surface: ${surface}; hydrate: ${hydrateNote}; mf compat: ${mf}; chain: ${chain}; platform: ${platformVersion}`;
     stepOk("boot gate passed");
     return { ok: true, image, summary };
   } catch (error) {
