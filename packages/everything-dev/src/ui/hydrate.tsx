@@ -13,6 +13,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { ClientRuntimeConfig } from "../types";
 import { type ClientServiceConfig, createApiClient } from "./api";
 import { authClientFromContext } from "./auth";
+import { reportClientEvent, startClientEventReporting } from "./client-events";
 import { constructTree } from "./compose";
 import { compositionEvents } from "./composition-events";
 import {
@@ -211,6 +212,7 @@ async function composeFromPayload(
       } catch (error) {
         dropped.push(manifest.name);
         mark(`dropped ${manifest.name} — ${(error as Error).message}`);
+        reportClientEvent("compose", error);
         compositionEvents.emit("remote-dropped", {
           remote: manifest.name,
           reason: (error as Error).message,
@@ -255,6 +257,10 @@ async function composeFromPayload(
         `[Hydrate] Compose digest mismatch (client ${tree.digest} vs server ${payload.digest}); core-only fallback`,
       );
       mark(`DIGEST PARITY FAILURE server=${payload.digest} client=${tree.digest}`);
+      reportClientEvent(
+        "compose",
+        new Error(`digest parity: client ${tree.digest} vs server ${payload.digest}`),
+      );
       compositionEvents.emit("skew-refusal", {
         subject: "compose digest",
         message: `client ${tree.digest} vs server ${payload.digest}`,
@@ -273,6 +279,7 @@ async function composeFromPayload(
     return { routeTree: tree.rootRoute, nav: tree.nav, degraded: false };
   } catch (error) {
     console.error("[Hydrate] Client compose failed; core-only fallback:", error);
+    reportClientEvent("compose", error);
     mark(`CLIENT COMPOSE ERROR: ${(error as Error).message}`);
     return composeCoreOnly(manifests);
   }
@@ -301,6 +308,8 @@ export async function hydrate(options: CoreHydrateOptions) {
   if (window.__EVERYTHING_DEV_HYDRATE_PROMISE__) {
     return window.__EVERYTHING_DEV_HYDRATE_PROMISE__;
   }
+
+  startClientEventReporting();
 
   const hydratePromise = (async () => {
     console.log("[Hydrate] Starting...");

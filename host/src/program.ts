@@ -29,6 +29,7 @@ import { mountTlsAskRoute } from "./routes/edge";
 import { getSnapshotBootHealth, type HealthLoadingState } from "./routes/health";
 import { createSsrFallbackHandler } from "./routes/ssr";
 import { createSessionMiddleware, registerAuthHandler } from "./services/auth";
+import { clientEventTally } from "./services/client-events";
 import { ConfigService, type RuntimeConfig } from "./services/config";
 import { forkDevPluginAdopt } from "./services/dev-plugin-adopt";
 import { HostServerError } from "./services/errors";
@@ -300,15 +301,28 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
           const pendingRestart = Option.isSome(coordinator)
             ? yield* coordinator.value.pendingRestart
             : [];
+          const events = clientEventTally();
           const verdict = convergenceVerdict({
             servedPointerDigest: state.pointer ? pointerDigest(state.pointer as never) : null,
             watchLastOutcome: lastOutcome ?? null,
             watchFailureStreak: adoptLedger?.failureStreak ?? null,
             restartRequired: state.restartRequired ?? [],
             pendingRestart,
+            clientEvents: {
+              hydrateErrors: events.hydrateErrors,
+              composePayloadMalformed: events.composePayloadMalformed,
+              facadeFailures: events.facadeFailures,
+            },
           });
           return {
             verdict,
+            clientEvents: {
+              total: events.total,
+              overflow: events.overflow,
+              hydrateErrors: events.hydrateErrors,
+              composePayloadMalformed: events.composePayloadMalformed,
+              facadeFailures: events.facadeFailures,
+            },
             deploymentDigest: state.config.deploymentDigest ?? state.deploymentDigest,
             bootId: boot.id,
             startedAt: boot.startedAt,
