@@ -10,7 +10,6 @@ import {
   disposeApiContractResolver,
   fetchApiPluginManifest,
 } from "../../src/services/codegen/api-contract";
-import { computeSri } from "../../src/services/verify/engine";
 
 function makeManifest(overrides?: Partial<ApiPluginManifest>): ApiPluginManifest {
   return {
@@ -115,7 +114,6 @@ describe("ApiContractResolver", () => {
       manifest: ApiPluginManifest,
       content: string,
       baseUrl: string,
-      pinned?: Array<{ url: string; content: string; integrity?: string | null }>,
     ) => {
       runtimeDir = mkdtempSync(join(tmpdir(), "contract-types-resolver-"));
       vi.stubGlobal(
@@ -128,10 +126,6 @@ describe("ApiContractResolver", () => {
           if (href === `${baseUrl}/types/contract.d.ts`) {
             return new Response(content, { status: 200 });
           }
-          const pinnedFile = pinned?.find((file) => file.url === href);
-          if (pinnedFile) {
-            return new Response(pinnedFile.content, { status: 200 });
-          }
           return new Response(`unexpected fetch ${href}`, { status: 404 });
         }),
       );
@@ -143,15 +137,6 @@ describe("ApiContractResolver", () => {
             runtimeDir,
             name: "nostr",
             generatedSubdir: "plugins/nostr",
-            ...(pinned
-              ? {
-                  pinned: Object.fromEntries(
-                    pinned
-                      .filter((file) => file.integrity !== null)
-                      .map((file) => [file.url, file.integrity ?? computeSri(file.content)]),
-                  ),
-                }
-              : {}),
           });
         }),
       ).then(
@@ -210,102 +195,6 @@ export type NostrContract = z.ZodObject;
       expect(error.message).toContain("nostr");
       expect(error.message).toContain("every-plugin/zod");
       expect(error.message).toContain("redeploy the plugin with a current every-plugin build");
-      expect(existsSync(join(runtimeDir, "plugins", "nostr", "contract.d.ts"))).toBe(false);
-    });
-
-    it("reads the types the on-chain digest pins, not the slot root's, and checks their integrity", async () => {
-      const rootContent = "export type NostrContract = { version: 2 };\n";
-      const pinnedContent = "export type NostrContract = { version: 1 };\n";
-      const pinnedUrl = "http://nostr-pinned.cdn/versions/abc/types/contract.d.ts";
-      const result = (await runContractSource(
-        makeTypesManifest(rootContent),
-        rootContent,
-        "http://nostr-pinned.cdn",
-        [{ url: pinnedUrl, content: pinnedContent }],
-      )) as { generatedPath: string };
-
-      expect(readFileSync(result.generatedPath, "utf-8")).toBe(pinnedContent);
-    });
-
-    it("rejects and does not write pinned types whose bytes don't match the on-chain integrity", async () => {
-      const content = "export type NostrContract = { version: 1 };\n";
-      const error = (await runContractSource(
-        makeTypesManifest(content),
-        content,
-        "http://nostr-tampered.cdn",
-        [
-          {
-            url: "http://nostr-tampered.cdn/versions/abc/types/contract.d.ts",
-            integrity: computeSri(content),
-            content: "export type NostrContract = { tampered: true };\n",
-          },
-        ],
-      )) as { _tag: string; message: string };
-
-      expect(error._tag).toBe("ContractTypesChecksumError");
-      expect(error.message).toContain("on-chain digest");
-      expect(existsSync(join(runtimeDir, "plugins", "nostr", "contract.d.ts"))).toBe(false);
-    });
-
-    it("takes the types path from the pinned plugin manifest, so a forged root manifest can't route around the pin", async () => {
-      const pinnedContent = "export type NostrContract = { version: 1 };\n";
-      const forgedContent = "export type NostrContract = { forged: true };\n";
-      const forgedRootManifest = makeManifest({
-        plugin: { name: "nostr", version: "1.0.0" },
-        contract: {
-          kind: "orpc",
-          types: {
-            path: "./types/forged.d.ts",
-            exportName: "ContractType",
-            typeName: "ContractType",
-            sha256: createHash("sha256").update(forgedContent).digest("hex"),
-          },
-        },
-      });
-      const base = "http://nostr-forged.cdn";
-      const pinnedDir = `${base}/versions/abc`;
-      const result = (await runContractSource(forgedRootManifest, forgedContent, base, [
-        {
-          url: `${pinnedDir}/plugin.manifest.json`,
-          content: JSON.stringify(makeTypesManifest(pinnedContent)),
-        },
-        { url: `${pinnedDir}/types/contract.d.ts`, content: pinnedContent },
-        { url: `${base}/types/forged.d.ts`, content: forgedContent, integrity: null },
-      ])) as { generatedPath: string };
-
-      expect(readFileSync(result.generatedPath, "utf-8")).toBe(pinnedContent);
-    });
-
-    it("rejects a pinned plugin manifest whose bytes don't match the on-chain integrity", async () => {
-      const content = "export type NostrContract = { version: 1 };\n";
-      const base = "http://nostr-manifest-tampered.cdn";
-      const genuine = JSON.stringify(makeTypesManifest(content));
-      const error = (await runContractSource(makeTypesManifest(content), content, base, [
-        {
-          url: `${base}/versions/abc/plugin.manifest.json`,
-          content: genuine.replace("contract.d.ts", "other.d.ts"),
-          integrity: computeSri(genuine),
-        },
-        { url: `${base}/versions/abc/types/contract.d.ts`, content },
-      ])) as { _tag: string; message: string };
-
-      expect(error._tag).toBe("ApiManifestFormatError");
-      expect(error.message).toContain("on-chain digest");
-      expect(existsSync(join(runtimeDir, "plugins", "nostr", "contract.d.ts"))).toBe(false);
-    });
-
-    it("fails closed when the pinned manifest names contract types the digest doesn't pin", async () => {
-      const content = "export type NostrContract = { version: 1 };\n";
-      const base = "http://nostr-unpinned-types.cdn";
-      const error = (await runContractSource(makeTypesManifest(content), content, base, [
-        {
-          url: `${base}/versions/abc/plugin.manifest.json`,
-          content: JSON.stringify(makeTypesManifest(content)),
-        },
-      ])) as { _tag: string; message: string };
-
-      expect(error._tag).toBe("ContractTypesChecksumError");
-      expect(error.message).toContain("pins no contract types at types/contract.d.ts");
       expect(existsSync(join(runtimeDir, "plugins", "nostr", "contract.d.ts"))).toBe(false);
     });
 

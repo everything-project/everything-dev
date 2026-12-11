@@ -19,6 +19,7 @@ export const entries: EntrySpec[] = [
   { entry: "src/build/rspack/index.ts", export: "./build/rspack" },
   { entry: "src/build/rspack/content.ts", export: "./build/rspack/content" },
   { entry: "src/build/artifact-names.ts", export: "./build/artifact-names" },
+  { entry: "src/pinned-contract.ts", export: "./pinned-contract" },
   { entry: "src/version-manifest.ts", export: "./version-manifest" },
   { entry: "src/ui/manifest/index.ts", export: "./ui/manifest" },
   { entry: "src/ui/manifest/generator.ts", export: "./ui/manifest-generator" },

@@ -178,6 +178,19 @@
       "import": "./dist/build/artifact-names.mjs",
       "require": "./dist/build/artifact-names.cjs"
     },
+    "./pinned-contract": {
+      "bun": {
+        "types": "./src/pinned-contract.ts",
+        "import": "./src/pinned-contract.ts"
+      },
+      "development": {
+        "types": "./src/pinned-contract.ts",
+        "import": "./src/pinned-contract.ts"
+      },
+      "types": "./dist/pinned-contract.d.mts",
+      "import": "./dist/pinned-contract.mjs",
+      "require": "./dist/pinned-contract.cjs"
+    },
     "./version-manifest": {
       "bun": {
         "types": "./src/version-manifest.ts",

@@ -6,7 +6,6 @@ import { Context, Effect, Layer, ManagedRuntime, Schema } from "effect";
 import type { JsonObject, RuntimeConfig, RuntimePluginConfig } from "../../types";
 import { fetchJsonOrNull, fetchResponse } from "../../utils/http-client";
 import { isAuthMirrorPluginEntry } from "../dev/service-descriptor";
-import { computeSri } from "../verify/engine";
 import { buildAuthContractStub, buildAuthExportStub, buildAuthTypesGenContent } from "./auth-types";
 
 export interface ApiPluginManifest {
@@ -102,7 +101,6 @@ export class ApiContractResolver extends Context.Service<
       runtimeDir: string;
       name: string;
       generatedSubdir: string;
-      pinned?: Record<string, string>;
     }) => Effect.Effect<ContractSource, ApiContractError>;
     authExportTypes: (opts: {
       baseUrl: string;
@@ -141,42 +139,6 @@ export class ApiContractResolver extends Context.Service<
         return fetched;
       });
 
-      const verifiedManifest = Effect.fn("ApiContractResolver.verifiedManifest")(function* (
-        url: string,
-        integrity: string,
-      ): Effect.fn.Return<ApiPluginManifest, ApiManifestFetchError | ApiManifestFormatError> {
-        const text = yield* Effect.tryPromise({
-          try: async () => {
-            const response = await fetchResponse(url);
-            if (!response.ok) throw new Error(`${response.status}`);
-            return response.text();
-          },
-          catch: () =>
-            new ApiManifestFetchError({
-              url,
-              message: `Failed to fetch API plugin manifest from ${url}`,
-            }),
-        });
-        if (computeSri(text) !== integrity) {
-          return yield* new ApiManifestFormatError({
-            url,
-            message: `Plugin manifest does not match the integrity pinned by the on-chain digest (${integrity})`,
-          });
-        }
-        const parsed = yield* Effect.try({
-          try: () => JSON.parse(text) as ApiPluginManifest,
-          catch: () =>
-            new ApiManifestFormatError({ url, message: "Unsupported API plugin manifest format" }),
-        });
-        if (parsed.schemaVersion !== 1 || parsed.kind !== "every-plugin/manifest") {
-          return yield* new ApiManifestFormatError({
-            url,
-            message: "Unsupported API plugin manifest format",
-          });
-        }
-        return parsed;
-      });
-
       const writeContractTypes = Effect.fn("ApiContractResolver.writeContractTypes")(
         function* (opts: {
           contractUrl: string;
@@ -184,7 +146,6 @@ export class ApiContractResolver extends Context.Service<
           runtimeDir: string;
           generatedSubdir: string;
           name: string;
-          pinnedIntegrity?: string;
         }): Effect.fn.Return<
           ContractSource,
           ContractTypesFetchError | ContractTypesChecksumError | ContractTypesImportError
@@ -212,14 +173,7 @@ export class ApiContractResolver extends Context.Service<
                 message: `Failed to fetch contract types from ${opts.contractUrl}`,
               }),
           });
-          if (opts.pinnedIntegrity) {
-            if (computeSri(contractTypes) !== opts.pinnedIntegrity) {
-              return yield* new ContractTypesChecksumError({
-                url: opts.contractUrl,
-                message: `Fetched contract types do not match the integrity pinned by the on-chain digest (${opts.pinnedIntegrity})`,
-              });
-            }
-          } else if (
+          if (
             opts.manifest.contract?.types.sha256 &&
             opts.manifest.contract.types.sha256 !== sha256(contractTypes)
           ) {
@@ -258,32 +212,17 @@ export class ApiContractResolver extends Context.Service<
         runtimeDir: string;
         name: string;
         generatedSubdir: string;
-        pinned?: Record<string, string>;
       }): Effect.fn.Return<ContractSource, ApiContractError> {
-        const pinnedFile = (path: string) =>
-          Object.entries(opts.pinned ?? {}).find(([url]) => url.endsWith(`/${path}`));
-        const pinnedManifest = pinnedFile("plugin.manifest.json");
-        const fetchedManifest = pinnedManifest
-          ? yield* verifiedManifest(pinnedManifest[0], pinnedManifest[1])
-          : yield* manifest(opts.baseUrl);
+        const fetchedManifest = yield* manifest(opts.baseUrl);
         if (!fetchedManifest.contract) {
           return yield* new MissingContractTypesError({
             pluginName: fetchedManifest.plugin.name,
             message: `Plugin manifest for ${fetchedManifest.plugin.name} does not advertise contract types`,
           });
         }
-        const typesPath = fetchedManifest.contract.types.path.replace(/^\.\//, "");
-        const pinned = pinnedFile(typesPath);
-        if (pinnedManifest && !pinned) {
-          return yield* new ContractTypesChecksumError({
-            url: pinnedManifest[0],
-            message: `The on-chain digest pins no contract types at ${typesPath}`,
-          });
-        }
-        const contractUrl = pinned?.[0] ?? `${trimTrailingSlash(opts.baseUrl)}/${typesPath}`;
+        const contractUrl = `${trimTrailingSlash(opts.baseUrl)}/${fetchedManifest.contract.types.path.replace(/^\.\//, "")}`;
         return yield* writeContractTypes({
           contractUrl,
-          pinnedIntegrity: pinned?.[1],
           manifest: fetchedManifest,
           runtimeDir: opts.runtimeDir,
           generatedSubdir: opts.generatedSubdir,
@@ -502,7 +441,6 @@ async function remoteContractSource(opts: {
   name: string;
   baseUrl: string;
   generatedSubdir: string;
-  pinned?: Record<string, string>;
 }): Promise<ContractSource> {
   return getResolver()
     .runPromise(
@@ -513,7 +451,6 @@ async function remoteContractSource(opts: {
           runtimeDir: opts.runtimeDir,
           name: opts.name,
           generatedSubdir: opts.generatedSubdir,
-          pinned: opts.pinned,
         });
       }),
     )
@@ -602,7 +539,6 @@ async function resolveContractSource(opts: {
     name: opts.key,
     baseUrl: opts.baseUrl,
     generatedSubdir: opts.generatedSubdir,
-    pinned: opts.source && "integrityMap" in opts.source ? opts.source.integrityMap : undefined,
   });
 }
 
