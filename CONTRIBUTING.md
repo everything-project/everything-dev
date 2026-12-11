@@ -224,6 +224,10 @@ Use [GitHub Issues](https://github.com/everything-project/everything-dev/issues)
 - **Expected behavior** vs **actual behavior**
 - **Environment details** (OS, Node version, browser, etc.)
 
+## License
+
+The repository is licensed under the [MIT license](./LICENSE). Pull-request contributions are licensed under the repository MIT license.
+
 ## Getting Help
 
 - Check [AGENTS.md](./AGENTS.md) for the operational guide and agent conventions
