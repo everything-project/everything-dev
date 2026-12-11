@@ -112,6 +112,28 @@ _Avoid_: trust layer, security layer (nothing is layered — the planes are peer
 The version-scoped composition surface a release-authored runtime composes from (ADR 0034 consumer boot): every inherited remote — `app.*` and `plugins.*` — stamps at resolution by merging `{ production, pin }` into each inherited entry (`ResolutionSession.releaseManifest` → `release-composition.ts`), so production, local dev, and type generation all share one co-versioned byte set. Child-authored remotes stay untouched; remotes provisioned by later parent releases are omitted from an older release's composition and surfaced at dev boot ("present upstream from rc.N — run `bos upgrade` to inherit") rather than silently live-followed. `bos upgrade` is the release mover.
 _Avoid_: version plane, release plane (retired), plane stamping (the mechanism; the release composition is the outcome), pointer-live (what it replaces: extends inheritance that drifted with the parent's latest deploy), remotes override (it is not a config source — it stamps the inherited entries)
 
+## Building blocks
+
+**every-remote**:
+The building-block package for how a remote module is named, built, described, served, and loaded — including the UI composition engine. Owns the Module Federation dependency; frontend libraries are optional peers behind its `ui` subpaths (ADR 0072).
+_Avoid_: every-plugin (plugin semantics live there), the host (it is the serving runtime), bundler (a tool inside it, not the duty)
+
+**every-plugin**:
+The building-block package for plugin semantics only — `createPlugin`, runtime, errors, schema, client. A plugin's runtime surface is Effect Services and Layers; it constructs no runtime of its own (ADR 0072).
+_Avoid_: every-remote (loading mechanics), everything-dev (the operator), plugin (ambiguous — say the package or a plugin app)
+
+**everything-dev**:
+The operator package — `bos`, descriptor resolution, registry, deploy, verify. Owns the single runtime the federated units build into, and the registry fetcher (ADR 0072, ADR 0031).
+_Avoid_: the platform (that is everything.dev), the framework home (a role of this repo, not the package's duty)
+
+**Unit**:
+A publishable piece of a composition: `api/` and/or `ui/`, each carrying `bos.app.ts` (authored, published) and `bos.dev.ts` (overlay, never published). Root `ui` and `api` are units; an app is a unit that composes other units (ADR 0072).
+_Avoid_: package (pnpm sense), workspace (the pnpm root), app (a unit that composes units — say which)
+
+**Registry key**:
+The address of a published remote — `<namespace>/<account>/<gateway>/<type>/<id>`. Resolution splits format (pure parser) from source (FastKV/config fetch), and a key may pin the write it names as `key@blockHeight`. Keys are a mirror of the authored config, never authoritative (ADR 0072, ADR 0034).
+_Avoid_: bos:// ref (that is a composition reference), FastKV key (untyped — say registry key), URL (a key resolves to one; it is not one)
+
 ## Documentation
 
 **Book**:
