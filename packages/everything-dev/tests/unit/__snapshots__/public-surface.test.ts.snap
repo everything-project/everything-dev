@@ -301,6 +301,31 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./convergence 1`] = `
+[
+  {
+    "kind": "reexport-type",
+    "name": "ClientEventCounts",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "ConvergenceInputs",
+  },
+  {
+    "kind": "reexport",
+    "name": "convergenceVerdict",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "ConvergenceVerdict",
+  },
+  {
+    "kind": "reexport",
+    "name": "convergenceVerdictFromVersion",
+  },
+]
+`;
+
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./db 1`] = `
 [
   {
@@ -987,6 +1012,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport",
     "name": "compositionRefOf",
+  },
+  {
+    "kind": "reexport",
+    "name": "compositionRefOfString",
   },
   {
     "kind": "reexport-type",
