@@ -81,7 +81,7 @@ A dependency negotiated as one copy across the federation graph: UI remotes shar
 _Avoid_: shared dep (the federation config key's name), singleton (unqualified)
 
 **Registry key**:
-One of the four typed keys in `src/services/registry/keys.ts` (ADR 0040), each with one wire form: `runtimeConfig` (`apps/<account>/<gateway>/bos.config.json`), `manifest` (`apps/<account>/<gateway>/manifest.json` — the thin tag: version + digest), `version` (`versions/<v>.json` — the immutable per-release record, written once), `deployRecord` (`deploys/<ts>.json` — the audit trail). A `CompositionRef` (`bos://<account>/<gateway>`) names the identity every key hangs from. Never hand-build registry paths.
+One of the typed keys in `src/services/registry/keys.ts` (ADR 0040), each with one wire form: `runtimeConfig` (`apps/<account>/<gateway>/bos.config.json`), `manifest` (`apps/<account>/<gateway>/manifest.json` — the thin tag: version + digest), `version` (`versions/<v>.json` — the immutable per-release record, written once), `deployRecord` (`deploys/<ts>.json` — the audit trail), `remote` (`remotes/<path>.json` — one remote, by its path: `plugins/<id>`, `app/<key>`). A `CompositionRef` (`bos://<account>/<gateway>`) names the identity every key hangs from. Never hand-build registry paths.
 _Avoid_: slot (a key is not a slot), hand-built path strings (the golden tests pin the wire forms)
 
 **Platform release manifest**:

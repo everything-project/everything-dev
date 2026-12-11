@@ -148,6 +148,7 @@ const baseInput = {
  * the suite hermetic without a module-level near-signer mock. */
 const hermeticTrainDeps: TrainDeps = {
   ...realTrainDeps,
+  registry: { ...realTrainDeps.registry, fetchRemoteKeys: async () => [] },
   preflight: { checkPublishKeyHealth: checkPublishKeyHealthMock },
 };
 

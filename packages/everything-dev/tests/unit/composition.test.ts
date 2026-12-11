@@ -61,7 +61,12 @@ afterEach(() => {
 
 describe("walkRemotes", () => {
   it("visits canonical dotted paths, ui:false opt-outs, and bare plugin refs", () => {
-    const seen: Array<{ remote: string; entry: unknown; isPluginRef: boolean }> = [];
+    const seen: Array<{
+      remote: string;
+      path: readonly string[];
+      entry: unknown;
+      isPluginRef: boolean;
+    }> = [];
     walkRemotes(
       {
         app: { ui: { x: 1 }, auth: { ui: false }, title: "not-an-entry" },
@@ -70,11 +75,16 @@ describe("walkRemotes", () => {
       (remote) => seen.push({ ...remote }),
     );
     expect(seen).toEqual([
-      { remote: "app.ui", entry: { x: 1 }, isPluginRef: false },
-      { remote: "app.auth", entry: { ui: false }, isPluginRef: false },
-      { remote: "app.auth.ui", entry: false, isPluginRef: false },
-      { remote: "plugins.votes", entry: { y: 1 }, isPluginRef: false },
-      { remote: "plugins.legacy", entry: "bos://parent/p", isPluginRef: true },
+      { remote: "app.ui", path: ["app", "ui"], entry: { x: 1 }, isPluginRef: false },
+      { remote: "app.auth", path: ["app", "auth"], entry: { ui: false }, isPluginRef: false },
+      { remote: "app.auth.ui", path: ["app", "auth", "ui"], entry: false, isPluginRef: false },
+      { remote: "plugins.votes", path: ["plugins", "votes"], entry: { y: 1 }, isPluginRef: false },
+      {
+        remote: "plugins.legacy",
+        path: ["plugins", "legacy"],
+        entry: "bos://parent/p",
+        isPluginRef: true,
+      },
     ]);
   });
 });

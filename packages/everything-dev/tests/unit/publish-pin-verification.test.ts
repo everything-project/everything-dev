@@ -93,6 +93,7 @@ const baseInput = {
 
 const hermeticTrainDeps: TrainDeps = {
   ...realTrainDeps,
+  registry: { ...realTrainDeps.registry, fetchRemoteKeys: async () => [] },
   preflight: { checkPublishKeyHealth: async () => ({ ok: true }) },
 };
 

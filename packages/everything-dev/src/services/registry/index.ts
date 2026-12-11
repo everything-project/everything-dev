@@ -82,6 +82,7 @@ export {
   RegistryRefError,
   versionsPrefixOf,
 } from "./keys";
+export { fetchRemoteKeys, remoteKeyEntries } from "./remote-keys";
 export type {
   DeadEndContext,
   ExtendsChainNode,

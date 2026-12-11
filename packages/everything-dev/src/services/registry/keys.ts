@@ -35,7 +35,8 @@ export type RegistryKey =
   | { readonly kind: "version"; readonly ref: CompositionRef; readonly version: string }
   | { readonly kind: "deployRecord"; readonly ref: CompositionRef; readonly ts: string }
   | { readonly kind: "appMetadata"; readonly ref: CompositionRef }
-  | { readonly kind: "discovery"; readonly ref: CompositionRef };
+  | { readonly kind: "discovery"; readonly ref: CompositionRef }
+  | { readonly kind: "remote"; readonly ref: CompositionRef; readonly path: readonly string[] };
 
 export class RegistryRefError extends Error {
   constructor(message: string) {
@@ -124,10 +125,21 @@ export function keyPathOf(key: RegistryKey): string {
       return ["apps", accountId, gatewayId, "meta.json"].join("/");
     case "discovery":
       return ["index", accountId, `${gatewayId}.json`].join("/");
+    case "remote": {
+      const segments = key.path.map((segment) => singleSegment(segment, "remote path"));
+      if (segments.length === 0)
+        throw new RegistryRefError("Invalid registry key: empty remote path");
+      return `${["apps", accountId, gatewayId, "remotes", ...segments].join("/")}.json`;
+    }
   }
 }
 
 export function versionsPrefixOf(ref: CompositionRef): string {
   const { accountId, gatewayId } = parseCompositionRef(ref);
   return ["apps", accountId, gatewayId, "versions", ""].join("/");
+}
+
+export function remotesPrefixOf(ref: CompositionRef): string {
+  const { accountId, gatewayId } = parseCompositionRef(ref);
+  return ["apps", accountId, gatewayId, "remotes", ""].join("/");
 }

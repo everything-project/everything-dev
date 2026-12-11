@@ -73,8 +73,14 @@ const baseInput = {
   packages: "",
 };
 
+const DROPPED_REMOTE_KEY = "apps/dev.everything.near/everything.dev/remotes/plugins/dropped.json";
+
 const hermeticTrainDeps: TrainDeps = {
   ...realTrainDeps,
+  registry: {
+    ...realTrainDeps.registry,
+    fetchRemoteKeys: async () => [DROPPED_REMOTE_KEY],
+  },
   preflight: { checkPublishKeyHealth: checkPublishKeyHealthMock },
 };
 
@@ -333,13 +339,22 @@ describe("publishToFastKv publish.auth guard", () => {
       delegatePrivateKey: string;
       relayEndpoint: string;
       apiKey: string;
-      args: Record<string, string>;
+      args: Record<string, string | null>;
     };
     const entryKeys = Object.keys(submitted.args);
-    expect(entryKeys).toHaveLength(3);
+    expect(entryKeys).toHaveLength(7);
     expect(entryKeys[0]).toBe("apps/dev.everything.near/everything.dev/bos.config.json");
     expect(entryKeys[1]).toBe("index/dev.everything.near/everything.dev.json");
-    expect(entryKeys[2]).toMatch(/^apps\/dev\.everything\.near\/everything\.dev\/deploys\//);
+    expect(entryKeys.slice(2, 6)).toEqual([
+      DROPPED_REMOTE_KEY,
+      "apps/dev.everything.near/everything.dev/remotes/app/host.json",
+      "apps/dev.everything.near/everything.dev/remotes/app/api.json",
+      "apps/dev.everything.near/everything.dev/remotes/app/ui.json",
+    ]);
+    expect(submitted.args[DROPPED_REMOTE_KEY]).toBeNull();
+    const published = JSON.parse(submitted.args[entryKeys[0]]) as BosConfig;
+    expect(JSON.parse(submitted.args[entryKeys[5]])).toEqual(published.app.ui);
+    expect(entryKeys[6]).toMatch(/^apps\/dev\.everything\.near\/everything\.dev\/deploys\//);
     expect(submitted.relayEndpoint).toBe("http://localhost:3003/api/auth/near/relay");
     expect(submitted.apiKey).toBe("api_test");
     expect(submitted.delegatePrivateKey).toBe("ed25519:delegate-secret");

@@ -1,6 +1,7 @@
 import { Context, Layer } from "effect";
 import { checkPublishKeyHealth } from "../auth/near-signer";
 import { fetchBosConfigFromFastKv, fetchConfigHistory } from "../registry/fastkv";
+import { fetchRemoteKeys } from "../registry/remote-keys";
 import type { PreflightDeps } from "./preflight";
 import { buildSourceArchive } from "./source-archive";
 import { collectDistFiles, uploadBundle, uploadWorkspaceDist } from "./storage";
@@ -38,6 +39,7 @@ export class BundleStorage extends Context.Service<BundleStorage, StorageLegDeps
 export interface RegistryStoreShape {
   fetchConfig: typeof fetchBosConfigFromFastKv;
   fetchHistory: typeof fetchConfigHistory;
+  fetchRemoteKeys: typeof fetchRemoteKeys;
 }
 
 export class RegistryStore extends Context.Service<RegistryStore, RegistryStoreShape>()(
@@ -48,6 +50,7 @@ export class RegistryStore extends Context.Service<RegistryStore, RegistryStoreS
     RegistryStore.of({
       fetchConfig: fetchBosConfigFromFastKv,
       fetchHistory: fetchConfigHistory,
+      fetchRemoteKeys,
     }),
   );
 }
