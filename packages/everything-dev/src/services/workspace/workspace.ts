@@ -73,6 +73,10 @@ export function findWorkspaceRoot(startDir: string): WorkspaceRoot | null {
   return found;
 }
 
+export function workspaceDirOf(projectDir: string): string {
+  return findWorkspaceRoot(projectDir)?.dir ?? projectDir;
+}
+
 function discoverWorkspaceRoot(dir: string): WorkspaceRoot | null {
   let current = dir;
   while (true) {

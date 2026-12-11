@@ -1,7 +1,8 @@
 import { Effect } from "effect";
 import type { InfoOptions, InfoResult } from "../contract";
 import { WELL_KNOWN_VERSION_PATH } from "../contract-strings";
-import { type ConvergenceVerdict, convergenceVerdict } from "../services/convergence/verdict";
+import type { ConvergenceVerdict } from "../services/convergence/verdict";
+import { convergenceVerdictFromVersion } from "../services/convergence/version-wire";
 import { type NetworkId, registryClientShape } from "../services/registry/client";
 import { pointerDigest } from "../services/registry/digest";
 import { compositionRefOf, parseCompositionRef } from "../services/registry/keys";
@@ -231,25 +232,10 @@ const resolveAndProbe = async (
   const build = imageOf(version?.build);
   const watch = watchWireOf(version);
   const outcome = watch ? str(watch.lastOutcome) : null;
-  const failureStreak = watch?.adopt ? numberOf(watch.adopt.failureStreak) : null;
   const clientEvents = clientEventsOf(version);
-  const verdict = convergenceVerdict({
-    publishedPointerDigest: digest,
-    servedPointerDigest: str(version?.pointerDigest),
-    watchLastOutcome: outcome,
-    watchFailureStreak: failureStreak,
-    restartRequired: stringArrayOf(version?.restartRequired) ?? [],
-    pendingRestart: stringArrayOf(version?.pendingRestart) ?? [],
-    clientEvents: clientEvents
-      ? {
-          hydrateErrors: clientEvents.hydrateErrors,
-          composePayloadMalformed: clientEvents.composePayloadMalformed,
-          facadeFailures: clientEvents.facadeFailures,
-        }
-      : null,
-  });
+  const verdict = convergenceVerdictFromVersion(version, digest);
   return {
-    status: version ? infoStatusOf(verdict) : "unreachable",
+    status: verdict ? infoStatusOf(verdict) : "unreachable",
     domain,
     account: runtime.accountId,
     gateway: runtime.gatewayId,

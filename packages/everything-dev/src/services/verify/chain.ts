@@ -27,9 +27,17 @@ export function collectPinnedRemotes(
   return remotes;
 }
 
-export function digestOf(ref: PinnedRemoteRef): { manifest: string; integrity: string } | null {
-  const manifest = typeof ref.digest?.manifest === "string" ? ref.digest.manifest : undefined;
-  const integrity = typeof ref.digest?.integrity === "string" ? ref.digest.integrity : undefined;
+export function digestOf(ref: unknown): { manifest: string; integrity: string } | null {
+  const digest =
+    typeof ref === "object" && ref !== null ? (ref as { digest?: unknown }).digest : undefined;
+  const manifest =
+    typeof (digest as { manifest?: unknown } | undefined)?.manifest === "string"
+      ? (digest as { manifest: string }).manifest
+      : undefined;
+  const integrity =
+    typeof (digest as { integrity?: unknown } | undefined)?.integrity === "string"
+      ? (digest as { integrity: string }).integrity
+      : undefined;
   return manifest && integrity ? { manifest, integrity } : null;
 }
 

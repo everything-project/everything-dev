@@ -1,9 +1,5 @@
 import { Context, Effect, Layer } from "effect";
-import {
-  compositionRefOf,
-  parseCompositionRef,
-  registryClientShape,
-} from "everything-dev/registry";
+import { compositionRefOfString, registryClientShape } from "everything-dev/registry";
 import type { BosConfig } from "everything-dev/types";
 import { logger } from "../utils/logger";
 import { ConfigService } from "./config";
@@ -194,7 +190,7 @@ export class SnapshotReconciler extends Context.Service<
                 ? registryClientShape
                     .readOrNull<BosConfig>({
                       kind: "runtimeConfig",
-                      ref: compositionRefOf(parseCompositionRef(watchTarget)),
+                      ref: compositionRefOfString(watchTarget),
                     })
                     .catch(() => null)
                 : Promise.resolve(null),

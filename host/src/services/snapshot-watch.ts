@@ -1,17 +1,7 @@
 import { Context, Duration, Effect, Layer, Schedule } from "effect";
-import {
-  compositionRefOf,
-  parseCompositionRef,
-  registryClientShape,
-} from "everything-dev/registry";
-
-const refOf = (bosUrl: string) => {
-  const parsed = parseCompositionRef(bosUrl);
-  return compositionRefOf({ accountId: parsed.accountId, gatewayId: parsed.gatewayId });
-};
-
 import { resolveRemoteVersion } from "everything-dev/deploy/version-manifest";
 import { pointerDigest } from "everything-dev/digest";
+import { compositionRefOfString, registryClientShape } from "everything-dev/registry";
 import type { BosConfig, RuntimeConfig } from "everything-dev/types";
 import { asDigest, fetchVerified } from "everything-dev/verify";
 import { logger } from "../utils/logger";
@@ -349,7 +339,7 @@ export async function verifyCurrentEntries(config: RuntimeConfig): Promise<void>
     if (target.extendsRef) {
       const parentConfig = await registryClientShape.read<Record<string, unknown>>({
         kind: "runtimeConfig",
-        ref: refOf(target.extendsRef),
+        ref: compositionRefOfString(target.extendsRef),
       });
       const parentRemote = getRemoteForExtends(parentConfig, target.key);
       const parentPin = getPinForExtends(parentConfig, target.key);
@@ -459,7 +449,10 @@ export class SnapshotWatch extends Context.Service<
             fetchPointer: () =>
               watchTarget
                 ? registryClientShape
-                    .readOrNull<BosConfig>({ kind: "runtimeConfig", ref: refOf(watchTarget) })
+                    .readOrNull<BosConfig>({
+                      kind: "runtimeConfig",
+                      ref: compositionRefOfString(watchTarget),
+                    })
                     .catch(() => null)
                 : Promise.resolve(null),
             verifyEntries: (current) => verifyCurrentEntries(current),

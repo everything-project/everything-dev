@@ -54,6 +54,10 @@ export function compositionRefOf(parts: CompositionRefParts): CompositionRef {
   return `bos://${parts.accountId}/${parts.gatewayId}`;
 }
 
+export function compositionRefOfString(bosUrl: string): CompositionRef {
+  return compositionRefOf(parseCompositionRef(bosUrl));
+}
+
 /**
  * Parse a runtime ref into its parts. Extra path segments beyond
  * `<gateway>` are the config sub-path (`bos://a/g/team/app` →
