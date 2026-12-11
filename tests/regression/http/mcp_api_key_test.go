@@ -11,8 +11,9 @@ import (
 // The api-key sandbox (plan 091 leg 2): a machine client that holds only an
 // api_ key — no session cookie, no browser — can drive the MCP surface
 // (initialize, tools/list), a wrong key is refused, and a revoked key loses
-// access on the next call. This is the credential shape the agent-loop
-// substrate (Alchemy AI processes) hands its sessions.
+// access on the next call. This is the credential shape a harness-owned loop
+// uses: plan 091's PR #1310 ran a full loop over /api/mcp with a per-session
+// scoped key — the evidence the agent surface is sufficient (ADR 0073).
 func TestMcpWithApiKey(t *testing.T) {
 	// 1. Anonymous sign-in → session cookie to mint the key with.
 	client := regtest.NewCookieClient()

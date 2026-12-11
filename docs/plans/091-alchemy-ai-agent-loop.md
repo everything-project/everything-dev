@@ -1,5 +1,16 @@
 # Plan 091: The agent loop substrate — Alchemy AI as the hosted runtime for the tenant loop (design-first spike)
 
+> **SUPERSEDED (2026-12-11)** — the harness owns the loop: the platform ships
+> no agent loop ([#1437](https://github.com/everything-project/everything-dev/issues/1437),
+> [ADR 0073](../adr/0073-agent-surface-positioning.md)). `plugins/agent-loop`
+> is deleted and its composition unmounted; #1316 and #1317 are closed as
+> superseded. The finding is deliberately kept: this plan's loop ran entirely
+> over `/api/mcp` with a per-session scoped API key (PR [#1310](https://github.com/everything-project/everything-dev/pull/1310)) —
+> evidence the agent surface is sufficient. The tenant loop
+> ([plan 080](./080-tenant-loop.md)) is unaffected — its loop runs
+> harness-side, and [plan 108](./108-byo-agent.md) owns the journey.
+> Do not execute this plan.
+
 > **Executor instructions**: This is a **design-first spike**: the deliverable is
 > a prototype under `docs/plans/prototypes/alchemy-ai-loop/` plus a recorded
 > verdict — NOT production adoption, NOT a catalog change, NOT plan 080 contract
