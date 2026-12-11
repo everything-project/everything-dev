@@ -86,6 +86,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0071](./0071-start-local-bytes.md) | `bos start` serves local bytes — the checkout-verification mode | Accepted |
 | [0072](./0072-building-blocks-three-packages.md) | Building blocks — `every-remote`, `every-plugin`, `everything-dev`, and one runtime | Accepted (direction, sequenced) |
 | [0073](./0073-agent-surface-positioning.md) | Agent-surface positioning — the platform is the substrate; the harness owns the loop | Accepted |
+| [0074](./0074-one-verdict-one-wire.md) | One verdict, one wire — the serving plane tells the truth | Accepted |
 
 ## Gaps and renumberings
 
@@ -97,11 +98,14 @@ One row per record; the status column restates the record's own `Status` line.
   renumbered to 0056 on 2026-11-28 ([0055](./0055-the-book.md), amendment).
 - Route composition's formal verification was the second record to take the
   number 0066; it was renumbered to 0067 on 2026-12-03.
+- One verdict, one wire was the second record to take the number 0073 (parallel
+  with agent-surface positioning, [#1437](https://github.com/everything-project/everything-dev/issues/1437));
+  it was renumbered to 0074 on 2026-12-11.
 
 ## Number assignment discipline
 
 - Take the next free number (`ls docs/adr | sort | grep -v README | tail -1`, then
-  +1 — next free is **0073**). Never reuse a number, even for a rejected ADR.
+  +1 — next free is **0075**). Never reuse a number, even for a rejected ADR.
 - Every record starts with a title line, a `Date:` line and a `Status:` line of its
   own (the docs reader parses it for the status badge): *Accepted*, *Proposed*,
   *Superseded* or *Deferred*.

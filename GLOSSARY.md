@@ -134,6 +134,16 @@ _Avoid_: package (pnpm sense), workspace (the pnpm root), app (a unit that compo
 The address of a published remote — `<namespace>/<account>/<gateway>/<type>/<id>`. Resolution splits format (pure parser) from source (FastKV/config fetch), and a key may pin the write it names as `key@blockHeight`. Keys are a mirror of the authored config, never authoritative (ADR 0072, ADR 0034).
 _Avoid_: bos:// ref (that is a composition reference), FastKV key (untyped — say registry key), URL (a key resolves to one; it is not one)
 
+## Serving plane
+
+**Convergence verdict**:
+The one tagged judgment of whether a serving host is telling the truth — `healthy | digest-mismatch | watch-unhealthy | replacement-due | pointer-unreadable | client-events-degraded` — computed by a single predicate and consumed three ways: the version endpoint materializes it, `bos info` exit-codes it, the scheduled workflow runs `bos info` (ADR 0074).
+_Avoid_: health check (that is `/health`'s liveness), drift alarm (the CLI's exit code, not the judgment), monitor (there is no second implementation to monitor with)
+
+**Composition events**:
+The host's one events resource — GET subscribes (SSE: replay, subscribe, heartbeat), POST contributes (browser testimony). One schema across planes: dev sinks into the `bos dev` session pipeline; production sinks into bounded counters surfaced on the version endpoint and the runtime-map console (plan 098, ADR 0074).
+_Avoid_: telemetry (it is first-party bounded evidence, not a telemetry product), client-events endpoint (there is no parallel `.well-known` family — one resource, two verbs), log (counters name error classes and routes, never content)
+
 ## Documentation
 
 **Book**:
