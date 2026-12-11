@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Duration, Effect, Layer, Schedule } from "effect";
 import {
   compositionRefOf,
   parseCompositionRef,
@@ -44,6 +44,32 @@ export const ADOPT_ESCALATION_FAILURES = 6;
 
 export const adoptionEscalationDue = (failureStreak: number): boolean =>
   failureStreak === ADOPT_ESCALATION_FAILURES;
+
+export const watchSchedule = (
+  intervalMs: number,
+): Schedule.Schedule<number, { outcome: WatchTickOutcome; failure?: TickFailure }> =>
+  Schedule.fromStep(
+    Effect.sync(() => {
+      let consecutiveAdoptFailures = 0;
+      return (_now: number, result: { outcome: WatchTickOutcome; failure?: TickFailure }) => {
+        if (result.outcome === "swap-failed") {
+          consecutiveAdoptFailures += 1;
+          if (consecutiveAdoptFailures > 1) {
+            const nextDelayS = adoptBackoffMs(intervalMs, consecutiveAdoptFailures) / 1000;
+            logger.warn(
+              `[SnapshotWatch] adopt still failing for ${result.failure?.digest ?? "…"} — next attempt in ${nextDelayS}s`,
+            );
+          }
+        } else {
+          consecutiveAdoptFailures = 0;
+        }
+        return Effect.succeed([
+          consecutiveAdoptFailures,
+          Duration.millis(adoptBackoffMs(intervalMs, consecutiveAdoptFailures)),
+        ] as const);
+      };
+    }),
+  );
 
 /** Read BOS_SNAPSHOT_WATCH_INTERVAL_MS with the 30s default; 0 disables the
  * watch (a config-path boot's config is the truth — see the start stack). */
@@ -422,7 +448,6 @@ export class SnapshotWatch extends Context.Service<
 
         let lastSeen: string | undefined;
         let lastOutcome: WatchTickOutcome | undefined;
-        let consecutiveAdoptFailures = 0;
         let adoptLedger: AdoptLedger = { ...emptyAdoptLedger };
         let lastReplacementRecord: ReplacementRecord | undefined;
         const watchTarget = config.domain ? `bos://${config.account}/${config.domain}` : undefined;
@@ -512,24 +537,8 @@ export class SnapshotWatch extends Context.Service<
         let replacements = yield* Effect.promise(() => readReplacementRecords());
         yield* Effect.forkScoped(
           Effect.gen(function* () {
-            let firstTick = true;
-            while (true) {
-              if (!firstTick) {
-                yield* Effect.sleep(adoptBackoffMs(intervalMs, consecutiveAdoptFailures));
-              }
-              firstTick = false;
+            const tickBody = Effect.gen(function* () {
               const { outcome, failure } = yield* tick;
-              if (outcome === "swap-failed") {
-                consecutiveAdoptFailures += 1;
-                if (consecutiveAdoptFailures > 1) {
-                  const nextDelayS = adoptBackoffMs(intervalMs, consecutiveAdoptFailures) / 1000;
-                  logger.warn(
-                    `[SnapshotWatch] adopt still failing for ${failure?.digest ?? "…"} — next attempt in ${nextDelayS}s`,
-                  );
-                }
-              } else {
-                consecutiveAdoptFailures = 0;
-              }
               if (adoptionEscalationDue(adoptLedger.failureStreak)) {
                 logger.error(
                   `[SnapshotWatch] ADOPTION STALLED — ${adoptLedger.failureStreak} consecutive ` +
@@ -582,7 +591,9 @@ export class SnapshotWatch extends Context.Service<
                   yield* replacement.replace(verdict.reason);
                 }
               }
-            }
+              return { outcome, failure };
+            });
+            yield* Effect.repeat(tickBody, watchSchedule(intervalMs));
           }),
         );
         return SnapshotWatch.of({

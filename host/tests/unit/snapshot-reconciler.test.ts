@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type { BosConfig } from "everything-dev/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ReconcileDeps,
   type ReconcileTickDeps,
   reconcileHeldGenerations,
   runReconcileTick,
@@ -64,7 +65,8 @@ const makeDeps = (overrides?: Partial<ReconcileTickDeps>) => {
   return deps;
 };
 
-const runTick = (deps: ReconcileTickDeps) => Effect.runPromise(runReconcileTick(deps));
+const runTick = (deps: ReconcileTickDeps) =>
+  Effect.runPromise(Effect.provide(runReconcileTick, ReconcileDeps.layerOf(deps)));
 
 describe("runReconcileTick", () => {
   beforeEach(() => {
@@ -74,7 +76,7 @@ describe("runReconcileTick", () => {
   it("an empty ledger idles — the published pointer is never fetched", async () => {
     const deps = makeDeps({ ledger: vi.fn(async () => []) });
     const outcome = await runTick(deps);
-    expect(outcome).toEqual({ status: "idle" });
+    expect(outcome).toEqual({ _tag: "Idle" });
     expect(deps.fetchPointer).not.toHaveBeenCalled();
     expect(deps.replaceInstance).not.toHaveBeenCalled();
   });
@@ -82,7 +84,7 @@ describe("runReconcileTick", () => {
   it("a held generation commits: verify → persist → replace → the ledger clears", async () => {
     const deps = makeDeps();
     const outcome = await runTick(deps);
-    expect(outcome).toEqual({ status: "committed", held: ["app.api"], digest: "digest-next" });
+    expect(outcome).toEqual({ _tag: "Committed", held: ["app.api"], digest: "digest-next" });
     expect(deps.order).toEqual(["verify", "persist", "replace", "clear"]);
     expect(deps.persistApprovedSnapshot).toHaveBeenCalledWith(pointer);
   });
@@ -91,7 +93,7 @@ describe("runReconcileTick", () => {
     const deps = makeDeps({ fetchPointer: vi.fn(async () => null) });
     const outcome = await runTick(deps);
     expect(outcome).toEqual({
-      status: "deferred",
+      _tag: "Deferred",
       held: ["app.api"],
       reason: "the published pointer is unreachable",
     });
@@ -108,7 +110,7 @@ describe("runReconcileTick", () => {
     });
     const outcome = await runTick(deps);
     expect(outcome).toEqual({
-      status: "deferred",
+      _tag: "Deferred",
       held: ["app.api"],
       reason: "the published generation failed verification",
     });
@@ -124,7 +126,7 @@ describe("runReconcileTick", () => {
       }),
     });
     const outcome = await runTick(deps);
-    expect(outcome).toEqual({ status: "committed", held: ["app.api"], digest: "digest-next" });
+    expect(outcome).toEqual({ _tag: "Committed", held: ["app.api"], digest: "digest-next" });
     expect(deps.replaceInstance).toHaveBeenCalledTimes(1);
     expect(deps.clearLedger).toHaveBeenCalledTimes(1);
     expect(loggerMock.warn).toHaveBeenCalled();
@@ -138,7 +140,7 @@ describe("runReconcileTick", () => {
     });
     const outcome = await runTick(deps);
     expect(outcome).toEqual({
-      status: "deferred",
+      _tag: "Deferred",
       held: ["app.api"],
       reason: "the replacement could not be committed",
     });
@@ -152,7 +154,7 @@ describe("runReconcileTick", () => {
       }),
     });
     const outcome = await runTick(deps);
-    expect(outcome).toEqual({ status: "idle" });
+    expect(outcome).toEqual({ _tag: "Idle" });
     expect(deps.fetchPointer).not.toHaveBeenCalled();
   });
 
