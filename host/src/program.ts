@@ -15,6 +15,7 @@ import {
   Option,
   References,
 } from "effect";
+import { convergenceVerdict } from "everything-dev/convergence";
 import { suppressPgQueryQueueDeprecation } from "everything-dev/db";
 import { pointerDigest, remoteDigests } from "everything-dev/digest";
 import { type Context, Hono } from "hono";
@@ -299,7 +300,15 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
           const pendingRestart = Option.isSome(coordinator)
             ? yield* coordinator.value.pendingRestart
             : [];
+          const verdict = convergenceVerdict({
+            servedPointerDigest: state.pointer ? pointerDigest(state.pointer as never) : null,
+            watchLastOutcome: lastOutcome ?? null,
+            watchFailureStreak: adoptLedger?.failureStreak ?? null,
+            restartRequired: state.restartRequired ?? [],
+            pendingRestart,
+          });
           return {
+            verdict,
             deploymentDigest: state.config.deploymentDigest ?? state.deploymentDigest,
             bootId: boot.id,
             startedAt: boot.startedAt,
