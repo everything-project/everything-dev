@@ -118,6 +118,15 @@
       "import": "./dist/services/dev/logs.mjs",
       "require": "./dist/services/dev/logs.cjs"
     },
+    "./convergence": {
+      "development": {
+        "types": "./src/services/convergence/index.ts",
+        "import": "./src/services/convergence/index.ts"
+      },
+      "types": "./dist/services/convergence/index.d.mts",
+      "import": "./dist/services/convergence/index.mjs",
+      "require": "./dist/services/convergence/index.cjs"
+    },
     "./digest": {
       "development": {
         "types": "./src/services/registry/digest.ts",
