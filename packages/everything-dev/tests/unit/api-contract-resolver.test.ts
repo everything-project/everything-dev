@@ -3,13 +3,19 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
+import type { ApiPluginManifest } from "every-plugin/api-plugin-manifest";
+import { composeVersionManifest } from "every-plugin/version-manifest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiContractResolver,
-  type ApiPluginManifest,
   disposeApiContractResolver,
   fetchApiPluginManifest,
+  remotePinOf,
 } from "../../src/services/codegen/api-contract";
+import { clearRemoteVersionCache } from "../../src/services/deploy/version-manifest";
+import { computeSri as sri } from "../../src/services/verify/engine";
+import { clearHttpCache } from "../../src/utils/http-client";
+import { versionManifestFetcher } from "../helpers/version-manifests";
 
 function makeManifest(overrides?: Partial<ApiPluginManifest>): ApiPluginManifest {
   return {
@@ -27,6 +33,7 @@ const runWithResolver = async <A, E>(effect: Effect.Effect<A, E, ApiContractReso
 describe("ApiContractResolver", () => {
   afterEach(async () => {
     vi.restoreAllMocks();
+    clearHttpCache();
     await disposeApiContractResolver();
   });
 
@@ -231,14 +238,16 @@ export type AuthOrganization = { id: string };
     let runtimeDir: string;
     const runAuthExport = async (manifest: ApiPluginManifest, baseUrl = "http://auth.cdn") => {
       runtimeDir = mkdtempSync(join(tmpdir(), "auth-export-resolver-"));
+      const exportFetch = globalThis.fetch;
+      vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) =>
+        String(input) === `${baseUrl}/plugin.manifest.json`
+          ? new Response(JSON.stringify(manifest))
+          : exportFetch(input, init),
+      );
       return runWithResolver(
         Effect.gen(function* () {
           const resolver = yield* ApiContractResolver;
-          return yield* resolver.authExportTypes({
-            baseUrl,
-            runtimeDir,
-            manifest,
-          });
+          return yield* resolver.authExportTypes({ baseUrl, runtimeDir });
         }),
       ).then(
         (path) => path,
@@ -254,10 +263,8 @@ export type AuthOrganization = { id: string };
     });
 
     it("fetches the manifest-entry file, verifies the checksum, and writes the generated d.ts", async () => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn(async () => new Response(exportContent, { status: 200 })),
-      );
+      const exportFetch = vi.fn(async () => new Response(exportContent, { status: 200 }));
+      vi.stubGlobal("fetch", exportFetch);
       const result = (await runAuthExport(
         makeAuthManifest([
           {
@@ -268,7 +275,7 @@ export type AuthOrganization = { id: string };
         ]),
       )) as string;
 
-      expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("http://auth.cdn/types/auth-export.d.ts");
+      expect(exportFetch.mock.calls[0]?.[0]).toBe("http://auth.cdn/types/auth-export.d.ts");
       expect(result).toBe(join(runtimeDir, "auth", "auth-export.d.ts"));
       expect(readFileSync(result, "utf-8")).toBe(exportContent);
     });
@@ -325,5 +332,103 @@ export type AuthOrganization = { id: string };
       expect(error._tag).toBe("AuthExportFetchError");
       expect(error.message).toContain("404");
     });
+  });
+
+  describe("pinned remotes", () => {
+    const base = "http://nostr-pinned.cdn";
+    const dir = "versions/0123456789abcdef";
+    const pinnedTypes = "export type ContractType = { pinned: true };\n";
+    const authExport = "export type AuthSession = { userId: string };\n";
+    const pluginManifestText = JSON.stringify({
+      schemaVersion: 1,
+      kind: "every-plugin/manifest",
+      plugin: { name: "nostr", version: "1.0.0" },
+      runtime: { remoteEntry: "./remoteEntry.abc.js" },
+      contract: {
+        kind: "orpc",
+        types: { path: "./types/contract.d.ts", exportName: "contract", typeName: "ContractType" },
+      },
+      additionalExports: [{ path: "./types/auth-export.d.ts", exports: ["AuthSession"] }],
+    });
+    let runtimeDir: string;
+
+    const servePinned = (served: Record<string, string>, documentIntegrity?: string) => {
+      const version = composeVersionManifest({
+        dir,
+        entry: "remoteEntry.abc.js",
+        entryIntegrity: sri("entry"),
+        files: {
+          "plugin.manifest.json": sri(pluginManifestText),
+          "types/contract.d.ts": sri(pinnedTypes),
+          "types/auth-export.d.ts": sri(authExport),
+        },
+      });
+      const document = JSON.stringify(version);
+      const manifestPath = `versions/${version.version}.json`;
+      const fetchMock = vi.fn(
+        versionManifestFetcher({
+          [`${base}/${manifestPath}`]: document,
+          ...Object.fromEntries(
+            Object.entries(served).map(([path, body]) => [`${base}/${dir}/${path}`, body]),
+          ),
+        }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      runtimeDir = mkdtempSync(join(tmpdir(), "pinned-contract-resolver-"));
+      return {
+        pin: {
+          base,
+          digest: { manifest: manifestPath, integrity: documentIntegrity ?? sri(document) },
+        },
+      };
+    };
+
+    const genuine = {
+      "plugin.manifest.json": pluginManifestText,
+      "types/contract.d.ts": pinnedTypes,
+      "types/auth-export.d.ts": authExport,
+    };
+
+    const pinnedContractSource = (pin: ReturnType<typeof servePinned>["pin"]) =>
+      runWithResolver(
+        Effect.gen(function* () {
+          const resolver = yield* ApiContractResolver;
+          return yield* resolver.contractSource({
+            baseUrl: base,
+            runtimeDir,
+            name: "nostr",
+            generatedSubdir: "plugins/nostr",
+            pin,
+          });
+        }),
+      ).then(
+        (source) => source,
+        (error) => error,
+      );
+
+    afterEach(() => {
+      clearRemoteVersionCache();
+      rmSync(runtimeDir, { recursive: true, force: true });
+    });
+
+    it("fails tagged, keeps the cause, and writes nothing when the version manifest doesn't match the on-chain digest", async () => {
+      const { pin } = servePinned(genuine, "sha384-forged");
+
+      const error = (await pinnedContractSource(pin)) as { _tag: string; cause?: unknown };
+
+      expect(error._tag).toBe("ContractPinError");
+      expect(error.cause).toBeInstanceOf(Error);
+      expect(existsSync(join(runtimeDir, "plugins", "nostr", "contract.d.ts"))).toBe(false);
+    });
+  });
+});
+
+describe("remotePinOf", () => {
+  it("leaves a call-only attachment unpinned, so its contract comes from contractUrl", () => {
+    const digest = { manifest: "versions/abc.json", integrity: "sha384-abc" };
+
+    expect(
+      remotePinOf({ url: "https://app.example", digest, contractUrl: "http://p.cdn/" }),
+    ).toBeUndefined();
   });
 });

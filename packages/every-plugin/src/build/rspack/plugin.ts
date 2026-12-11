@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ModuleFederationPlugin } from "@module-federation/enhanced/rspack";
 import type { Compiler, RspackPluginInstance } from "@rspack/core";
+import { API_PLUGIN_MANIFEST_FILE, type ApiPluginManifest } from "../../api-plugin-manifest";
 import { sharedVersionRecord } from "../../shared-deps-spec";
 import {
   DEV_ENTRY_FILENAME,
@@ -45,7 +46,7 @@ export class EmitPluginManifest implements RspackPluginInstance {
         const context = compiler.options.context || process.cwd();
         const pluginInfo = getPluginInfo(context);
         const contractFileName = this.options.contractFileName ?? "contract.d.ts";
-        const manifestFileName = this.options.manifestFileName ?? "plugin.manifest.json";
+        const manifestFileName = this.options.manifestFileName ?? API_PLUGIN_MANIFEST_FILE;
 
         let generationError: string | null = null;
         try {
@@ -106,7 +107,7 @@ export class EmitPluginManifest implements RspackPluginInstance {
           }
         }
 
-        const manifest: Record<string, unknown> = {
+        const manifest: ApiPluginManifest = {
           schemaVersion: 1,
           kind: "every-plugin/manifest",
           plugin: {
