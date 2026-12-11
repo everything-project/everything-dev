@@ -1,9 +1,15 @@
 import { Context, Data, Layer } from "effect";
+import {
+  fastKvUrl,
+  type NetworkId,
+  networkIdForAccount,
+  registryBaseUrlForNetwork,
+} from "every-plugin/registry/fastkv";
 import { fetchJsonOrNull, fetchRaw } from "../../utils/http-client";
 import { keyPathOf, parseCompositionRef, type RegistryKey, RegistryRefError } from "./keys";
 
 /**
- * The registry transport — the one implementation of FastKV reads. Module is
+ * The registry transport — everything-dev's one implementation of FastKV reads. Module is
  * the implementation, tag is the seam (#425's shape): plain functions for
  * direct callers, `RegistryClient` for Effect consumers. The WRITE side is a
  * signing concern (the signer services, #423) and lives elsewhere by design.
@@ -15,22 +21,10 @@ import { keyPathOf, parseCompositionRef, type RegistryKey, RegistryRefError } fr
  * them into null silently.
  */
 
-export type NetworkId = "mainnet" | "testnet";
+export { type NetworkId, networkIdForAccount, registryBaseUrlForNetwork };
 
-const FASTKV_TESTNET_URL = "https://kv.test.fastnear.com";
-const FASTKV_MAINNET_URL = "https://kv.main.fastnear.com";
 export const REGISTRY_NAMESPACE_TESTNET = "dev.allthethings.testnet";
 export const REGISTRY_NAMESPACE_MAINNET = "dev.everything.near";
-
-/** The network a signing account publishes on — the account suffix is the
- * network. One function; nothing else may derive a base URL. */
-export function networkIdForAccount(accountId: string): NetworkId {
-  return accountId.endsWith(".testnet") ? "testnet" : "mainnet";
-}
-
-export function registryBaseUrlForNetwork(network: NetworkId): string {
-  return network === "testnet" ? FASTKV_TESTNET_URL : FASTKV_MAINNET_URL;
-}
 
 export function registryNamespaceForNetwork(network: NetworkId, registry?: string): string {
   if (registry) return registry;
@@ -128,11 +122,8 @@ const HISTORY_DEFAULT_LIMIT = 20;
 
 function buildUrl(key: RegistryKey, surface: "latest" | "history", opts?: ReadOptions): string {
   const { accountId } = parseCompositionRef(key.ref);
-  const network = networkIdForAccount(accountId);
-  const namespace = registryNamespaceForNetwork(network, opts?.registry);
-  const encodedKey = encodeURIComponent(keyPathOf(key));
-  const base = registryBaseUrlForNetwork(network);
-  return `${base}/v0/${surface}/${encodeURIComponent(namespace)}/${encodeURIComponent(accountId)}/${encodedKey}`;
+  const namespace = registryNamespaceForNetwork(networkIdForAccount(accountId), opts?.registry);
+  return fastKvUrl(key, surface, namespace);
 }
 
 async function readLatest<T>(key: RegistryKey, opts?: ReadOptions): Promise<T> {

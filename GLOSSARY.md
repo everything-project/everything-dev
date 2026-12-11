@@ -81,7 +81,7 @@ A dependency negotiated as one copy across the federation graph: UI remotes shar
 _Avoid_: shared dep (the federation config key's name), singleton (unqualified)
 
 **Registry key**:
-One of the four typed keys in `src/services/registry/keys.ts` (ADR 0040), each with one wire form: `runtimeConfig` (`apps/<account>/<gateway>/bos.config.json`), `manifest` (`apps/<account>/<gateway>/manifest.json` — the thin tag: version + digest), `version` (`versions/<v>.json` — the immutable per-release record, written once), `deployRecord` (`deploys/<ts>.json` — the audit trail). A `CompositionRef` (`bos://<account>/<gateway>`) names the identity every key hangs from. Never hand-build registry paths.
+One of the typed keys in `packages/every-plugin/src/registry/keys.ts` (ADR 0040; everything-dev re-exports it from `packages/everything-dev/src/services/registry/keys.ts`), each with one wire form: `runtimeConfig` (`apps/<account>/<gateway>/bos.config.json`), `manifest` (`apps/<account>/<gateway>/manifest.json` — the thin tag: version + digest), `version` (`versions/<v>.json` — the immutable per-release record, written once), `deployRecord` (`deploys/<ts>.json` — the audit trail). A `CompositionRef` (`bos://<account>/<gateway>`) names the identity every key hangs from. A remote in a published config can be named by a registry key in text form, which carries its registry namespace: `<namespace>/<account>/<gateway>/<path>`, the path in slashes (`plugins/<id>`, `plugins/<id>/ui`, `app/<key>`, `app/<key>/ui`); `parseRegistryKey` reads it, and a plugin's key resolves through the app's published config. Never hand-build registry paths.
 _Avoid_: slot (a key is not a slot), hand-built path strings (the golden tests pin the wire forms)
 
 **Platform release manifest**:

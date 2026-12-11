@@ -9,8 +9,10 @@ import {
 import { deployRecordTsOf } from "../../src/services/registry/deploy-record";
 import {
   compositionRefOf,
+  isRegistryKeyText,
   keyPathOf,
   parseCompositionRef,
+  parseRegistryKey,
   RegistryRefError,
   versionsPrefixOf,
 } from "../../src/services/registry/keys";
@@ -116,6 +118,47 @@ describe("keyPathOf — golden wire keys", () => {
     expect(() => keyPathOf({ kind: "deployRecord", ref: ROOT_REF, ts: "a/b" })).toThrow(
       RegistryRefError,
     );
+  });
+});
+
+describe("parseRegistryKey — a remote's registry key in text form (#1444)", () => {
+  it.each([
+    ["plugins/registry", ["plugins", "registry"]],
+    ["plugins/a.ui", ["plugins", "a.ui"]],
+    ["plugins/a/ui", ["plugins", "a", "ui"]],
+    ["app/host", ["app", "host"]],
+    ["app/host/ui", ["app", "host", "ui"]],
+  ])("parses <namespace>/<account>/<gateway>/%s", (text, path) => {
+    expect(parseRegistryKey(`contextual.near/alice.near/app.example/${text}`)).toEqual({
+      namespace: "contextual.near",
+      ref: "bos://alice.near/app.example",
+      path,
+    });
+  });
+
+  it.each([
+    "alice.tg",
+    "alice.testnet",
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "0x0123456789abcdef0123456789abcdef01234567",
+  ])("accepts any NEAR account id, such as %s", (accountId) => {
+    expect(parseRegistryKey(`contextual.near/${accountId}/app.example/plugins/x`).ref).toBe(
+      `bos://${accountId}/app.example`,
+    );
+  });
+
+  it.each([
+    "https://cdn.example/bundles/alice.near/app.example/registry/",
+    "http://localhost:3014/remoteEntry.js",
+    "bos://alice.near/app.example#plugins.registry",
+    "alice.near/app.example/plugins/registry",
+    "contextual.near/alice.near/app.example/registry",
+    "contextual.near/alice.near/app.example/plugins/registry/ssr",
+    "contextual.near/Alice.near/app.example/plugins/x",
+    "contextual.near/alice..near/app.example/plugins/x",
+  ])("rejects %s", (text) => {
+    expect(isRegistryKeyText(text)).toBe(false);
+    expect(() => parseRegistryKey(text)).toThrow(RegistryRefError);
   });
 });
 

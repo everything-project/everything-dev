@@ -2,6 +2,7 @@ import type { InferSchemaInput, InferSchemaOutput } from "@orpc/contract";
 import { Context, Effect, Exit, Layer, Scope } from "effect";
 import type { z } from "zod";
 import { PluginIdTag } from "../../plugin";
+import { isRegistryKeyText } from "../../registry/keys";
 import type {
   AnyPlugin,
   AnyPluginConstructor,
@@ -13,6 +14,7 @@ import type {
 } from "../../types";
 import type { PluginWarningInfo } from "../errors";
 import { PluginRuntimeError, toPluginRuntimeError } from "../errors";
+import { resolveRegistryKey } from "../registry-key";
 import { firstLoadable, remoteCandidates } from "../remote-candidates";
 import { validate } from "../validation";
 import { ModuleFederationService } from "./module-federation.service";
@@ -167,7 +169,13 @@ export const PluginLoaderServiceDefault = Layer.effect(
             });
           }
 
-          const resolvedUrl = resolveUrl(url);
+          const resolvedUrl = isRegistryKeyText(url)
+            ? yield* resolveRegistryKey(url).pipe(
+                Effect.mapError((error) =>
+                  toPluginRuntimeError(error, pluginId, undefined, "resolve-registry-key"),
+                ),
+              )
+            : resolveUrl(url);
 
           const candidates = remoteCandidates(resolvedUrl);
           const loadFrom = Effect.fn("loadFrom")(function* (candidate: string) {

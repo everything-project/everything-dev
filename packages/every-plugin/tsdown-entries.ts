@@ -23,6 +23,8 @@ export const entries: EntrySpec[] = [
   { entry: "src/ui/manifest/index.ts", export: "./ui/manifest" },
   { entry: "src/ui/manifest/generator.ts", export: "./ui/manifest-generator" },
   { entry: "src/ui/manifest/contract.ts", export: "./ui/manifest/contract" },
+  { entry: "src/registry/keys.ts", export: "./registry/keys" },
+  { entry: "src/registry/fastkv.ts", export: "./registry/fastkv" },
   { entry: "src/build/ui/index.ts", export: "./build/ui" },
   { entry: "src/dev/host.ts", export: "./dev-host" },
   { entry: "src/dev/serve.ts", export: "./dev-serve" },

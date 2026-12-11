@@ -230,6 +230,32 @@
       "import": "./dist/ui/manifest/contract.mjs",
       "require": "./dist/ui/manifest/contract.cjs"
     },
+    "./registry/keys": {
+      "bun": {
+        "types": "./src/registry/keys.ts",
+        "import": "./src/registry/keys.ts"
+      },
+      "development": {
+        "types": "./src/registry/keys.ts",
+        "import": "./src/registry/keys.ts"
+      },
+      "types": "./dist/registry/keys.d.mts",
+      "import": "./dist/registry/keys.mjs",
+      "require": "./dist/registry/keys.cjs"
+    },
+    "./registry/fastkv": {
+      "bun": {
+        "types": "./src/registry/fastkv.ts",
+        "import": "./src/registry/fastkv.ts"
+      },
+      "development": {
+        "types": "./src/registry/fastkv.ts",
+        "import": "./src/registry/fastkv.ts"
+      },
+      "types": "./dist/registry/fastkv.d.mts",
+      "import": "./dist/registry/fastkv.mjs",
+      "require": "./dist/registry/fastkv.cjs"
+    },
     "./build/ui": {
       "bun": {
         "types": "./src/build/ui/index.ts",

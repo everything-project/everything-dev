@@ -55,6 +55,6 @@ Out of scope, kept as-is: the descriptor domain's *attachment slots* (`SLOT_INPU
 
 ## References
 
-- Implementation: `packages/everything-dev/src/services/registry/keys.ts` (key model), `registry/pointer.ts` (wire keys), `registry/resolution.ts` (the machine), `platform/manifest-schema.ts` (`ManifestTag`, `CUTOVER_RELEASE`), `deploy/platform-manifest.ts` (the two-key publish entry).
+- Implementation: `packages/every-plugin/src/registry/keys.ts` (key model, re-exported from `packages/everything-dev/src/services/registry/keys.ts`), `registry/pointer.ts` (wire keys), `registry/resolution.ts` (the machine), `platform/manifest-schema.ts` (`ManifestTag`, `CUTOVER_RELEASE`), `deploy/platform-manifest.ts` (the two-key publish entry).
 - Sprint ledger: `.scratch/registry-primitive/` (tickets 09–12).
 - [ADR 0034](./0034-platform-release-manifest.md) for the release-manifest content model this wire serves.
