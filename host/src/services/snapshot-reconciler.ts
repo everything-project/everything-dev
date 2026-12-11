@@ -17,9 +17,9 @@ import {
 import { describeCauseChain, watchIntervalMs } from "./snapshot-watch";
 
 export type ReconcileOutcome =
-  | { status: "idle" }
-  | { status: "committed"; held: readonly string[]; digest: string }
-  | { status: "deferred"; held: readonly string[]; reason: string };
+  | { readonly _tag: "Idle" }
+  | { readonly _tag: "Committed"; readonly held: readonly string[]; readonly digest: string }
+  | { readonly _tag: "Deferred"; readonly held: readonly string[]; readonly reason: string };
 
 /**
  * The reconciler's opt-in switch (issue #941): the in-instance consumer of
@@ -50,6 +50,12 @@ export interface ReconcileTickDeps {
   replaceInstance: (held: readonly string[]) => Promise<void>;
 }
 
+export class ReconcileDeps extends Context.Service<ReconcileDeps, ReconcileTickDeps>()(
+  "host/ReconcileDeps",
+) {
+  static readonly layerOf = (deps: ReconcileTickDeps) => Layer.succeed(ReconcileDeps, deps);
+}
+
 /**
  * One reconcile tick: a non-empty ledger → fetch the published pointer →
  * verify the candidate generation → persist it as the approved snapshot →
@@ -58,8 +64,9 @@ export interface ReconcileTickDeps {
  * committed replacement clears the ledger. Never fails — outcomes carry the
  * failure, so the loop fiber cannot die on a bad tick.
  */
-export const runReconcileTick = (deps: ReconcileTickDeps): Effect.Effect<ReconcileOutcome> =>
-  Effect.gen(function* () {
+export const runReconcileTick: Effect.Effect<ReconcileOutcome, never, ReconcileDeps> = Effect.gen(
+  function* () {
+    const deps = yield* ReconcileDeps;
     const held = yield* Effect.tryPromise(() => deps.ledger()).pipe(
       Effect.match({
         onSuccess: (value) => value,
@@ -71,7 +78,7 @@ export const runReconcileTick = (deps: ReconcileTickDeps): Effect.Effect<Reconci
         },
       }),
     );
-    if (!held || held.length === 0) return { status: "idle" };
+    if (!held || held.length === 0) return { _tag: "Idle" };
 
     const pointer = yield* Effect.tryPromise(() => deps.fetchPointer()).pipe(
       Effect.match({
@@ -83,7 +90,7 @@ export const runReconcileTick = (deps: ReconcileTickDeps): Effect.Effect<Reconci
       }),
     );
     if (!pointer) {
-      return { status: "deferred", held, reason: "the published pointer is unreachable" };
+      return { _tag: "Deferred", held, reason: "the published pointer is unreachable" };
     }
 
     const verified = yield* Effect.tryPromise(() => deps.verifyGeneration(pointer)).pipe(
@@ -98,7 +105,11 @@ export const runReconcileTick = (deps: ReconcileTickDeps): Effect.Effect<Reconci
       }),
     );
     if (!verified) {
-      return { status: "deferred", held, reason: "the published generation failed verification" };
+      return {
+        _tag: "Deferred",
+        held,
+        reason: "the published generation failed verification",
+      };
     }
 
     yield* Effect.tryPromise(() => deps.persistApprovedSnapshot(verified.resolved)).pipe(
@@ -123,7 +134,7 @@ export const runReconcileTick = (deps: ReconcileTickDeps): Effect.Effect<Reconci
       }),
     );
     if (!replaced) {
-      return { status: "deferred", held, reason: "the replacement could not be committed" };
+      return { _tag: "Deferred", held, reason: "the replacement could not be committed" };
     }
 
     yield* Effect.tryPromise(() => deps.clearLedger()).pipe(
@@ -138,8 +149,9 @@ export const runReconcileTick = (deps: ReconcileTickDeps): Effect.Effect<Reconci
     logger.info(
       `[SnapshotReconciler] replacement committed — the replacement boots ${verified.digest} whole (UI and backends together)`,
     );
-    return { status: "committed", held, digest: verified.digest };
-  });
+    return { _tag: "Committed", held, digest: verified.digest };
+  },
+);
 
 /**
  * The pendingRestart consumer (issue #941): when the coherence guard
@@ -173,7 +185,7 @@ export class SnapshotReconciler extends Context.Service<
         const watchTarget = config.domain ? `bos://${config.account}/${config.domain}` : undefined;
 
         const tick = Effect.gen(function* () {
-          const outcome = yield* runReconcileTick({
+          const deps: ReconcileTickDeps = {
             ledger: () => Effect.runPromiseWith(effectContext)(coordinator.pendingRestart),
             clearLedger: () =>
               Effect.runPromiseWith(effectContext)(coordinator.clearPendingRestart),
@@ -203,7 +215,8 @@ export class SnapshotReconciler extends Context.Service<
                   `the published generation moved ${held.join(", ")} and backends cannot reload in-process`,
                 ),
               ),
-          });
+          };
+          const outcome = yield* runReconcileTick.pipe(Effect.provide(ReconcileDeps.layerOf(deps)));
           lastOutcome = outcome;
           return outcome;
         });
