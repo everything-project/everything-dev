@@ -166,7 +166,7 @@ describe("verifyBootPayload", () => {
       code: "schema",
       path: "app.host",
       origin: "parent",
-      message: expect.stringContaining("expected"),
+      message: expect.stringContaining("Missing key"),
     });
   });
 

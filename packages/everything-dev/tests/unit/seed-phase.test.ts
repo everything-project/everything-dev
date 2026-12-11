@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { configInputToDescriptor, toConfigInput } from "../../src/descriptor/resolve";
 import { AppDescriptorSchema } from "../../src/descriptor/schema";
 import { mergeBosConfigWithExtends, stripSeedConfig } from "../../src/services/resolution/merge";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
 import {
   ownerEmailForAccount,
   resolveOwnerCredential,
@@ -11,7 +12,6 @@ import {
   runSeedPhase,
   SEED_MARKER_TABLE,
 } from "../../src/services/seed/runner";
-import { BosConfigSchema } from "../../src/types";
 import {
   createSeedSandbox,
   disposeSeedSandboxes,
@@ -59,8 +59,8 @@ describe("seed config surface", () => {
     expect(back.seed).toEqual(seedBlock);
   });
 
-  it("the resolved-config parse keeps seed (BosConfigSchema is not lossless-ignorant)", () => {
-    const config = BosConfigSchema.parse({
+  it("the resolved-config parse keeps seed (the decode is not lossless-ignorant)", () => {
+    const config = decodeBosConfig({
       account: "a.near",
       seed: seedBlock,
       app: {

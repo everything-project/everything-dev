@@ -3,12 +3,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { lockfileOf, parseLockfile } from "../../src/services/lockfile/schema";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
 import {
   absorbLegacySnapshot,
   readSnapshot,
   writeSnapshot,
 } from "../../src/services/scaffold/snapshot";
-import { BosConfigSchema } from "../../src/types";
 
 /**
  * The sync baseline's two homes (ADR 0047): `bos.lock.json`'s `template.sync`
@@ -17,7 +17,7 @@ import { BosConfigSchema } from "../../src/types";
  * is the only code that touches either.
  */
 
-const config = BosConfigSchema.parse({
+const config = decodeBosConfig({
   account: "dev.everything.near",
   domain: "everything.dev",
   app: {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { configInputToDescriptor, toConfigInput } from "../../src/descriptor/resolve";
 import { AppDescriptorSchema } from "../../src/descriptor/schema";
 import { mergeBosConfigWithExtends, stripSeedConfig } from "../../src/services/resolution/merge";
-import { BosConfigSchema } from "../../src/types";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
 
 /**
  * The seed block's config contract (#865): the authored descriptor accepts
@@ -42,8 +42,8 @@ describe("seed config surface", () => {
     expect(back.seed).toEqual(seedBlock);
   });
 
-  it("the resolved-config parse keeps seed (BosConfigSchema is not lossless-ignorant)", () => {
-    const config = BosConfigSchema.parse({
+  it("the resolved-config parse keeps seed (the decode is not lossless-ignorant)", () => {
+    const config = decodeBosConfig({
       account: "a.near",
       seed: seedBlock,
       app: {

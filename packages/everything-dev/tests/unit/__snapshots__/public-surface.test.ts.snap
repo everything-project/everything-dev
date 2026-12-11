@@ -122,6 +122,14 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "BosConfigSchema",
   },
   {
+    "kind": "reexport",
+    "name": "bosConfigUnknownKeys",
+  },
+  {
+    "kind": "reexport",
+    "name": "bosConfigZodView",
+  },
+  {
     "kind": "reexport-type",
     "name": "BosEnv",
   },
@@ -143,11 +151,27 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "reexport",
+    "name": "ConfigDecodeError",
+  },
+  {
+    "kind": "reexport",
     "name": "ConfigLoadError",
   },
   {
     "kind": "reexport",
     "name": "ConfigVersionManifestError",
+  },
+  {
+    "kind": "reexport",
+    "name": "decodeBosConfig",
+  },
+  {
+    "kind": "reexport",
+    "name": "decodeBosConfigReport",
+  },
+  {
+    "kind": "reexport",
+    "name": "decodeBosConfigWithReport",
   },
   {
     "kind": "reexport",
@@ -1523,6 +1547,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "BosPluginRef",
   },
   {
+    "kind": "const",
+    "name": "BosPluginRefSchema",
+  },
+  {
     "kind": "type",
     "name": "ClientCompositionInfo",
   },
@@ -1577,6 +1605,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "type",
     "name": "PluginEntryValue",
+  },
+  {
+    "kind": "const",
+    "name": "PluginKeyPattern",
   },
   {
     "kind": "type",

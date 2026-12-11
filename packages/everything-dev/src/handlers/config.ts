@@ -10,9 +10,9 @@ import {
 import type { BosConfigResult } from "../contract";
 import { fetchBosConfigFromFastKv } from "../services/registry/fastkv";
 import { applyRegistrySections } from "../services/registry/use";
+import { decodeBosConfig } from "../services/resolution/parse";
 import { ResolutionSessionService, walkExtendsChain } from "../services/resolution/session";
 import type { BosConfig, BosConfigInput } from "../types";
-import { BosConfigSchema } from "../types";
 import { saveBosConfig } from "../utils/save-config";
 import type { BosBuilder } from "./shared";
 
@@ -106,5 +106,5 @@ export async function resolveRemoteConfigChain(
     visit: async () => {},
   });
 
-  return resolveConfigComposableEntries(BosConfigSchema.parse(merged), process.cwd(), "production");
+  return resolveConfigComposableEntries(decodeBosConfig(merged), process.cwd(), "production");
 }

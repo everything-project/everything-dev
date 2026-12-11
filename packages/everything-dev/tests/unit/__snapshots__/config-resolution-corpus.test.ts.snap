@@ -10,7 +10,12 @@ exports[`config resolution corpus (#1475 gate) > authored-leaf report: extends c
 
 exports[`config resolution corpus (#1475 gate) > authored-leaf report: minimal leaf 1`] = `[]`;
 
-exports[`config resolution corpus (#1475 gate) > authored-leaf report: rich leaf — every authored surface 1`] = `[]`;
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: rich leaf — every authored surface 1`] = `
+[
+  "plugins.pinned.entryUrl",
+  "plugins.pinned.integrityMap",
+]
+`;
 
 exports[`config resolution corpus (#1475 gate) > authored-leaf report: staging maps onto production resolution 1`] = `[]`;
 
@@ -18,12 +23,16 @@ exports[`config resolution corpus (#1475 gate) > authored-leaf report: starter o
 
 exports[`config resolution corpus (#1475 gate) > authored-leaf report: unknown authored keys at the leaf root and in ci 1`] = `
 [
-  "ci.image",
   "acount",
+  "ci.image",
 ]
 `;
 
-exports[`config resolution corpus (#1475 gate) > authored-leaf report: unknown keys inside a plugin record entry 1`] = `[]`;
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: unknown keys inside a plugin record entry 1`] = `
+[
+  "plugins.votes.retried",
+]
+`;
 
 exports[`config resolution corpus (#1475 gate) > resolved-config file round-trips byte-identically 1`] = `
 "{
