@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { InfoOptions, InfoResult } from "../contract";
 import { WELL_KNOWN_VERSION_PATH } from "../contract-strings";
+import { type ConvergenceVerdict, convergenceVerdict } from "../services/convergence/verdict";
 import { type NetworkId, registryClientShape } from "../services/registry/client";
 import { pointerDigest } from "../services/registry/digest";
 import { compositionRefOf, parseCompositionRef } from "../services/registry/keys";
@@ -25,9 +26,16 @@ interface VersionWire {
   pointerDigest?: unknown;
   remotes?: unknown;
   restartRequired?: unknown;
+  pendingRestart?: unknown;
+  clientEvents?: unknown;
   note?: unknown;
   build?: unknown;
   watch?: unknown;
+}
+
+interface WatchWire {
+  lastOutcome?: unknown;
+  adopt?: { failureStreak?: unknown };
 }
 
 const normalizeDomain = (raw: string): string =>
@@ -74,14 +82,54 @@ const imageOf = (
   };
 };
 
-const verdictOf = (version: VersionWire): InfoResult["status"] => {
-  const outcome =
-    version.watch && typeof version.watch === "object" && !Array.isArray(version.watch)
-      ? str((version.watch as { lastOutcome?: unknown }).lastOutcome)
-      : null;
-  if (outcome === "swap-failed") return "adopt-failing";
-  if (stringArrayOf(version.restartRequired)?.length) return "restart-pending";
-  return "lockstep";
+const watchWireOf = (version: VersionWire | null): WatchWire | null =>
+  version?.watch && typeof version.watch === "object" && !Array.isArray(version.watch)
+    ? (version.watch as WatchWire)
+    : null;
+
+const numberOf = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
+const clientEventsOf = (version: VersionWire | null): InfoResult["clientEvents"] => {
+  const raw = version?.clientEvents;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const total = numberOf(record.total);
+  if (total === null) return null;
+  return {
+    total,
+    overflow: numberOf(record.overflow) ?? 0,
+    hydrateErrors: numberOf(record.hydrateErrors) ?? 0,
+    composePayloadMalformed: numberOf(record.composePayloadMalformed) ?? 0,
+    facadeFailures: numberOf(record.facadeFailures) ?? 0,
+  };
+};
+
+const fatalStatuses: readonly InfoResult["status"][] = [
+  "adopt-failing",
+  "digest-mismatch",
+  "pointer-unreadable",
+  "client-events-degraded",
+];
+
+export const infoExitsNonzero = (status: InfoResult["status"]): boolean =>
+  fatalStatuses.includes(status);
+
+export const infoStatusOf = (verdict: ConvergenceVerdict): InfoResult["status"] => {
+  switch (verdict.status) {
+    case "healthy":
+      return "lockstep";
+    case "watch-unhealthy":
+      return "adopt-failing";
+    case "replacement-due":
+      return "restart-pending";
+    case "digest-mismatch":
+      return "digest-mismatch";
+    case "pointer-unreadable":
+      return "pointer-unreadable";
+    case "client-events-degraded":
+      return "client-events-degraded";
+  }
 };
 
 const configValueOf = (value: unknown): BosConfig | null => {
@@ -181,12 +229,27 @@ const resolveAndProbe = async (
   const versionUrl = `https://${domain}${WELL_KNOWN_VERSION_PATH}`;
   const version = await fetchVersionPayload(versionUrl, input.timeoutMs);
   const build = imageOf(version?.build);
-  const outcome =
-    version?.watch && typeof version.watch === "object" && !Array.isArray(version.watch)
-      ? str((version.watch as { lastOutcome?: unknown }).lastOutcome)
-      : null;
+  const watch = watchWireOf(version);
+  const outcome = watch ? str(watch.lastOutcome) : null;
+  const failureStreak = watch?.adopt ? numberOf(watch.adopt.failureStreak) : null;
+  const clientEvents = clientEventsOf(version);
+  const verdict = convergenceVerdict({
+    publishedPointerDigest: digest,
+    servedPointerDigest: str(version?.pointerDigest),
+    watchLastOutcome: outcome,
+    watchFailureStreak: failureStreak,
+    restartRequired: stringArrayOf(version?.restartRequired) ?? [],
+    pendingRestart: stringArrayOf(version?.pendingRestart) ?? [],
+    clientEvents: clientEvents
+      ? {
+          hydrateErrors: clientEvents.hydrateErrors,
+          composePayloadMalformed: clientEvents.composePayloadMalformed,
+          facadeFailures: clientEvents.facadeFailures,
+        }
+      : null,
+  });
   return {
-    status: version ? verdictOf(version) : "unreachable",
+    status: version ? infoStatusOf(verdict) : "unreachable",
     domain,
     account: runtime.accountId,
     gateway: runtime.gatewayId,
@@ -201,6 +264,8 @@ const resolveAndProbe = async (
     imageTags: build.tags,
     remotes: digestMapOf(version?.remotes),
     restartRequired: stringArrayOf(version?.restartRequired),
+    pendingRestart: stringArrayOf(version?.pendingRestart),
+    clientEvents,
     lastOutcome: outcome,
     note: str(version?.note),
     versionUrl,
