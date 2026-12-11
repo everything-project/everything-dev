@@ -171,6 +171,7 @@ describe("DeployTrainService", () => {
         fetchHistory: (async () => {
           throw new Error("not used");
         }) as never,
+        fetchRemoteKeys: async () => [],
       }),
     );
     const fakeSigner = Layer.succeed(
@@ -231,5 +232,73 @@ describe("DeployTrainService", () => {
     expect(submitted).toEqual(["v1.acct.near"]);
     expect(registryReads).toBeGreaterThanOrEqual(2);
     expect(keyHealthProbes).toEqual([{ account: "v1.acct.near" }]);
+  });
+
+  it("still publishes every remote key when the remote-key listing fails", async () => {
+    const writes: Array<Record<string, string | null>> = [];
+    const unused = (async () => {
+      throw new Error("not used");
+    }) as never;
+    const fakeRegistry = Layer.succeed(
+      RegistryStore,
+      RegistryStore.of({
+        fetchConfig: (async () => {
+          if (writes.length === 0) throw new Error("No config found");
+          return JSON.parse(JSON.stringify(configReady));
+        }) as never,
+        fetchHistory: unused,
+        fetchRemoteKeys: async () => {
+          throw new Error("registry unreachable");
+        },
+      }),
+    );
+    const fakeSigner = Layer.succeed(
+      SignerService,
+      SignerService.of({
+        submitRegistryWrite: unused,
+        submitRegistryWriteDelegated: unused,
+        submitRegistryWriteCustody: unused,
+        ensureDelegateKey: unused,
+        ensureCustodyBalance: (async () => {}) as never,
+        submit: (async (input: { args: Record<string, string | null> }) => {
+          writes.push(input.args);
+          return { success: true, txHash: "tx_test" };
+        }) as never,
+      }),
+    );
+    const fakePreflight = Layer.succeed(
+      PreflightService,
+      PreflightService.of({ checkPublishKeyHealth: async () => ({ ok: true }) }),
+    );
+    const program = Effect.gen(function* () {
+      const train = yield* DeployTrainService;
+      return yield* train.publish({
+        ...baseInput,
+        bosConfig: configReady,
+        configDir,
+        privateKey: "ed25519:test",
+      });
+    });
+    const result = await Effect.runPromise(
+      Effect.provide(
+        program,
+        DeployTrainService.Live.pipe(
+          Layer.provide(
+            Layer.mergeAll(BundleStorage.Live, fakeRegistry, fakeSigner, fakePreflight),
+          ),
+        ),
+      ),
+    );
+
+    expect(result.status).toBe("published");
+    expect(writes).toHaveLength(1);
+    const prefix = "apps/v1.acct.near/app.test/remotes/";
+    const remoteKeys = Object.entries(writes[0]!).filter(([key]) => key.startsWith(prefix));
+    expect(remoteKeys.map(([key]) => key).sort()).toEqual([
+      `${prefix}app/api.json`,
+      `${prefix}app/host.json`,
+      `${prefix}app/ui.json`,
+    ]);
+    expect(remoteKeys.every(([, value]) => value !== null)).toBe(true);
   });
 });

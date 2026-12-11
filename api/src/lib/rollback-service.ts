@@ -9,11 +9,13 @@ import {
   compositionRefOf,
   DeployRecordSchema,
   deployRecordTsOf,
+  fetchRemoteKeys,
   keyPathOf,
   type NetworkId,
   networkIdForAccount,
   type RegistryHistoryEntry,
   registryClientShape,
+  remoteKeyEntries,
 } from "everything-dev/registry";
 import {
   buildRegistryConfigUrlForNetwork,
@@ -63,6 +65,10 @@ export interface RollbackDeps {
     account: string;
     gateway: string;
   }) => Effect.Effect<unknown, RollbackReadError>;
+  readonly fetchRemoteKeys: (input: {
+    account: string;
+    gateway: string;
+  }) => Effect.Effect<string[], RollbackReadError>;
   readonly verifySnapshot: (
     config: unknown,
   ) => Effect.Effect<RollbackVerification, RollbackReadError>;
@@ -70,7 +76,7 @@ export interface RollbackDeps {
     account: string;
     gateway: string;
     network: NetworkId;
-    args: Record<string, string>;
+    args: Record<string, string | null>;
   }) => Effect.Effect<{ txHash?: string }, { message: string }>;
   readonly now?: () => string;
 }
@@ -175,6 +181,15 @@ export function buildRollbackService(
         publishedAt,
       );
       const ref = compositionRefOf({ accountId: input.account, gatewayId: input.gateway });
+      const existingRemoteKeys = yield* deps
+        .fetchRemoteKeys({ account: input.account, gateway: input.gateway })
+        .pipe(
+          Effect.catch((error) =>
+            Effect.logWarning(
+              `[Rollback] ${input.account}/${input.gateway} remote-key cleanup skipped (a dropped remote's key stays until the next publish): ${error.message}`,
+            ).pipe(Effect.as([] as string[])),
+          ),
+        );
       const args = {
         [keyPathOf({ kind: "runtimeConfig", ref })]: JSON.stringify(payload),
         [keyPathOf({ kind: "deployRecord", ref, ts: deployRecordTsOf(publishedAt) })]:
@@ -187,6 +202,7 @@ export function buildRollbackService(
               registryUrl: buildRegistryConfigUrlForNetwork(network, input.account, input.gateway),
             }),
           ),
+        ...remoteKeyEntries(ref, payload as Record<string, unknown>, existingRemoteKeys),
       };
 
       const submitted = yield* deps
@@ -236,6 +252,12 @@ export function buildFastKvRollbackDeps(privateKey: string): RollbackDeps {
           }),
         catch: (cause) =>
           new RollbackReadError({ message: "FastKV live-config read failed", cause }),
+      }),
+    fetchRemoteKeys: ({ account, gateway }) =>
+      Effect.tryPromise({
+        try: () => fetchRemoteKeys(configRef(account, gateway)),
+        catch: (cause) =>
+          new RollbackReadError({ message: "FastKV remote-key listing failed", cause }),
       }),
     verifySnapshot: (config) =>
       Effect.tryPromise({

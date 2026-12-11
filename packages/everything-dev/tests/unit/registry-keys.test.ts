@@ -94,6 +94,18 @@ describe("keyPathOf — golden wire keys", () => {
       { kind: "deployRecord", ref: ROOT_REF, ts: "2026-11-03T05-25-02" } as const,
       "apps/dev.everything.near/everything.dev/deploys/2026-11-03T05-25-02.json",
     ],
+    [
+      { kind: "remote", ref: ROOT_REF, path: ["plugins", "registry"] } as const,
+      "apps/dev.everything.near/everything.dev/remotes/plugins/registry.json",
+    ],
+    [
+      { kind: "remote", ref: ROOT_REF, path: ["plugins", "a.ui"] } as const,
+      "apps/dev.everything.near/everything.dev/remotes/plugins/a.ui.json",
+    ],
+    [
+      { kind: "remote", ref: ROOT_REF, path: ["plugins", "a", "ui"] } as const,
+      "apps/dev.everything.near/everything.dev/remotes/plugins/a/ui.json",
+    ],
   ])("%s → %s", (key, expected) => {
     expect(keyPathOf(key)).toBe(expected);
   });
@@ -116,6 +128,10 @@ describe("keyPathOf — golden wire keys", () => {
     expect(() => keyPathOf({ kind: "deployRecord", ref: ROOT_REF, ts: "a/b" })).toThrow(
       RegistryRefError,
     );
+    expect(() => keyPathOf({ kind: "remote", ref: ROOT_REF, path: ["plugins", "a/b"] })).toThrow(
+      RegistryRefError,
+    );
+    expect(() => keyPathOf({ kind: "remote", ref: ROOT_REF, path: [] })).toThrow(RegistryRefError);
   });
 });
 

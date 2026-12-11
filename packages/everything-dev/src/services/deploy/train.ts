@@ -50,6 +50,7 @@ import {
   readManifestTag,
   readVersionRecord,
 } from "../registry/pointer";
+import { fetchRemoteKeys, remoteKeyEntries } from "../registry/remote-keys";
 import {
   mergeAuthoredOverPublished,
   stripLocalDevelopmentTargets,
@@ -946,6 +947,21 @@ export async function runPublishTrain(
     publishedAt,
     configDigest: publishPointerDigest,
   });
+  const compositionRef = compositionRefOf({ accountId: account, gatewayId: gateway });
+  let existingRemoteKeys: string[] = [];
+  try {
+    existingRemoteKeys = await deps.registry.fetchRemoteKeys(compositionRef, input.registry);
+  } catch (error) {
+    console.log(
+      colors.dim(
+        `  remote-key cleanup skipped (a dropped remote's key stays until the next publish): ${error instanceof Error ? error.message : String(error)}`,
+      ),
+    );
+  }
+  Object.assign(
+    registryEntries,
+    remoteKeyEntries(compositionRef, publishPayload as Record<string, unknown>, existingRemoteKeys),
+  );
   // The composition lockfile producer leg (ADR 0042): the train
   // freezes the exact composition it is about to publish, and the per-deploy
   // audit record names the lockfile digest — a deployment record then
@@ -1481,7 +1497,11 @@ const defaultBuildTrain = {
 export const realTrainDeps: TrainDeps = {
   buildTrain: defaultBuildTrain,
   storage: realStorageLegDeps,
-  registry: { fetchConfig: fetchBosConfigFromFastKv, fetchHistory: fetchConfigHistory },
+  registry: {
+    fetchConfig: fetchBosConfigFromFastKv,
+    fetchHistory: fetchConfigHistory,
+    fetchRemoteKeys,
+  },
   preflight: defaultPreflightDeps,
   signer: {
     submitRegistryWrite,

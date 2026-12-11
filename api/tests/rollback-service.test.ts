@@ -10,6 +10,7 @@ import {
 const NS = { account: "app1.near", gateway: "app1.dev" };
 const CONFIG_KEY = `apps/${NS.account}/${NS.gateway}/bos.config.json`;
 const DEPLOY_RECORD_KEY_PREFIX = `apps/${NS.account}/${NS.gateway}/deploys/`;
+const REMOTE_KEY = (path: string) => `apps/${NS.account}/${NS.gateway}/remotes/${path}.json`;
 
 interface Fixture {
   deps: RollbackDeps;
@@ -26,7 +27,7 @@ interface Fixture {
   failVerifyRead: (message: string) => void;
   makeUnverifiable: () => void;
   failSubmit: (message: string) => void;
-  submissions: () => Array<{ args: Record<string, string>; account: string }>;
+  submissions: () => Array<{ args: Record<string, string | null>; account: string }>;
 }
 
 function fixture(config: { account: string; gateway: string } | undefined = { ...NS }): Fixture {
@@ -36,7 +37,7 @@ function fixture(config: { account: string; gateway: string } | undefined = { ..
   let verifyReadFailure: string | undefined;
   let unverifiable = false;
   let submitError: string | undefined;
-  const submitted: Array<{ args: Record<string, string>; account: string }> = [];
+  const submitted: Array<{ args: Record<string, string | null>; account: string }> = [];
 
   const deps: RollbackDeps = {
     fetchConfigEntries: vi.fn((input: { account: string; gateway: string; limit: number }) => {
@@ -45,6 +46,9 @@ function fixture(config: { account: string; gateway: string } | undefined = { ..
       return Effect.succeed(entries);
     }),
     fetchLiveConfig: vi.fn(() => Effect.succeed(live)),
+    fetchRemoteKeys: vi.fn(() =>
+      Effect.succeed([REMOTE_KEY("plugins/votes"), REMOTE_KEY("plugins/gone")]),
+    ),
     verifySnapshot: vi.fn((_config: unknown) => {
       if (verifyReadFailure) {
         return Effect.fail({ message: verifyReadFailure, _tag: "RollbackReadError" });
@@ -63,7 +67,7 @@ function fixture(config: { account: string; gateway: string } | undefined = { ..
         remotes: [{ remote: "plugins/votes", ok: true }],
       });
     }),
-    submit: vi.fn((input: { account: string; args: Record<string, string> }) => {
+    submit: vi.fn((input: { account: string; args: Record<string, string | null> }) => {
       if (submitError) return Effect.fail({ message: submitError });
       submitted.push({ args: input.args, account: input.account });
       return Effect.succeed({ txHash: "tx-123" });
@@ -193,7 +197,7 @@ describe("rollback service", () => {
     expect(f.submissions()).toHaveLength(0);
   });
 
-  it("stamps rolledBackFrom and atomically writes config + deploy record", async () => {
+  it("stamps rolledBackFrom and atomically writes config, deploy record and remote keys", async () => {
     const f = fixture();
     f.setHistory([historyEntry(100, { plugins: { votes: "v1" } })]);
     const result = await run(f, 100);
@@ -222,7 +226,22 @@ describe("rollback service", () => {
       publishedAt: "2026-11-11T12:00:00.000Z",
     });
     expect(record.registryUrl).toContain("kv.main.fastnear.com");
-    expect(Object.keys(submission.args)).toHaveLength(2);
+    expect(submission.args[REMOTE_KEY("plugins/votes")]).toBe(JSON.stringify("v1"));
+    expect(submission.args[REMOTE_KEY("plugins/gone")]).toBeNull();
+    expect(Object.keys(submission.args)).toHaveLength(4);
+  });
+
+  it("still writes the snapshot's remote keys when the remote-key listing fails", async () => {
+    const f = fixture();
+    f.setHistory([historyEntry(100, { plugins: { votes: "v1" } })]);
+    (f.deps.fetchRemoteKeys as ReturnType<typeof vi.fn>).mockReturnValue(
+      Effect.fail({ message: "HTTP 503", _tag: "RollbackReadError" }),
+    );
+    const result = await run(f, 100);
+    expect(result.status).toBe("published");
+    const [submission] = f.submissions();
+    expect(submission?.args[REMOTE_KEY("plugins/votes")]).toBe(JSON.stringify("v1"));
+    expect(Object.keys(submission?.args ?? {})).toHaveLength(3);
   });
 
   it("surfaces a signing failure without partial state", async () => {

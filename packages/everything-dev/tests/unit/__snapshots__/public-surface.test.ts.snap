@@ -1062,6 +1062,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "reexport",
+    "name": "fetchRemoteKeys",
+  },
+  {
+    "kind": "reexport",
     "name": "keyPathOf",
   },
   {
@@ -1183,6 +1187,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport",
     "name": "RegistryRefError",
+  },
+  {
+    "kind": "reexport",
+    "name": "remoteKeyEntries",
   },
   {
     "kind": "reexport-type",

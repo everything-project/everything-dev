@@ -53,6 +53,10 @@ Out of scope, kept as-is: the descriptor domain's *attachment slots* (`SLOT_INPU
 - Pre-cutover snapshots are unrestorable by design (see decision 4); the drift alarm and pin verification are the catches.
 - Old registry keys (`platform.json`) are dead weight on the wire — abandoned in place, never cleaned up.
 
+## Amendment (2026-12-10 — per-remote keys (#1444))
+
+The union gains a **`remote`** kind: one key per `app.<key>` and `plugins.<id>` entry, wire form `apps/<account>/<gateway>/remotes/<path>.json`, the remote path as segments (`plugins/<id>`, `app/<key>`; a plugin id may contain dots, so a dotted single segment would be ambiguous). Every publish, and the hosted rollback, writes them in the config's atomic write, each entry stored as authored, so `extends` stays live as the host resolves it. A `.ui` sub-remote lives in its parent's entry and gets no key. Existing remote keys the publish does not rewrite, found by a `remotes/` prefix listing, are written `null` in the same write; if the listing fails the publish proceeds and the next one cleans up. The config stays the source of truth: the publish read-back verifies the config only, and since a key can outlive its remote (a failed listing, or a publish from an older CLI), the config decides what an app loads.
+
 ## References
 
 - Implementation: `packages/everything-dev/src/services/registry/keys.ts` (key model), `registry/pointer.ts` (wire keys), `registry/resolution.ts` (the machine), `platform/manifest-schema.ts` (`ManifestTag`, `CUTOVER_RELEASE`), `deploy/platform-manifest.ts` (the two-key publish entry).
