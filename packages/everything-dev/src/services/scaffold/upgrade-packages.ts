@@ -7,7 +7,7 @@ import { readJsonFile } from "../../utils/json-file";
 import { satisfiesConstraint } from "../../utils/semver";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { readWorkspaceCatalog, writeWorkspaceCatalog } from "../workspace/catalog";
-import { findWorkspaceRoot } from "../workspace/workspace";
+import { findWorkspaceRoot, workspaceDirOf } from "../workspace/workspace";
 import { buildChildRootScripts, getParentOnlyScriptKeys } from "./init";
 
 export const FRAMEWORK_PACKAGES = ["everything-dev", "every-plugin"];
@@ -19,9 +19,7 @@ export const AUTH_CORE_TRIGGER_PACKAGES = [
   "@better-auth/passkey",
 ] as const;
 
-export function workspaceDirOf(projectDir: string): string {
-  return findWorkspaceRoot(projectDir)?.dir ?? projectDir;
-}
+export { workspaceDirOf };
 
 export function readRootPackageJson(projectDir: string): Record<string, unknown> {
   return readJsonFile<Record<string, unknown>>(join(workspaceDirOf(projectDir), "package.json"));

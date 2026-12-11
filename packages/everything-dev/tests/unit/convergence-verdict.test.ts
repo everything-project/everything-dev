@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type ConvergenceInputs, convergenceVerdict } from "../../src/services/convergence/verdict";
+import { convergenceVerdictFromVersion } from "../../src/services/convergence/version-wire";
 
 const healthy: ConvergenceInputs = {
   publishedPointerDigest: "pub-digest",
@@ -122,5 +123,51 @@ describe("convergenceVerdict", () => {
 
   it("absent watch and counters stay healthy — hosts without the wire or beacon", () => {
     expect(convergenceVerdict({})).toEqual({ status: "healthy" });
+  });
+});
+
+describe("convergenceVerdictFromVersion", () => {
+  it("decodes the version wire into the same verdict the predicate gives", () => {
+    const verdict = convergenceVerdictFromVersion(
+      {
+        pointerDigest: "served",
+        watch: { lastOutcome: "swap-failed", adopt: { failureStreak: 2 } },
+        restartRequired: ["ui"],
+      },
+      "published",
+    );
+    expect(verdict).toEqual({
+      status: "watch-unhealthy",
+      outcome: "swap-failed",
+      failureStreak: 2,
+    });
+  });
+
+  it("the digest-mismatch arm comes from published vs served", () => {
+    const verdict = convergenceVerdictFromVersion(
+      { pointerDigest: "stale", watch: { lastOutcome: "clean" } },
+      "published",
+    );
+    expect(verdict).toEqual({ status: "digest-mismatch", published: "published", served: "stale" });
+  });
+
+  it("client-event counters ride the wire into the degraded arm", () => {
+    const verdict = convergenceVerdictFromVersion(
+      {
+        pointerDigest: "served",
+        watch: { lastOutcome: "clean" },
+        clientEvents: { total: 2, hydrateErrors: 2, composePayloadMalformed: 0, facadeFailures: 0 },
+      },
+      "served",
+    );
+    expect(verdict).toEqual({
+      status: "client-events-degraded",
+      counts: { hydrateErrors: 2 },
+    });
+  });
+
+  it("a non-object payload decodes to null — the caller's unreachable", () => {
+    expect(convergenceVerdictFromVersion(null, "published")).toBeNull();
+    expect(convergenceVerdictFromVersion("nope", "published")).toBeNull();
   });
 });

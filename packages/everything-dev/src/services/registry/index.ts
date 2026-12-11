@@ -76,6 +76,7 @@ export type { CompositionRef, CompositionRefParts, RegistryKey } from "./keys";
 // keys
 export {
   compositionRefOf,
+  compositionRefOfString,
   keyPathOf,
   MANIFEST_TAG_REL_KEY,
   parseCompositionRef,

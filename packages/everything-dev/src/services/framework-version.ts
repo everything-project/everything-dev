@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readWorkspaceCatalog } from "./workspace/catalog";
-import { findWorkspaceRoot } from "./workspace/workspace";
+import { workspaceDirOf } from "./workspace/workspace";
 
 export interface FrameworkPackageResolution {
   specifier?: string;
@@ -12,10 +12,6 @@ export interface FrameworkPackageResolution {
 
 function stripVersionPrefix(version: string): string {
   return version.replace(/^[\^~>=]+/, "");
-}
-
-function workspaceDirOf(projectDir: string): string {
-  return findWorkspaceRoot(projectDir)?.dir ?? projectDir;
 }
 
 export function readRootCatalogVersion(

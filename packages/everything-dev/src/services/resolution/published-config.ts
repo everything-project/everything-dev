@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { BosConfig } from "../../types";
 import { fetchBosConfigFromFastKv } from "../registry/fastkv";
+import { digestOf } from "../verify/chain";
 
 /**
  * Production fields of the runtime's own published config — the reading
@@ -44,21 +45,8 @@ const productionOf = (entry: unknown): string | undefined => {
   return typeof production === "string" && production.length > 0 ? production : undefined;
 };
 
-const digestOf = (entry: unknown): { manifest: string; integrity: string } | undefined => {
-  if (!entry || typeof entry !== "object") return undefined;
-  const digest = (entry as { digest?: unknown }).digest;
-  if (!digest || typeof digest !== "object") return undefined;
-  const { manifest, integrity } = digest as { manifest?: unknown; integrity?: unknown };
-  return typeof manifest === "string" &&
-    manifest.length > 0 &&
-    typeof integrity === "string" &&
-    integrity.length > 0
-    ? { manifest, integrity }
-    : undefined;
-};
-
 const slotPin = (entry: unknown, key: string, pins: Record<string, PublishedSlotPin>): void => {
-  const pin = { url: productionOf(entry), digest: digestOf(entry) };
+  const pin = { url: productionOf(entry), digest: digestOf(entry) ?? undefined };
   if (pin.url || pin.digest) pins[key] = pin;
 };
 
