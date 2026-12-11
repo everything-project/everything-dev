@@ -79,9 +79,11 @@ export {
   keyPathOf,
   MANIFEST_TAG_REL_KEY,
   parseCompositionRef,
+  parseRegistryKey,
   RegistryRefError,
   versionsPrefixOf,
 } from "./keys";
+export { resolveRegistryKey } from "./registry-key";
 export type {
   DeadEndContext,
   ExtendsChainNode,

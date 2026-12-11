@@ -84,6 +84,39 @@ export function parseCompositionRef(
   return { accountId: match[1]!, gatewayId, path };
 }
 
+const ACCOUNT_ID = String.raw`[a-z0-9]+(?:[-_][a-z0-9]+)*(?:\.[a-z0-9]+(?:[-_][a-z0-9]+)*)*`;
+const REGISTRY_KEY_TEXT = new RegExp(
+  `^(?<namespace>${ACCOUNT_ID})/(?<accountId>${ACCOUNT_ID})/(?<gatewayId>[^/]+)/(?<section>app|plugins)/(?<id>[^/]+)(?<ui>/ui)?$`,
+);
+
+export function parseRegistryKey(text: string): {
+  namespace: string;
+  ref: CompositionRef;
+  path: string[];
+} {
+  const groups = REGISTRY_KEY_TEXT.exec(text)?.groups as
+    | {
+        namespace: string;
+        accountId: string;
+        gatewayId: string;
+        section: string;
+        id: string;
+        ui?: string;
+      }
+    | undefined;
+  if (!groups) {
+    throw new RegistryRefError(
+      `Invalid registry key: ${text} — expected <namespace>/<account>/<gateway>/<path>`,
+    );
+  }
+  const { namespace, accountId, gatewayId, section, id, ui } = groups;
+  return {
+    namespace,
+    ref: compositionRefOf({ accountId, gatewayId }),
+    path: ui ? [section, id, "ui"] : [section, id],
+  };
+}
+
 const singleSegment = (value: string, label: string): string => {
   if (!value || value.includes("/")) {
     throw new RegistryRefError(

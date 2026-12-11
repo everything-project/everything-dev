@@ -164,6 +164,7 @@ await runtime.shutdown(); // Layer finalizers release scoped resources (DB pools
 
 - Point `remote` at the bundle's bare URL (its directory) or its `mf-manifest.json`. A bare URL loads `mf-manifest.json` and falls back to `remoteEntry.js` beside it (the unhashed dev-server entry); if neither loads, the error names both URLs and why each failed. Published entries are content-hashed (`plugin.manifest.json` → `runtime.remoteEntry`, e.g. `remoteEntry.e00619b89085fe93.js`).
 - A published bundle's directory URL is `plugins.<key>.production` in the published config.
+- To load by registry key, `<namespace>/<account>/<gateway>/plugins/<id>` (e.g. `dev.everything.near/dev.everything.near/everything.dev/plugins/registry`), resolve it with `resolveRegistryKey` from `everything-dev/registry` and pass the result's `entryUrl` as `remote`. It follows `extends` and checks the version manifest against the on-chain digest.
 - The root files follow the latest publish. For a fixed release, read `plugins.<key>.digest.manifest` from the published config and load from that version manifest's `dir`, checking the manifest against `digest.integrity`.
 - `variables` are the plugin's own config: the registry's `registryNamespace` is the FastKV contract account (`dev.everything.near` on mainnet), not a key prefix.
 - `secrets` (on `createPluginRuntime`) maps the plugin's declared secret names to values; they hydrate into the config and re-validate against the plugin's schema (the same law the host applies). The registry plugin declares none.
