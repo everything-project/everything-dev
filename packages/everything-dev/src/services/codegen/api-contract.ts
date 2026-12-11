@@ -3,45 +3,18 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { Context, Effect, Layer, ManagedRuntime, Schema } from "effect";
-import type { JsonObject, RuntimeConfig, RuntimePluginConfig } from "../../types";
+import {
+  API_PLUGIN_MANIFEST_FILE,
+  type ApiPluginManifest,
+  ApiPluginManifestSchema,
+} from "every-plugin/api-plugin-manifest";
+import type { RuntimeConfig, RuntimePluginConfig } from "../../types";
 import { fetchJsonOrNull, fetchResponse } from "../../utils/http-client";
+import { type RemoteDigest, resolveRemoteVersion } from "../deploy/version-manifest";
 import { isAuthMirrorPluginEntry } from "../dev/service-descriptor";
+import { Verifier } from "../verify/engine";
 import { buildAuthContractStub, buildAuthExportStub, buildAuthTypesGenContent } from "./auth-types";
-
-export interface ApiPluginManifest {
-  schemaVersion: 1;
-  kind: "every-plugin/manifest";
-  plugin: {
-    name: string;
-    version: string;
-  };
-  runtime: {
-    remoteEntry: string;
-  };
-  contract?: {
-    kind: "orpc";
-    types: {
-      path: string;
-      exportName: string;
-      typeName: string;
-      sha256?: string;
-    };
-  };
-  additionalExports?: Array<{
-    path: string;
-    exports: string[];
-    sha256?: string;
-  }>;
-  plugins?: Array<{
-    key: string;
-    name: string;
-    url: string;
-    requires?: string[];
-    secrets?: string[];
-    variables?: JsonObject;
-  }>;
-  requires?: string[];
-}
+import { loadPinnedContract, type PinnedContract } from "./pinned-contract";
 
 export class ApiManifestFetchError extends Schema.TaggedError<ApiManifestFetchError>()(
   "ApiManifestFetchError",
@@ -79,8 +52,14 @@ export class ContractTypesImportError extends Schema.TaggedError<ContractTypesIm
 
 export class AuthExportFetchError extends Schema.TaggedError<AuthExportFetchError>()(
   "AuthExportFetchError",
-  { url: Schema.String, message: Schema.String },
+  { url: Schema.String, message: Schema.String, cause: Schema.optional(Schema.Unknown) },
 ) {}
+
+export class ContractPinError extends Schema.TaggedError<ContractPinError>()("ContractPinError", {
+  url: Schema.String,
+  message: Schema.String,
+  cause: Schema.optional(Schema.Unknown),
+}) {}
 
 export type ApiContractError =
   | ApiManifestFetchError
@@ -88,7 +67,27 @@ export type ApiContractError =
   | MissingContractTypesError
   | ContractTypesFetchError
   | ContractTypesChecksumError
-  | ContractTypesImportError;
+  | ContractTypesImportError
+  | ContractPinError;
+
+export interface RemotePin {
+  base: string;
+  digest: RemoteDigest;
+}
+
+export interface RemoteSource {
+  baseUrl: string;
+  pin?: RemotePin;
+}
+
+const isAuthExportPath = (path: string): boolean => path.includes("auth-export");
+
+export function remotePinOf(
+  source: { url?: string; digest?: RemoteDigest; contractUrl?: string } | null | undefined,
+): RemotePin | undefined {
+  if (!source?.url || !source.digest || source.contractUrl) return undefined;
+  return { base: source.url, digest: source.digest };
+}
 
 export class ApiContractResolver extends Context.Service<
   ApiContractResolver,
@@ -96,28 +95,24 @@ export class ApiContractResolver extends Context.Service<
     manifest: (
       apiBaseUrl: string,
     ) => Effect.Effect<ApiPluginManifest, ApiManifestFetchError | ApiManifestFormatError>;
-    contractSource: (opts: {
-      baseUrl: string;
-      runtimeDir: string;
-      name: string;
-      generatedSubdir: string;
-    }) => Effect.Effect<ContractSource, ApiContractError>;
-    authExportTypes: (opts: {
-      baseUrl: string;
-      runtimeDir: string;
-      manifest: ApiPluginManifest;
-    }) => Effect.Effect<string | null, AuthExportFetchError>;
+    contractSource: (
+      opts: { runtimeDir: string; name: string; generatedSubdir: string } & RemoteSource,
+    ) => Effect.Effect<ContractSource, ApiContractError>;
+    authExportTypes: (
+      opts: { runtimeDir: string } & RemoteSource,
+    ) => Effect.Effect<string | null, AuthExportFetchError>;
   }
 >()("everything-dev/api-contract/ApiContractResolver") {
   static readonly layer: Layer.Layer<ApiContractResolver> = Layer.effect(
     ApiContractResolver,
-    Effect.sync(() => {
+    Effect.gen(function* () {
+      const verifier = yield* Verifier;
       const manifest = Effect.fn("ApiContractResolver.manifest")(function* (
         apiBaseUrl: string,
       ): Effect.fn.Return<ApiPluginManifest, ApiManifestFetchError | ApiManifestFormatError> {
         const url = getApiPluginManifestUrl(apiBaseUrl);
         const fetched = yield* Effect.tryPromise({
-          try: () => fetchJsonOrNull<ApiPluginManifest>(url, { retries: 2 }),
+          try: () => fetchJsonOrNull<unknown>(url, { retries: 2 }),
           catch: () =>
             new ApiManifestFetchError({
               url,
@@ -130,60 +125,85 @@ export class ApiContractResolver extends Context.Service<
             message: `Failed to fetch API plugin manifest from ${url}`,
           });
         }
-        if (fetched.schemaVersion !== 1 || fetched.kind !== "every-plugin/manifest") {
+        const parsed = ApiPluginManifestSchema.safeParse(fetched);
+        if (!parsed.success) {
           return yield* new ApiManifestFormatError({
             url,
             message: "Unsupported API plugin manifest format",
           });
         }
-        return fetched;
+        return parsed.data;
+      });
+
+      const fetchContractTypes = Effect.fn("ApiContractResolver.fetchContractTypes")(function* (
+        contractUrl: string,
+        manifest: ApiPluginManifest,
+      ): Effect.fn.Return<string, ContractTypesFetchError | ContractTypesChecksumError> {
+        const contractResponse = yield* Effect.tryPromise({
+          try: () => fetchResponse(contractUrl),
+          catch: () =>
+            new ContractTypesFetchError({
+              url: contractUrl,
+              message: `Failed to fetch contract types from ${contractUrl}`,
+            }),
+        });
+        if (!contractResponse.ok) {
+          return yield* new ContractTypesFetchError({
+            url: contractUrl,
+            message: `Failed to fetch contract types from ${contractUrl}: ${contractResponse.status} ${contractResponse.statusText}`,
+          });
+        }
+
+        const contractTypes = yield* Effect.tryPromise({
+          try: () => contractResponse.text(),
+          catch: () =>
+            new ContractTypesFetchError({
+              url: contractUrl,
+              message: `Failed to fetch contract types from ${contractUrl}`,
+            }),
+        });
+        if (
+          manifest.contract?.types.sha256 &&
+          manifest.contract.types.sha256 !== sha256(contractTypes)
+        ) {
+          return yield* new ContractTypesChecksumError({
+            url: contractUrl,
+            message: "Fetched contract types failed checksum verification",
+          });
+        }
+        return contractTypes;
+      });
+
+      const pinnedContract = Effect.fn("ApiContractResolver.pinnedContract")(function* (
+        pin: RemotePin,
+      ): Effect.fn.Return<PinnedContract | null, ContractPinError> {
+        const resolved = yield* Effect.tryPromise({
+          try: () => resolveRemoteVersion(pin),
+          catch: (cause) =>
+            new ContractPinError({
+              url: pin.base,
+              message: `Version manifest ${pin.digest.manifest} for ${pin.base} failed verification: ${cause instanceof Error ? cause.message : String(cause)}`,
+              cause,
+            }),
+        });
+        if (!resolved.files) return null;
+        return yield* loadPinnedContract(resolved).pipe(
+          Effect.provideService(Verifier, verifier),
+          Effect.mapError(
+            (error) =>
+              new ContractPinError({ url: pin.base, message: error.message, cause: error }),
+          ),
+        );
       });
 
       const writeContractTypes = Effect.fn("ApiContractResolver.writeContractTypes")(
         function* (opts: {
-          contractUrl: string;
-          manifest: ApiPluginManifest;
+          contractTypes: string;
           runtimeDir: string;
           generatedSubdir: string;
           name: string;
-        }): Effect.fn.Return<
-          ContractSource,
-          ContractTypesFetchError | ContractTypesChecksumError | ContractTypesImportError
-        > {
-          const contractResponse = yield* Effect.tryPromise({
-            try: () => fetchResponse(opts.contractUrl),
-            catch: () =>
-              new ContractTypesFetchError({
-                url: opts.contractUrl,
-                message: `Failed to fetch contract types from ${opts.contractUrl}`,
-              }),
-          });
-          if (!contractResponse.ok) {
-            return yield* new ContractTypesFetchError({
-              url: opts.contractUrl,
-              message: `Failed to fetch contract types from ${opts.contractUrl}: ${contractResponse.status} ${contractResponse.statusText}`,
-            });
-          }
-
-          const contractTypes = yield* Effect.tryPromise({
-            try: () => contractResponse.text(),
-            catch: () =>
-              new ContractTypesFetchError({
-                url: opts.contractUrl,
-                message: `Failed to fetch contract types from ${opts.contractUrl}`,
-              }),
-          });
-          if (
-            opts.manifest.contract?.types.sha256 &&
-            opts.manifest.contract.types.sha256 !== sha256(contractTypes)
-          ) {
-            return yield* new ContractTypesChecksumError({
-              url: opts.contractUrl,
-              message: "Fetched contract types failed checksum verification",
-            });
-          }
-
-          const droppedImports = droppedEveryPluginImports(contractTypes);
+        }): Effect.fn.Return<ContractSource, ContractTypesImportError> {
+          const droppedImports = droppedEveryPluginImports(opts.contractTypes);
           if (droppedImports.length > 0) {
             return yield* new ContractTypesImportError({
               pluginName: opts.name,
@@ -195,7 +215,7 @@ export class ApiContractResolver extends Context.Service<
           const generatedPath = join(opts.runtimeDir, opts.generatedSubdir, "contract.d.ts");
           yield* Effect.sync(() => {
             mkdirSync(dirname(generatedPath), { recursive: true });
-            writeFileIfChanged(generatedPath, contractTypes);
+            writeFileIfChanged(generatedPath, opts.contractTypes);
           });
 
           return {
@@ -207,12 +227,17 @@ export class ApiContractResolver extends Context.Service<
         },
       );
 
-      const contractSource = Effect.fn("ApiContractResolver.contractSource")(function* (opts: {
-        baseUrl: string;
-        runtimeDir: string;
-        name: string;
-        generatedSubdir: string;
-      }): Effect.fn.Return<ContractSource, ApiContractError> {
+      const contractSource = Effect.fn("ApiContractResolver.contractSource")(function* (
+        opts: { runtimeDir: string; name: string; generatedSubdir: string } & RemoteSource,
+      ): Effect.fn.Return<ContractSource, ApiContractError> {
+        const target = {
+          runtimeDir: opts.runtimeDir,
+          generatedSubdir: opts.generatedSubdir,
+          name: opts.name,
+        };
+        const pinned = opts.pin ? yield* pinnedContract(opts.pin) : null;
+        if (pinned) return yield* writeContractTypes({ ...target, contractTypes: pinned.types });
+
         const fetchedManifest = yield* manifest(opts.baseUrl);
         if (!fetchedManifest.contract) {
           return yield* new MissingContractTypesError({
@@ -221,28 +246,24 @@ export class ApiContractResolver extends Context.Service<
           });
         }
         const contractUrl = `${trimTrailingSlash(opts.baseUrl)}/${fetchedManifest.contract.types.path.replace(/^\.\//, "")}`;
-        return yield* writeContractTypes({
-          contractUrl,
-          manifest: fetchedManifest,
-          runtimeDir: opts.runtimeDir,
-          generatedSubdir: opts.generatedSubdir,
-          name: opts.name,
-        });
+        const contractTypes = yield* fetchContractTypes(contractUrl, fetchedManifest);
+        return yield* writeContractTypes({ ...target, contractTypes });
       });
 
-      const authExportTypes = Effect.fn("ApiContractResolver.authExportTypes")(function* (opts: {
-        baseUrl: string;
-        runtimeDir: string;
-        manifest: ApiPluginManifest;
-      }): Effect.fn.Return<string | null, AuthExportFetchError> {
-        const exports = opts.manifest.additionalExports ?? [];
-        const entry = exports.find(
-          (candidate) =>
-            candidate.path.includes("auth-export") || candidate.path.endsWith("auth-export.d.ts"),
+      const toAuthExportError = (
+        error: ContractPinError | ApiManifestFetchError | ApiManifestFormatError,
+      ) => new AuthExportFetchError({ url: error.url, message: error.message, cause: error });
+
+      const unpinnedAuthExport = Effect.fn("ApiContractResolver.unpinnedAuthExport")(function* (
+        baseUrl: string,
+      ): Effect.fn.Return<string | null, AuthExportFetchError> {
+        const slotManifest = yield* manifest(baseUrl).pipe(Effect.mapError(toAuthExportError));
+        const entry = (slotManifest.additionalExports ?? []).find((candidate) =>
+          isAuthExportPath(candidate.path),
         );
         if (!entry) return null;
 
-        const exportUrl = `${trimTrailingSlash(opts.baseUrl)}/${entry.path.replace(/^\.\//, "")}`;
+        const exportUrl = `${trimTrailingSlash(baseUrl)}/${entry.path.replace(/^\.\//, "")}`;
         const response = yield* Effect.tryPromise({
           try: () => fetchResponse(exportUrl),
           catch: () =>
@@ -272,6 +293,20 @@ export class ApiContractResolver extends Context.Service<
             message: `Auth export types checksum mismatch for ${exportUrl}`,
           });
         }
+        return content;
+      });
+
+      const authExportTypes = Effect.fn("ApiContractResolver.authExportTypes")(function* (
+        opts: { runtimeDir: string } & RemoteSource,
+      ): Effect.fn.Return<string | null, AuthExportFetchError> {
+        const pinned = opts.pin
+          ? yield* pinnedContract(opts.pin).pipe(Effect.mapError(toAuthExportError))
+          : null;
+        const content = pinned
+          ? (pinned.additionalExports.find((entry) => isAuthExportPath(entry.path))?.content ??
+            null)
+          : yield* unpinnedAuthExport(opts.baseUrl);
+        if (content === null) return null;
 
         const generatedPath = join(opts.runtimeDir, "auth", "auth-export.d.ts");
         yield* Effect.sync(() => {
@@ -283,7 +318,7 @@ export class ApiContractResolver extends Context.Service<
 
       return ApiContractResolver.of({ manifest, contractSource, authExportTypes });
     }),
-  );
+  ).pipe(Layer.provide(Verifier.layer));
 }
 
 let resolverRuntime: ManagedRuntime.ManagedRuntime<ApiContractResolver, never> | null = null;
@@ -389,7 +424,7 @@ function writeFileIfChanged(filePath: string, content: string) {
 }
 
 function getApiPluginManifestUrl(apiBaseUrl: string): string {
-  return `${trimTrailingSlash(apiBaseUrl)}/plugin.manifest.json`;
+  return `${trimTrailingSlash(apiBaseUrl)}/${API_PLUGIN_MANIFEST_FILE}`;
 }
 
 export async function fetchApiPluginManifest(apiBaseUrl: string): Promise<ApiPluginManifest> {
@@ -441,6 +476,7 @@ async function remoteContractSource(opts: {
   name: string;
   baseUrl: string;
   generatedSubdir: string;
+  pin?: RemotePin;
 }): Promise<ContractSource> {
   return getResolver()
     .runPromise(
@@ -451,6 +487,7 @@ async function remoteContractSource(opts: {
           runtimeDir: opts.runtimeDir,
           name: opts.name,
           generatedSubdir: opts.generatedSubdir,
+          pin: opts.pin,
         });
       }),
     )
@@ -459,20 +496,14 @@ async function remoteContractSource(opts: {
     });
 }
 
-async function fetchAuthExportTypes(opts: {
-  baseUrl: string;
-  runtimeDir: string;
-  manifest: ApiPluginManifest;
-}): Promise<string | null> {
+async function fetchAuthExportTypes(
+  opts: { runtimeDir: string } & RemoteSource,
+): Promise<string | null> {
   return getResolver()
     .runPromise(
       Effect.gen(function* () {
         const resolver = yield* ApiContractResolver;
-        return yield* resolver.authExportTypes({
-          baseUrl: opts.baseUrl,
-          runtimeDir: opts.runtimeDir,
-          manifest: opts.manifest,
-        });
+        return yield* resolver.authExportTypes(opts);
       }),
     )
     .catch((error: AuthExportFetchError) => {
@@ -539,6 +570,7 @@ async function resolveContractSource(opts: {
     name: opts.key,
     baseUrl: opts.baseUrl,
     generatedSubdir: opts.generatedSubdir,
+    pin: remotePinOf(opts.source),
   });
 }
 
@@ -909,11 +941,10 @@ export async function syncApiContractBridge(opts: {
 
       if (opts.runtimeConfig.auth.url && opts.runtimeConfig.auth.source !== "local") {
         try {
-          const authManifest = await fetchApiPluginManifest(opts.runtimeConfig.auth.url);
           const fetchedAuthExportPath = await fetchAuthExportTypes({
-            baseUrl: opts.runtimeConfig.auth.url,
             runtimeDir,
-            manifest: authManifest,
+            baseUrl: opts.runtimeConfig.auth.url,
+            pin: remotePinOf(opts.runtimeConfig.auth),
           });
           if (fetchedAuthExportPath) {
             authExportPath = fetchedAuthExportPath;

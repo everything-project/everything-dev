@@ -178,18 +178,18 @@
       "import": "./dist/build/artifact-names.mjs",
       "require": "./dist/build/artifact-names.cjs"
     },
-    "./pinned-contract": {
+    "./api-plugin-manifest": {
       "bun": {
-        "types": "./src/pinned-contract.ts",
-        "import": "./src/pinned-contract.ts"
+        "types": "./src/api-plugin-manifest.ts",
+        "import": "./src/api-plugin-manifest.ts"
       },
       "development": {
-        "types": "./src/pinned-contract.ts",
-        "import": "./src/pinned-contract.ts"
+        "types": "./src/api-plugin-manifest.ts",
+        "import": "./src/api-plugin-manifest.ts"
       },
-      "types": "./dist/pinned-contract.d.mts",
-      "import": "./dist/pinned-contract.mjs",
-      "require": "./dist/pinned-contract.cjs"
+      "types": "./dist/api-plugin-manifest.d.mts",
+      "import": "./dist/api-plugin-manifest.mjs",
+      "require": "./dist/api-plugin-manifest.cjs"
     },
     "./version-manifest": {
       "bun": {
