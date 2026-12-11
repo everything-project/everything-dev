@@ -178,6 +178,19 @@
       "import": "./dist/build/artifact-names.mjs",
       "require": "./dist/build/artifact-names.cjs"
     },
+    "./api-plugin-manifest": {
+      "bun": {
+        "types": "./src/api-plugin-manifest.ts",
+        "import": "./src/api-plugin-manifest.ts"
+      },
+      "development": {
+        "types": "./src/api-plugin-manifest.ts",
+        "import": "./src/api-plugin-manifest.ts"
+      },
+      "types": "./dist/api-plugin-manifest.d.mts",
+      "import": "./dist/api-plugin-manifest.mjs",
+      "require": "./dist/api-plugin-manifest.cjs"
+    },
     "./version-manifest": {
       "bun": {
         "types": "./src/version-manifest.ts",

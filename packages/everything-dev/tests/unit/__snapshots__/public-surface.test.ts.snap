@@ -1117,6 +1117,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "parseCompositionRef",
   },
   {
+    "kind": "reexport",
+    "name": "parseRegistryKey",
+  },
+  {
     "kind": "reexport-type",
     "name": "PlatformManifestCache",
   },
@@ -1211,6 +1215,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport-type",
     "name": "ResolvePlatformManifestOptions",
+  },
+  {
+    "kind": "reexport",
+    "name": "resolveRegistryKey",
   },
   {
     "kind": "reexport",

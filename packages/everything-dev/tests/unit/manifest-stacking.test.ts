@@ -1,5 +1,5 @@
+import type { ApiPluginManifest } from "every-plugin/api-plugin-manifest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ApiPluginManifest } from "../../src/services/codegen/api-contract";
 import { buildDependencyDAG } from "../../src/services/registry/dag";
 
 // the stacking tests below are about manifest discovery + DAG order, not
