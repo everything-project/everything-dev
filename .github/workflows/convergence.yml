@@ -1,0 +1,39 @@
+name: convergence
+
+# ADR 0073 — the out-of-band watchdog. Its mandate is exactly the faults the
+# framework cannot witness: a dead or self-blinded host, DNS/CDN/edge drift,
+# client-visible breakage (via the /.well-known/version clientEvents counters).
+# The in-band pulse (snapshot-watch + the #1480 actuator) remains primary; this
+# runs `bos info` from outside the trust boundary and a red run is the alert.
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Maintenance window (named skip)
+        if: vars.CONVERGENCE_PROBE_DISABLED == 'true'
+        run: |
+          {
+            echo "### convergence probe skipped"
+            echo ""
+            echo "repo variable \`CONVERGENCE_PROBE_DISABLED=true\` — maintenance window; every skip names its reason"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Probe
+        if: vars.CONVERGENCE_PROBE_DISABLED != 'true'
+        run: |
+          {
+            echo "### convergence probe"
+            echo ""
+            echo "\`bos info\` — served pointer vs published pointer, watch outcome, restart ledgers, client-event counters"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+          npx -y everything-dev@rc info everything.dev 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"

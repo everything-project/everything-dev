@@ -1406,7 +1406,16 @@ export const InfoOptionsSchema = z.object({
 });
 
 export const InfoResultSchema = z.object({
-  status: z.enum(["lockstep", "restart-pending", "adopt-failing", "unreachable", "error"]),
+  status: z.enum([
+    "lockstep",
+    "restart-pending",
+    "adopt-failing",
+    "digest-mismatch",
+    "pointer-unreadable",
+    "client-events-degraded",
+    "unreachable",
+    "error",
+  ]),
   domain: z.string(),
   account: z.string().nullish(),
   gateway: z.string().nullish(),
@@ -1421,6 +1430,16 @@ export const InfoResultSchema = z.object({
   imageTags: z.array(z.string()).nullish(),
   remotes: z.record(z.string(), z.string()).nullish(),
   restartRequired: z.array(z.string()).nullish(),
+  pendingRestart: z.array(z.string()).nullish(),
+  clientEvents: z
+    .object({
+      total: z.number(),
+      overflow: z.number(),
+      hydrateErrors: z.number(),
+      composePayloadMalformed: z.number(),
+      facadeFailures: z.number(),
+    })
+    .nullish(),
   lastOutcome: z.string().nullish(),
   note: z.string().nullish(),
   versionUrl: z.string().nullish(),
