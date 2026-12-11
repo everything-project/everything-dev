@@ -85,6 +85,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0070](./0070-db-surface-shared-runtime-module.md) | The db surface is a shared runtime module (process singleton) | Accepted |
 | [0071](./0071-start-local-bytes.md) | `bos start` serves local bytes — the checkout-verification mode | Accepted |
 | [0072](./0072-building-blocks-three-packages.md) | Building blocks — `every-remote`, `every-plugin`, `everything-dev`, and one runtime | Accepted (direction, sequenced) |
+| [0073](./0073-agent-surface-positioning.md) | Agent-surface positioning — the platform is the substrate; the harness owns the loop | Accepted |
 
 ## Gaps and renumberings
 

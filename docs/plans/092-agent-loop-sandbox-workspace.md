@@ -1,5 +1,13 @@
 # Plan 092: The sandbox workspace — sessions that run `bos init` (design-first)
 
+> **SUPERSEDED (2026-12-11)** — superseded with
+> [plan 091](./091-alchemy-ai-agent-loop.md): the harness owns the loop and
+> brings its own workspace ([#1437](https://github.com/everything-project/everything-dev/issues/1437),
+> [ADR 0073](../adr/0073-agent-surface-positioning.md)). The sandbox-workspace
+> leg landed on PR [#1311](https://github.com/everything-project/everything-dev/pull/1311)
+> and is removed with the substrate; #1317 (the docker-present turn) is closed
+> as superseded. Do not execute this plan.
+
 > **Executor instructions**: this is the leg-3 design for plan 091's verdict.
 > The deliverable is the provider seam + a Docker-provider implementation with
 > a measured init→compose→publish turn in CI — NOT remote-provider adoption,
