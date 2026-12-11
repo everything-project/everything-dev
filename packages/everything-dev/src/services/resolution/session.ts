@@ -2,7 +2,6 @@ import { dirname, join } from "node:path";
 import { Context } from "effect";
 import { applyDevOverlay } from "../../descriptor/resolve";
 import type { BosConfig, BosConfigInput, RuntimeConfig, RuntimePluginConfig } from "../../types";
-import { BosConfigSchema } from "../../types";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { type Manifest, resolvePlatformManifest } from "../platform/manifest";
 import { readWorkspaceCatalog } from "./init-source";
@@ -16,9 +15,9 @@ import {
 } from "./load";
 import type { BosEnv } from "./merge";
 import { isPlainObject } from "./merge";
+import { bosConfigUnknownKeys, decodeBosConfig } from "./parse";
 import { stampInheritedRemotes } from "./release-composition";
 import { buildRuntimeConfig, buildRuntimePluginsForConfig } from "./runtime";
-import { collectUnknownKeys } from "./unknown-keys";
 import {
   dispatchEntry,
   isConfigNotFound,
@@ -54,7 +53,7 @@ interface SessionParts {
   rawConfig: BosConfigInput | null;
   /** Authored-leaf keys the schema strips silently (retired or mistyped) —
    * `bos deploy` fails on these (the lossless parse seam). */
-  unknownAuthoredKeys?: string[];
+  unknownAuthoredKeys?: readonly string[];
   catalog: Record<string, string> | null;
   repository: string | undefined;
   /** The resolved release manifest for a platform-pinned runtime (record-first,
@@ -246,7 +245,7 @@ export async function openResolution(
           }
         }
 
-        const unknownAuthoredKeys = [...collectUnknownKeys(rawConfig ?? null, BosConfigSchema)];
+        const unknownAuthoredKeys = bosConfigUnknownKeys(rawConfig ?? null);
         const authoredPlugins = rawConfig
           ? (rawConfig as Record<string, unknown>).plugins
           : undefined;
@@ -254,7 +253,7 @@ export async function openResolution(
           isPlainObject(authoredPlugins) ? Object.keys(authoredPlugins) : [],
         );
         const config = await resolveConfigComposableEntries(
-          BosConfigSchema.parse(overlayMerged),
+          decodeBosConfig(overlayMerged),
           dispatch.baseDir,
           runtimeEnv,
         );

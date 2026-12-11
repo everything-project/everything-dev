@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyCompositionLockfile } from "../../src/services/lockfile/boot";
 import { lockfileOf } from "../../src/services/lockfile/schema";
-import { BosConfigSchema } from "../../src/types";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
 
 /**
  * The boot-side lockfile application (ADR 0042 ticket 03): the frozen
@@ -11,7 +11,7 @@ import { BosConfigSchema } from "../../src/types";
  * (`bos lock --check` in CI is the enforcement).
  */
 
-const config = BosConfigSchema.parse({
+const config = decodeBosConfig({
   account: "dev.everything.near",
   domain: "everything.dev",
   app: {
@@ -50,7 +50,7 @@ describe("applyCompositionLockfile", () => {
 
   it("stamps the frozen descriptor where the resolved remote has no pin", () => {
     const base = structuredClone(config);
-    const pinned = BosConfigSchema.parse({
+    const pinned = decodeBosConfig({
       ...base,
       app: {
         ...base.app,
@@ -61,7 +61,7 @@ describe("applyCompositionLockfile", () => {
       },
     });
     const lock = lockfileOf({ ...REF, config: pinned });
-    const unpinned = BosConfigSchema.parse({
+    const unpinned = decodeBosConfig({
       ...base,
       app: { ...base.app, ui: { ...base.app.ui, digest: undefined } },
     });
@@ -76,7 +76,7 @@ describe("applyCompositionLockfile", () => {
 
   it("the frozen composition wins a digest disagreement — and reports it", () => {
     const lock = lockfileOf({ ...REF, config });
-    const drifted = BosConfigSchema.parse({
+    const drifted = decodeBosConfig({
       ...structuredClone(config),
       app: {
         ...structuredClone(config).app,
@@ -101,7 +101,7 @@ describe("applyCompositionLockfile", () => {
 
   it("a pluginRef disagreement is drift — the frozen ref wins", () => {
     const lock = lockfileOf({ ...REF, config });
-    const renamed = BosConfigSchema.parse({
+    const renamed = decodeBosConfig({
       ...structuredClone(config),
       plugins: { votes: "votes-renamed" },
     });
@@ -114,7 +114,7 @@ describe("applyCompositionLockfile", () => {
 
   it("a remote the composition no longer carries is drift — reported, not resurrected", () => {
     const lock = lockfileOf({ ...REF, config });
-    const shrunk = BosConfigSchema.parse({
+    const shrunk = decodeBosConfig({
       ...structuredClone(config),
       app: {
         host: structuredClone(config).app.host,

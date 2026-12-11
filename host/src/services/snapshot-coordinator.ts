@@ -1,8 +1,8 @@
 import { Context, Effect, Layer, Ref, Schema, Semaphore } from "effect";
 import {
-  BosConfigSchema,
   buildRuntimeConfigEffect,
   buildRuntimePluginsForConfig,
+  decodeBosConfig,
   resolveConfigComposableEntries,
 } from "everything-dev/config";
 import { remoteDigests } from "everything-dev/digest";
@@ -126,7 +126,7 @@ const resolvePointerConfig = async (
     `bos://${publishedConfig.account}/${publishedConfig.domain}`,
     { env: "production", seedConfig: publishedConfig as BosConfigInput },
   );
-  return resolveConfigComposableEntries(BosConfigSchema.parse(merged), baseDir, "production");
+  return resolveConfigComposableEntries(decodeBosConfig(merged), baseDir, "production");
 };
 
 const derivePointerRuntimeConfig = (resolvedPointer: BosConfig, baseDir: string) =>

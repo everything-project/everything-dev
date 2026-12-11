@@ -1,7 +1,6 @@
 /**
- * Public config surface (ADR 0031 #425): the concern modules live in
- * `services/resolution/` — this barrel keeps the `./config` subpath and the
- * internal import surface stable.
+ * Public config surface (ADR 0031 #425): concern modules live in
+ * `services/resolution/` — this barrel keeps `./config` stable.
  */
 // config loading — the authored-config loader chain
 export {
@@ -23,7 +22,15 @@ export {
 // extends merging — ordered merge + extends-ref resolution
 export type { BosEnv } from "./services/resolution/merge";
 export { mergeBosConfigWithExtends, resolveExtendsRef } from "./services/resolution/merge";
-
+// the config parse door — one decode entry for config-shaped JSON (#1475)
+export {
+  bosConfigUnknownKeys,
+  bosConfigZodView,
+  ConfigDecodeError,
+  decodeBosConfig,
+  decodeBosConfigReport,
+  decodeBosConfigWithReport,
+} from "./services/resolution/parse";
 // runtime building — the resolved runtime for host + plugins
 export {
   buildRuntimeConfig,

@@ -1,17 +1,9 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openResolution, type ResolutionIo } from "../../src/services/resolution/session";
-
-/**
- * The resolution corpus: authored-config fixtures resolved through
- * `openResolution`, pinned byte-for-byte via snapshots. The snapshots are the
- * old-vs-new gate for the schema-first resolution refactor (#1475 Phase A):
- * any decode change that alters the resolved config's bytes — shapes, key
- * order, stripped keys — fails here against the committed baseline.
- */
 
 const memoryIo = (
   files: Record<string, string>,
@@ -30,8 +22,6 @@ const memoryIo = (
 const LEAF_REF = "/corpus/authored.json";
 const PARENT_REF = "bos://parent.near/parent.dev";
 
-/** A production-resolvable slot: the digest pin derives from the manifest the
- * fetch stub serves, mirroring the atomic-deploy shape production requires. */
 const pinnedSlot = (url: string, name: string) => {
   const entry = `${name}-entry.abc.js`;
   const manifest = {
@@ -317,7 +307,6 @@ describe("config resolution corpus (#1475 gate)", () => {
       const session = await openCase(case_);
 
       expect(session).not.toBeNull();
-      // The resolved config bytes ARE the gate — key order included.
       expect(`${case_.env ?? "development"}\n${JSON.stringify(session?.config)}`).toMatchSnapshot();
       expect(JSON.stringify(session?.runtime)).toMatchSnapshot();
     });
