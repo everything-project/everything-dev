@@ -1,4 +1,4 @@
-# 0073 — One verdict, one wire: the serving plane tells the truth
+# 0074 — One verdict, one wire: the serving plane tells the truth
 
 Date: 2026-12-11
 Status: Accepted (2026-12-11 — the #1481/#1482 reshape, maintainer-ratified in-thread)

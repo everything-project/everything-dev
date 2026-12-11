@@ -1,7 +1,7 @@
 # 111 — One verdict, one wire: the serving-plane sensors, reshaped
 
-Written 2026-12-11 against commit the merged ADR 0073 PR (`main`). Implements
-[ADR 0073](../adr/0073-one-verdict-one-wire.md) — the reshaped #1481/#1482,
+Written 2026-12-11 against commit the merged ADR 0074 PR (`main`). Implements
+[ADR 0074](../adr/0074-one-verdict-one-wire.md) — the reshaped #1481/#1482,
 completing plan [109](./109-slim-stack.md)'s **P1** (the actuator half, #1480,
 landed as #1486). Closes the remaining two "serves broken silently" gaps.
 
@@ -19,7 +19,7 @@ landed as #1486). Closes the remaining two "serves broken silently" gaps.
 2. **Dev sink** (plan 098 Part B): browser failures reach the `bos dev` session pipeline within seconds (`composition-events` → `services/dev/session.ts` sinks).
 3. **Production sink**: bounded counters per bootId (fixed map, no growth), surfaced on `/.well-known/version` (`clientEvents: { … }`) and the runtime-map console (#1235).
 4. **The emitter**: the hydrate bootstrap (`packages/everything-dev/src/ui/hydrate.tsx`, `remote.tsx` failure paths) already emits into the dev bus — add the production transport (`navigator.sendBeacon` on `pagehide`/`visibilitychange`; fire-and-forget, no retries).
-5. **Self-governance, no flag** (ADR 0073 §3): sampling (first N per bootId per type, then rate-limited), verdict-aware caps (a degraded verdict raises the cap — incident mode — and the surface says so), field-allowlist schema test pinning the no-PII contract.
+5. **Self-governance, no flag** (ADR 0074 §3): sampling (first N per bootId per type, then rate-limited), verdict-aware caps (a degraded verdict raises the cap — incident mode — and the surface says so), field-allowlist schema test pinning the no-PII contract.
 6. **Tests**: endpoint contract + sampling bound (unit); the emitter fires on #1465's signatures (extend the update-banner browser spec pattern); SSR pages never beacon (browser-only); the allowlist test.
 
 **L3 — the consumers (thin by construction).**
@@ -44,5 +44,5 @@ Migrate `snapshot-watch` onto the pattern: `adoptBackoffMs` → `Schedule.expone
 
 - No persistence for client events (bounded in-memory counters only).
 - No third-party telemetry, no retries, no client-side queueing.
-- No flag on the sensor (ADR 0073 §3 — governance is mechanical).
+- No flag on the sensor (ADR 0074 §3 — governance is mechanical).
 - Fleet sweep and persistence are follow-ups, not gating.
