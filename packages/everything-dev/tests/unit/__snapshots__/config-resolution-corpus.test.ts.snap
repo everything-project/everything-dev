@@ -1,0 +1,231 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: app.auth: null omits the inherited auth slot 1`] = `[]`;
+
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: env-specific extends (development) 1`] = `[]`;
+
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: env-specific extends (production picks the bos:// parent) 1`] = `[]`;
+
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: extends chain over bos:// (child-wins merge) 1`] = `[]`;
+
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: minimal leaf 1`] = `[]`;
+
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: rich leaf — every authored surface 1`] = `[]`;
+
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: staging maps onto production resolution 1`] = `[]`;
+
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: starter object form 1`] = `[]`;
+
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: unknown authored keys at the leaf root and in ci 1`] = `
+[
+  "ci.image",
+  "acount",
+]
+`;
+
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: unknown keys inside a plugin record entry 1`] = `[]`;
+
+exports[`config resolution corpus (#1475 gate) > resolved-config file round-trips byte-identically 1`] = `
+"{
+  "_resolved": {
+    "env": "production",
+    "resolvedAt": "<resolvedAt>",
+    "extendsChain": [
+      "/corpus/authored.json"
+    ]
+  },
+  "account": "rich.near",
+  "domain": "rich.dev",
+  "title": "Rich corpus leaf",
+  "description": "Exercises every authored surface",
+  "testnet": "rich.testnet.near",
+  "staging": {
+    "domain": "rich.stage.dev",
+    "account": "rich.stage.near"
+  },
+  "repository": "https://github.com/rich/repo",
+  "publish": {
+    "auth": "custody",
+    "sourcePublish": true,
+    "verification": "off"
+  },
+  "ci": {
+    "railway": {
+      "service": "rich-api"
+    }
+  },
+  "seed": {
+    "version": 3,
+    "auth": {
+      "ownerAdmin": true
+    },
+    "steps": [
+      "seed/a.mjs",
+      "seed/b.mjs"
+    ]
+  },
+  "app": {
+    "host": {
+      "development": "local:host",
+      "production": ""
+    },
+    "ui": {
+      "development": "local:ui",
+      "production": "https://rich.dev/ui"
+    },
+    "api": {
+      "development": "local:api",
+      "variables": {
+        "SLOT": "api",
+        "nested": {
+          "deep": [
+            1,
+            "two",
+            null,
+            {
+              "x": true
+            }
+          ]
+        }
+      },
+      "secrets": [
+        "API_SECRET",
+        "SHARED_SECRET"
+      ],
+      "routes": [
+        "/api/*"
+      ],
+      "shared": {
+        "react": {
+          "version": "19.0.0",
+          "singleton": true,
+          "eager": true
+        }
+      },
+      "connectSrc": [
+        "https://rpc.rich.dev"
+      ],
+      "dev": {
+        "mode": "full"
+      },
+      "requires": [
+        "auth"
+      ]
+    },
+    "auth": {
+      "production": "https://auth.dev/api",
+      "variables": {
+        "PROVIDER": "child-auth"
+      },
+      "ui": {
+        "development": "local:auth-ui"
+      }
+    }
+  },
+  "plugins": {
+    "votes": {
+      "production": "https://votes.dev/plugin",
+      "variables": {
+        "FEED_LIMIT": "50"
+      },
+      "secrets": [
+        "VOTES_SECRET"
+      ],
+      "ui": {
+        "production": "https://votes.dev/ui",
+        "ssr": "https://votes.dev/ui-ssr"
+      },
+      "app": {
+        "ui": {
+          "production": "https://votes.dev/ui",
+          "ssr": "https://votes.dev/ui-ssr"
+        }
+      }
+    },
+    "simple": {
+      "production": "https://simple.dev/plugin"
+    },
+    "pinned": {
+      "production": "https://pinned.dev/plugin",
+      "digest": {
+        "manifest": "versions/abc.json",
+        "integrity": "sha384-digest"
+      }
+    }
+  },
+  "cdn": {
+    "origin": "https://cdn.rich.dev"
+  },
+  "starter": "simple"
+}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: app.auth: null omits the inherited auth slot 1`] = `
+"development
+{"account":"noauth.near","extends":"bos://parent.near/parent.dev","domain":"parent.dev","title":"Parent composition","description":"The extends parent","testnet":"parent.testnet.near","staging":{"domain":"parent.stage.dev"},"repository":"https://github.com/parent/repo","publish":{"auth":"key","verification":{"publicKey":"ed25519:Base58PublicKey"}},"cdn":{"origin":"https://cdn.parent.dev","upload":"https://upload.parent.dev"},"app":{"host":{"development":"local:host","production":"","digest":{"manifest":"versions/host-entry.abc.js.json","integrity":"sha384-5UG3a3slFYJ3JLmR1/8LYbaThHpqaB5M/k6LOmCpB7PrNOCNjdQDkSRRDm9k5+BJ"}},"ui":{"development":"local:ui","production":"https://child.dev/ui","digest":{"manifest":"versions/ui-entry.abc.js.json","integrity":"sha384-Y9bmiBiHvZZgHyP+qkNpB9WQGjI+7o80GaP4I/6NaeRlJH8rQ0Z7k18BherxzVio"}},"api":{"development":"local:api","production":"https://parent.dev/api","digest":{"manifest":"versions/api-entry.abc.js.json","integrity":"sha384-jY6po/nKvb+NDnArqkWWcSebjSx6qOd6XvWTy3KUMZm/D5xfcbwJAHkalq7zePqD"}}}}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: app.auth: null omits the inherited auth slot 2`] = `"{"env":"development","account":"noauth.near","domain":"parent.dev","title":"Parent composition","description":"The extends parent","networkId":"mainnet","repository":"https://github.com/parent/repo","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"source":"remote","remoteUrl":""},"ui":{"name":"ui","url":"https://child.dev/ui","entry":"https://child.dev/ui/mf-manifest.json","port":443,"source":"remote"},"api":{"name":"api","url":"https://parent.dev/api","entry":"https://parent.dev/api/mf-manifest.json","port":443,"source":"remote","integrity":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","digest":{"manifest":"versions/api-entry.abc.js.json","integrity":"sha384-jY6po/nKvb+NDnArqkWWcSebjSx6qOd6XvWTy3KUMZm/D5xfcbwJAHkalq7zePqD"},"entryUrl":"https://parent.dev/api/api-entry.abc.js","integrityMap":{"https://parent.dev/api/api-entry.abc.js":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}"`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: env-specific extends (development) 1`] = `
+"development
+{"account":"env.near","extends":{"development":"/corpus/dev-parent.json","production":"bos://parent.near/parent.dev"},"app":{"host":{"development":"local:dev-host","production":"https://child.dev/host","digest":{"manifest":"versions/child-host-entry.abc.js.json","integrity":"sha384-fUCW2++vi2DBI878QqJIj9Tham/liaBInJErz1fpJ5fLL/NzUCoV9vdRCaHMOGhG"}},"ui":{"development":"local:dev-ui","production":"https://child.dev/ui","digest":{"manifest":"versions/child-ui-entry.abc.js.json","integrity":"sha384-RA2cK+4F9OPUQZptKnYs4c/Y3cOsjwygCjuZKFSFnROLh52HjNDVk9qzXZLGnjz5"}},"api":{"development":"local:dev-api","production":"https://child.dev/api","variables":{"SLOT":"dev-parent"},"digest":{"manifest":"versions/child-api-entry.abc.js.json","integrity":"sha384-7UzLeD/YDziS1mc4JGqwDRwxvflF9A/gBLKe8Y/qyRHZpE7NnbFerUSgEy3Mxqek"}}}}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: env-specific extends (development) 2`] = `"{"env":"development","account":"env.near","networkId":"mainnet","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"integrity":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","source":"remote","remoteUrl":"https://child.dev/host","digest":{"manifest":"versions/child-host-entry.abc.js.json","integrity":"sha384-fUCW2++vi2DBI878QqJIj9Tham/liaBInJErz1fpJ5fLL/NzUCoV9vdRCaHMOGhG"},"entryUrl":"https://child.dev/host/child-host-entry.abc.js"},"ui":{"name":"ui","url":"https://child.dev/ui","entry":"https://child.dev/ui/mf-manifest.json","port":443,"integrity":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","source":"remote","digest":{"manifest":"versions/child-ui-entry.abc.js.json","integrity":"sha384-RA2cK+4F9OPUQZptKnYs4c/Y3cOsjwygCjuZKFSFnROLh52HjNDVk9qzXZLGnjz5"},"entryUrl":"https://child.dev/ui/child-ui-entry.abc.js"},"api":{"name":"api","url":"https://child.dev/api","entry":"https://child.dev/api/mf-manifest.json","port":443,"source":"remote","variables":{"SLOT":"dev-parent"},"integrity":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","digest":{"manifest":"versions/child-api-entry.abc.js.json","integrity":"sha384-7UzLeD/YDziS1mc4JGqwDRwxvflF9A/gBLKe8Y/qyRHZpE7NnbFerUSgEy3Mxqek"},"entryUrl":"https://child.dev/api/child-api-entry.abc.js","integrityMap":{"https://child.dev/api/child-api-entry.abc.js":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}"`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: env-specific extends (production picks the bos:// parent) 1`] = `
+"production
+{"account":"env.near","extends":{"development":"/corpus/dev-parent.json","production":"bos://parent.near/parent.dev"},"domain":"parent.dev","title":"Parent composition","description":"The extends parent","testnet":"parent.testnet.near","staging":{"domain":"parent.stage.dev"},"repository":"https://github.com/parent/repo","publish":{"auth":"key","verification":{"publicKey":"ed25519:Base58PublicKey"}},"cdn":{"origin":"https://cdn.parent.dev","upload":"https://upload.parent.dev"},"app":{"host":{"development":"local:dev-host","production":"https://child.dev/host","digest":{"manifest":"versions/child-host-entry.abc.js.json","integrity":"sha384-fUCW2++vi2DBI878QqJIj9Tham/liaBInJErz1fpJ5fLL/NzUCoV9vdRCaHMOGhG"}},"ui":{"development":"local:dev-ui","production":"https://child.dev/ui","digest":{"manifest":"versions/child-ui-entry.abc.js.json","integrity":"sha384-RA2cK+4F9OPUQZptKnYs4c/Y3cOsjwygCjuZKFSFnROLh52HjNDVk9qzXZLGnjz5"}},"api":{"development":"local:dev-api","production":"https://child.dev/api","digest":{"manifest":"versions/child-api-entry.abc.js.json","integrity":"sha384-7UzLeD/YDziS1mc4JGqwDRwxvflF9A/gBLKe8Y/qyRHZpE7NnbFerUSgEy3Mxqek"}}}}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: env-specific extends (production picks the bos:// parent) 2`] = `"{"env":"production","account":"env.near","domain":"parent.dev","title":"Parent composition","description":"The extends parent","networkId":"mainnet","repository":"https://github.com/parent/repo","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"integrity":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","source":"remote","remoteUrl":"https://child.dev/host","digest":{"manifest":"versions/child-host-entry.abc.js.json","integrity":"sha384-fUCW2++vi2DBI878QqJIj9Tham/liaBInJErz1fpJ5fLL/NzUCoV9vdRCaHMOGhG"},"entryUrl":"https://child.dev/host/child-host-entry.abc.js"},"ui":{"name":"ui","url":"https://child.dev/ui","entry":"https://child.dev/ui/mf-manifest.json","port":443,"integrity":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","source":"remote","digest":{"manifest":"versions/child-ui-entry.abc.js.json","integrity":"sha384-RA2cK+4F9OPUQZptKnYs4c/Y3cOsjwygCjuZKFSFnROLh52HjNDVk9qzXZLGnjz5"},"entryUrl":"https://child.dev/ui/child-ui-entry.abc.js"},"api":{"name":"api","url":"https://child.dev/api","entry":"https://child.dev/api/mf-manifest.json","port":443,"source":"remote","integrity":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","digest":{"manifest":"versions/child-api-entry.abc.js.json","integrity":"sha384-7UzLeD/YDziS1mc4JGqwDRwxvflF9A/gBLKe8Y/qyRHZpE7NnbFerUSgEy3Mxqek"},"entryUrl":"https://child.dev/api/child-api-entry.abc.js","integrityMap":{"https://child.dev/api/child-api-entry.abc.js":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}"`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: extends chain over bos:// (child-wins merge) 1`] = `
+"development
+{"account":"child.near","extends":"bos://parent.near/parent.dev","domain":"child.dev","title":"Parent composition","description":"The extends parent","testnet":"parent.testnet.near","staging":{"domain":"parent.stage.dev"},"repository":"https://github.com/parent/repo","publish":{"auth":"key","verification":{"publicKey":"ed25519:Base58PublicKey"}},"cdn":{"origin":"https://cdn.parent.dev","upload":"https://upload.parent.dev"},"app":{"host":{"development":"local:host","production":"","digest":{"manifest":"versions/host-entry.abc.js.json","integrity":"sha384-5UG3a3slFYJ3JLmR1/8LYbaThHpqaB5M/k6LOmCpB7PrNOCNjdQDkSRRDm9k5+BJ"}},"ui":{"development":"local:ui","production":"https://child.dev/ui","digest":{"manifest":"versions/ui-entry.abc.js.json","integrity":"sha384-Y9bmiBiHvZZgHyP+qkNpB9WQGjI+7o80GaP4I/6NaeRlJH8rQ0Z7k18BherxzVio"}},"api":{"development":"local:api","production":"https://parent.dev/api","digest":{"manifest":"versions/api-entry.abc.js.json","integrity":"sha384-jY6po/nKvb+NDnArqkWWcSebjSx6qOd6XvWTy3KUMZm/D5xfcbwJAHkalq7zePqD"}}}}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: extends chain over bos:// (child-wins merge) 2`] = `"{"env":"development","account":"child.near","domain":"child.dev","title":"Parent composition","description":"The extends parent","networkId":"mainnet","repository":"https://github.com/parent/repo","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"source":"remote","remoteUrl":""},"ui":{"name":"ui","url":"https://child.dev/ui","entry":"https://child.dev/ui/mf-manifest.json","port":443,"source":"remote"},"api":{"name":"api","url":"https://parent.dev/api","entry":"https://parent.dev/api/mf-manifest.json","port":443,"source":"remote","integrity":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","digest":{"manifest":"versions/api-entry.abc.js.json","integrity":"sha384-jY6po/nKvb+NDnArqkWWcSebjSx6qOd6XvWTy3KUMZm/D5xfcbwJAHkalq7zePqD"},"entryUrl":"https://parent.dev/api/api-entry.abc.js","integrityMap":{"https://parent.dev/api/api-entry.abc.js":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}"`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: minimal leaf 1`] = `
+"development
+{"account":"corpus.near","app":{"host":{"development":"local:host","production":""},"ui":{"development":"local:ui"},"api":{"development":"local:api"}}}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: minimal leaf 2`] = `"{"env":"development","account":"corpus.near","networkId":"mainnet","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"source":"remote","remoteUrl":""},"ui":{"name":"ui","url":"","entry":"/mf-manifest.json","source":"remote"},"api":{"name":"api","url":"","entry":"/mf-manifest.json","source":"remote"}}"`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: rich leaf — every authored surface 1`] = `
+"development
+{"account":"rich.near","domain":"rich.dev","title":"Rich corpus leaf","description":"Exercises every authored surface","testnet":"rich.testnet.near","staging":{"domain":"rich.stage.dev","account":"rich.stage.near"},"repository":"https://github.com/rich/repo","publish":{"auth":"custody","sourcePublish":true,"verification":"off"},"seed":{"version":3,"auth":{"ownerAdmin":true},"steps":["seed/a.mjs","seed/b.mjs"]},"ci":{"railway":{"service":"rich-api"}},"cdn":{"origin":"https://cdn.rich.dev"},"starter":"simple","plugins":{"votes":{"production":"https://votes.dev/plugin","variables":{"FEED_LIMIT":"50"},"secrets":["VOTES_SECRET"],"ui":{"production":"https://votes.dev/ui","ssr":"https://votes.dev/ui-ssr"},"app":{"ui":{"production":"https://votes.dev/ui","ssr":"https://votes.dev/ui-ssr"}}},"simple":{"production":"https://simple.dev/plugin"},"pinned":{"production":"https://pinned.dev/plugin","digest":{"manifest":"versions/abc.json","integrity":"sha384-digest"}}},"app":{"host":{"development":"local:host","production":""},"ui":{"development":"local:ui","production":"https://rich.dev/ui"},"api":{"development":"local:api","variables":{"SLOT":"api","nested":{"deep":[1,"two",null,{"x":true}]}},"secrets":["API_SECRET","SHARED_SECRET"],"routes":["/api/*"],"shared":{"react":{"version":"19.0.0","singleton":true,"eager":true}},"connectSrc":["https://rpc.rich.dev"],"dev":{"mode":"full"},"requires":["auth"]},"auth":{"production":"https://auth.dev/api","variables":{"PROVIDER":"child-auth"},"ui":{"development":"local:auth-ui"}}}}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: rich leaf — every authored surface 2`] = `"{"env":"development","account":"rich.near","domain":"rich.dev","title":"Rich corpus leaf","description":"Exercises every authored surface","networkId":"mainnet","repository":"https://github.com/rich/repo","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"source":"remote","remoteUrl":""},"ui":{"name":"ui","url":"https://rich.dev/ui","entry":"https://rich.dev/ui/mf-manifest.json","port":443,"source":"remote"},"api":{"name":"api","url":"","entry":"/mf-manifest.json","source":"remote","variables":{"SLOT":"api","nested":{"deep":[1,"two",null,{"x":true}]}},"secrets":["API_SECRET","SHARED_SECRET"],"shared":{"react":{"version":"19.0.0","singleton":true,"eager":true}},"requires":["auth"],"dev":{"mode":"full"}},"auth":{"name":"auth","url":"https://auth.dev/api","entry":"https://auth.dev/api/mf-manifest.json","port":443,"source":"remote","variables":{"PROVIDER":"child-auth"}},"plugins":{"votes":{"name":"votes","url":"https://votes.dev/plugin","entry":"https://votes.dev/plugin/mf-manifest.json","source":"remote","port":443,"variables":{"FEED_LIMIT":"50"},"secrets":["VOTES_SECRET"],"ui":{"name":"votes-ui","url":"https://votes.dev/ui","entry":"https://votes.dev/ui/mf-manifest.json","source":"remote","port":443,"ssrUrl":"https://votes.dev/ui-ssr"}},"simple":{"name":"simple","url":"https://simple.dev/plugin","entry":"https://simple.dev/plugin/mf-manifest.json","source":"remote","port":443},"pinned":{"name":"pinned","url":"https://pinned.dev/plugin","entry":"https://pinned.dev/plugin/mf-manifest.json","source":"remote","port":443},"auth":{"name":"auth","url":"https://auth.dev/api","entry":"https://auth.dev/api/mf-manifest.json","port":443,"source":"remote","variables":{"PROVIDER":"child-auth"}}}}"`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: staging maps onto production resolution 1`] = `
+"staging
+{"account":"child.near","extends":"bos://parent.near/parent.dev","domain":"child.dev","title":"Parent composition","description":"The extends parent","testnet":"parent.testnet.near","staging":{"domain":"parent.stage.dev"},"repository":"https://github.com/parent/repo","publish":{"auth":"key","verification":{"publicKey":"ed25519:Base58PublicKey"}},"cdn":{"origin":"https://cdn.parent.dev","upload":"https://upload.parent.dev"},"app":{"host":{"development":"local:host","production":"https://child.dev/host","digest":{"manifest":"versions/child-host-entry.abc.js.json","integrity":"sha384-fUCW2++vi2DBI878QqJIj9Tham/liaBInJErz1fpJ5fLL/NzUCoV9vdRCaHMOGhG"}},"ui":{"development":"local:ui","production":"https://child.dev/ui","digest":{"manifest":"versions/child-ui-entry.abc.js.json","integrity":"sha384-RA2cK+4F9OPUQZptKnYs4c/Y3cOsjwygCjuZKFSFnROLh52HjNDVk9qzXZLGnjz5"}},"api":{"development":"local:api","production":"https://child.dev/api","digest":{"manifest":"versions/child-api-entry.abc.js.json","integrity":"sha384-7UzLeD/YDziS1mc4JGqwDRwxvflF9A/gBLKe8Y/qyRHZpE7NnbFerUSgEy3Mxqek"}}}}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: staging maps onto production resolution 2`] = `"{"env":"production","account":"child.near","domain":"child.dev","title":"Parent composition","description":"The extends parent","networkId":"mainnet","repository":"https://github.com/parent/repo","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"integrity":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","source":"remote","remoteUrl":"https://child.dev/host","digest":{"manifest":"versions/child-host-entry.abc.js.json","integrity":"sha384-fUCW2++vi2DBI878QqJIj9Tham/liaBInJErz1fpJ5fLL/NzUCoV9vdRCaHMOGhG"},"entryUrl":"https://child.dev/host/child-host-entry.abc.js"},"ui":{"name":"ui","url":"https://child.dev/ui","entry":"https://child.dev/ui/mf-manifest.json","port":443,"integrity":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","source":"remote","digest":{"manifest":"versions/child-ui-entry.abc.js.json","integrity":"sha384-RA2cK+4F9OPUQZptKnYs4c/Y3cOsjwygCjuZKFSFnROLh52HjNDVk9qzXZLGnjz5"},"entryUrl":"https://child.dev/ui/child-ui-entry.abc.js"},"api":{"name":"api","url":"https://child.dev/api","entry":"https://child.dev/api/mf-manifest.json","port":443,"source":"remote","integrity":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","digest":{"manifest":"versions/child-api-entry.abc.js.json","integrity":"sha384-7UzLeD/YDziS1mc4JGqwDRwxvflF9A/gBLKe8Y/qyRHZpE7NnbFerUSgEy3Mxqek"},"entryUrl":"https://child.dev/api/child-api-entry.abc.js","integrityMap":{"https://child.dev/api/child-api-entry.abc.js":"sha384-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}}}"`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: starter object form 1`] = `
+"development
+{"account":"corpus.near","starter":{"levels":{"simple":{"exclude":["plugins/ai"]}},"exclude":["docs/old.md"]},"app":{"host":{"development":"local:host","production":""},"ui":{"development":"local:ui"},"api":{"development":"local:api"}}}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: starter object form 2`] = `"{"env":"development","account":"corpus.near","networkId":"mainnet","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"source":"remote","remoteUrl":""},"ui":{"name":"ui","url":"","entry":"/mf-manifest.json","source":"remote"},"api":{"name":"api","url":"","entry":"/mf-manifest.json","source":"remote"}}"`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: unknown authored keys at the leaf root and in ci 1`] = `
+"development
+{"account":"corpus.near","ci":{"railway":{"service":"app"}},"app":{"host":{"development":"local:host","production":""},"ui":{"development":"local:ui"},"api":{"development":"local:api"}}}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: unknown authored keys at the leaf root and in ci 2`] = `"{"env":"development","account":"corpus.near","networkId":"mainnet","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"source":"remote","remoteUrl":""},"ui":{"name":"ui","url":"","entry":"/mf-manifest.json","source":"remote"},"api":{"name":"api","url":"","entry":"/mf-manifest.json","source":"remote"}}"`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: unknown keys inside a plugin record entry 1`] = `
+"development
+{"account":"corpus.near","plugins":{"votes":{"production":"https://votes.dev/plugin"}},"app":{"host":{"development":"local:host","production":""},"ui":{"development":"local:ui"},"api":{"development":"local:api"}}}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: unknown keys inside a plugin record entry 2`] = `"{"env":"development","account":"corpus.near","networkId":"mainnet","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"source":"remote","remoteUrl":""},"ui":{"name":"ui","url":"","entry":"/mf-manifest.json","source":"remote"},"api":{"name":"api","url":"","entry":"/mf-manifest.json","source":"remote"},"plugins":{"votes":{"name":"votes","url":"https://votes.dev/plugin","entry":"https://votes.dev/plugin/mf-manifest.json","source":"remote","port":443}}}"`;
