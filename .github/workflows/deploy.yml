@@ -463,6 +463,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      # The smoke's hydration leg (#1477) drives a headless chromium; without
+      # the browser on the runner it green-skips on every train (#1491), so
+      # the client-compose check the leg exists for never runs in CI. Reuse
+      # the shared cached install (browser cached by lockfile hash, system
+      # deps probe-gated) instead of a raw `playwright install --with-deps`.
+      # The loud skip in the smoke stays for environments without a browser.
+      - name: Install Playwright chromium (smoke hydration leg)
+        uses: ./.github/actions/install-playwright
+
       # The Railway deploy leg shells out to the `railway` CLI — runners don't
       # ship it, and a missing binary surfaces as a silent instant exit-1
       # (execa spawn failure mapped to exit code 1 by the deploy's run helper).
