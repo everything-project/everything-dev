@@ -32,10 +32,12 @@ export type ConvergenceVerdict =
   | { readonly status: "healthy" };
 
 const degradedCounts = (counts: ClientEventCounts): ClientEventCounts => {
-  const entries = Object.entries(counts).filter(
-    ([, count]) => typeof count === "number" && count > 0,
-  );
-  return Object.fromEntries(entries) as ClientEventCounts;
+  const degraded: Record<string, number> = {};
+  for (const key of ["hydrateErrors", "composePayloadMalformed", "facadeFailures"] as const) {
+    const count = counts[key];
+    if (typeof count === "number" && count > 0) degraded[key] = count;
+  }
+  return degraded as ClientEventCounts;
 };
 
 export const convergenceVerdict = (inputs: ConvergenceInputs): ConvergenceVerdict => {

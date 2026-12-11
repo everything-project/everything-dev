@@ -1,6 +1,7 @@
 import { UI_REMOTE_ENTRY_FILENAME } from "every-plugin/ui/manifest/contract";
 import type { ComponentType, FunctionComponent } from "react";
 import { createElement, lazy, Suspense } from "react";
+import { reportClientEvent } from "./client-events";
 import { currentSsrExposeResolver } from "./ssr-registry";
 
 const MF_MANIFEST_FILENAME = "mf-manifest.json";
@@ -112,6 +113,7 @@ async function loadRemoteWatched<T>(moduleId: string): Promise<T> {
       const stalled = message.startsWith("load stalled");
       if (attempt === LOAD_STALL_ATTEMPTS) {
         if (!stalled) throw error instanceof Error ? error : new Error(message);
+        reportClientEvent("hydrate", `load stalled: ${moduleId} (${message})`);
         console.error(
           `[RemoteComponent] "${moduleId}" kept stalling (${message}) — holding its server-rendered markup; interactions inside it stay inert until a reload`,
         );
@@ -144,6 +146,7 @@ export async function remoteModule<T>(providerName: string, expose: string): Pro
     }
     return loaded as T;
   } catch (error) {
+    reportClientEvent("hydrate", error);
     throw new Error(
       `remote module "${providerName}/${normalizeExpose(expose)}" failed to load as "${moduleId}": ${error instanceof Error ? error.message : String(error)}`,
       { cause: error },
