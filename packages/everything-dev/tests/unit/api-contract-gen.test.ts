@@ -9,7 +9,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { composeVersionManifest } from "every-plugin/version-manifest";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearRemoteVersionCache } from "../../src/services/deploy/version-manifest";
+import { computeSri as sri } from "../../src/services/verify/engine";
+import { versionManifestFetcher } from "../helpers/version-manifests";
 
 let testDir: string;
 
@@ -475,5 +479,135 @@ describe("syncApiContractBridge — call-only plugin entries (#848)", () => {
     expect(
       readFileSync(join(testDir, "ui", "src", "lib", "api-types.gen.ts"), "utf-8"),
     ).not.toContain("feedback:");
+  });
+});
+
+describe("syncApiContractBridge — pinned remote plugins", () => {
+  const BASE = "https://cdn.everything.dev/bundles/alice.near/shop.example/nostr/";
+  const DIR = "versions/0123456789abcdef";
+  const PINNED = "export type ContractType = { pinned: true };";
+  const ROOT = "export type ContractType = { root: true };";
+  const PINNED_AUTH_EXPORT = "export type AuthSession = { pinned: true };";
+  const ROOT_AUTH_EXPORT = "export type AuthSession = { root: true };";
+  const PLUGIN_MANIFEST = JSON.stringify({
+    schemaVersion: 1,
+    kind: "every-plugin/manifest",
+    plugin: { name: "nostr", version: "1.0.0" },
+    runtime: { remoteEntry: "./remoteEntry.abc.js" },
+    contract: {
+      kind: "orpc",
+      types: { path: "./types/contract.d.ts", exportName: "contract", typeName: "ContractType" },
+    },
+    additionalExports: [{ path: "./types/auth-export.d.ts", exports: ["AuthSession"] }],
+  });
+  const originalFetch = globalThis.fetch;
+
+  afterEach(async () => {
+    globalThis.fetch = originalFetch;
+    clearRemoteVersionCache();
+    vi.restoreAllMocks();
+    const { disposeApiContractResolver } = await import("../../src/services/codegen/api-contract");
+    await disposeApiContractResolver();
+  });
+
+  function servePinnedRemote(servedTypes: string, { legacy = false } = {}) {
+    const version = composeVersionManifest({
+      entry: "remoteEntry.abc.js",
+      entryIntegrity: sri("entry"),
+      ...(legacy
+        ? {}
+        : {
+            dir: DIR,
+            files: {
+              "plugin.manifest.json": sri(PLUGIN_MANIFEST),
+              "types/contract.d.ts": sri(PINNED),
+              "types/auth-export.d.ts": sri(PINNED_AUTH_EXPORT),
+            },
+          }),
+    });
+    const document = JSON.stringify(version);
+    const manifestPath = `versions/${version.version}.json`;
+    const served: Record<string, string> = {
+      [`${BASE}${manifestPath}`]: document,
+      [`${BASE}${DIR}/plugin.manifest.json`]: PLUGIN_MANIFEST,
+      [`${BASE}${DIR}/types/contract.d.ts`]: servedTypes,
+      [`${BASE}${DIR}/types/auth-export.d.ts`]: PINNED_AUTH_EXPORT,
+      [`${BASE}plugin.manifest.json`]: PLUGIN_MANIFEST,
+      [`${BASE}types/contract.d.ts`]: ROOT,
+      [`${BASE}types/auth-export.d.ts`]: ROOT_AUTH_EXPORT,
+    };
+    globalThis.fetch = vi.fn(versionManifestFetcher(served));
+    return {
+      name: "nostr",
+      url: BASE,
+      entry: "",
+      source: "remote" as const,
+      digest: { manifest: manifestPath, integrity: sri(document) },
+    };
+  }
+
+  const apiOnly = { name: "api", url: "", entry: "/mf-manifest.json", source: "local" as const };
+
+  async function syncWith(runtimeConfig: unknown) {
+    const { syncApiContractBridge } = await import("../../src/services/codegen/api-contract");
+    testDir = mkdtempSync(join(tmpdir(), "api-contract-pinned-test-"));
+    writeFile(
+      join(testDir, "api", "src", "contract.ts"),
+      "export type ContractType = { ping: string };",
+    );
+    mkdirSync(join(testDir, "api", "src", "lib"), { recursive: true });
+    mkdirSync(join(testDir, "ui", "src", "lib"), { recursive: true });
+    return syncApiContractBridge({
+      configDir: testDir,
+      runtimeConfig: runtimeConfig as any,
+      apiBaseUrl: "",
+    });
+  }
+
+  it("generates a pinned plugin's types from its version directory, not the slot root", async () => {
+    const bridge = await syncWith({ api: apiOnly, plugins: { nostr: servePinnedRemote(PINNED) } });
+
+    expect(bridge.status.find((s) => s.key === "nostr")?.error).toBeUndefined();
+    const contractPath = join(testDir, ".bos", "generated", "plugins", "nostr", "contract.d.ts");
+    expect(readFileSync(contractPath, "utf-8")).toBe(PINNED);
+    const fetchedUrls = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.map((call) =>
+      String(call[0]),
+    );
+    expect(fetchedUrls).not.toContain(`${BASE}plugin.manifest.json`);
+    expect(fetchedUrls).not.toContain(`${BASE}types/contract.d.ts`);
+  });
+
+  it("fails the plugin loudly when its pinned types don't match the pin", async () => {
+    const bridge = await syncWith({ api: apiOnly, plugins: { nostr: servePinnedRemote(ROOT) } });
+
+    const status = bridge.status.find((s) => s.key === "nostr");
+    expect(status?.source).toBe("failed");
+    expect(status?.error).toContain("pinned integrity");
+    expect(
+      existsSync(join(testDir, ".bos", "generated", "plugins", "nostr", "contract.d.ts")),
+    ).toBe(false);
+  });
+
+  it("generates a pinned auth remote's export types from its version directory", async () => {
+    await syncWith({ api: apiOnly, auth: { ...servePinnedRemote(PINNED), name: "auth" } });
+
+    const authExportPath = join(testDir, ".bos", "generated", "auth", "auth-export.d.ts");
+    expect(readFileSync(authExportPath, "utf-8")).toBe(PINNED_AUTH_EXPORT);
+  });
+
+  it("reads a legacy pin with no file map from the slot root, as an unpinned remote", async () => {
+    const legacy = servePinnedRemote(PINNED, { legacy: true });
+    const bridge = await syncWith({
+      api: apiOnly,
+      plugins: { nostr: legacy },
+      auth: { ...legacy, name: "auth" },
+    });
+
+    expect(bridge.status.find((s) => s.key === "nostr")?.error).toBeUndefined();
+    const generated = join(testDir, ".bos", "generated");
+    expect(readFileSync(join(generated, "plugins", "nostr", "contract.d.ts"), "utf-8")).toBe(ROOT);
+    expect(readFileSync(join(generated, "auth", "auth-export.d.ts"), "utf-8")).toBe(
+      ROOT_AUTH_EXPORT,
+    );
   });
 });

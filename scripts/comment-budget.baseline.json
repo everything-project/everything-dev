@@ -19,7 +19,6 @@
     "apps/upload/src/index.ts": 3,
     "apps/upload/src/storage.ts": 11,
     "bos.app.ts": 32,
-    "bos.dev.ts": 11,
     "host/src/lib/auth.ts": 4,
     "host/src/middleware/security.ts": 47,
     "host/src/program.ts": 30,
