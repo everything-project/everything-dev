@@ -12,6 +12,7 @@ import {
   WorkspaceVersionManifestSchema,
 } from "every-plugin/version-manifest";
 import { BUILD_REPORT_FILENAME } from "../../infra/filenames";
+import type { RemoteDigest } from "../../types";
 import {
   asDigest,
   clearVerifiedCache,
@@ -125,13 +126,6 @@ export interface ResolvedRemoteVersion {
   files?: Record<string, string>;
   /** Source archive reference from the pinned manifest (publish.sourcePublish). */
   source?: SourceRef;
-}
-
-export interface RemoteDigest {
-  /** versioned manifest filename, relative to the remote's production base */
-  manifest: string;
-  /** the manifest document's own SRI */
-  integrity: string;
 }
 
 export function clearRemoteVersionCache(): void {

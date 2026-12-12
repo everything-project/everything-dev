@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { isPlainObject } from "./resolution/merge";
 
 /**
@@ -14,8 +15,14 @@ import { isPlainObject } from "./resolution/merge";
  * `isPluginRef` true (it owns the plugin and its whole ui surface).
  */
 
+export type Slot = (typeof SlotSchema)["Type"];
+
+const SlotSchema = Schema.String.pipe(Schema.brand("Slot"));
+
+const slotOf = (path: string): Slot => Schema.decodeSync(SlotSchema)(path);
+
 export interface Remote {
-  remote: string;
+  remote: Slot;
   entry: Record<string, unknown> | string | false;
   readonly isPluginRef: boolean;
 }
@@ -28,11 +35,11 @@ export function walkRemotes(
   if (isPlainObject(app)) {
     for (const [key, entry] of Object.entries(app)) {
       if (!isPlainObject(entry)) continue;
-      visit({ remote: `app.${key}`, entry, isPluginRef: false });
+      visit({ remote: slotOf(`app.${key}`), entry, isPluginRef: false });
       if ("ui" in entry) {
         const ui = (entry as Record<string, unknown>).ui;
         if (isPlainObject(ui) || ui === false) {
-          visit({ remote: `app.${key}.ui`, entry: ui, isPluginRef: false });
+          visit({ remote: slotOf(`app.${key}.ui`), entry: ui, isPluginRef: false });
         }
       }
     }
@@ -42,16 +49,16 @@ export function walkRemotes(
     for (const [id, entry] of Object.entries(plugins)) {
       if (typeof entry === "string") {
         if (entry.length > 0) {
-          visit({ remote: `plugins.${id}`, entry, isPluginRef: true });
+          visit({ remote: slotOf(`plugins.${id}`), entry, isPluginRef: true });
         }
         continue;
       }
       if (!isPlainObject(entry)) continue;
-      visit({ remote: `plugins.${id}`, entry, isPluginRef: false });
+      visit({ remote: slotOf(`plugins.${id}`), entry, isPluginRef: false });
       if ("ui" in entry) {
         const ui = entry.ui;
         if (isPlainObject(ui) || ui === false) {
-          visit({ remote: `plugins.${id}.ui`, entry: ui, isPluginRef: false });
+          visit({ remote: slotOf(`plugins.${id}.ui`), entry: ui, isPluginRef: false });
         }
       }
     }
