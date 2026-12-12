@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { ComposePayloadSchema } from "every-plugin/ui/manifest";
 import * as z from "zod";
 
@@ -82,57 +83,232 @@ export const FederationEntrySchema = z.object({
   digest: RemoteDigestSchema.optional(),
 });
 
-const PluginUiConfigSchema = z.object({
-  // Optional (#800): the release-scoped stamper canonicalizes inherited
-  // remotes to the digest-bearing descriptor `{ production, digest }` — no
-  // name. Resolution derives the runtime container name from the plugin
-  // workspace, never from this field (resolveUiRuntimeName), so a nameless
-  // stamped ui is valid everywhere the schema is enforced — including
-  // BootSnapshotSchema's re-parse of the stored config.
-  name: z.string().optional(),
-  development: z.string().optional(),
-  production: z.string().optional(),
+/**
+ * The authored/resolved config surface as Effect Schema (#1475): one
+ * definition for the parse door. Field order pins the resolved config's key
+ * order; the door owns strict-subtree enforcement (paths declared below)
+ * and the excess-property report.
+ */
+
+/** Strict subtrees: undeclared keys fail the decode (zod `.strict()` parity); `*` is a segment wildcard. */
+const strictConfigPaths: string[][] = [];
+export const STRICT_CONFIG_PATHS: readonly string[][] = strictConfigPaths;
+
+const strictStruct = <const Fields extends Schema.Struct.Fields>(
+  path: string[],
+  fields: Fields,
+) => {
+  strictConfigPaths.push(path);
+  return Schema.Struct(fields);
+};
+
+const digestSchema = Schema.Struct({
+  manifest: Schema.String.check(Schema.isMinLength(1)),
+  integrity: Schema.String.check(Schema.isMinLength(1)),
+});
+
+/** Effect types decoded values readonly; the values are plain mutable JS —
+ * consumers compile against the mutable shapes. */
+type DeepMutable<T> = T extends (...args: never) => unknown
+  ? T
+  : T extends readonly (infer item)[]
+    ? DeepMutable<item>[]
+    : T extends object
+      ? { -readonly [K in keyof T]: DeepMutable<T[K]> }
+      : T;
+
+type JsonDecoded =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly JsonDecoded[]
+  | { [key: string]: JsonDecoded };
+
+const jsonValue: Schema.Codec<JsonDecoded> = Schema.Union([
+  Schema.String,
+  Schema.Finite,
+  Schema.Boolean,
+  Schema.Null,
+  Schema.Array(Schema.suspend((): Schema.Codec<JsonDecoded> => jsonValue)),
+  Schema.Record(
+    Schema.String,
+    Schema.suspend((): Schema.Codec<JsonDecoded> => jsonValue),
+  ),
+]);
+const jsonRecordSchema = Schema.Record(Schema.String, jsonValue);
+
+const sharedDepSchema = Schema.Struct({
+  version: Schema.String,
+  requiredVersion: Schema.optional(Schema.String),
+  singleton: Schema.optional(Schema.Boolean),
+  eager: Schema.optional(Schema.Boolean),
+  strictVersion: Schema.optional(Schema.Boolean),
+  shareScope: Schema.optional(Schema.String),
+});
+const sharedDepMapSchema = Schema.Record(Schema.String, sharedDepSchema);
+
+const devModeSchema = strictStruct(["app", "*", "dev"], {
+  mode: Schema.Literals(["static", "full"]),
+});
+strictConfigPaths.push(["plugins", "*", "dev"]);
+
+const extendsFieldSchema = Schema.Union([
+  Schema.String,
+  Schema.Struct({
+    development: Schema.optional(Schema.String),
+    production: Schema.optional(Schema.String),
+    staging: Schema.optional(Schema.String),
+  }),
+]);
+
+const stagingSchema = Schema.Struct({
+  domain: Schema.String,
+  account: Schema.optional(Schema.String),
+});
+
+const publishConfigSchema = Schema.Struct({
+  auth: Schema.optional(Schema.Literals(["session", "key", "custody"])),
+  /** Publish per-workspace source archives beside the dists (#406). */
+  sourcePublish: Schema.optional(Schema.Boolean),
+  /**
+   * Manifest attribution (ADR 0056): the verifying public key the
+   * deploy train signs version manifests with and the chain walker demands
+   * signatures against — `{ publicKey: "ed25519:<base58>" }`, or `"off"` to
+   * disable explicitly. Absent means off (the rollout default): unsigned
+   * manifests verify as today. The key record publishes inside the on-chain
+   * config, so it inherits chain authenticity and rotation is a config
+   * publish.
+   */
+  verification: Schema.optional(
+    Schema.Union([
+      Schema.Struct({ publicKey: Schema.String.check(Schema.isMinLength(1)) }),
+      Schema.Literal("off"),
+    ]),
+  ),
+});
+export type PublishConfig = DeepMutable<(typeof publishConfigSchema)["Type"]>;
+
+const seedOwnerAdminSchema = Schema.Union([
+  Schema.Literal(true),
+  Schema.Struct({
+    nearAccount: Schema.optional(Schema.String),
+    email: Schema.optional(Schema.String),
+  }),
+]);
+
+const seedConfigSchema = strictStruct(["seed"], {
+  version: Schema.Int.check(Schema.isGreaterThan(0)),
+  auth: Schema.optional(Schema.Struct({ ownerAdmin: seedOwnerAdminSchema })),
+  steps: Schema.optional(Schema.Array(Schema.String)),
+});
+
+const ciConfigSchema = Schema.Struct({
+  railway: Schema.optional(Schema.Struct({ service: Schema.String })),
+});
+
+const cdnConfigSchema = Schema.Struct({
+  origin: Schema.optional(Schema.String),
+  upload: Schema.optional(Schema.String),
+});
+
+const starterLevelConfigSchema = Schema.Struct({
+  include: Schema.optional(Schema.Array(Schema.String)),
+  exclude: Schema.optional(Schema.Array(Schema.String)),
+});
+
+const parentStarterConfigSchema = Schema.Struct({
+  levels: Schema.optional(Schema.Record(Schema.String, starterLevelConfigSchema)),
+  exclude: Schema.optional(Schema.Array(Schema.String)),
+});
+
+const starterSchema = Schema.Union([
+  parentStarterConfigSchema,
+  Schema.Literals(["simple", "advanced"]),
+]);
+
+const pluginUiSchema = Schema.Struct({
+  name: Schema.optional(Schema.String),
+  development: Schema.optional(Schema.String),
+  production: Schema.optional(Schema.String),
   /** browser-facing base overriding `production` when server-side loading
    * must stay container-local (image-native runtimes, ADR 0011) — may be
    * same-origin relative (/bundles/<account>/<gateway>/<slot>) */
-  publicUrl: z.string().optional(),
-  integrity: z.string().optional(),
-  ssr: z.string().optional(),
-  ssrIntegrity: z.string().optional(),
-  digest: RemoteDigestSchema.optional(),
+  publicUrl: Schema.optional(Schema.String),
+  integrity: Schema.optional(Schema.String),
+  ssr: Schema.optional(Schema.String),
+  ssrIntegrity: Schema.optional(Schema.String),
+  digest: Schema.optional(digestSchema),
 });
 
-const ComposableAppEntrySchema = z.object({
-  extends: ExtendsSchema.optional(),
-  name: z.string().optional(),
-  development: z.string().optional(),
-  production: z.string().optional(),
-  integrity: z.string().optional(),
-  proxy: z.string().optional(),
-  variables: JsonObjectSchema.optional(),
-  secrets: z.array(z.string()).optional(),
-  routes: z.array(z.string()).optional(),
-  shared: SharedDepMapSchema.optional(),
-  connectSrc: z.array(z.string()).optional(),
+const composableEntryFields = {
+  extends: Schema.optional(extendsFieldSchema),
+  name: Schema.optional(Schema.String),
+  development: Schema.optional(Schema.String),
+  production: Schema.optional(Schema.String),
+  integrity: Schema.optional(Schema.String),
+  proxy: Schema.optional(Schema.String),
+  variables: Schema.optional(jsonRecordSchema),
+  secrets: Schema.optional(Schema.Array(Schema.String)),
+  routes: Schema.optional(Schema.Array(Schema.String)),
+  shared: Schema.optional(sharedDepMapSchema),
+  connectSrc: Schema.optional(Schema.Array(Schema.String)),
   /** `false` opts a consumer out of the ui the extended provider attaches */
-  ui: z.union([PluginUiConfigSchema, z.literal(false)]).optional(),
-  digest: RemoteDigestSchema.optional(),
-  dev: DevModeConfigSchema.optional(),
-});
-const ApiPluginConfigSchema = ComposableAppEntrySchema.extend({
-  requires: z.array(z.string()).optional(),
+  ui: Schema.optional(Schema.Union([pluginUiSchema, Schema.Literal(false)])),
+  digest: Schema.optional(digestSchema),
+  dev: Schema.optional(devModeSchema),
+};
+
+const composableEntrySchema = Schema.Struct(composableEntryFields);
+
+const apiEntrySchema = Schema.Struct({
+  ...composableEntryFields,
+  requires: Schema.optional(Schema.Array(Schema.String)),
 });
 
-const BosPluginRefSchema = ComposableAppEntrySchema.extend({
-  version: z.string().optional(),
-  app: z.record(z.string(), z.unknown()).optional(),
-  plugins: z.record(z.string(), z.unknown()).optional(),
-  requires: z.array(z.string()).optional(),
+const uiSlotSchema = strictStruct(["app", "ui"], {
+  name: Schema.optional(Schema.String),
+  development: Schema.optional(Schema.String),
+  production: Schema.optional(Schema.String),
+  /** browser-facing base overriding `production` (see pluginUiSchema) */
+  publicUrl: Schema.optional(Schema.String),
+  /** direct entry SRI — only for slots without a `pin` */
+  integrity: Schema.optional(Schema.String),
+  ssr: Schema.optional(Schema.String),
+  ssrIntegrity: Schema.optional(Schema.String),
+  digest: Schema.optional(digestSchema),
+});
+
+export const HostConfigSchema = Schema.Struct({
+  /** The host slot is local to the running image — published configs strip
+   * workspace-relative `local:` targets (publish canonicalization, #584), so
+   * production reads omit `development` entirely. */
+  development: Schema.optional(Schema.String),
+  /** Deploy state (ADR 0005) — absent until the first publish writes it. */
+  production: Schema.optional(Schema.String),
+  /** direct entry SRI — only for slots without a `pin` */
+  integrity: Schema.optional(Schema.String),
+  secrets: Schema.optional(Schema.Array(Schema.String)),
+  digest: Schema.optional(digestSchema),
+});
+
+/** Plugin keys interpolate into shells and generated code — this pattern is
+ * the SEC-01/07 chokepoint, enforced at the parse door. */
+export const PluginKeyPattern = /^[a-zA-Z0-9._-]+$/;
+
+const pluginKeySchema = Schema.String.check(Schema.isPattern(PluginKeyPattern));
+
+export const BosPluginRefSchema = Schema.Struct({
+  ...composableEntryFields,
+  version: Schema.optional(Schema.String),
+  app: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  plugins: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  requires: Schema.optional(Schema.Array(Schema.String)),
   /** `bos://account/gateway[#target]` — call-only attachments locate their
    * contract types here; see PluginAttachmentRefSchema. */
-  contract: z.string().optional(),
+  contract: Schema.optional(Schema.String),
 });
-export type BosPluginRef = z.infer<typeof BosPluginRefSchema>;
+export type BosPluginRef = DeepMutable<(typeof BosPluginRefSchema)["Type"]>;
 export type PluginEntryValue = string | BosPluginRef;
 
 const PluginRuntimeUiSchema = z.object({
@@ -243,34 +419,6 @@ const RuntimeDependencyNodeSchema = z.object({
 });
 export type RuntimeDependencyNode = z.infer<typeof RuntimeDependencyNodeSchema>;
 
-const UiConfigSchema = z
-  .object({
-    name: z.string().optional(),
-    development: z.string().optional(),
-    production: z.string().optional(),
-    /** browser-facing base overriding `production` (see PluginUiConfigSchema) */
-    publicUrl: z.string().optional(),
-    /** direct entry SRI — only for slots without a `pin` */
-    integrity: z.string().optional(),
-    ssr: z.string().optional(),
-    ssrIntegrity: z.string().optional(),
-    digest: RemoteDigestSchema.optional(),
-  })
-  .strict();
-
-export const HostConfigSchema = z.object({
-  /** The host slot is local to the running image — published configs strip
-   * workspace-relative `local:` targets (publish canonicalization, #584), so
-   * production reads omit `development` entirely. */
-  development: z.string().optional(),
-  /** Deploy state (ADR 0005) — absent until the first publish writes it. */
-  production: z.string().optional(),
-  /** direct entry SRI — only for slots without a `pin` */
-  integrity: z.string().optional(),
-  secrets: z.array(z.string()).optional(),
-  digest: RemoteDigestSchema.optional(),
-});
-
 const ClientCompositionInfoSchema = z.object({
   accountId: z.string(),
   gatewayId: z.string(),
@@ -348,21 +496,11 @@ interface StarterLevelConfig {
   exclude?: string[];
 }
 
-const StarterLevelConfigSchema = z.object({
-  include: z.array(z.string()).optional(),
-  exclude: z.array(z.string()).optional(),
-});
-
 /** Authoring metadata a parent publishes so `bos init` can prune its starter. */
 export interface ParentStarterConfig {
   levels?: Record<string, StarterLevelConfig>;
   exclude?: string[];
 }
-
-const ParentStarterConfigSchema = z.object({
-  levels: z.record(z.string(), StarterLevelConfigSchema).optional(),
-  exclude: z.array(z.string()).optional(),
-});
 
 export interface BosConfigInput {
   extends?: string | ExtendsConfig;
@@ -460,67 +598,45 @@ export const SeedConfigSchema = z
   .strict();
 export type SeedConfig = z.infer<typeof SeedConfigSchema>;
 
-/** How publishes sign: "session" (gasless relay under the delegate key the
- * browser approved at `bos login`), "key" (direct key signing for CI —
- * `NEAR_PRIVATE_KEY` or `~/.near-credentials`), or "custody" (an OutLayer
- * custody wallet whose implicit hex account is the config's `account`).
- * Absent: an available key wins, else the login session. */
-const PublishAuthSchema = z.enum(["session", "key", "custody"]);
-
-const PublishConfigSchema = z.object({
-  auth: PublishAuthSchema.optional(),
-  /** Publish per-workspace source archives beside the dists (#406). */
-  sourcePublish: z.boolean().optional(),
-  /**
-   * Manifest attribution (ADR 0056): the verifying public key the
-   * deploy train signs version manifests with and the chain walker demands
-   * signatures against — `{ publicKey: "ed25519:<base58>" }`, or `"off"` to
-   * disable explicitly. Absent means off (the rollout default): unsigned
-   * manifests verify as today. The key record publishes inside the on-chain
-   * config, so it inherits chain authenticity and rotation is a config
-   * publish.
-   */
-  verification: z.union([z.object({ publicKey: z.string().min(1) }), z.literal("off")]).optional(),
-});
-export type PublishConfig = z.infer<typeof PublishConfigSchema>;
-
 const PluginKeySchema = z
   .string()
   .regex(
-    /^[a-zA-Z0-9._-]+$/,
+    PluginKeyPattern,
     "plugin key must match [a-zA-Z0-9._-] — keys from remote/extended configs are interpolated into shells and generated code",
   );
 
-export const BosConfigSchema = z.object({
-  account: z.string(),
-  extends: ExtendsSchema.optional(),
-  domain: z.string().optional(),
-  title: z.string().optional(),
-  description: z.string().optional(),
-  testnet: z.string().optional(),
-  staging: BosStagingSchema.optional(),
-  repository: z.string().optional(),
-  publish: PublishConfigSchema.optional(),
+export const BosConfigSchema = Schema.Struct({
+  account: Schema.String,
+  extends: Schema.optional(extendsFieldSchema),
+  domain: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
+  testnet: Schema.optional(Schema.String),
+  staging: Schema.optional(stagingSchema),
+  repository: Schema.optional(Schema.String),
+  publish: Schema.optional(publishConfigSchema),
   /** The authored release (ADR 0034): the exact framework version this app targets. */
-  release: z.string().optional(),
+  release: Schema.optional(Schema.String),
   /** The authored seed declaration (#865) — dev boots seed automatically;
    * the published payload strips it (workspace-relative steps). */
-  seed: SeedConfigSchema.optional(),
-  ci: CiConfigSchema.optional(),
-  cdn: CdnConfigSchema.optional(),
-  rolledBackFrom: z.string().optional(),
-  starter: z.union([ParentStarterConfigSchema, StarterLevelSchema]).optional(),
+  seed: Schema.optional(seedConfigSchema),
+  ci: Schema.optional(ciConfigSchema),
+  cdn: Schema.optional(cdnConfigSchema),
+  rolledBackFrom: Schema.optional(Schema.String),
+  starter: Schema.optional(starterSchema),
   /** Declared composition (ADR 0057 rule 1): entries compose only when declared here — never inherited across extends; the declared map is the whole composition. */
-  plugins: z.record(PluginKeySchema, z.union([z.string(), BosPluginRefSchema])).optional(),
-  app: z.object({
+  plugins: Schema.optional(
+    Schema.Record(pluginKeySchema, Schema.Union([Schema.String, BosPluginRefSchema])),
+  ),
+  app: Schema.Struct({
     host: HostConfigSchema,
-    ui: UiConfigSchema,
-    api: ApiPluginConfigSchema,
+    ui: uiSlotSchema,
+    api: apiEntrySchema,
     /** App composition (ADR 0057 rule 1): beside host/ui/api — flows through ordinary app-section inheritance; null omits. */
-    auth: ComposableAppEntrySchema.nullable().optional(),
+    auth: Schema.optional(Schema.NullOr(composableEntrySchema)),
   }),
 });
-export type BosConfig = z.infer<typeof BosConfigSchema>;
+export type BosConfig = DeepMutable<(typeof BosConfigSchema)["Type"]>;
 
 export const RuntimeConfigSchema = z.object({
   env: z.enum(["development", "production", "staging"]),

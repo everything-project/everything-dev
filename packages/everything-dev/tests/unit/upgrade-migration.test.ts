@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { lockfileOf } from "../../src/services/lockfile/schema";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
 import { planCleanout, runCleanout } from "../../src/services/scaffold/cleanout";
 import {
   describeMigrationFailure,
   diffCatalogEntries,
   migrateChildRootPackageJson,
 } from "../../src/services/scaffold/upgrade";
-import { BosConfigSchema } from "../../src/types";
 
 describe("describeMigrationFailure", () => {
   it("faces the re-exec child's JSON error", () => {
@@ -215,7 +215,7 @@ describe("cleanout — the migration deletes legacy state for real (#921)", () =
     return dir;
   }
 
-  const lockConfig = BosConfigSchema.parse({
+  const lockConfig = decodeBosConfig({
     account: "test.near",
     domain: "test.dev",
     app: {

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { BosConfigSchema, RuntimeConfigSchema } from "../../src/types";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
+import { RuntimeConfigSchema } from "../../src/types";
 
 const validKey = "my-plugin.v2";
 
 describe("plugin key validation (SEC-01/07 chokepoint)", () => {
   it("accepts well-formed keys in bos.config plugins", () => {
-    const parsed = BosConfigSchema.parse({
+    const parsed = decodeBosConfig({
       account: "test.near",
       app: {
         host: { development: "./host", production: "host.near" },
@@ -20,7 +21,7 @@ describe("plugin key validation (SEC-01/07 chokepoint)", () => {
   it("rejects shell-metacharacter keys at the config boundary", () => {
     for (const bad of ["a;b", "a b", 'a"b', "a/b/c", "a$b", "`x`"]) {
       expect(() =>
-        BosConfigSchema.parse({
+        decodeBosConfig({
           account: "test.near",
           app: {
             host: { development: "./host", production: "host.near" },

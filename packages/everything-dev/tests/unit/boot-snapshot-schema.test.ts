@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { pointerDigest } from "../../src/services/registry/digest";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
 import {
   BootSnapshotIntegrityError,
   bootSnapshotOf,
@@ -13,7 +14,6 @@ import {
   verifiedBootSnapshot,
   writeBootSnapshot,
 } from "../../src/services/snapshot/schema";
-import { BosConfigSchema } from "../../src/types";
 
 /**
  * Golden wire tests for the approved boot snapshot (ADR 0041, ticket 01): the
@@ -23,7 +23,7 @@ import { BosConfigSchema } from "../../src/types";
  * `.bos/snapshot/<account>/<gateway>.json`.
  */
 
-const config = BosConfigSchema.parse({
+const config = decodeBosConfig({
   account: "dev.everything.near",
   domain: "everything.dev",
   app: {
@@ -241,7 +241,7 @@ describe("the staging stamp (ADR 0043) — lockfileDigest on the approved snapsh
   });
 
   it("stages a stamped extends-chain payload whose app.auth.ui carries no name (#800)", async () => {
-    const stamped = BosConfigSchema.parse({
+    const stamped = decodeBosConfig({
       ...config,
       app: {
         ...config.app,

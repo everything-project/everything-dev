@@ -4,7 +4,7 @@ import { buildRuntimeConfig } from "../../src/config";
 import { configInputToDescriptor, toConfigInput } from "../../src/descriptor/resolve";
 import { clearRemoteVersionCache } from "../../src/services/deploy/version-manifest";
 import { mergeBosConfigWithExtends } from "../../src/services/resolution/merge";
-import { BosConfigSchema } from "../../src/types";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
 
 const configWithPins = {
   account: "dev.everything.near",
@@ -45,8 +45,8 @@ const configWithPins = {
 };
 
 describe("config remote `pin`", () => {
-  it("survives BosConfigSchema.parse on every remote kind", () => {
-    const parsed = BosConfigSchema.parse(configWithPins);
+  it("survives decodeBosConfig on every remote kind", () => {
+    const parsed = decodeBosConfig(configWithPins);
     expect(parsed.app.ui.digest?.manifest).toBe("versions/bbb.json");
     expect(parsed.app.host.digest?.manifest).toBe("versions/aaa.json");
     expect(parsed.app.api.digest?.manifest).toBe("versions/ccc.json");
@@ -55,7 +55,7 @@ describe("config remote `pin`", () => {
   });
 
   it("keeps a remote without a pin valid (direct entry SRI)", () => {
-    const parsed = BosConfigSchema.parse({
+    const parsed = decodeBosConfig({
       account: "a",
       app: {
         host: { development: "local:host", production: "https://cdn/host/" },
@@ -163,7 +163,7 @@ describe("auth mirror version-manifest derivation", () => {
     ]),
   );
 
-  const authMirrorConfig = BosConfigSchema.parse({
+  const authMirrorConfig = decodeBosConfig({
     account: "mirror.near",
     domain: "mirror.dev",
     app: {
@@ -294,7 +294,7 @@ describe("dev-env version-manifest derivation", () => {
     return ref;
   };
 
-  const config = BosConfigSchema.parse({
+  const config = decodeBosConfig({
     account: "child.near",
     domain: "child.dev",
     app: {
@@ -305,7 +305,7 @@ describe("dev-env version-manifest derivation", () => {
     },
   });
 
-  const unpinnedConfig = BosConfigSchema.parse({
+  const unpinnedConfig = decodeBosConfig({
     account: "child.near",
     domain: "child.dev",
     app: {

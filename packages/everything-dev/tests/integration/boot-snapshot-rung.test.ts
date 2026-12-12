@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { pointerDigest } from "../../src/services/registry/digest";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
 import {
   bootSnapshotOf,
   readBootSnapshot,
   writeBootSnapshot,
 } from "../../src/services/snapshot/schema";
 import { createRegistryConfigSource } from "../../src/services/start/snapshot-source";
-import { BosConfigSchema } from "../../src/types";
 
 /**
  * The restart-under-outage regression (ADR 0041 ticket 04): the rung is
@@ -21,7 +21,7 @@ import { BosConfigSchema } from "../../src/types";
  * bytes on disk refuse, naming both causes.
  */
 
-const config = BosConfigSchema.parse({
+const config = decodeBosConfig({
   account: "dev.everything.near",
   domain: "everything.dev",
   app: {

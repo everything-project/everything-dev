@@ -1,7 +1,7 @@
 import { Data } from "effect";
 import {
-  BosConfigSchema,
   buildRuntimeConfig,
+  decodeBosConfig,
   type RuntimeConfig,
   resolveConfigComposableEntries,
 } from "everything-dev/config";
@@ -130,7 +130,7 @@ async function loadRemoteTenantConfig(
     },
   });
   const config = await resolveConfigComposableEntries(
-    BosConfigSchema.parse(merged),
+    decodeBosConfig(merged),
     process.cwd(),
     "production",
   );

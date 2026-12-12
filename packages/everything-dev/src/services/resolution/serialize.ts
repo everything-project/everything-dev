@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type BosConfig, BosConfigSchema } from "../../types";
+import type { BosConfig } from "../../types";
 import { LEGACY_JSON_CONFIG_MESSAGE, readLocalAuthoredConfigInput } from "./load";
 import { type BosEnv, isPlainObject, type ResolvedConfigMeta, rebuildOrderedConfig } from "./merge";
+import { decodeBosConfig } from "./parse";
 
 export const RESOLVED_CONFIG_FILENAME = "bos.resolved-config.json";
 
@@ -17,7 +18,7 @@ export function loadGeneratedResolvedConfig(configDir: string): BosConfig | null
     const raw = JSON.parse(readFileSync(resolvedPath, "utf-8"));
     if (!isPlainObject(raw)) return null;
     const { _resolved, ...configData } = raw;
-    return BosConfigSchema.parse(configData);
+    return decodeBosConfig(configData);
   } catch {
     return null;
   }

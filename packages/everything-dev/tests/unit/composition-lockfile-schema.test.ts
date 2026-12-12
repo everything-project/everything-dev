@@ -14,7 +14,7 @@ import {
   writeLockfileSync,
 } from "../../src/services/lockfile/schema";
 import { pointerDigest } from "../../src/services/registry/digest";
-import { BosConfigSchema } from "../../src/types";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
 
 /**
  * Golden wire tests for the composition lockfile (ADR 0042, ticket 01): the
@@ -25,7 +25,7 @@ import { BosConfigSchema } from "../../src/types";
  * `bos.lock.json` at the app root.
  */
 
-const config = BosConfigSchema.parse({
+const config = decodeBosConfig({
   account: "dev.everything.near",
   domain: "everything.dev",
   app: {
