@@ -1,4 +1,4 @@
-import { Schema, SchemaIssue } from "effect";
+import { Result, Schema, SchemaIssue } from "effect";
 import * as z from "zod";
 import {
   type BosConfig,
@@ -15,8 +15,9 @@ export class ConfigDecodeError extends Schema.TaggedError<ConfigDecodeError>()(
   },
 ) {}
 
-const decodeValue = Schema.decodeUnknownSync(BosConfigSchema) as (value: unknown) => BosConfig;
-const decodeCollecting = Schema.decodeUnknownSync(BosConfigSchema, {
+const decode = (value: unknown): Result.Result<BosConfig, Schema.SchemaError> =>
+  Result.map(Schema.decodeUnknownResult(BosConfigSchema)(value), (config) => config as BosConfig);
+const collectResult = Schema.decodeUnknownResult(BosConfigSchema, {
   errors: "all",
   onExcessProperty: "error",
 });
@@ -39,6 +40,12 @@ function walkIssues(issue: SchemaIssue.Issue, prefix: PropertyKey[], leaves: Iss
   leaves.push({ path: prefix, issue });
 }
 
+function leavesOf(error: Schema.SchemaError): IssueLeaf[] {
+  const leaves: IssueLeaf[] = [];
+  walkIssues(error.issue, [], leaves);
+  return leaves;
+}
+
 function underStrictSubtree(path: PropertyKey[]): boolean {
   const keys = path.map(String);
   return strictConfigPaths.some(
@@ -48,25 +55,11 @@ function underStrictSubtree(path: PropertyKey[]): boolean {
   );
 }
 
-function leavesOf(error: Schema.SchemaError): IssueLeaf[] {
-  const leaves: IssueLeaf[] = [];
-  walkIssues(error.issue, [], leaves);
-  return leaves;
-}
-
 function unexpectedKeyLeaves(value: unknown): IssueLeaf[] {
-  try {
-    decodeCollecting(value);
-  } catch (error) {
-    if (!Schema.isSchemaError(error)) return [];
-    return leavesOf(error).filter((leaf) => leaf.issue._tag === "UnexpectedKey");
-  }
-  return [];
-}
-
-function schemaErrorLeaves(error: unknown): IssueLeaf[] {
-  if (!Schema.isSchemaError(error)) throw error;
-  return leavesOf(error);
+  return Result.match(collectResult(value), {
+    onFailure: (error) => leavesOf(error).filter((leaf) => leaf.issue._tag === "UnexpectedKey"),
+    onSuccess: () => [],
+  });
 }
 
 function leafIssue(leaf: IssueLeaf): { path: string; message: string } {
@@ -80,15 +73,13 @@ function formatLeaves(leaves: IssueLeaf[]): string {
 }
 
 function decodeReportLeaves(value: unknown): IssueLeaf[] {
-  try {
-    decodeCollecting(value);
-  } catch (error) {
-    if (!Schema.isSchemaError(error)) return [];
-    return leavesOf(error).filter(
-      (leaf) => leaf.issue._tag !== "UnexpectedKey" || underStrictSubtree(leaf.path),
-    );
-  }
-  return [];
+  return Result.match(collectResult(value), {
+    onFailure: (error) =>
+      leavesOf(error).filter(
+        (leaf) => leaf.issue._tag !== "UnexpectedKey" || underStrictSubtree(leaf.path),
+      ),
+    onSuccess: () => [],
+  });
 }
 
 function pluginKeyViolations(value: unknown): PropertyKey[][] {
@@ -119,18 +110,16 @@ interface Partition {
 function partition(value: unknown): Partition {
   const violations = pluginKeyViolations(value);
   if (violations.length > 0) throw pluginKeyError(violations);
-  let config: BosConfig;
-  try {
-    config = decodeValue(value);
-  } catch (error) {
-    if (!Schema.isSchemaError(error)) throw error;
-    const leaves = decodeReportLeaves(value);
-    throw new ConfigDecodeError({
-      message: formatLeaves(leaves.length > 0 ? leaves : schemaErrorLeaves(error)),
-      cause: error,
-    });
-  }
-  return { config, strictLeaves: strictLeavesOf(value) };
+  return Result.match(decode(value), {
+    onSuccess: (config) => ({ config, strictLeaves: strictLeavesOf(value) }),
+    onFailure: (error) => {
+      const leaves = decodeReportLeaves(value);
+      throw new ConfigDecodeError({
+        message: formatLeaves(leaves.length > 0 ? leaves : leavesOf(error)),
+        cause: error,
+      });
+    },
+  });
 }
 
 function strictLeavesOf(value: unknown): IssueLeaf[] {
@@ -167,21 +156,19 @@ export function decodeBosConfigReport(value: unknown): BosConfigDecodeReport {
     path: path.map(String).join("."),
     message: PLUGIN_KEY_MESSAGE,
   }));
-  let config: BosConfig;
-  try {
-    config = decodeValue(value);
-  } catch (error) {
-    if (!Schema.isSchemaError(error)) throw error;
-    return {
-      ok: false,
+  return Result.match(decode(value), {
+    onFailure: (_error) => ({
+      ok: false as const,
       issues: [...pluginViolations, ...decodeReportLeaves(value).map(leafIssue)],
-    };
-  }
-  const strictIssues = strictLeavesOf(value).map(leafIssue);
-  if (pluginViolations.length > 0 || strictIssues.length > 0) {
-    return { ok: false, issues: [...pluginViolations, ...strictIssues] };
-  }
-  return { ok: true, config };
+    }),
+    onSuccess: (config) => {
+      const strictIssues = strictLeavesOf(value).map(leafIssue);
+      if (pluginViolations.length > 0 || strictIssues.length > 0) {
+        return { ok: false as const, issues: [...pluginViolations, ...strictIssues] };
+      }
+      return { ok: true as const, config };
+    },
+  });
 }
 
 export const bosConfigZodView: z.ZodType<BosConfig> = z
