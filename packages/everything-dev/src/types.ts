@@ -56,25 +56,6 @@ export const RemoteDigestSchema = z.object({
 });
 export type RemoteDigest = z.infer<typeof RemoteDigestSchema>;
 
-export const FederationEntrySchema = z.object({
-  name: z.string(),
-  url: z.string(),
-  entry: z.string(),
-  /** the content-hashed container entry URL (derived from the version
-   * manifest when the slot pins one) — consumers load this instead of
-   * appending the legacy fixed name */
-  entryUrl: z.string().optional(),
-  source: SourceModeSchema,
-  integrity: z.string().optional(),
-  /** Resolved artifact URL → SRI for everything the pin attests — the
-   * integrity-in-pipeline registry's keying source (#642 revival, ADR 0046). */
-  integrityMap: z.record(z.string(), z.string()).optional(),
-  /** The slot's pin coordinates (what is pinned) — stamped at resolution so
-   * the serving-generation digest derives from pointer inputs + resolved
-   * coordinates (ADR 0046). */
-  digest: RemoteDigestSchema.optional(),
-});
-
 /**
  * The authored/resolved config surface as Effect Schema (#1475): one
  * definition for the parse door. Field order pins the resolved config's key
@@ -308,123 +289,222 @@ export const BosPluginRefSchema = Schema.Struct({
 export type BosPluginRef = DeepMutable<(typeof BosPluginRefSchema)["Type"]>;
 export type PluginEntryValue = string | BosPluginRef;
 
-const PluginRuntimeUiSchema = z.object({
-  name: z.string(),
-  url: z.string(),
-  entry: z.string(),
-  source: SourceModeSchema,
-  ssrBuildRequested: z.boolean().optional(),
+/**
+ * The runtime surface (built in-process by buildRuntimeConfig from
+ * door-decoded configs) as Effect Schema. These are the type definitions the
+ * host and plugins compile against; the tree is not parsed from untrusted
+ * input — plugin keys arrive validated through the parse door, which owns
+ * the SEC-01/07 chokepoint.
+ */
+
+const sourceMode = Schema.Literals(["local", "remote"]);
+const portSchema = Schema.Finite;
+
+const federationEntryFields = {
+  name: Schema.String,
+  url: Schema.String,
+  entry: Schema.String,
+  /** the content-hashed container entry URL (derived from the version
+   * manifest when the slot pins one) — consumers load this instead of
+   * appending the legacy fixed name */
+  entryUrl: Schema.optional(Schema.String),
+  source: sourceMode,
+  integrity: Schema.optional(Schema.String),
+  /** Resolved artifact URL → SRI for everything the pin attests — the
+   * integrity-in-pipeline registry's keying source (#642 revival, ADR 0046). */
+  integrityMap: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   /** The slot's pin coordinates (what is pinned) — stamped at resolution so
    * the serving-generation digest derives from pointer inputs + resolved
    * coordinates (ADR 0046). */
-  digest: RemoteDigestSchema.optional(),
+  digest: Schema.optional(digestSchema),
+};
+export const FederationEntrySchema = Schema.Struct(federationEntryFields);
+
+const pluginRuntimeUiFields = {
+  name: Schema.String,
+  url: Schema.String,
+  entry: Schema.String,
+  source: sourceMode,
+  ssrBuildRequested: Schema.optional(Schema.Boolean),
+  /** The slot's pin coordinates (what is pinned) — stamped at resolution so
+   * the serving-generation digest derives from pointer inputs + resolved
+   * coordinates (ADR 0046). */
+  digest: Schema.optional(digestSchema),
   /** browser-facing base; when set the client config serves this instead of
    * `url` (server-side loading keeps `url`) */
-  publicUrl: z.string().optional(),
-  localPath: z.string().optional(),
-  port: z.number().optional(),
-  integrity: z.string().optional(),
-  ssrUrl: z.string().optional(),
-  ssrIntegrity: z.string().optional(),
-  entryUrl: z.string().optional(),
-  ssrEntryUrl: z.string().optional(),
+  publicUrl: Schema.optional(Schema.String),
+  localPath: Schema.optional(Schema.String),
+  port: Schema.optional(portSchema),
+  integrity: Schema.optional(Schema.String),
+  ssrUrl: Schema.optional(Schema.String),
+  ssrIntegrity: Schema.optional(Schema.String),
+  entryUrl: Schema.optional(Schema.String),
+  ssrEntryUrl: Schema.optional(Schema.String),
   /** pin-derived hashed browser manifest (mf-manifest) — absent for local
    * slots; registration reads this instead of the overloaded `entry` */
-  browserManifestUrl: z.string().optional(),
+  browserManifestUrl: Schema.optional(Schema.String),
   /** SRI of the pinned compose manifest (manifest.gen.json, from the pin's
    * per-file digest map) — the compose verifies the mutable fixed-name
    * manifest against it so a host resolving an older pin never silently
    * mixes newer manifest bytes into its composed tree */
-  manifestIntegrity: z.string().optional(),
+  manifestIntegrity: Schema.optional(Schema.String),
   /** The compose manifest URL resolved through the pin's immutable version
    * directory (#826) — absent for local slots and legacy pins, which read
    * the fixed name at the slot root */
-  manifestUrl: z.string().optional(),
+  manifestUrl: Schema.optional(Schema.String),
   /** Shared-singleton `name → version` the pinned build embedded (#546) —
    * the host's composition guard cross-compares it across UI sources before
    * loading, so a platform skew fails with a named error instead of the
    * federation runtime's cryptic singleton error. */
-  sharedVersions: z.record(z.string(), z.string()).optional(),
-  requires: z.array(z.string()).optional(),
-});
+  sharedVersions: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  requires: Schema.optional(Schema.Array(Schema.String)),
+};
+const PluginRuntimeUiStruct = Schema.Struct(pluginRuntimeUiFields);
 
-const RuntimePluginConfigSchema = z.object({
-  name: z.string(),
-  url: z.string(),
-  entry: z.string(),
-  source: SourceModeSchema,
-  extendsRef: z.string().optional(),
-  localPath: z.string().optional(),
-  port: z.number().optional(),
-  proxy: z.string().optional(),
-  variables: JsonObjectSchema.optional(),
-  secrets: z.array(z.string()).optional(),
-  integrity: z.string().optional(),
-  entryUrl: z.string().optional(),
-  /** Resolved artifact URL → SRI for everything the pin attests (hashed
-   * entry, ssr entry, files-map entries) — the integrity-in-pipeline
-   * registry's keying source (#642 revival, ADR 0046). */
-  integrityMap: z.record(z.string(), z.string()).optional(),
-  /** The slot's pin coordinates (what is pinned) — stamped at resolution so
-   * the serving-generation digest derives from pointer inputs + resolved
-   * coordinates (ADR 0046). */
-  digest: RemoteDigestSchema.optional(),
-  shared: SharedDepMapSchema.optional(),
-  connectSrc: z.array(z.string()).optional(),
-  ui: PluginRuntimeUiSchema.optional(),
-  routes: z.array(z.string()).optional(),
-  requires: z.array(z.string()).optional(),
+const runtimePluginConfigFields = {
+  name: Schema.String,
+  url: Schema.String,
+  entry: Schema.String,
+  source: sourceMode,
+  extendsRef: Schema.optional(Schema.String),
+  localPath: Schema.optional(Schema.String),
+  port: Schema.optional(portSchema),
+  proxy: Schema.optional(Schema.String),
+  variables: Schema.optional(jsonRecordSchema),
+  secrets: Schema.optional(Schema.Array(Schema.String)),
+  integrity: Schema.optional(Schema.String),
+  entryUrl: Schema.optional(Schema.String),
+  integrityMap: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  digest: Schema.optional(digestSchema),
+  shared: Schema.optional(sharedDepMapSchema),
+  connectSrc: Schema.optional(Schema.Array(Schema.String)),
+  ui: Schema.optional(PluginRuntimeUiStruct),
+  routes: Schema.optional(Schema.Array(Schema.String)),
+  requires: Schema.optional(Schema.Array(Schema.String)),
   /** Call-only attachment: traffic endpoint is `url` (authored `proxy`),
    * types locator is `contractUrl` — the contract ref's stamped production. */
-  contractUrl: z.string().optional(),
-  dev: DevModeConfigSchema.optional(),
-});
-export type RuntimePluginConfig = z.infer<typeof RuntimePluginConfigSchema>;
+  contractUrl: Schema.optional(Schema.String),
+  dev: Schema.optional(devModeSchema),
+};
+const RuntimePluginConfigStruct = Schema.Struct(runtimePluginConfigFields);
+export const RuntimePluginConfigSchema = RuntimePluginConfigStruct;
+export type RuntimePluginConfig = DeepMutable<(typeof RuntimePluginConfigStruct)["Type"]>;
 
-const DependencyNodeKindSchema = z.enum(["api", "auth", "ui", "plugin"]);
-
-const RuntimeDependencyNodeSchema = z.object({
-  key: z.string(),
-  kind: DependencyNodeKindSchema,
-  name: z.string(),
-  url: z.string(),
-  entry: z.string(),
-  source: SourceModeSchema,
-  requires: z.array(z.string()).optional(),
-  extendsRef: z.string().optional(),
-  localPath: z.string().optional(),
-  port: z.number().optional(),
-  proxy: z.string().optional(),
-  variables: JsonObjectSchema.optional(),
-  secrets: z.array(z.string()).optional(),
-  integrity: z.string().optional(),
-  /** Resolved artifact URL → SRI for everything the pin attests — the
-   * integrity-in-pipeline registry's keying source (#642 revival, ADR 0046). */
-  integrityMap: z.record(z.string(), z.string()).optional(),
-  /** The slot's pin coordinates (what is pinned) — stamped at resolution so
-   * the serving-generation digest derives from pointer inputs + resolved
-   * coordinates (ADR 0046). */
-  digest: RemoteDigestSchema.optional(),
-  shared: SharedDepMapSchema.optional(),
-  connectSrc: z.array(z.string()).optional(),
-  ui: PluginRuntimeUiSchema.optional(),
-  routes: z.array(z.string()).optional(),
-  sourceOrigin: z.enum(["config", "manifest"]).optional(),
-  singletonKey: z.string().optional(),
+const runtimeDependencyNodeFields = {
+  key: Schema.String,
+  kind: Schema.Literals(["api", "auth", "ui", "plugin"]),
+  name: Schema.String,
+  url: Schema.String,
+  entry: Schema.String,
+  source: sourceMode,
+  requires: Schema.optional(Schema.Array(Schema.String)),
+  extendsRef: Schema.optional(Schema.String),
+  localPath: Schema.optional(Schema.String),
+  port: Schema.optional(portSchema),
+  proxy: Schema.optional(Schema.String),
+  variables: Schema.optional(jsonRecordSchema),
+  secrets: Schema.optional(Schema.Array(Schema.String)),
+  integrity: Schema.optional(Schema.String),
+  integrityMap: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  digest: Schema.optional(digestSchema),
+  shared: Schema.optional(sharedDepMapSchema),
+  connectSrc: Schema.optional(Schema.Array(Schema.String)),
+  ui: Schema.optional(PluginRuntimeUiStruct),
+  routes: Schema.optional(Schema.Array(Schema.String)),
+  sourceOrigin: Schema.optional(Schema.Literals(["config", "manifest"])),
+  singletonKey: Schema.optional(Schema.String),
   /** Call-only attachment (see RuntimePluginConfigSchema.contractUrl) */
-  contractUrl: z.string().optional(),
-});
-export type RuntimeDependencyNode = z.infer<typeof RuntimeDependencyNodeSchema>;
+  contractUrl: Schema.optional(Schema.String),
+};
+const RuntimeDependencyNodeStruct = Schema.Struct(runtimeDependencyNodeFields);
+export const RuntimeDependencyNodeSchema = RuntimeDependencyNodeStruct;
+export type RuntimeDependencyNode = DeepMutable<(typeof RuntimeDependencyNodeStruct)["Type"]>;
 
-const ClientCompositionInfoSchema = z.object({
-  accountId: z.string(),
-  gatewayId: z.string(),
-  compositionBasePath: z.string(),
-  title: z.string().nullable(),
-  description: z.string().nullable(),
-  hostUrl: z.string().nullable(),
-});
-export type ClientCompositionInfo = z.infer<typeof ClientCompositionInfoSchema>;
+const clientCompositionInfoFields = {
+  accountId: Schema.String,
+  gatewayId: Schema.String,
+  compositionBasePath: Schema.String,
+  title: Schema.NullOr(Schema.String),
+  description: Schema.NullOr(Schema.String),
+  hostUrl: Schema.NullOr(Schema.String),
+};
+const ClientCompositionInfoStruct = Schema.Struct(clientCompositionInfoFields);
+export const ClientCompositionInfoSchema = ClientCompositionInfoStruct;
+export type ClientCompositionInfo = DeepMutable<(typeof ClientCompositionInfoStruct)["Type"]>;
+
+const runtimeConfigFields = {
+  env: Schema.Literals(["development", "production", "staging"]),
+  account: Schema.String,
+  domain: Schema.optional(Schema.String),
+  networkId: Schema.Literals(["mainnet", "testnet"]),
+  /** the serving-generation digest of the snapshot this config came from
+   * — rides the client config for the soft-refresh signal */
+  deploymentDigest: Schema.optional(Schema.String),
+  title: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
+  repository: Schema.optional(Schema.String),
+  host: Schema.Struct({
+    ...federationEntryFields,
+    localPath: Schema.optional(Schema.String),
+    port: Schema.optional(portSchema),
+    secrets: Schema.optional(Schema.Array(Schema.String)),
+    remoteUrl: Schema.optional(Schema.String),
+  }),
+  ui: Schema.Struct({
+    ...federationEntryFields,
+    localPath: Schema.optional(Schema.String),
+    port: Schema.optional(portSchema),
+    /** browser-facing base; when set the client config serves this instead
+     * of `url` (server-side loading keeps `url`) */
+    publicUrl: Schema.optional(Schema.String),
+    ssrUrl: Schema.optional(Schema.String),
+    ssrIntegrity: Schema.optional(Schema.String),
+    ssrEntryUrl: Schema.optional(Schema.String),
+    ssrBuildRequested: Schema.optional(Schema.Boolean),
+    /** pin-derived hashed browser manifest (mf-manifest) */
+    browserManifestUrl: Schema.optional(Schema.String),
+    /** SRI of the pinned compose manifest (manifest.gen.json) — verified by
+     * the host compose on every fetch (see PluginRuntimeUiSchema) */
+    manifestIntegrity: Schema.optional(Schema.String),
+    /** The compose manifest URL resolved through the pin's immutable version
+     * directory (#826) — see PluginRuntimeUiSchema */
+    manifestUrl: Schema.optional(Schema.String),
+    /** Shared-singleton `name → version` the pinned build embedded (#546) —
+     * mirrors the runtime slot type */
+    sharedVersions: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+    requires: Schema.optional(Schema.Array(Schema.String)),
+  }),
+  api: Schema.Struct({
+    ...federationEntryFields,
+    localPath: Schema.optional(Schema.String),
+    port: Schema.optional(portSchema),
+    proxy: Schema.optional(Schema.String),
+    variables: Schema.optional(jsonRecordSchema),
+    secrets: Schema.optional(Schema.Array(Schema.String)),
+    shared: Schema.optional(sharedDepMapSchema),
+    requires: Schema.optional(Schema.Array(Schema.String)),
+    dev: Schema.optional(devModeSchema),
+  }),
+  auth: Schema.optional(
+    Schema.Struct({
+      ...federationEntryFields,
+      extendsRef: Schema.optional(Schema.String),
+      localPath: Schema.optional(Schema.String),
+      port: Schema.optional(portSchema),
+      proxy: Schema.optional(Schema.String),
+      variables: Schema.optional(jsonRecordSchema),
+      secrets: Schema.optional(Schema.Array(Schema.String)),
+      shared: Schema.optional(sharedDepMapSchema),
+      requires: Schema.optional(Schema.Array(Schema.String)),
+      ui: Schema.optional(PluginRuntimeUiStruct),
+      dev: Schema.optional(devModeSchema),
+    }),
+  ),
+  plugins: Schema.optional(Schema.Record(Schema.String, RuntimePluginConfigStruct)),
+  nodes: Schema.optional(Schema.Record(Schema.String, RuntimeDependencyNodeStruct)),
+};
+export const RuntimeConfigSchema = Schema.Struct(runtimeConfigFields);
+export type RuntimeConfig = DeepMutable<(typeof RuntimeConfigSchema)["Type"]>;
 
 type BosStaging = DeepMutable<(typeof stagingSchema)["Type"]>;
 
@@ -635,13 +715,6 @@ export const SeedConfigSchema = z
   .strict();
 export type SeedConfig = z.infer<typeof SeedConfigSchema>;
 
-const PluginKeySchema = z
-  .string()
-  .regex(
-    PluginKeyPattern,
-    "plugin key must match [a-zA-Z0-9._-] — keys from remote/extended configs are interpolated into shells and generated code",
-  );
-
 export const BosConfigSchema = Schema.Struct({
   account: Schema.String,
   extends: Schema.optional(extendsFieldSchema),
@@ -675,72 +748,14 @@ export const BosConfigSchema = Schema.Struct({
 });
 export type BosConfig = DeepMutable<(typeof BosConfigSchema)["Type"]>;
 
-export const RuntimeConfigSchema = z.object({
-  env: z.enum(["development", "production", "staging"]),
-  account: z.string(),
-  domain: z.string().optional(),
-  networkId: z.enum(["mainnet", "testnet"]),
-  /** the serving-generation digest of the snapshot this config came from
-   * — rides the client config for the soft-refresh signal */
-  deploymentDigest: z.string().optional(),
-  title: z.string().optional(),
-  description: z.string().optional(),
-  repository: z.string().optional(),
-  host: FederationEntrySchema.extend({
-    localPath: z.string().optional(),
-    port: z.number().optional(),
-    secrets: z.array(z.string()).optional(),
-    remoteUrl: z.string().optional(),
-  }),
-  ui: FederationEntrySchema.extend({
-    localPath: z.string().optional(),
-    port: z.number().optional(),
-    /** browser-facing base; when set the client config serves this instead
-     * of `url` (server-side loading keeps `url`) */
-    publicUrl: z.string().optional(),
-    ssrUrl: z.string().optional(),
-    ssrIntegrity: z.string().optional(),
-    ssrEntryUrl: z.string().optional(),
-    ssrBuildRequested: z.boolean().optional(),
-    /** pin-derived hashed browser manifest (mf-manifest) */
-    browserManifestUrl: z.string().optional(),
-    /** SRI of the pinned compose manifest (manifest.gen.json) — verified by
-     * the host compose on every fetch (see PluginRuntimeUiSchema) */
-    manifestIntegrity: z.string().optional(),
-    /** The compose manifest URL resolved through the pin's immutable version
-     * directory (#826) — see PluginRuntimeUiSchema */
-    manifestUrl: z.string().optional(),
-    /** Shared-singleton `name → version` the pinned build embedded (#546) —
-     * see PluginRuntimeUiSchema; mirrors the runtime slot type */
-    sharedVersions: z.record(z.string(), z.string()).optional(),
-    requires: z.array(z.string()).optional(),
-  }),
-  api: FederationEntrySchema.extend({
-    localPath: z.string().optional(),
-    port: z.number().optional(),
-    proxy: z.string().optional(),
-    variables: JsonObjectSchema.optional(),
-    secrets: z.array(z.string()).optional(),
-    shared: SharedDepMapSchema.optional(),
-    requires: z.array(z.string()).optional(),
-    dev: DevModeConfigSchema.optional(),
-  }),
-  auth: FederationEntrySchema.extend({
-    extendsRef: z.string().optional(),
-    localPath: z.string().optional(),
-    port: z.number().optional(),
-    proxy: z.string().optional(),
-    variables: JsonObjectSchema.optional(),
-    secrets: z.array(z.string()).optional(),
-    shared: SharedDepMapSchema.optional(),
-    requires: z.array(z.string()).optional(),
-    ui: PluginRuntimeUiSchema.optional(),
-    dev: DevModeConfigSchema.optional(),
-  }).optional(),
-  plugins: z.record(PluginKeySchema, RuntimePluginConfigSchema).optional(),
-  nodes: z.record(z.string(), RuntimeDependencyNodeSchema).optional(),
+const ClientCompositionInfoZodSchema = z.object({
+  accountId: z.string(),
+  gatewayId: z.string(),
+  compositionBasePath: z.string(),
+  title: z.string().nullable(),
+  description: z.string().nullable(),
+  hostUrl: z.string().nullable(),
 });
-export type RuntimeConfig = z.infer<typeof RuntimeConfigSchema>;
 
 export const ClientRuntimeConfigSchema = z.object({
   env: z.enum(["development", "production", "staging"]),
@@ -754,7 +769,7 @@ export const ClientRuntimeConfigSchema = z.object({
   rpcBase: z.templateLiteral([z.literal("/"), z.string()]),
   repository: z.string().optional(),
   authAvailable: z.boolean().optional(),
-  composition: ClientCompositionInfoSchema.optional(),
+  composition: ClientCompositionInfoZodSchema.optional(),
   ui: z
     .object({
       name: z.string(),
