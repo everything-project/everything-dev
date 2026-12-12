@@ -1,6 +1,11 @@
 import { Schema, SchemaIssue } from "effect";
 import * as z from "zod";
-import { type BosConfig, BosConfigSchema, PluginKeyPattern } from "../../types";
+import {
+  type BosConfig,
+  BosConfigSchema,
+  PluginKeyPattern,
+  STRICT_CONFIG_PATHS as strictConfigPaths,
+} from "../../types";
 
 export class ConfigDecodeError extends Schema.TaggedError<ConfigDecodeError>()(
   "ConfigDecodeError",
@@ -35,32 +40,12 @@ function walkIssues(issue: SchemaIssue.Issue, prefix: PropertyKey[], leaves: Iss
 }
 
 function underStrictSubtree(path: PropertyKey[]): boolean {
-  let scope: "root" | "app" | "plugins" | "entry" | "ui" = "root";
-  for (const segment of path) {
-    const key = String(segment);
-    switch (scope) {
-      case "root":
-        if (key === "seed") return true;
-        if (key === "app") scope = "app";
-        else if (key === "plugins") scope = "plugins";
-        break;
-      case "app":
-        if (key === "ui") return true;
-        if (key === "api" || key === "auth" || key === "host") scope = "entry";
-        else if (key === "plugins") scope = "plugins";
-        break;
-      case "plugins":
-        scope = "entry";
-        break;
-      case "entry":
-        if (key === "dev") return true;
-        if (key === "ui") scope = "ui";
-        break;
-      case "ui":
-        break;
-    }
-  }
-  return false;
+  const keys = path.map(String);
+  return strictConfigPaths.some(
+    (pattern) =>
+      pattern.length <= keys.length &&
+      pattern.every((segment, index) => segment === "*" || segment === keys[index]),
+  );
 }
 
 function leavesOf(error: Schema.SchemaError): IssueLeaf[] {
@@ -163,16 +148,6 @@ export function decodeBosConfig(value: unknown): BosConfig {
   const { config, strictLeaves } = partition(value);
   if (strictLeaves.length > 0) throw strictDecodeError(strictLeaves);
   return config;
-}
-
-export interface BosConfigDecoded {
-  config: BosConfig;
-  unknownKeys: readonly string[];
-}
-
-export function decodeBosConfigWithReport(value: unknown): BosConfigDecoded {
-  const config = decodeBosConfig(value);
-  return { config, unknownKeys: bosConfigUnknownKeys(value) };
 }
 
 export function bosConfigUnknownKeys(value: unknown): readonly string[] {

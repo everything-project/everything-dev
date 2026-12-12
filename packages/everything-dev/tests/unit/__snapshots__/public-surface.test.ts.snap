@@ -171,10 +171,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "reexport",
-    "name": "decodeBosConfigWithReport",
-  },
-  {
-    "kind": "reexport",
     "name": "defaultConfigEnv",
   },
   {
@@ -1677,6 +1673,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "const",
     "name": "StarterLevelSchema",
+  },
+  {
+    "kind": "const",
+    "name": "STRICT_CONFIG_PATHS",
   },
 ]
 `;

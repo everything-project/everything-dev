@@ -29,7 +29,6 @@ export {
   ConfigDecodeError,
   decodeBosConfig,
   decodeBosConfigReport,
-  decodeBosConfigWithReport,
 } from "./services/resolution/parse";
 // runtime building — the resolved runtime for host + plugins
 export {

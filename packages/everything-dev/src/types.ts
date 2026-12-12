@@ -86,9 +86,21 @@ export const FederationEntrySchema = z.object({
 /**
  * The authored/resolved config surface as Effect Schema (#1475): one
  * definition for the parse door. Field order pins the resolved config's key
- * order; the door (services/resolution/parse.ts) owns strict-subtree
- * enforcement and the excess-property report.
+ * order; the door owns strict-subtree enforcement (paths declared below)
+ * and the excess-property report.
  */
+
+/** Strict subtrees: undeclared keys fail the decode (zod `.strict()` parity); `*` is a segment wildcard. */
+const strictConfigPaths: string[][] = [];
+export const STRICT_CONFIG_PATHS: readonly string[][] = strictConfigPaths;
+
+const strictStruct = <const Fields extends Schema.Struct.Fields>(
+  path: string[],
+  fields: Fields,
+) => {
+  strictConfigPaths.push(path);
+  return Schema.Struct(fields);
+};
 
 const digestSchema = Schema.Struct({
   manifest: Schema.String.check(Schema.isMinLength(1)),
@@ -136,7 +148,10 @@ const sharedDepSchema = Schema.Struct({
 });
 const sharedDepMapSchema = Schema.Record(Schema.String, sharedDepSchema);
 
-const devModeSchema = Schema.Struct({ mode: Schema.Literals(["static", "full"]) });
+const devModeSchema = strictStruct(["app", "*", "dev"], {
+  mode: Schema.Literals(["static", "full"]),
+});
+strictConfigPaths.push(["plugins", "*", "dev"]);
 
 const extendsFieldSchema = Schema.Union([
   Schema.String,
@@ -182,7 +197,7 @@ const seedOwnerAdminSchema = Schema.Union([
   }),
 ]);
 
-const seedConfigSchema = Schema.Struct({
+const seedConfigSchema = strictStruct(["seed"], {
   version: Schema.Int.check(Schema.isGreaterThan(0)),
   auth: Schema.optional(Schema.Struct({ ownerAdmin: seedOwnerAdminSchema })),
   steps: Schema.optional(Schema.Array(Schema.String)),
@@ -251,7 +266,7 @@ const apiEntrySchema = Schema.Struct({
   requires: Schema.optional(Schema.Array(Schema.String)),
 });
 
-const uiSlotSchema = Schema.Struct({
+const uiSlotSchema = strictStruct(["app", "ui"], {
   name: Schema.optional(Schema.String),
   development: Schema.optional(Schema.String),
   production: Schema.optional(Schema.String),
