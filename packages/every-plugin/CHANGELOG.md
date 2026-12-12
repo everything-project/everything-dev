@@ -1,5 +1,64 @@
 # every-plugin
 
+## 3.0.0-rc.21
+
+### Minor Changes
+
+- 53cfc72: Add `every-plugin/api-plugin-manifest`: the `ApiPluginManifestSchema` for `plugin.manifest.json`, shared by the build that writes it and everything-dev, which reads it.
+- a20a44f: Static slots flip default-on (plan 069 phase 1 step 3, the #1212 follow-up): every local backend slot (api, auth, plugins) now serves the built dist + health from the thin supervisor-spawned static server, with the workspace's builders as supervisor siblings.
+
+  - **Authored opt-out**: `dev: { mode: "full" }` on `app.api` / `app.auth` / `plugins.<id>` restores the full dev serve for that slot (the mode enum grows to `static | full`; authored opt-out outranks the `BOS_DEV_STATIC` gate, which still forces static explicitly).
+  - **No-watch stacks join the flip**: under `BOS_NO_WATCH` (regression/CI) the builders run one-shot (`rspack build`, `rsbuild build` — production-shape output per #1077) and a clean exit is completion, never a restart; folder-form plugin UIs add a `ui-static:<slot>` thin server serving the built UI dist on the ui port. The churn/regression harnesses therefore exercise static delivery end to end.
+  - **Slot readiness is the server's own `/health`**: the dist lands asynchronously and the host's plugin load retries — boot no longer blocks on the first build, and a workspace whose dist is missing serves health truthfully instead of wedging readiness.
+  - **Single spawn-list source**: the descriptor map is the one minting point for builder units — `bos dev` derives the supervised package list from it, and the planner's separate builder-key stubs are gone.
+  - Fleet gates cover both shapes: the ≤26-bar gate on the death-contract fixture, plus a new authored opt-out fixture (`death-contract-static`) proving `mode: "full"` opts exactly one slot out of the default.
+
+- 0e616a0: Static slots finish plan 069 phase 1 (#1212 — the dev static-slots remainder):
+
+  - **Thin static-slot server (every-plugin):** `bin/every-plugin-static.mjs` — a dependency-free node-builtin server (no tsx, no serve-module graph, no plugin runtime) serving the built dist + health with the truthful static shapes (`status: "static"`, 501 on RPC/API paths). The rspack barrel re-exports `ensureGeneratedRspackConfig`.
+  - **Builders re-parented onto the supervisor (everything-dev):** a static slot no longer spawns its builders as serve children. The slot unit is the thin static server; the workspace's `rspack build --watch` runs as a `builder:<slot>` unit and a folder-form ui's `rsbuild dev` as a `builder-ui:<slot>` unit — supervisor siblings with spawn-alive readiness, individually restarted and reaped. Per the plan-104 fleet evidence this converts ~5 processes per backend slot into 2 and kills the serve-side half of the double-init. Gated off under `BOS_NO_WATCH` (one-shot builders would trip the restart-on-exit semantics) and host-paths mode (which owns the slot topology outright).
+  - **Authored per-slot `dev: { mode: "static" }` flag (everything-dev):** `app.api`, `app.auth`, and `plugins.<id>` entries accept `dev: { mode: "static" }` — flipping one slot without the session-wide env gate. The field is authoring-only: publish canonicalization strips it (same class as a `local:` development ref), and resolution stamps it into the runtime config in development only.
+  - **Fleet gate (framework regression suite):** `TestStaticSlotFleetGate` boots the death-contract fixture under `BOS_DEV_STATIC=*` and asserts the per-slot shape (one thin serve + one builder per backend slot — exactly 8 units on the fixture, tree under the ≤26 bar), zero serve-side initialize (no `Plugin ready:`), the truthful static health, and full teardown.
+
+### Patch Changes
+
+- c996fdc: Authored writes validate themselves (#1333, #1337): resolution now fails loud naming the key when a plugin entry authored in the active config resolves to neither a local path nor a production URL (inherited drops warn aggregated instead of vanishing); `bos plugin add` existsSync-checks local sources, re-reads and re-resolves the written entry (rolling the authored config back byte-exactly on failure), registers the plugin dir in pnpm-workspace.yaml and runs the install, renames a vendored `plugin.dev.ts` to `bos.dev.ts` with a backup, and surfaces a built `plugin.manifest.json`'s declared secret names into the authored entry, the composition delta, and commented `.env` placeholders (no manifest → one loud notice; `EmitPluginManifest` now stamps `secrets: string[]` from the definition's zod schema, names only); `bos init --overrides ui` stamps `ui: { path: "ui" }` so the copied workspace actually runs in dev.
+- 9e719d7: Close the dev loop (#1346, #1347): `bos dev` fails the boot loud when a local plugin UI workspace resolves shared singletons (react, react-dom, …) at versions the serving core UI does not embed — the gate names the package, both versions, and the fix; and browser failures (window errors, unhandled rejections, console.error) reach the dev session's log pipeline over the host's composition-events SSE stream. Dev sessions stamp `BOS_DEV_ERROR_INGEST=1` to arm the host's dev-only `POST /__bos/dev-errors` ingest and shell injection; production hosts serve neither. every-plugin gains `resolvedUiSharedVersions` and `firstUiSingletonSkew` so the dev gate compares exactly what the ui build embeds.
+- a68b19f: `./client`, `./dev-host`, `./dev-serve`, and `./dev-generation` export a `require` resolution again. They were stamped `require: false`, so any CJS-plane consumer — the deployment supervisor's `require(esm)` chain through the host remote — failed with `Package subpath './dev-generation' is not defined by "exports"`, which the regression container surfaced as the host module never loading. The `./runtime` entry already carried the leg; these four now point at their existing `.cjs` builds the same way.
+- a676885: Plugin rspack builds now parse declaration files that enter the module graph: the toolchain's own ts-loader push rides a second `builtin:swc-loader` rule for `.d.ts` without the node_modules exclude, so a deploy-shaped build (no persistent cache) whose graph resolves through a types condition no longer fails with `JavaScript parse error: Expected '{', got 'type'` on a dependency's `main.d.ts`. Workspaces that define their own ts rules keep their own semantics.
+- 1f5ac8d: Generated artifacts tell the truth (#1336): `generateCodeArtifacts` now runs an authoring pass keyed on the authored config and workspace presence instead of the resolved environment — the core ui's five bootstrap stubs (and declared plugin ui manifests) are emitted whenever their workspace exists on disk, even when the slot classifies remote (the unstamped-ui child shape, #1337), and never created for absent workspaces. `bos typecheck` no longer lies when it checks nothing: every skipped workspace carries a reason (`no authored local target` / `localPath missing on disk` / `no tsconfig.json`), a zero-checked run fails with the full list and a remediation hint, and the CLI renders skip reasons. Stub headers and the `bos types gen` report describe enforced reality.
+- a68b19f: Plugin build externals now extend the defaults instead of replacing them. A `build.config.ts` that declares its own `externals` no longer silently drops `pg` and `@electric-sql/pglite` — bundling those pulls pglite's wasm/data binaries into the rspack pipeline and fails the build (the deployments plugin hit this through the shared everything-dev/db fallback after ADR 0070). The runtime resolves both from real node_modules; overrides only ever add.
+- a39bea4: A bare remote URL now tries the bundle's `mf-manifest.json` first, then `remoteEntry.js` beside it. Before, it tried only `remoteEntry.js`, which published bundles don't serve because their entries are hashed. If neither loads, one error names both URLs and why each failed, and keeps both causes. A URL whose path names a file is used as given, query string included; before, a cache-busted `remoteEntry.js?v=…` had `/remoteEntry.js` appended inside its query.
+- fb229c8: The db surface (`everything-dev/db`) joins the core Module Federation shared
+  singletons: plugin remotes stop bundling their own db driver copy, so the
+  lazy `fd-lock` native require resolves from real files in every environment
+  instead of from a bundler-rewritten build-time path — the bundled copy was
+  why every DB-backed plugin failed at driver-open in the runtime image
+  (deploy #716, smoke boot gate). The in-process double-open registry is now
+  genuinely process-wide. ADR 0070.
+
+  The data-dir lock failures are typed and distinct: `DataDirLockHeld`
+  (contention — a live process holds the dir, holder record attached) versus
+  `DataDirLockUnavailable` (the flock provider failed to load — installation
+  or platform defect), surfaced as `DatabaseError` stage `"lock"` instead of
+  being laundered through the driver stage. `takeDataDirLock` is now an
+  Effect (`Effect<DataDirLockHandle, DataDirLockError>`); `releaseDataDirLock`
+  stays a best-effort promise for teardown paths.
+
+  The process registry never writes unlocked: a failed flock load or a lock
+  held past the bounded spin throws (`RegistryLockUnavailable` /
+  `RegistryLockHeld`) instead of warning and racing — the "flock unavailable"
+  degradation was how the musl/Alpine native-addon gap stayed invisible until
+  it broke every DB-backed plugin.
+
+  The runtime image base is glibc (`node:24-bookworm-slim`, digest-pinned
+  through the mirror): the native prebuild ecosystem ships no musl variant, so
+  Alpine silently degraded every non-optional native addon in the image.
+  ADR 0069.
+
+- 126a92a: dev: SSR waits correspond to builds — the session computes its SSR intent per source (a parent SSR pin now turns on local plugin ui node builds even when the core ui is remote; `--no-ssr` opts every source out), the planner stamps the answer onto local ui slots, and the host compose waits for a source's SSR container only when a build was requested — a remote-core-ui child with a local folder-form plugin ui boots instead of hanging for 120s (#1345, #1350)
+- 363dcf8: `build.config.ts` externals accept RegExp entries alongside strings, matching the shapes rspack itself accepts. The upload service uses this to keep the `everything-dev/*` scope (including the `everything-dev/db` shared singleton's fallback loader) as a runtime require instead of a build-time fallback resolution that needs `everything-dev`'s dist built first — the same treatment the core ui and host builds already give the scope (ADR 0070).
+
 ## 3.0.0-rc.20
 
 ### Minor Changes
