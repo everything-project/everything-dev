@@ -12,7 +12,7 @@ description: >
 metadata:
   type: core
   library: better-near-auth
-  library_version: "2.0.0-rc.10"
+  library_version: "2.0.0-rc.11"
 sources:
   - "elliotBraem/better-near-auth:src/client.ts"
   - "elliotBraem/better-near-auth:src/types.ts"
