@@ -20,15 +20,7 @@ const JsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
 );
 export const JsonObjectSchema = z.record(z.string(), JsonValueSchema);
 
-const ExtendsSchema = z.union([
-  z.string(),
-  z.object({
-    development: z.string().optional(),
-    production: z.string().optional(),
-    staging: z.string().optional(),
-  }),
-]);
-export type Extends = z.infer<typeof ExtendsSchema>;
+export type Extends = DeepMutable<(typeof extendsFieldSchema)["Type"]>;
 export type ExtendsConfig = Extract<Extends, Record<string, string | undefined>>;
 
 export const SourceModeSchema = z.enum(["local", "remote"]);
@@ -430,14 +422,9 @@ const ClientCompositionInfoSchema = z.object({
 });
 export type ClientCompositionInfo = z.infer<typeof ClientCompositionInfoSchema>;
 
-const BosStagingSchema = z.object({
-  domain: z.string(),
-  account: z.string().optional(),
-});
-type BosStaging = z.infer<typeof BosStagingSchema>;
+type BosStaging = DeepMutable<(typeof stagingSchema)["Type"]>;
 
-const BosConfigInputAppEntrySchema = z.record(z.string(), z.unknown());
-type BosConfigInputAppEntry = z.infer<typeof BosConfigInputAppEntrySchema>;
+type BosConfigInputAppEntry = Record<string, unknown>;
 
 export interface BosConfigInputDecoded {
   readonly extends?:
@@ -599,24 +586,13 @@ export interface BosConfigInput {
   starter?: ParentStarterConfig | StarterLevel;
 }
 
-const RailwayCiSchema = z.object({
-  service: z.string(),
-});
-
-const CiConfigSchema = z.object({
-  railway: RailwayCiSchema.optional(),
-});
-type CiConfig = z.infer<typeof CiConfigSchema>;
+type CiConfig = DeepMutable<(typeof ciConfigSchema)["Type"]>;
 
 /** Where this runtime's built bundles are served from (`origin`) and uploaded
  * to (`upload` — the bundle-write control plane, ADR 0027). Inherited via
  * extends; the env vars (`BOS_BUNDLE_CDN_ORIGIN` / `BOS_STORAGE_ORIGIN`) are
  * the overrides. */
-const CdnConfigSchema = z.object({
-  origin: z.string().optional(),
-  upload: z.string().optional(),
-});
-type CdnConfig = z.infer<typeof CdnConfigSchema>;
+type CdnConfig = DeepMutable<(typeof cdnConfigSchema)["Type"]>;
 
 /**
  * The `seed.auth.ownerAdmin` identity (#865): `true` derives the NEAR account

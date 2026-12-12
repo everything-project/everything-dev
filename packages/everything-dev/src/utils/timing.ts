@@ -1,3 +1,12 @@
+import * as z from "zod";
+
+export const PhaseTimingSchema = z.object({
+  name: z.string(),
+  durationMs: z.number(),
+});
+
+export type PhaseTiming = z.infer<typeof PhaseTimingSchema>;
+
 export function formatDuration(durationMs: number): string {
   if (durationMs < 1000) {
     return `${durationMs}ms`;
@@ -42,11 +51,6 @@ export function phaseSpinner(startLabel: string): PhaseSpinner {
       if (message) console.log(message);
     },
   };
-}
-
-export interface PhaseTiming {
-  name: string;
-  durationMs: number;
 }
 
 const PHASE_LABELS: Record<string, string> = {
