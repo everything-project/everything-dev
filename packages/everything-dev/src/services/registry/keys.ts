@@ -20,9 +20,9 @@ import { Schema } from "effect";
 
 export type CompositionRef = (typeof CompositionRefSchema)["Type"];
 
-const CompositionRefSchema = Schema.String.check(Schema.isPattern(/^bos:\/\/[^/]+\/[^/]+$/)).pipe(
-  Schema.brand("CompositionRef"),
-);
+export const CompositionRefSchema = Schema.String.check(
+  Schema.isPattern(/^bos:\/\/[^/]+\/[^/]+$/),
+).pipe(Schema.brand("CompositionRef"));
 
 export const MANIFEST_TAG_REL_KEY = "manifest.json";
 
