@@ -14,7 +14,7 @@ export function walkIssues(
     walkIssues(issue.issue, [...prefix, ...issue.path], leaves);
     return;
   }
-  if ("issues" in issue && Array.isArray(issue.issues)) {
+  if ("issues" in issue && Array.isArray(issue.issues) && issue.issues.length > 0) {
     for (const child of issue.issues) walkIssues(child, prefix, leaves);
     return;
   }
@@ -62,13 +62,9 @@ export function leafIssue(leaf: IssueLeaf): { path: string; message: string } {
   return { path: leaf.path.map(String).join("."), message: formatIssue(leaf.issue) };
 }
 
-export interface StrictPartition<T> {
-  ok: boolean;
-  value: T;
-  strictLeaves: IssueLeaf[];
-  unknownLeaves: IssueLeaf[];
-  error: Schema.SchemaError | undefined;
-}
+export type StrictPartition<T> =
+  | { ok: true; value: T; strictLeaves: IssueLeaf[]; unknownLeaves: IssueLeaf[] }
+  | { ok: false; error: Schema.SchemaError };
 
 export function strictPartition<T>(
   decode: (value: unknown) => Result.Result<T, Schema.SchemaError>,
@@ -84,15 +80,8 @@ export function strictPartition<T>(
         value: typed,
         strictLeaves: unknownLeaves.filter((leaf) => underStrictPath(leaf.path, strictPaths)),
         unknownLeaves,
-        error: undefined,
       };
     },
-    onFailure: (error) => ({
-      ok: false,
-      value: value as T,
-      strictLeaves: [],
-      unknownLeaves: [],
-      error,
-    }),
+    onFailure: (error) => ({ ok: false, error }),
   });
 }

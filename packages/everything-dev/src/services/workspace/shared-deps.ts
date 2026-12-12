@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { Result, Schema } from "effect";
 import { loadAppDescriptorConfig, RESOLVED_CONFIG_FILENAME } from "../../config";
-import { type SharedDepConfig, SharedDepMapSchema } from "../../types";
+import { type SharedDepConfig, SharedDepPairSchema } from "../../types";
 import {
   type BosEnv,
   isPlainObject,
@@ -102,8 +103,8 @@ function getSharedDepsMap(
   source: string,
 ): Record<string, SharedDepConfig> | undefined {
   if (value === undefined) return undefined;
-  const parsed = SharedDepMapSchema.safeParse(value);
-  if (!parsed.success) {
+  const parsed = Schema.decodeUnknownResult(SharedDepPairSchema)(value);
+  if (Result.isFailure(parsed)) {
     throw new Error(`Invalid shared dependency map at ${source}`);
   }
   return value as Record<string, SharedDepConfig>;
