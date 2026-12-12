@@ -12,58 +12,62 @@
  */
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { z } from "zod";
-import { type BosConfig, RemoteDigestSchema } from "../../types";
+import { Schema } from "effect";
+import {
+  type BosConfig,
+  BosConfigSchema,
+  type DeepMutable,
+  RemoteDigestPairSchema,
+} from "../../types";
 import { pointerDigest } from "../registry/digest";
-import { parseCompositionRef } from "../registry/keys";
+import { CompositionRefSchema, compositionRefOf, parseCompositionRef } from "../registry/keys";
 import { walkRemotes } from "../remotes";
-import { bosConfigZodView } from "../resolution/parse";
 
 /** The immutable descriptor a pinned remote composes — the release manifest's
  * `remotes:` entry shape (ADR 0040), reused verbatim: one vocabulary for the
- * same bytes. The manifest/integrity pair is the config's `RemoteDigestSchema`,
+ * same bytes. The manifest/integrity pair is the config's Effect digest pair,
  * not a second copy of it. */
-export const PinnedRemoteDescriptorSchema = z.object({
-  base: z.string().min(1),
-  digest: RemoteDigestSchema,
+export const PinnedRemoteDescriptorSchema = Schema.Struct({
+  base: Schema.String.check(Schema.isMinLength(1)),
+  digest: RemoteDigestPairSchema,
 });
-export type PinnedRemoteDescriptor = z.infer<typeof PinnedRemoteDescriptorSchema>;
+export type PinnedRemoteDescriptor = (typeof PinnedRemoteDescriptorSchema)["Type"];
 
-export const BootSnapshotSchema = z
-  .object({
-    schemaVersion: z.literal(2),
-    kind: z.literal("everything-dev/boot-snapshot"),
-    compositionRef: z.string().regex(/^bos:\/\/[^/]+\/[^/]+$/),
-    /** The manifest tag `{version, digest}` that authorized the generation —
-     * null when the generation came from a registry config resolution that
-     * read no release tag. Authorization facts come from the tag + version
-     * record chain (ADR 0040). */
-    manifestTag: z.object({ version: z.string().min(1), digest: z.string().min(1) }).nullable(),
-    /** Hash over every remote coordinate of the stored config
-     * (`pointerDigest`). The loader recomputes it from `config` and
-     * refuses a mismatch — the file's own integrity check, independent of the
-     * registry. */
-    pointerDigest: z.string().regex(/^[0-9a-f]{16}$/),
-    /** The resolved published config the generation served: decoded through
-     * the parse door, runtime re-derived deterministically. */
-    config: bosConfigZodView,
-    /** Per-remote digest map mirrored from the config at write time (dotted
-     * config path → descriptor), for verification and tooling. */
-    remotes: z.record(z.string(), PinnedRemoteDescriptorSchema),
-    /** The registry deploy record (`deploys/<ts>.json` key) naming the publish
-     * that produced the generation. */
-    deployRecordKey: z.string().nullable(),
-    /** The composition lockfile's content digest (ADR 0042) — the
-     * control-plane staging stamp (ADR 0043): the identity that ties this
-     * approved generation to the deployment record that named it. */
-    lockfileDigest: z
-      .string()
-      .regex(/^[0-9a-f]{64}$/)
-      .optional(),
-    writtenAt: z.string().min(1),
-  })
-  .strict();
-export type BootSnapshot = z.infer<typeof BootSnapshotSchema>;
+export const BootSnapshotSchema = Schema.Struct({
+  schemaVersion: Schema.Literal(2),
+  kind: Schema.Literal("everything-dev/boot-snapshot"),
+  compositionRef: CompositionRefSchema,
+  /** The manifest tag `{version, digest}` that authorized the generation —
+   * null when the generation came from a registry config resolution that
+   * read no release tag. Authorization facts come from the tag + version
+   * record chain (ADR 0040). */
+  manifestTag: Schema.NullOr(
+    Schema.Struct({
+      version: Schema.String.check(Schema.isMinLength(1)),
+      digest: Schema.String.check(Schema.isMinLength(1)),
+    }),
+  ),
+  /** Hash over every remote coordinate of the stored config
+   * (`pointerDigest`). The loader recomputes it from `config` and
+   * refuses a mismatch — the file's own integrity check, independent of the
+   * registry. */
+  pointerDigest: Schema.String.check(Schema.isPattern(/^[0-9a-f]{16}$/)),
+  /** The resolved published config the generation served: decoded through
+   * the parse door's schema, runtime re-derived deterministically. */
+  config: BosConfigSchema,
+  /** Per-remote digest map mirrored from the config at write time (dotted
+   * config path → descriptor), for verification and tooling. */
+  remotes: Schema.Record(Schema.String, PinnedRemoteDescriptorSchema),
+  /** The registry deploy record (`deploys/<ts>.json` key) naming the publish
+   * that produced the generation. */
+  deployRecordKey: Schema.NullOr(Schema.String),
+  /** The composition lockfile's content digest (ADR 0042) — the
+   * control-plane staging stamp (ADR 0043): the identity that ties this
+   * approved generation to the deployment record that named it. */
+  lockfileDigest: Schema.optional(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))),
+  writtenAt: Schema.String.check(Schema.isMinLength(1)),
+});
+export type BootSnapshot = DeepMutable<(typeof BootSnapshotSchema)["Type"]>;
 
 function snapshotRoot(input?: { dir?: string }): string {
   return path.resolve(
@@ -93,6 +97,11 @@ function pinnedRemotesOf(config: BosConfig): Record<string, PinnedRemoteDescript
   return remotes;
 }
 
+const decodeSnapshot = (input: unknown): BootSnapshot =>
+  Schema.decodeUnknownSync(BootSnapshotSchema, { onExcessProperty: "error" })(
+    input,
+  ) as BootSnapshot;
+
 export function bootSnapshotOf(input: {
   account: string;
   gateway: string;
@@ -102,10 +111,10 @@ export function bootSnapshotOf(input: {
   lockfileDigest?: string;
   writtenAt?: string;
 }): BootSnapshot {
-  return BootSnapshotSchema.parse({
+  return decodeSnapshot({
     schemaVersion: 2,
     kind: "everything-dev/boot-snapshot",
-    compositionRef: `bos://${input.account}/${input.gateway}`,
+    compositionRef: compositionRefOf({ accountId: input.account, gatewayId: input.gateway }),
     manifestTag: input.manifestTag ?? null,
     pointerDigest: pointerDigest(input.config),
     config: input.config,
@@ -163,7 +172,7 @@ function serializeBootSnapshot(snapshot: BootSnapshot): string {
 }
 
 export function parseBootSnapshot(bytes: string): BootSnapshot {
-  return BootSnapshotSchema.parse(JSON.parse(bytes));
+  return decodeSnapshot(JSON.parse(bytes));
 }
 
 /** Atomic persist (temp + rename) — a reader never observes a partial write.

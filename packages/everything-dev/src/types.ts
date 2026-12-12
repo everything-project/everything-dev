@@ -106,16 +106,19 @@ const digestSchema = Schema.Struct({
   manifest: Schema.String.check(Schema.isMinLength(1)),
   integrity: Schema.String.check(Schema.isMinLength(1)),
 });
+export const RemoteDigestPairSchema = digestSchema;
 
 /** Effect types decoded values readonly; the values are plain mutable JS —
  * consumers compile against the mutable shapes. */
-type DeepMutable<T> = T extends (...args: never) => unknown
+export type DeepMutable<T> = T extends string | number | boolean | bigint | symbol
   ? T
-  : T extends readonly (infer item)[]
-    ? DeepMutable<item>[]
-    : T extends object
-      ? { -readonly [K in keyof T]: DeepMutable<T[K]> }
-      : T;
+  : T extends (...args: never) => unknown
+    ? T
+    : T extends readonly (infer item)[]
+      ? DeepMutable<item>[]
+      : T extends object
+        ? { -readonly [K in keyof T]: DeepMutable<T[K]> }
+        : T;
 
 type JsonDecoded =
   | string
