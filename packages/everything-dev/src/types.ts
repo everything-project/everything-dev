@@ -26,8 +26,7 @@ export type ExtendsConfig = Extract<Extends, Record<string, string | undefined>>
 export const SourceModeSchema = z.enum(["local", "remote"]);
 export type SourceMode = z.infer<typeof SourceModeSchema>;
 
-export const DevModeConfigSchema = z.object({ mode: z.enum(["static", "full"]) }).strict();
-export type DevModeConfig = z.infer<typeof DevModeConfigSchema>;
+export type DevModeConfig = DeepMutable<(typeof devModeSchema)["Type"]>;
 
 const SharedConfigSchema = z.object({
   version: z.string(),
@@ -50,11 +49,7 @@ export const SharedDepMapSchema = z.record(z.string(), SharedConfigSchema);
  * `digest` uses its top-level `integrity` as a direct entry SRI (fixed-name
  * remotes only).
  */
-export const RemoteDigestSchema = z.object({
-  manifest: z.string().min(1),
-  integrity: z.string().min(1),
-});
-export type RemoteDigest = z.infer<typeof RemoteDigestSchema>;
+export type RemoteDigest = DeepMutable<(typeof digestSchema)["Type"]>;
 
 /**
  * The authored/resolved config surface as Effect Schema (#1475): one
@@ -273,6 +268,8 @@ export const HostConfigSchema = Schema.Struct({
 /** Plugin keys interpolate into shells and generated code — this pattern is
  * the SEC-01/07 chokepoint, enforced at the parse door. */
 export const PluginKeyPattern = /^[a-zA-Z0-9._-]+$/;
+export const PLUGIN_KEY_MESSAGE =
+  "plugin key must match [a-zA-Z0-9._-] — keys from remote/extended configs are interpolated into shells and generated code";
 
 const pluginKeySchema = Schema.String.check(Schema.isPattern(PluginKeyPattern));
 
@@ -510,110 +507,59 @@ type BosStaging = DeepMutable<(typeof stagingSchema)["Type"]>;
 
 type BosConfigInputAppEntry = Record<string, unknown>;
 
-export interface BosConfigInputDecoded {
-  readonly extends?:
-    | string
-    | {
-        readonly development?: string;
-        readonly production?: string;
-        readonly staging?: string;
-      }
-    | null;
-  readonly account?: string | null;
-  readonly domain?: string | null;
-  readonly repository?: string | null;
-  readonly status?: "active" | "suspended" | "pending_deletion" | null;
-  readonly testnet?: string | null;
-  readonly staging?: { readonly domain: string; readonly account?: string } | null;
-  readonly template?: string | null;
-  readonly gateway?: {
-    readonly development?: string;
-    readonly production?: string;
-    readonly account?: string;
-  } | null;
-  readonly development?: string | null;
-  readonly production?: string | null;
-  readonly integrity?: string | null;
-  readonly name?: string | null;
-  readonly version?: string | null;
-  readonly proxy?: string | null;
-  readonly variables?: { readonly [key: string]: JsonDecoded } | null;
-  readonly secrets?: readonly string[] | null;
-  readonly routes?: readonly string[] | null;
-  readonly app?: { readonly [key: string]: unknown } | null;
-  readonly plugins?: { readonly [key: string]: unknown } | null;
-  readonly publish?: {
-    readonly auth?: "session" | "key" | "custody";
-    readonly verification?: { readonly publicKey: string } | "off";
-  } | null;
-  readonly release?: string | null;
-  readonly seed?: {
-    readonly version: number;
-    readonly auth?: {
-      readonly ownerAdmin: true | { readonly nearAccount?: string; readonly email?: string };
-    };
-    readonly steps?: readonly string[];
-  } | null;
-  readonly ci?: { readonly railway?: { readonly service: string } } | null;
-  readonly cdn?: { readonly origin?: string; readonly upload?: string } | null;
-}
-
 const nullOr = <S extends Schema.Constraint>(schema: S) => Schema.optional(Schema.NullOr(schema));
 
-export const BosConfigInputSchema: Schema.Codec<BosConfigInputDecoded> = Schema.suspend(
-  (): Schema.Codec<BosConfigInputDecoded> =>
+export const BosConfigInputSchema = Schema.Struct({
+  extends: nullOr(extendsFieldSchema),
+  account: nullOr(Schema.String),
+  domain: nullOr(Schema.String),
+  repository: nullOr(Schema.String),
+  status: nullOr(Schema.Literals(["active", "suspended", "pending_deletion"])),
+  testnet: nullOr(Schema.String),
+  staging: nullOr(stagingSchema),
+  template: nullOr(Schema.String),
+  gateway: nullOr(
     Schema.Struct({
-      extends: nullOr(extendsFieldSchema),
-      account: nullOr(Schema.String),
-      domain: nullOr(Schema.String),
-      repository: nullOr(Schema.String),
-      status: nullOr(Schema.Literals(["active", "suspended", "pending_deletion"])),
-      testnet: nullOr(Schema.String),
-      staging: nullOr(stagingSchema),
-      template: nullOr(Schema.String),
-      gateway: nullOr(
-        Schema.Struct({
-          development: Schema.optional(Schema.String),
-          production: Schema.optional(Schema.String),
-          account: Schema.optional(Schema.String),
-        }),
-      ),
-      development: nullOr(Schema.String),
-      production: nullOr(Schema.String),
-      integrity: nullOr(Schema.String),
-      name: nullOr(Schema.String),
-      version: nullOr(Schema.String),
-      proxy: nullOr(Schema.String),
-      variables: nullOr(jsonRecordSchema),
-      secrets: nullOr(Schema.Array(Schema.String)),
-      routes: nullOr(Schema.Array(Schema.String)),
-      app: nullOr(Schema.Record(Schema.String, Schema.Unknown)),
-      /** Plugin entry values stay unknown-shaped here: they are
-       * BosPluginRef-shaped soup the merge carries and the door validates on
-       * the resolved shape. */
-      plugins: nullOr(Schema.Record(Schema.String, Schema.Unknown)),
-      publish: nullOr(
-        Schema.Struct({
-          auth: Schema.optional(Schema.Literals(["session", "key", "custody"])),
-          /** Manifest attribution key record (ADR 0056) — mirrors
-           * PublishConfigSchema.verification; the chain walker reads it from
-           * the config it walks (authored or published — publish survives
-           * canonicalization because children inherit it). */
-          verification: Schema.optional(
-            Schema.Union([
-              Schema.Struct({ publicKey: Schema.String.check(Schema.isMinLength(1)) }),
-              Schema.Literal("off"),
-            ]),
-          ),
-        }),
-      ),
-      /** The authored release (ADR 0034) and seed declaration (#865). */
-      release: nullOr(Schema.String),
-      seed: nullOr(seedConfigSchema),
-      ci: nullOr(ciConfigSchema),
-      cdn: nullOr(cdnConfigSchema),
+      development: Schema.optional(Schema.String),
+      production: Schema.optional(Schema.String),
+      account: Schema.optional(Schema.String),
     }),
-);
+  ),
+  development: nullOr(Schema.String),
+  production: nullOr(Schema.String),
+  integrity: nullOr(Schema.String),
+  name: nullOr(Schema.String),
+  version: nullOr(Schema.String),
+  proxy: nullOr(Schema.String),
+  variables: nullOr(jsonRecordSchema),
+  secrets: nullOr(Schema.Array(Schema.String)),
+  routes: nullOr(Schema.Array(Schema.String)),
+  app: nullOr(Schema.Record(Schema.String, Schema.Unknown)),
+  /** Plugin entry values stay unknown-shaped here: they are
+   * BosPluginRef-shaped soup the merge carries and the door validates on
+   * the resolved shape. */
+  plugins: nullOr(Schema.Record(Schema.String, Schema.Unknown)),
+  publish: nullOr(
+    Schema.Struct({
+      auth: Schema.optional(Schema.Literals(["session", "key", "custody"])),
+      /** Manifest attribution key record (ADR 0056) — mirrors
+       * PublishConfigSchema.verification; the chain walker reads it from
+       * the config it walks (authored or published — publish survives
+       * canonicalization because children inherit it). */
+      verification: Schema.optional(
+        Schema.Union([
+          Schema.Struct({ publicKey: Schema.String.check(Schema.isMinLength(1)) }),
+          Schema.Literal("off"),
+        ]),
+      ),
+    }),
+  ),
+  /** The authored release (ADR 0034) and seed declaration (#865). */
+  release: nullOr(Schema.String),
+  seed: nullOr(seedConfigSchema),
+  ci: nullOr(ciConfigSchema),
+  cdn: nullOr(cdnConfigSchema),
+});
 
 export type StarterLevel = "simple" | "advanced";
 
@@ -683,16 +629,7 @@ type CdnConfig = DeepMutable<(typeof cdnConfigSchema)["Type"]>;
  * from the app's top-level `account`; an object names it explicitly (NEAR
  * account and/or email).
  */
-const SeedOwnerAdminSchema = z.union([
-  z.literal(true),
-  z
-    .object({
-      nearAccount: z.string().optional(),
-      email: z.string().optional(),
-    })
-    .strict(),
-]);
-export type SeedOwnerAdmin = z.infer<typeof SeedOwnerAdminSchema>;
+export type SeedOwnerAdmin = DeepMutable<(typeof seedOwnerAdminSchema)["Type"]>;
 
 /**
  * The authored seed declaration (#865). `steps` are workspace-relative script
@@ -701,19 +638,7 @@ export type SeedOwnerAdmin = z.infer<typeof SeedOwnerAdminSchema>;
  * automatically before services spawn. Production: never implicit — `bos seed`
  * runs it with explicit, env-provided owner credentials.
  */
-export const SeedConfigSchema = z
-  .object({
-    version: z.number().int().positive(),
-    auth: z
-      .object({
-        ownerAdmin: SeedOwnerAdminSchema,
-      })
-      .strict()
-      .optional(),
-    steps: z.array(z.string()).optional(),
-  })
-  .strict();
-export type SeedConfig = z.infer<typeof SeedConfigSchema>;
+export type SeedConfig = DeepMutable<(typeof seedConfigSchema)["Type"]>;
 
 export const BosConfigSchema = Schema.Struct({
   account: Schema.String,

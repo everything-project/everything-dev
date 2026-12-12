@@ -284,6 +284,48 @@ const corpus: CorpusCase[] = [
     files: { [LEAF_REF]: JSON.stringify(unknownPluginKeysLeaf) },
     path: LEAF_REF,
   },
+  {
+    name: "upgrade-audit conformant fixture (bos:// parent stubbed)",
+    files: {
+      [LEAF_REF]: readFileSync(
+        "src/services/scaffold/upgrade-audit/fixtures/conformant/bos.config.json",
+        "utf-8",
+      ),
+    },
+    remote: {
+      "bos://dev.everything.near/everything.dev": {
+        account: "dev.everything.near",
+        domain: "everything.dev",
+        app: {
+          host: { development: "local:host", production: "https://everything.dev/host" },
+          ui: { development: "local:ui", production: "https://everything.dev/ui" },
+          api: { development: "local:api", production: "https://everything.dev/api" },
+        },
+      },
+    },
+    path: LEAF_REF,
+  },
+  {
+    name: "upgrade-audit nonconformant fixture (unknown root key strips, report surfaces it)",
+    files: {
+      [LEAF_REF]: readFileSync(
+        "src/services/scaffold/upgrade-audit/fixtures/nonconformant/bos.config.json",
+        "utf-8",
+      ),
+    },
+    remote: {
+      "bos://dev.everything.near/everything.dev": {
+        account: "dev.everything.near",
+        domain: "everything.dev",
+        app: {
+          host: { development: "local:host", production: "https://everything.dev/host" },
+          ui: { development: "local:ui", production: "https://everything.dev/ui" },
+          api: { development: "local:api", production: "https://everything.dev/api" },
+        },
+      },
+    },
+    path: LEAF_REF,
+  },
 ];
 
 const openCase = (case_: CorpusCase) =>

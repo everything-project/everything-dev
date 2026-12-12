@@ -1535,10 +1535,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "BosConfigInput",
   },
   {
-    "kind": "interface",
-    "name": "BosConfigInputDecoded",
-  },
-  {
     "kind": "const",
     "name": "BosConfigInputSchema",
   },
@@ -1577,10 +1573,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "type",
     "name": "DevModeConfig",
-  },
-  {
-    "kind": "const",
-    "name": "DevModeConfigSchema",
   },
   {
     "kind": "const",
@@ -1627,6 +1619,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "ParentStarterConfig",
   },
   {
+    "kind": "const",
+    "name": "PLUGIN_KEY_MESSAGE",
+  },
+  {
     "kind": "type",
     "name": "PluginEntryValue",
   },
@@ -1645,10 +1641,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "const",
     "name": "RemoteDigestPairSchema",
-  },
-  {
-    "kind": "const",
-    "name": "RemoteDigestSchema",
   },
   {
     "kind": "type",
@@ -1677,10 +1669,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "type",
     "name": "SeedConfig",
-  },
-  {
-    "kind": "const",
-    "name": "SeedConfigSchema",
   },
   {
     "kind": "type",

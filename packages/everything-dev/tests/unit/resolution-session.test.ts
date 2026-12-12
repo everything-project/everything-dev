@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CircularExtendsError, ConfigLoadError, DevOverlayError } from "../../src/config";
+import {
+  CircularExtendsError,
+  ConfigDecodeError,
+  ConfigLoadError,
+  DevOverlayError,
+} from "../../src/config";
 import {
   openResolution,
   type ResolutionIo,
@@ -218,6 +223,27 @@ describe("openResolution", () => {
       "/chain/b/chain-b.json",
       "/chain/a/chain-a.json",
     ]);
+  });
+
+  it("a broken parent node fails naming the node and the dotted path", async () => {
+    const files = {
+      "/chain/child.json": JSON.stringify({
+        extends: "/chain/parent.json",
+        account: "child.near",
+      }),
+      "/chain/parent.json": JSON.stringify({
+        account: 5,
+        app: { host: { development: "local:host" } },
+      }),
+    };
+
+    const error = await openedOrError(
+      openResolution({ path: "/chain/child.json" }, memoryIo(files, {})),
+    );
+
+    expect(error).toBeInstanceOf(ConfigDecodeError);
+    expect((error as ConfigDecodeError).message).toContain("/chain/parent.json");
+    expect((error as ConfigDecodeError).message).toContain("account");
   });
 
   it("throws ConfigLoadError for a missing local config file", async () => {
