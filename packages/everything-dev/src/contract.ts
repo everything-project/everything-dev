@@ -6,11 +6,9 @@ import { isValidImageDigest } from "./services/deploy/image";
 import type { DevSessionData, StartSummary } from "./services/dev/session";
 import { bosConfigInputZodView, bosConfigZodView } from "./services/resolution/parse";
 import { SourceModeSchema, StarterLevelSchema } from "./types";
+import { PhaseTimingSchema } from "./utils/timing";
 
-export const PhaseTimingSchema = z.object({
-  name: z.string(),
-  durationMs: z.number(),
-});
+export { PhaseTimingSchema };
 
 export const DevOptionsSchema = z.object({
   host: SourceModeSchema.default("local"),

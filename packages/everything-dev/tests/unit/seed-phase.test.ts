@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { configInputToDescriptor, toConfigInput } from "../../src/descriptor/resolve";
-import { AppDescriptorSchema } from "../../src/descriptor/schema";
+import { decodeAppDescriptor } from "../../src/descriptor/schema";
 import { mergeBosConfigWithExtends, stripSeedConfig } from "../../src/services/resolution/merge";
 import { decodeBosConfig } from "../../src/services/resolution/parse";
 import {
@@ -38,21 +38,21 @@ const seedBlock = {
 
 describe("seed config surface", () => {
   it("the authored descriptor parses a seed block (strict schema)", () => {
-    const descriptor = AppDescriptorSchema.parse({
+    const descriptor = decodeAppDescriptor({
       name: "child.app",
       seed: seedBlock,
     });
     expect(descriptor.seed).toEqual(seedBlock);
     expect(() =>
-      AppDescriptorSchema.parse({ name: "child.app", seed: { version: 1, unknown: true } }),
+      decodeAppDescriptor({ name: "child.app", seed: { version: 1, unknown: true } }),
     ).toThrow();
     expect(() =>
-      AppDescriptorSchema.parse({ name: "child.app", seed: { version: 0, steps: [] } }),
+      decodeAppDescriptor({ name: "child.app", seed: { version: 0, steps: [] } }),
     ).toThrow();
   });
 
   it("descriptor → config input → descriptor round-trips the seed block", () => {
-    const descriptor = AppDescriptorSchema.parse({ name: "child.app", seed: seedBlock });
+    const descriptor = decodeAppDescriptor({ name: "child.app", seed: seedBlock });
     const input = toConfigInput(descriptor);
     expect(input.seed).toEqual(seedBlock);
     const back = configInputToDescriptor(input);
