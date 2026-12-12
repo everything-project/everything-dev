@@ -19,6 +19,7 @@ import {
 } from "./load";
 import type { BosEnv } from "./merge";
 import { mergeBosConfigWithExtends, resolveExtendsRef } from "./merge";
+import { assertBosConfigInput } from "./parse";
 
 export interface ResolutionIo {
   fetchBosConfig?: (bosUrl: string, registry?: string) => Promise<unknown>;
@@ -94,14 +95,16 @@ export async function loadNodeConfig(
   registry?: string,
 ): Promise<BosConfigInput> {
   if (ref.startsWith("bos://")) {
-    return (await io.fetchBosConfig(ref, registry)) as BosConfigInput;
+    return validateNode(ref, (await io.fetchBosConfig(ref, registry)) as BosConfigInput);
   }
 
   const resolvedPath = isAbsolute(ref) ? ref : resolve(baseDir, ref);
   if (isAppDescriptorPath(resolvedPath)) {
-    return io.importModule === defaultImportModule
-      ? loadAppDescriptorConfig(resolvedPath)
-      : parseAppDescriptorModule(await io.importModule(resolvedPath), resolvedPath);
+    const descriptor =
+      io.importModule === defaultImportModule
+        ? await loadAppDescriptorConfig(resolvedPath)
+        : parseAppDescriptorModule(await io.importModule(resolvedPath), resolvedPath);
+    return validateNode(resolvedPath, descriptor);
   }
 
   const content = await io.readFileOrNull(resolvedPath);
@@ -117,7 +120,12 @@ export async function loadNodeConfig(
       message: LEGACY_JSON_CONFIG_MESSAGE,
     });
   }
-  return JSON.parse(content) as BosConfigInput;
+  return validateNode(resolvedPath, JSON.parse(content) as BosConfigInput);
+}
+
+function validateNode(source: string, config: BosConfigInput): BosConfigInput {
+  assertBosConfigInput(config, source);
+  return config;
 }
 
 export async function walkExtends(
