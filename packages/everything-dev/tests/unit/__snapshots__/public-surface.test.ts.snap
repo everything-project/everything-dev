@@ -1579,6 +1579,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "DevModeConfigSchema",
   },
   {
+    "kind": "const",
+    "name": "DevModePairSchema",
+  },
+  {
     "kind": "type",
     "name": "Extends",
   },
@@ -1605,6 +1609,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "const",
     "name": "JsonObjectSchema",
+  },
+  {
+    "kind": "const",
+    "name": "JsonPairSchema",
   },
   {
     "kind": "type",
@@ -1667,6 +1675,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "SeedOwnerAdmin",
   },
   {
+    "kind": "const",
+    "name": "SeedPairSchema",
+  },
+  {
     "kind": "type",
     "name": "SharedConfig",
   },
@@ -1677,6 +1689,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "const",
     "name": "SharedDepMapSchema",
+  },
+  {
+    "kind": "const",
+    "name": "SharedDepPairSchema",
   },
   {
     "kind": "type",

@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import type {
   ApiInput,
   ApiRef,
@@ -10,28 +11,28 @@ import type {
 } from "./schema";
 import {
   ApiRefSchema,
-  AppDescriptorSchema,
+  decodeAppDescriptor,
   PluginAttachmentRefSchema,
   UiRefSchema,
 } from "./schema";
 
 /**
- * The authored App — returns a pure, Zod-validated, serializable descriptor.
+ * The authored App — returns a pure, validated, serializable descriptor.
  * Constructors never execute app code (the descriptor IS the deployment plan);
  * resolution and deployment consume it as data.
  */
 export function App(input: AppInput): AppDescriptor {
-  return AppDescriptorSchema.parse(input);
+  return decodeAppDescriptor(input);
 }
 
 /** The app.api slot. */
 export function API(input: ApiInput): ApiRef {
-  return ApiRefSchema.parse(input);
+  return Schema.decodeUnknownSync(ApiRefSchema, { onExcessProperty: "error" })(input) as ApiRef;
 }
 
 /** The app.ui slot. */
 export function UI(input: UiInput): UiRef {
-  return UiRefSchema.parse(input);
+  return Schema.decodeUnknownSync(UiRefSchema, { onExcessProperty: "error" })(input) as UiRef;
 }
 
 /**
@@ -48,8 +49,18 @@ export function Plugin<K extends string>(
   extends: (ref: string, extra?: Omit<AttachmentInput, "extends">) => PluginAttachmentRef;
 } {
   return {
-    path: (dir, extra) => PluginAttachmentRefSchema.parse({ name, ...extra, path: dir }),
-    extends: (ref, extra) => PluginAttachmentRefSchema.parse({ name, ...extra, extends: ref }),
+    path: (dir, extra) =>
+      Schema.decodeUnknownSync(PluginAttachmentRefSchema)({
+        name,
+        ...extra,
+        path: dir,
+      }) as PluginAttachmentRef,
+    extends: (ref, extra) =>
+      Schema.decodeUnknownSync(PluginAttachmentRefSchema)({
+        name,
+        ...extra,
+        extends: ref,
+      }) as PluginAttachmentRef,
   };
 }
 export { applyDevOverlay } from "./resolve";
