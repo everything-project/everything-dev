@@ -7,7 +7,7 @@ import type {
   PipelineFields,
   PluginAttachmentRef,
 } from "./schema";
-import { AppDescriptorSchema } from "./schema";
+import { decodeAppDescriptor } from "./schema";
 
 /**
  * Pipeline-owned fields per app entry, keyed by app name. Authored
@@ -205,7 +205,7 @@ export function resolveApp(
   if (seen.has(name)) throw new Error(`Circular extends detected: ${name}`);
   const raw = registry[name];
   if (!raw) throw new Error(`App "${name}" not found in registry`);
-  const descriptor = AppDescriptorSchema.parse(raw);
+  const descriptor = decodeAppDescriptor(raw);
 
   let parentInput: BosConfigInput | undefined;
   if (descriptor.extends) {
@@ -234,7 +234,7 @@ export function resolveApp(
 }
 
 function flattenParent(parentRaw: unknown): BosConfigInput {
-  const parentDescriptor = AppDescriptorSchema.parse(parentRaw);
+  const parentDescriptor = decodeAppDescriptor(parentRaw);
   if (parentDescriptor.extends) {
     const parentName =
       typeof parentDescriptor.extends === "string"
@@ -353,7 +353,7 @@ export function configInputToDescriptor(input: BosConfigInput): AppDescriptor {
   }
   if (input.plugins) descriptor.plugins = plugins;
 
-  return AppDescriptorSchema.parse(descriptor);
+  return decodeAppDescriptor(descriptor);
 }
 
 /** Config-entry → authored attachment: name/extends + the shared field map. */

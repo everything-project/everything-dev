@@ -130,6 +130,7 @@ const jsonValue: Schema.Codec<JsonDecoded> = Schema.Union([
   ),
 ]);
 const jsonRecordSchema = Schema.Record(Schema.String, jsonValue);
+export const JsonPairSchema = jsonRecordSchema;
 
 const sharedDepSchema = Schema.Struct({
   version: Schema.String,
@@ -140,10 +141,12 @@ const sharedDepSchema = Schema.Struct({
   shareScope: Schema.optional(Schema.String),
 });
 const sharedDepMapSchema = Schema.Record(Schema.String, sharedDepSchema);
+export const SharedDepPairSchema = sharedDepMapSchema;
 
 const devModeSchema = strictStruct(["app", "*", "dev"], {
   mode: Schema.Literals(["static", "full"]),
 });
+export const DevModePairSchema = devModeSchema;
 strictConfigPaths.push(["plugins", "*", "dev"]);
 
 const extendsFieldSchema = Schema.Union([
@@ -195,6 +198,7 @@ const seedConfigSchema = strictStruct(["seed"], {
   auth: Schema.optional(Schema.Struct({ ownerAdmin: seedOwnerAdminSchema })),
   steps: Schema.optional(Schema.Array(Schema.String)),
 });
+export const SeedPairSchema = seedConfigSchema;
 
 const ciConfigSchema = Schema.Struct({
   railway: Schema.optional(Schema.Struct({ service: Schema.String })),
