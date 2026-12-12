@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { Clock, Effect, Exit } from "effect";
-import type { PhaseTiming } from "../../contract";
+import type { PhaseTiming } from "../../utils/timing";
 
 export type ProgressEvent = {
   phase: string;

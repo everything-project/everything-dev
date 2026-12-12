@@ -12,8 +12,8 @@ import {
   resolveBosConfigPath,
   writeResolvedConfig,
 } from "../../src/config";
+import { bosConfigInputZodView } from "../../src/services/resolution/parse";
 import { openResolution } from "../../src/services/resolution/session";
-import { BosConfigInputSchema } from "../../src/types";
 
 vi.mock("../../src/services/deploy/version-manifest", () => ({
   // ticket 03 stamps the resolved artifact map onto every slot
@@ -60,7 +60,7 @@ vi.mock("../../src/utils/http-client", async (importOriginal) => {
 
 describe("authored staging configuration", () => {
   it("preserves the staging account used by the key publication prompt", () => {
-    const parsed = BosConfigInputSchema.parse({
+    const parsed = bosConfigInputZodView.parse({
       account: "production.near",
       staging: { domain: "staging.example.test", account: "staging.near" },
     });

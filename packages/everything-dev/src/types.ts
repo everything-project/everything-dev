@@ -20,15 +20,7 @@ const JsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
 );
 export const JsonObjectSchema = z.record(z.string(), JsonValueSchema);
 
-const ExtendsSchema = z.union([
-  z.string(),
-  z.object({
-    development: z.string().optional(),
-    production: z.string().optional(),
-    staging: z.string().optional(),
-  }),
-]);
-export type Extends = z.infer<typeof ExtendsSchema>;
+export type Extends = DeepMutable<(typeof extendsFieldSchema)["Type"]>;
 export type ExtendsConfig = Extract<Extends, Record<string, string | undefined>>;
 
 export const SourceModeSchema = z.enum(["local", "remote"]);
@@ -86,11 +78,10 @@ export const FederationEntrySchema = z.object({
 /**
  * The authored/resolved config surface as Effect Schema (#1475): one
  * definition for the parse door. Field order pins the resolved config's key
- * order; the door owns strict-subtree enforcement (paths declared below)
- * and the excess-property report.
+ * order; the door owns strict-subtree enforcement and the excess report.
  */
 
-/** Strict subtrees: undeclared keys fail the decode (zod `.strict()` parity); `*` is a segment wildcard. */
+/** Strict subtrees: undeclared keys fail the decode; `*` is a segment wildcard. */
 const strictConfigPaths: string[][] = [];
 export const STRICT_CONFIG_PATHS: readonly string[][] = strictConfigPaths;
 
@@ -106,18 +97,20 @@ const digestSchema = Schema.Struct({
   manifest: Schema.String.check(Schema.isMinLength(1)),
   integrity: Schema.String.check(Schema.isMinLength(1)),
 });
+export const RemoteDigestPairSchema = digestSchema;
 
-/** Effect types decoded values readonly; the values are plain mutable JS —
- * consumers compile against the mutable shapes. */
-type DeepMutable<T> = T extends (...args: never) => unknown
+/** Effect types decoded values readonly; the values are plain mutable JS. */
+export type DeepMutable<T> = T extends string | number | boolean | bigint | symbol
   ? T
-  : T extends readonly (infer item)[]
-    ? DeepMutable<item>[]
-    : T extends object
-      ? { -readonly [K in keyof T]: DeepMutable<T[K]> }
-      : T;
+  : T extends (...args: never) => unknown
+    ? T
+    : T extends readonly (infer item)[]
+      ? DeepMutable<item>[]
+      : T extends object
+        ? { -readonly [K in keyof T]: DeepMutable<T[K]> }
+        : T;
 
-type JsonDecoded =
+export type JsonDecoded =
   | string
   | number
   | boolean
@@ -429,62 +422,113 @@ const ClientCompositionInfoSchema = z.object({
 });
 export type ClientCompositionInfo = z.infer<typeof ClientCompositionInfoSchema>;
 
-const BosStagingSchema = z.object({
-  domain: z.string(),
-  account: z.string().optional(),
-});
-type BosStaging = z.infer<typeof BosStagingSchema>;
+type BosStaging = DeepMutable<(typeof stagingSchema)["Type"]>;
 
-const BosConfigInputAppEntrySchema = z.record(z.string(), z.unknown());
-type BosConfigInputAppEntry = z.infer<typeof BosConfigInputAppEntrySchema>;
+type BosConfigInputAppEntry = Record<string, unknown>;
 
-export const BosConfigInputSchema: z.ZodType<BosConfigInput> = z.lazy(() =>
-  z.object({
-    extends: ExtendsSchema.optional(),
-    account: z.string().optional(),
-    domain: z.string().optional(),
-    repository: z.string().optional(),
-    status: z.enum(["active", "suspended", "pending_deletion"]).optional(),
-    testnet: z.string().optional(),
-    staging: BosStagingSchema.optional(),
-    template: z.string().optional(),
-    gateway: z
-      .object({
-        development: z.string().optional(),
-        production: z.string().optional(),
-        account: z.string().optional(),
-      })
-      .optional(),
-    development: z.string().optional(),
-    production: z.string().optional(),
-    integrity: z.string().optional(),
-    name: z.string().optional(),
-    version: z.string().optional(),
-    proxy: z.string().optional(),
-    variables: JsonObjectSchema.optional(),
-    secrets: z.array(z.string()).optional(),
-    routes: z.array(z.string()).optional(),
-    app: z.record(z.string(), BosConfigInputAppEntrySchema).optional(),
-    plugins: z.record(z.string(), z.union([z.string(), BosConfigInputSchema])).optional(),
-    publish: z
-      .object({
-        auth: z.enum(["session", "key", "custody"]).optional(),
-        /** Manifest attribution key record (ADR 0056) — mirrors
-         * PublishConfigSchema.verification; the chain walker reads it from
-         * the config it walks (authored or published — publish survives
-         * canonicalization because children inherit it). */
-        verification: z
-          .union([z.object({ publicKey: z.string().min(1) }), z.literal("off")])
-          .optional(),
-      })
-      .optional(),
-    /** The authored release (ADR 0034): the exact framework version this app targets. */
-    release: z.string().optional(),
-    /** The authored seed declaration (#865). */
-    seed: SeedConfigSchema.optional(),
-    ci: CiConfigSchema.optional(),
-    cdn: CdnConfigSchema.optional(),
-  }),
+export interface BosConfigInputDecoded {
+  readonly extends?:
+    | string
+    | {
+        readonly development?: string;
+        readonly production?: string;
+        readonly staging?: string;
+      }
+    | null;
+  readonly account?: string | null;
+  readonly domain?: string | null;
+  readonly repository?: string | null;
+  readonly status?: "active" | "suspended" | "pending_deletion" | null;
+  readonly testnet?: string | null;
+  readonly staging?: { readonly domain: string; readonly account?: string } | null;
+  readonly template?: string | null;
+  readonly gateway?: {
+    readonly development?: string;
+    readonly production?: string;
+    readonly account?: string;
+  } | null;
+  readonly development?: string | null;
+  readonly production?: string | null;
+  readonly integrity?: string | null;
+  readonly name?: string | null;
+  readonly version?: string | null;
+  readonly proxy?: string | null;
+  readonly variables?: { readonly [key: string]: JsonDecoded } | null;
+  readonly secrets?: readonly string[] | null;
+  readonly routes?: readonly string[] | null;
+  readonly app?: { readonly [key: string]: unknown } | null;
+  readonly plugins?: { readonly [key: string]: unknown } | null;
+  readonly publish?: {
+    readonly auth?: "session" | "key" | "custody";
+    readonly verification?: { readonly publicKey: string } | "off";
+  } | null;
+  readonly release?: string | null;
+  readonly seed?: {
+    readonly version: number;
+    readonly auth?: {
+      readonly ownerAdmin: true | { readonly nearAccount?: string; readonly email?: string };
+    };
+    readonly steps?: readonly string[];
+  } | null;
+  readonly ci?: { readonly railway?: { readonly service: string } } | null;
+  readonly cdn?: { readonly origin?: string; readonly upload?: string } | null;
+}
+
+const nullOr = <S extends Schema.Constraint>(schema: S) => Schema.optional(Schema.NullOr(schema));
+
+export const BosConfigInputSchema: Schema.Codec<BosConfigInputDecoded> = Schema.suspend(
+  (): Schema.Codec<BosConfigInputDecoded> =>
+    Schema.Struct({
+      extends: nullOr(extendsFieldSchema),
+      account: nullOr(Schema.String),
+      domain: nullOr(Schema.String),
+      repository: nullOr(Schema.String),
+      status: nullOr(Schema.Literals(["active", "suspended", "pending_deletion"])),
+      testnet: nullOr(Schema.String),
+      staging: nullOr(stagingSchema),
+      template: nullOr(Schema.String),
+      gateway: nullOr(
+        Schema.Struct({
+          development: Schema.optional(Schema.String),
+          production: Schema.optional(Schema.String),
+          account: Schema.optional(Schema.String),
+        }),
+      ),
+      development: nullOr(Schema.String),
+      production: nullOr(Schema.String),
+      integrity: nullOr(Schema.String),
+      name: nullOr(Schema.String),
+      version: nullOr(Schema.String),
+      proxy: nullOr(Schema.String),
+      variables: nullOr(jsonRecordSchema),
+      secrets: nullOr(Schema.Array(Schema.String)),
+      routes: nullOr(Schema.Array(Schema.String)),
+      app: nullOr(Schema.Record(Schema.String, Schema.Unknown)),
+      /** Plugin entry values stay unknown-shaped here: they are
+       * BosPluginRef-shaped soup the merge carries and the door validates on
+       * the resolved shape. */
+      plugins: nullOr(Schema.Record(Schema.String, Schema.Unknown)),
+      publish: nullOr(
+        Schema.Struct({
+          auth: Schema.optional(Schema.Literals(["session", "key", "custody"])),
+          /** Manifest attribution key record (ADR 0056) — mirrors
+           * PublishConfigSchema.verification; the chain walker reads it from
+           * the config it walks (authored or published — publish survives
+           * canonicalization because children inherit it). */
+          verification: Schema.optional(
+            Schema.Union([
+              Schema.Struct({ publicKey: Schema.String.check(Schema.isMinLength(1)) }),
+              Schema.Literal("off"),
+            ]),
+          ),
+        }),
+      ),
+      /** The authored release (ADR 0034) and seed declaration (#865). */
+      release: nullOr(Schema.String),
+      seed: nullOr(seedConfigSchema),
+      ci: nullOr(ciConfigSchema),
+      cdn: nullOr(cdnConfigSchema),
+    }),
 );
 
 export type StarterLevel = "simple" | "advanced";
@@ -542,24 +586,13 @@ export interface BosConfigInput {
   starter?: ParentStarterConfig | StarterLevel;
 }
 
-const RailwayCiSchema = z.object({
-  service: z.string(),
-});
-
-const CiConfigSchema = z.object({
-  railway: RailwayCiSchema.optional(),
-});
-type CiConfig = z.infer<typeof CiConfigSchema>;
+type CiConfig = DeepMutable<(typeof ciConfigSchema)["Type"]>;
 
 /** Where this runtime's built bundles are served from (`origin`) and uploaded
  * to (`upload` — the bundle-write control plane, ADR 0027). Inherited via
  * extends; the env vars (`BOS_BUNDLE_CDN_ORIGIN` / `BOS_STORAGE_ORIGIN`) are
  * the overrides. */
-const CdnConfigSchema = z.object({
-  origin: z.string().optional(),
-  upload: z.string().optional(),
-});
-type CdnConfig = z.infer<typeof CdnConfigSchema>;
+type CdnConfig = DeepMutable<(typeof cdnConfigSchema)["Type"]>;
 
 /**
  * The `seed.auth.ownerAdmin` identity (#865): `true` derives the NEAR account
