@@ -16,7 +16,13 @@
  * - `DeployRecord` — the per-deploy audit trail (deploys/<ts>.json).
  */
 
-export type CompositionRef = `bos://${string}/${string}`;
+import { Schema } from "effect";
+
+export type CompositionRef = (typeof CompositionRefSchema)["Type"];
+
+const CompositionRefSchema = Schema.String.check(Schema.isPattern(/^bos:\/\/[^/]+\/[^/]+$/)).pipe(
+  Schema.brand("CompositionRef"),
+);
 
 export const MANIFEST_TAG_REL_KEY = "manifest.json";
 
@@ -51,7 +57,7 @@ export function compositionRefOf(parts: CompositionRefParts): CompositionRef {
       `Invalid runtime ref: account "${parts.accountId}", gateway "${parts.gatewayId}" — both segments are required`,
     );
   }
-  return `bos://${parts.accountId}/${parts.gatewayId}`;
+  return Schema.decodeSync(CompositionRefSchema)(`bos://${parts.accountId}/${parts.gatewayId}`);
 }
 
 export function compositionRefOfString(bosUrl: string): CompositionRef {

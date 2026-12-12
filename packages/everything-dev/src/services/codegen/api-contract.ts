@@ -8,9 +8,9 @@ import {
   type ApiPluginManifest,
   ApiPluginManifestSchema,
 } from "every-plugin/api-plugin-manifest";
-import type { RuntimeConfig, RuntimePluginConfig } from "../../types";
+import type { RemoteDigest, RuntimeConfig, RuntimePluginConfig } from "../../types";
 import { fetchJsonOrNull, fetchResponse } from "../../utils/http-client";
-import { type RemoteDigest, resolveRemoteVersion } from "../deploy/version-manifest";
+import { resolveRemoteVersion } from "../deploy/version-manifest";
 import { isAuthMirrorPluginEntry } from "../dev/service-descriptor";
 import { Verifier } from "../verify/engine";
 import { buildAuthContractStub, buildAuthExportStub, buildAuthTypesGenContent } from "./auth-types";
