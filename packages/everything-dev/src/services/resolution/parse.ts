@@ -2,6 +2,8 @@ import { Result, Schema, SchemaIssue } from "effect";
 import * as z from "zod";
 import {
   type BosConfig,
+  type BosConfigInput,
+  BosConfigInputSchema,
   BosConfigSchema,
   PluginKeyPattern,
   STRICT_CONFIG_PATHS as strictConfigPaths,
@@ -174,3 +176,24 @@ export function decodeBosConfigReport(value: unknown): BosConfigDecodeReport {
 export const bosConfigZodView: z.ZodType<BosConfig> = z
   .custom<BosConfig>(() => true)
   .transform((value) => decodeBosConfig(value));
+
+const decodeInputResult = Schema.decodeUnknownResult(BosConfigInputSchema);
+
+export const bosConfigInputZodView: z.ZodType<BosConfigInput> = z
+  .custom<BosConfigInput>(() => true)
+  .transform((value) => {
+    const decoded = decodeInputResult(value);
+    if (Result.isFailure(decoded)) throw decoded.failure;
+    return decoded.success as BosConfigInput;
+  });
+
+export function assertBosConfigInput(value: unknown, source: string): void {
+  const result = decodeInputResult(value);
+  if (Result.isSuccess(result)) return;
+  const leaves: IssueLeaf[] = [];
+  walkIssues(result.failure.issue, [], leaves);
+  throw new ConfigDecodeError({
+    message: `Invalid config node ${source}\n${formatLeaves(leaves)}`,
+    cause: { source, paths: leaves.map((leaf) => leaf.path.map(String).join(".")) },
+  });
+}
