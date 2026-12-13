@@ -501,6 +501,7 @@
     "near-kit": "catalog:",
     "oxc-parser": "0.148.0",
     "pg": "catalog:",
+    "semver": "^7.8.5",
     "tar": "^7.4.3",
     "yaml": "catalog:",
     "zod": "catalog:"
@@ -606,6 +607,7 @@
     "@tanstack/router-generator": "catalog:",
     "@tanstack/router-plugin": "catalog:",
     "@types/node": "catalog:",
+    "@types/semver": "^7.8.0",
     "@types/tar": "^7.0.0",
     "alchemy": "catalog:",
     "better-auth": "catalog:",
