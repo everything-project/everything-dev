@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type ConstructPluginRef, constructTree } from "../../src/ui/manifest/construct";
 import type { PluginManifest, RouteRecord } from "../../src/ui/manifest/manifest-schema";
+import type { MountId } from "../../src/ui/manifest/mount-registry";
 import type { RouteConfigModule, RouteOptionsBundle } from "../../src/ui/manifest/route-config";
 
 const options = (over: RouteOptionsBundle = {}): RouteOptionsBundle => ({ ...over });
@@ -27,7 +28,7 @@ const manifestOf = (name: string, routes: RouteRecord[]): PluginManifest => ({
 
 const loginRoute = (id: string): RouteRecord => record({ id, path: "/login" });
 
-const mountLayout = (id: string, mount: string): RouteRecord =>
+const mountLayout = (id: string, mount: MountId): RouteRecord =>
   record({ id, type: "layout", mount });
 
 function plugin(ref: { key: string; mfName: string }, manifest: PluginManifest) {

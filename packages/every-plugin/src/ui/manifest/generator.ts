@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Generator, getConfig } from "@tanstack/router-generator";
+import { Schema } from "effect";
 import {
   MANIFEST_FILENAME,
   MANIFEST_VERSION,
@@ -205,7 +206,7 @@ export async function generateUiManifest(
     return { expose, exports: names };
   });
 
-  const manifest: PluginManifest = PluginManifestSchema.parse({
+  const manifest: PluginManifest = Schema.decodeUnknownSync(PluginManifestSchema)({
     name: pluginName,
     manifestVersion: MANIFEST_VERSION,
     routes,

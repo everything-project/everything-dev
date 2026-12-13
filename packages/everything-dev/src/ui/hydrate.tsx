@@ -110,7 +110,7 @@ async function composeFromPayload(
   // The core-only tree is the degradation target for every failure below —
   // the payload's core manifest plus the app's own route config, no remotes.
   const composeCoreOnly = async (
-    candidateManifests: PluginManifest[],
+    candidateManifests: readonly PluginManifest[],
   ): Promise<ComposedTree | undefined> => {
     try {
       const core = candidateManifests.find((m) => m.name === CORE_UI_PLUGIN_KEY);
@@ -143,12 +143,18 @@ async function composeFromPayload(
     return coreManifest ? composeCoreOnly([coreManifest]) : undefined;
   }
 
-  const parsed = ComposePayloadSchema.safeParse(payload);
-  if (!parsed.success) {
-    mark(`compose payload malformed: ${parsed.error.message}`);
+  const validation = ComposePayloadSchema["~standard"].validate(payload);
+  if (validation instanceof Promise) {
+    mark("compose payload malformed: async validation is unsupported");
     return coreManifest ? composeCoreOnly([coreManifest]) : undefined;
   }
-  const { manifests } = parsed.data;
+  if (validation.issues) {
+    mark(
+      `compose payload malformed: ${validation.issues.map((issue) => issue.message).join("; ")}`,
+    );
+    return coreManifest ? composeCoreOnly([coreManifest]) : undefined;
+  }
+  const { manifests } = validation.value;
   const manifestByKey = new Map(manifests.map((m) => [m.name, m]));
 
   try {

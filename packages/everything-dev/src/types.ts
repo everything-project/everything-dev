@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { ComposePayloadSchema } from "every-plugin/ui/manifest";
+import { type ComposePayload, ComposePayloadSchema } from "every-plugin/ui/manifest";
 import * as z from "zod";
 
 type JsonPrimitive = string | number | boolean | null;
@@ -704,7 +704,12 @@ export const ClientRuntimeConfigSchema = z.object({
       /** the content-hashed container entry URL when the slot pins a version manifest */
       entryUrl: z.string().optional(),
       /** composition payload — the server sets it; the client reconstructs the same tree from it before hydrate */
-      compose: ComposePayloadSchema.optional(),
+      compose: z
+        .custom<ComposePayload>((value) => {
+          const result = ComposePayloadSchema["~standard"].validate(value);
+          return !(result instanceof Promise) && !result.issues;
+        })
+        .optional(),
     })
     .optional(),
   api: z
