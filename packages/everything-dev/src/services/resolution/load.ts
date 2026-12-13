@@ -4,7 +4,12 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Schema } from "effect";
 import { LOCAL_PREFIX, resolveApp, toConfigInput } from "../../descriptor/resolve";
-import { type AppDescriptor, AppDescriptorSchema } from "../../descriptor/schema";
+import {
+  type AppDescriptor,
+  decodeAppDescriptor,
+  decodeAppDescriptorOverlay,
+  isAppDescriptor,
+} from "../../descriptor/schema";
 import type { BosConfig, BosConfigInput, BosPluginRef } from "../../types";
 import { fetchBosConfigFromFastKv } from "../registry/fastkv";
 import { type BosEnv, bosConfigMerger, isPlainObject, resolveExtendsRef } from "./merge";
@@ -196,13 +201,14 @@ export function parseAppDescriptorModule(
       `${sourcePath ?? "App descriptor module"} must default-export an App() descriptor`,
     );
   }
-  const descriptor = AppDescriptorSchema.parse(mod.default);
+  const descriptor = decodeAppDescriptor(mod.default);
 
   // Registry candidates: named exports that parse as App descriptors.
   const registry: Record<string, unknown> = {};
   for (const value of Object.values(mod)) {
-    const parsed = AppDescriptorSchema.safeParse(value);
-    if (parsed.success) registry[parsed.data.name] = parsed.data;
+    if (isAppDescriptor(value)) {
+      registry[value.name] = value;
+    }
   }
 
   const extendsRef = descriptor.extends;
@@ -236,15 +242,15 @@ export function parseDevOverlayModule(
       message: `${source} must default-export a dev overlay (Partial<AppDescriptor>)`,
     });
   }
-  const parsed = AppDescriptorSchema.partial().safeParse(mod.default);
-  if (!parsed.success) {
+  try {
+    return decodeAppDescriptorOverlay(mod.default);
+  } catch (error) {
     throw new DevOverlayError({
       path: source,
-      message: `${source} is not a valid dev overlay: ${parsed.error.message}`,
-      cause: parsed.error,
+      message: `${source} is not a valid dev overlay: ${String(error)}`,
+      cause: error,
     });
   }
-  return parsed.data;
 }
 
 export interface ResolvedComposableReference {
