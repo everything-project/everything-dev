@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildRollbackPayload, verifyRollbackSnapshot } from "../../src/services/deploy/rollback";
-import { type BosConfigInput, BosConfigSchema } from "../../src/types";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
+import type { BosConfigInput } from "../../src/types";
 import { clearHttpCache } from "../../src/utils/http-client";
 
 beforeEach(() => {
@@ -23,7 +24,7 @@ function sriFor(body: string): string {
 }
 
 function configWithRemotes(remotes: Record<string, Record<string, unknown>>) {
-  return BosConfigSchema.parse({
+  return decodeBosConfig({
     account: "dev.everything.near",
     domain: "everything.dev",
     app: {
@@ -91,7 +92,7 @@ describe("verifyRollbackSnapshot", () => {
 
   it("rejects a partial pin (manifest without integrity) at the schema boundary — the pin is atomic", () => {
     expect(() =>
-      BosConfigSchema.parse({
+      decodeBosConfig({
         account: "dev.everything.near",
         domain: "everything.dev",
         app: {
@@ -174,7 +175,7 @@ describe("buildRollbackPayload", () => {
     const payload = buildRollbackPayload(target, "2026-01-01T00:00:00.000Z");
 
     expect(payload.rolledBackFrom).toBe("2026-01-01T00:00:00.000Z");
-    expect(BosConfigSchema.parse(payload).rolledBackFrom).toBe("2026-01-01T00:00:00.000Z");
+    expect(decodeBosConfig(payload).rolledBackFrom).toBe("2026-01-01T00:00:00.000Z");
   });
 
   it("leaves the target config's other fields untouched", () => {
@@ -224,12 +225,12 @@ describe("rollback dedup guard", () => {
     const unstamped = await isConfigAlreadyPublished({
       account: "dev.everything.near",
       gateway: "everything.dev",
-      publishConfig: BosConfigSchema.parse(liveConfig),
+      publishConfig: decodeBosConfig(liveConfig),
     });
     const stamped = await isConfigAlreadyPublished({
       account: "dev.everything.near",
       gateway: "everything.dev",
-      publishConfig: BosConfigSchema.parse(
+      publishConfig: decodeBosConfig(
         buildRollbackPayload(liveConfig as Record<string, unknown>, "2026-01-01T00:00:00.000Z"),
       ),
     });

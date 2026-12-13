@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { stripLocalDevelopmentTargets } from "../../src/services/resolution/merge";
-import { BosConfigSchema } from "../../src/types";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
 
 /**
  * Regression for the 2026-10-25 root-runtime outage: every deploy since
@@ -10,7 +10,7 @@ import { BosConfigSchema } from "../../src/types";
  *   app.host.development — expected string, received undefined
  * because HostConfigSchema still required the stripped field. The canonicalized
  * payload must therefore round-trip the same schema every runtime boot runs
- * (resolvePublishedConfig → BosConfigSchema.parse, see the smoke's
+ * (resolvePublishedConfig → decodeBosConfig, see the smoke's
  * "Failed to fetch config" gate).
  */
 
@@ -77,13 +77,13 @@ describe("canonicalized publish payload round-trips the publish schema (#611 x H
       (canonical as { app: { host: { development?: string } } }).app.host.development,
     ).toBeUndefined();
 
-    const parsed = BosConfigSchema.parse(canonical);
+    const parsed = decodeBosConfig(canonical);
     expect(parsed.app.host.production).toContain("everything.dev/host/");
     expect(parsed.app.host.development).toBeUndefined();
   });
 
   it("the pre-canonicalization shape (local: refs present) stays schema-valid — old snapshots must never trip the preflight guard", () => {
-    const parsed = BosConfigSchema.parse(structuredClone(resolvedConfig));
+    const parsed = decodeBosConfig(structuredClone(resolvedConfig));
     expect(parsed.app.host.development).toBe("local:host");
     expect(parsed.plugins.registry).toHaveProperty("production");
   });
@@ -92,6 +92,6 @@ describe("canonicalized publish payload round-trips the publish schema (#611 x H
     const clone = structuredClone(resolvedConfig) as Record<string, unknown>;
     const app = clone.app as Record<string, unknown>;
     delete app.auth;
-    expect(() => BosConfigSchema.parse(clone)).not.toThrow();
+    expect(() => decodeBosConfig(clone)).not.toThrow();
   });
 });

@@ -4,12 +4,8 @@ import * as z from "zod";
 import { DEFAULT_HOST_PORT } from "./infra/ports";
 import { isValidImageDigest } from "./services/deploy/image";
 import type { DevSessionData, StartSummary } from "./services/dev/session";
-import {
-  BosConfigInputSchema,
-  BosConfigSchema,
-  SourceModeSchema,
-  StarterLevelSchema,
-} from "./types";
+import { bosConfigZodView } from "./services/resolution/parse";
+import { BosConfigInputSchema, SourceModeSchema, StarterLevelSchema } from "./types";
 
 export const PhaseTimingSchema = z.object({
   name: z.string(),
@@ -155,7 +151,7 @@ export const ConfigOptionsSchema = z.object({
 });
 
 export const ConfigResultSchema = z.object({
-  config: z.union([BosConfigInputSchema, BosConfigSchema]).nullable(),
+  config: z.union([BosConfigInputSchema, bosConfigZodView]).nullable(),
   packages: z.array(z.string()),
   remotes: z.array(z.string()),
   full: z.boolean().default(false),

@@ -13,10 +13,11 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { type BosConfig, BosConfigSchema } from "../../types";
+import type { BosConfig } from "../../types";
 import { pointerDigest } from "../registry/digest";
 import { parseCompositionRef } from "../registry/keys";
 import { walkRemotes } from "../remotes";
+import { bosConfigZodView } from "../resolution/parse";
 
 /** The immutable descriptor a pinned remote composes — the release manifest's
  * `remotes:` entry shape (ADR 0040), reused verbatim: one vocabulary for the
@@ -45,10 +46,9 @@ export const BootSnapshotSchema = z
      * refuses a mismatch — the file's own integrity check, independent of the
      * registry. */
     pointerDigest: z.string().regex(/^[0-9a-f]{16}$/),
-    /** The resolved published config the generation served. The loader parses
-     * it (`BosConfigSchema`) and re-derives the runtime config
-     * deterministically — env-derived fields are never persisted. */
-    config: BosConfigSchema,
+    /** The resolved published config the generation served: decoded through
+     * the parse door, runtime re-derived deterministically. */
+    config: bosConfigZodView,
     /** Per-remote digest map mirrored from the config at write time (dotted
      * config path → descriptor), for verification and tooling. */
     remotes: z.record(z.string(), RemoteDigestSchema),

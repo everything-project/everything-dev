@@ -1,5 +1,4 @@
 import type { BosConfigInput } from "../../types";
-import { BosConfigSchema } from "../../types";
 import {
   CircularExtendsError,
   ConfigExtendsError,
@@ -8,6 +7,7 @@ import {
   PUBLISHED_CONFIG_ENV,
 } from "./load";
 import { resolveExtendsRef } from "./merge";
+import { decodeBosConfigReport } from "./parse";
 import { type ResolutionIo, walkExtendsChain } from "./session";
 
 /**
@@ -174,7 +174,7 @@ export async function verifyBootPayload(
   }
 }
 
-/** Parse a shape with BosConfigSchema and map the outcome onto a report —
+/** Decode a shape through the parse door and map the outcome onto a report —
  *  the merged shape in the child path, the payload itself in the root path.
  *  Origin attribution (child path only): a failing dotted path that exists
  *  in the leaf payload is the leaf's; anything else came from the chain. */
@@ -183,15 +183,15 @@ function parseShape(
   shape: unknown,
   attributed: boolean,
 ): Pick<BootCheckReport, "ok" | "issues"> {
-  const parsed = BosConfigSchema.safeParse(shape);
-  if (parsed.success) return { ok: true, issues: [] };
+  const report = decodeBosConfigReport(shape);
+  if (report.ok) return { ok: true, issues: [] };
   return {
     ok: false,
-    issues: parsed.error.issues.map((issue) => ({
+    issues: report.issues.map((issue) => ({
       code: "schema" as const,
-      path: issue.path.join("."),
+      path: issue.path,
       origin:
-        !attributed || pathExistsIn(payload, issue.path)
+        !attributed || pathExistsIn(payload, issue.path.split("."))
           ? ("payload" as const)
           : ("parent" as const),
       message: issue.message,

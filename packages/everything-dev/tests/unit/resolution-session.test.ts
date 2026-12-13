@@ -140,8 +140,27 @@ describe("openResolution", () => {
       ),
     );
 
-    expect(session?.unknownAuthoredKeys).toEqual(["ci.image", "acount"]);
+    expect(session?.unknownAuthoredKeys).toEqual(["acount", "ci.image"]);
     expect(session?.config.ci?.railway?.service).toBe("app");
+  });
+
+  it("surfaces unknown keys inside plugin record entries — the old walker's blind spot", async () => {
+    const path = "/project/authored.json";
+    const session = await openResolution(
+      { path },
+      memoryIo(
+        {
+          [path]: JSON.stringify({
+            ...leafConfig,
+            plugins: { votes: { production: "https://votes.dev/plugin", retried: "nope" } },
+          }),
+        },
+        {},
+      ),
+    );
+
+    expect(session?.unknownAuthoredKeys).toEqual(["plugins.votes.retried"]);
+    expect(session?.config.plugins?.votes).toEqual({ production: "https://votes.dev/plugin" });
   });
 
   it("flags unknown keys on the authored leaf only — a parent's stripped keys are not the child's", async () => {

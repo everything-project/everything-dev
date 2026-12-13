@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { pointerDigest } from "../../src/services/registry/digest";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
 import { type BootSnapshot, bootSnapshotOf } from "../../src/services/snapshot/schema";
 import {
   BOOT_SNAPSHOT_ENV_KEY,
   bootSnapshotEnv,
   createRegistryConfigSource,
 } from "../../src/services/start/snapshot-source";
-import { BosConfigSchema } from "../../src/types";
 
 /**
  * The degraded boot rung's decision table (ADR 0041, ticket 02): transport
@@ -15,7 +15,7 @@ import { BosConfigSchema } from "../../src/types";
  * causes. Persist is the writer seam on every registry resolution.
  */
 
-const config = BosConfigSchema.parse({
+const config = decodeBosConfig({
   account: "dev.everything.near",
   domain: "everything.dev",
   app: {

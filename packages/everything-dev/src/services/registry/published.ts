@@ -1,7 +1,7 @@
 import { resolveConfigComposableEntries } from "../../config";
 import type { BosConfig } from "../../types";
-import { BosConfigSchema } from "../../types";
 import { PUBLISHED_CONFIG_ENV } from "../resolution/load";
+import { decodeBosConfig } from "../resolution/parse";
 import { walkExtendsChain } from "../resolution/walk";
 
 export async function resolvePublishedConfig(
@@ -16,7 +16,7 @@ export async function resolvePublishedConfig(
       visit: async () => {},
     });
     return resolveConfigComposableEntries(
-      BosConfigSchema.parse(merged),
+      decodeBosConfig(merged),
       process.cwd(),
       PUBLISHED_CONFIG_ENV,
     );

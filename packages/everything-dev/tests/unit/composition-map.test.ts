@@ -10,7 +10,8 @@ import {
   type MapSource,
 } from "../../src/services/codegen/composition-map";
 import { lockfileOf } from "../../src/services/lockfile/schema";
-import { BosConfigSchema, type RuntimeConfig } from "../../src/types";
+import { decodeBosConfig } from "../../src/services/resolution/parse";
+import type { RuntimeConfig } from "../../src/types";
 
 function source(
   key: string,
@@ -618,7 +619,7 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
     // and never carries a serving digest to compare
     writeFileSync(join(tempDir, "ui", "src", "manifest.gen.json"), JSON.stringify(routeManifest));
 
-    const lockConfig = BosConfigSchema.parse({
+    const lockConfig = decodeBosConfig({
       account: "child.near",
       domain: "child.dev",
       app: {
