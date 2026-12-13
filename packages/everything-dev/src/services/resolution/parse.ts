@@ -1,13 +1,23 @@
-import { Result, Schema, SchemaIssue } from "effect";
+import { Result, Schema } from "effect";
 import * as z from "zod";
 import {
   type BosConfig,
   type BosConfigInput,
   BosConfigInputSchema,
   BosConfigSchema,
+  PLUGIN_KEY_MESSAGE,
   PluginKeyPattern,
   STRICT_CONFIG_PATHS as strictConfigPaths,
 } from "../../types";
+import {
+  formatLeaves,
+  type IssueLeaf,
+  leafIssue,
+  leavesOf,
+  strictPartition,
+  underStrictPath,
+  unexpectedKeyLeaves,
+} from "../../utils/schema-strict";
 
 export class ConfigDecodeError extends Schema.TaggedError<ConfigDecodeError>()(
   "ConfigDecodeError",
@@ -23,62 +33,14 @@ const collectResult = Schema.decodeUnknownResult(BosConfigSchema, {
   errors: "all",
   onExcessProperty: "error",
 });
-const formatIssue = SchemaIssue.makeFormatterDefault();
-
-interface IssueLeaf {
-  path: PropertyKey[];
-  issue: SchemaIssue.Issue;
-}
-
-function walkIssues(issue: SchemaIssue.Issue, prefix: PropertyKey[], leaves: IssueLeaf[]): void {
-  if (issue._tag === "Pointer") {
-    walkIssues(issue.issue, [...prefix, ...issue.path], leaves);
-    return;
-  }
-  if ("issues" in issue && Array.isArray(issue.issues)) {
-    for (const child of issue.issues) walkIssues(child, prefix, leaves);
-    return;
-  }
-  leaves.push({ path: prefix, issue });
-}
-
-function leavesOf(error: Schema.SchemaError): IssueLeaf[] {
-  const leaves: IssueLeaf[] = [];
-  walkIssues(error.issue, [], leaves);
-  return leaves;
-}
-
-function underStrictSubtree(path: PropertyKey[]): boolean {
-  const keys = path.map(String);
-  return strictConfigPaths.some(
-    (pattern) =>
-      pattern.length <= keys.length &&
-      pattern.every((segment, index) => segment === "*" || segment === keys[index]),
-  );
-}
-
-function unexpectedKeyLeaves(value: unknown): IssueLeaf[] {
-  return Result.match(collectResult(value), {
-    onFailure: (error) => leavesOf(error).filter((leaf) => leaf.issue._tag === "UnexpectedKey"),
-    onSuccess: () => [],
-  });
-}
-
-function leafIssue(leaf: IssueLeaf): { path: string; message: string } {
-  return { path: leaf.path.map(String).join("."), message: formatIssue(leaf.issue) };
-}
-
-function formatLeaves(leaves: IssueLeaf[]): string {
-  return leaves
-    .map((leaf) => formatIssue(new SchemaIssue.Pointer(leaf.path, leaf.issue)))
-    .join("\n");
-}
+const inputResult = Schema.decodeUnknownResult(BosConfigInputSchema);
 
 function decodeReportLeaves(value: unknown): IssueLeaf[] {
   return Result.match(collectResult(value), {
     onFailure: (error) =>
       leavesOf(error).filter(
-        (leaf) => leaf.issue._tag !== "UnexpectedKey" || underStrictSubtree(leaf.path),
+        (leaf) =>
+          leaf.issue._tag !== "UnexpectedKey" || underStrictPath(leaf.path, strictConfigPaths),
       ),
     onSuccess: () => [],
   });
@@ -93,9 +55,6 @@ function pluginKeyViolations(value: unknown): PropertyKey[][] {
   }
   return violations;
 }
-
-const PLUGIN_KEY_MESSAGE =
-  "plugin key must match [a-zA-Z0-9._-] — keys from remote/extended configs are interpolated into shells and generated code";
 
 function pluginKeyError(violations: PropertyKey[][]): ConfigDecodeError {
   const formatted = violations
@@ -112,20 +71,16 @@ interface Partition {
 function partition(value: unknown): Partition {
   const violations = pluginKeyViolations(value);
   if (violations.length > 0) throw pluginKeyError(violations);
-  return Result.match(decode(value), {
-    onSuccess: (config) => ({ config, strictLeaves: strictLeavesOf(value) }),
-    onFailure: (error) => {
-      const leaves = decodeReportLeaves(value);
-      throw new ConfigDecodeError({
-        message: formatLeaves(leaves.length > 0 ? leaves : leavesOf(error)),
-        cause: error,
-      });
-    },
-  });
-}
-
-function strictLeavesOf(value: unknown): IssueLeaf[] {
-  return unexpectedKeyLeaves(value).filter((leaf) => underStrictSubtree(leaf.path));
+  const split = strictPartition(decode, collectResult, strictConfigPaths, value);
+  if (!split.ok) {
+    const leaves = decodeReportLeaves(value);
+    throw new ConfigDecodeError({
+      message: formatLeaves(leaves.length > 0 ? leaves : leavesOf(split.error)),
+      cause: split.error,
+    });
+  }
+  if (split.strictLeaves.length > 0) throw strictDecodeError(split.strictLeaves);
+  return { config: split.value, strictLeaves: split.strictLeaves };
 }
 
 function strictDecodeError(strictLeaves: IssueLeaf[]): ConfigDecodeError {
@@ -143,7 +98,7 @@ export function decodeBosConfig(value: unknown): BosConfig {
 
 export function bosConfigUnknownKeys(value: unknown): readonly string[] {
   const paths = new Set<string>();
-  for (const leaf of unexpectedKeyLeaves(value)) {
+  for (const leaf of unexpectedKeyLeaves(collectResult, value)) {
     paths.add(leaf.path.map(String).join("."));
   }
   return [...paths].sort();
@@ -164,7 +119,9 @@ export function decodeBosConfigReport(value: unknown): BosConfigDecodeReport {
       issues: [...pluginViolations, ...decodeReportLeaves(value).map(leafIssue)],
     }),
     onSuccess: (config) => {
-      const strictIssues = strictLeavesOf(value).map(leafIssue);
+      const strictIssues = unexpectedKeyLeaves(collectResult, value)
+        .filter((leaf) => underStrictPath(leaf.path, strictConfigPaths))
+        .map(leafIssue);
       if (pluginViolations.length > 0 || strictIssues.length > 0) {
         return { ok: false as const, issues: [...pluginViolations, ...strictIssues] };
       }
@@ -177,23 +134,22 @@ export const bosConfigZodView: z.ZodType<BosConfig> = z
   .custom<BosConfig>(() => true)
   .transform((value) => decodeBosConfig(value));
 
-const decodeInputResult = Schema.decodeUnknownResult(BosConfigInputSchema);
-
 export const bosConfigInputZodView: z.ZodType<BosConfigInput> = z
   .custom<BosConfigInput>(() => true)
   .transform((value) => {
-    const decoded = decodeInputResult(value);
+    const decoded = inputResult(value);
     if (Result.isFailure(decoded)) throw decoded.failure;
     return decoded.success as BosConfigInput;
   });
 
 export function assertBosConfigInput(value: unknown, source: string): void {
-  const result = decodeInputResult(value);
+  const result = inputResult(value);
   if (Result.isSuccess(result)) return;
-  const leaves: IssueLeaf[] = [];
-  walkIssues(result.failure.issue, [], leaves);
   throw new ConfigDecodeError({
-    message: `Invalid config node ${source}\n${formatLeaves(leaves)}`,
-    cause: { source, paths: leaves.map((leaf) => leaf.path.map(String).join(".")) },
+    message: `Invalid config node ${source}\n${formatLeaves(leavesOf(result.failure))}`,
+    cause: {
+      source,
+      paths: leavesOf(result.failure).map((leaf) => leaf.path.map(String).join(".")),
+    },
   });
 }

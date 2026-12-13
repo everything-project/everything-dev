@@ -233,7 +233,7 @@ function descriptorError(leaves: IssueLeaf[]): DescriptorDecodeError {
 export function decodeAppDescriptor(value: unknown): AppDescriptor {
   const partitioned = strictPartition(decodeResult, collectResult, strictPaths, value);
   if (!partitioned.ok) {
-    throw descriptorError(leavesOf(partitioned.error!));
+    throw descriptorError(leavesOf(partitioned.error));
   }
   if (partitioned.strictLeaves.length > 0) {
     throw descriptorError(partitioned.strictLeaves);

@@ -34,6 +34,14 @@ exports[`config resolution corpus (#1475 gate) > authored-leaf report: unknown k
 ]
 `;
 
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: upgrade-audit conformant fixture (bos:// parent stubbed) 1`] = `[]`;
+
+exports[`config resolution corpus (#1475 gate) > authored-leaf report: upgrade-audit nonconformant fixture (unknown root key strips, report surfaces it) 1`] = `
+[
+  "mysteryKey",
+]
+`;
+
 exports[`config resolution corpus (#1475 gate) > resolved-config file round-trips byte-identically 1`] = `
 "{
   "_resolved": {
@@ -238,3 +246,17 @@ exports[`config resolution corpus (#1475 gate) > resolves: unknown keys inside a
 `;
 
 exports[`config resolution corpus (#1475 gate) > resolves: unknown keys inside a plugin record entry 2`] = `"{"env":"development","account":"corpus.near","networkId":"mainnet","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"source":"remote","remoteUrl":""},"ui":{"name":"ui","url":"","entry":"/mf-manifest.json","source":"remote"},"api":{"name":"api","url":"","entry":"/mf-manifest.json","source":"remote"},"plugins":{"votes":{"name":"votes","url":"https://votes.dev/plugin","entry":"https://votes.dev/plugin/mf-manifest.json","source":"remote","port":443}}}"`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: upgrade-audit conformant fixture (bos:// parent stubbed) 1`] = `
+"development
+{"account":"example.near","extends":"bos://dev.everything.near/everything.dev","domain":"example.dev","title":"Example","description":"Fixture","repository":"https://github.com/example/example","plugins":{},"app":{"host":{"development":"local:host","production":"https://everything.dev/host"},"ui":{"development":"local:ui","production":"https://everything.dev/ui"},"api":{"development":"local:api","production":"https://everything.dev/api"}}}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: upgrade-audit conformant fixture (bos:// parent stubbed) 2`] = `"{"env":"development","account":"example.near","domain":"example.dev","title":"Example","description":"Fixture","networkId":"mainnet","repository":"https://github.com/example/example","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"source":"remote","remoteUrl":"https://everything.dev/host"},"ui":{"name":"ui","url":"https://everything.dev/ui","entry":"https://everything.dev/ui/mf-manifest.json","port":443,"source":"remote"},"api":{"name":"api","url":"https://everything.dev/api","entry":"https://everything.dev/api/mf-manifest.json","port":443,"source":"remote"}}"`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: upgrade-audit nonconformant fixture (unknown root key strips, report surfaces it) 1`] = `
+"development
+{"account":"example.near","extends":"bos://dev.everything.near/everything.dev","domain":"example.dev","plugins":{},"app":{"host":{"development":"local:host","production":"https://everything.dev/host"},"ui":{"development":"local:ui","production":"https://everything.dev/ui"},"api":{"development":"local:api","production":"https://everything.dev/api"}}}"
+`;
+
+exports[`config resolution corpus (#1475 gate) > resolves: upgrade-audit nonconformant fixture (unknown root key strips, report surfaces it) 2`] = `"{"env":"development","account":"example.near","domain":"example.dev","networkId":"mainnet","host":{"name":"host","url":"http://localhost:3000","entry":"http://localhost:3000/mf-manifest.json","port":3000,"source":"remote","remoteUrl":"https://everything.dev/host"},"ui":{"name":"ui","url":"https://everything.dev/ui","entry":"https://everything.dev/ui/mf-manifest.json","port":443,"source":"remote"},"api":{"name":"api","url":"https://everything.dev/api","entry":"https://everything.dev/api/mf-manifest.json","port":443,"source":"remote"}}"`;
