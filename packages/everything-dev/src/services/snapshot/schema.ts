@@ -13,7 +13,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import type { BosConfig } from "../../types";
+import { type BosConfig, RemoteDigestSchema } from "../../types";
 import { pointerDigest } from "../registry/digest";
 import { parseCompositionRef } from "../registry/keys";
 import { walkRemotes } from "../remotes";
@@ -21,15 +21,13 @@ import { bosConfigZodView } from "../resolution/parse";
 
 /** The immutable descriptor a pinned remote composes — the release manifest's
  * `remotes:` entry shape (ADR 0040), reused verbatim: one vocabulary for the
- * same bytes. */
-export const RemoteDigestSchema = z.object({
+ * same bytes. The manifest/integrity pair is the config's `RemoteDigestSchema`,
+ * not a second copy of it. */
+export const PinnedRemoteDescriptorSchema = z.object({
   base: z.string().min(1),
-  digest: z.object({
-    manifest: z.string().min(1),
-    integrity: z.string().min(1),
-  }),
+  digest: RemoteDigestSchema,
 });
-export type RemoteDigest = z.infer<typeof RemoteDigestSchema>;
+export type PinnedRemoteDescriptor = z.infer<typeof PinnedRemoteDescriptorSchema>;
 
 export const BootSnapshotSchema = z
   .object({
@@ -51,7 +49,7 @@ export const BootSnapshotSchema = z
     config: bosConfigZodView,
     /** Per-remote digest map mirrored from the config at write time (dotted
      * config path → descriptor), for verification and tooling. */
-    remotes: z.record(z.string(), RemoteDigestSchema),
+    remotes: z.record(z.string(), PinnedRemoteDescriptorSchema),
     /** The registry deploy record (`deploys/<ts>.json` key) naming the publish
      * that produced the generation. */
     deployRecordKey: z.string().nullable(),
@@ -77,8 +75,8 @@ export function snapshotPath(account: string, gateway: string, input?: { dir?: s
   return path.join(snapshotRoot(input), account, `${gateway}.json`);
 }
 
-function pinnedRemotesOf(config: BosConfig): Record<string, RemoteDigest> {
-  const remotes: Record<string, RemoteDigest> = {};
+function pinnedRemotesOf(config: BosConfig): Record<string, PinnedRemoteDescriptor> {
+  const remotes: Record<string, PinnedRemoteDescriptor> = {};
   walkRemotes(config as unknown as Record<string, unknown>, ({ remote, entry }) => {
     if (!entry || typeof entry !== "object") return;
     const ref = entry as {

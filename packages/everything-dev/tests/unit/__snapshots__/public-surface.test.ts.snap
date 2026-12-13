@@ -532,10 +532,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "readBuildReport",
   },
   {
-    "kind": "interface",
-    "name": "RemoteDigest",
-  },
-  {
     "kind": "function",
     "name": "resolvedIntegrityMap",
   },
@@ -1490,16 +1486,16 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "parseBootSnapshot",
   },
   {
-    "kind": "function",
-    "name": "readBootSnapshot",
-  },
-  {
     "kind": "type",
-    "name": "RemoteDigest",
+    "name": "PinnedRemoteDescriptor",
   },
   {
     "kind": "const",
-    "name": "RemoteDigestSchema",
+    "name": "PinnedRemoteDescriptorSchema",
+  },
+  {
+    "kind": "function",
+    "name": "readBootSnapshot",
   },
   {
     "kind": "function",
