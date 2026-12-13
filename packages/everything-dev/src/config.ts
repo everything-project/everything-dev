@@ -24,6 +24,8 @@ export type { BosEnv } from "./services/resolution/merge";
 export { mergeBosConfigWithExtends, resolveExtendsRef } from "./services/resolution/merge";
 // the config parse door — one decode entry for config-shaped JSON (#1475)
 export {
+  assertBosConfigInput,
+  bosConfigInputZodView,
   bosConfigUnknownKeys,
   bosConfigZodView,
   ConfigDecodeError,

@@ -114,8 +114,16 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./config 1`] = `
 [
   {
+    "kind": "reexport",
+    "name": "assertBosConfigInput",
+  },
+  {
     "kind": "reexport-type",
     "name": "BosConfig",
+  },
+  {
+    "kind": "reexport",
+    "name": "bosConfigInputZodView",
   },
   {
     "kind": "reexport",
@@ -1527,6 +1535,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "BosConfigInput",
   },
   {
+    "kind": "interface",
+    "name": "BosConfigInputDecoded",
+  },
+  {
     "kind": "const",
     "name": "BosConfigInputSchema",
   },
@@ -1556,6 +1568,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "type",
+    "name": "DeepMutable",
+  },
+  {
+    "kind": "type",
     "name": "DevModeConfig",
   },
   {
@@ -1577,6 +1593,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "const",
     "name": "HostConfigSchema",
+  },
+  {
+    "kind": "type",
+    "name": "JsonDecoded",
   },
   {
     "kind": "interface",
@@ -1609,6 +1629,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "type",
     "name": "RemoteDigest",
+  },
+  {
+    "kind": "const",
+    "name": "RemoteDigestPairSchema",
   },
   {
     "kind": "const",
