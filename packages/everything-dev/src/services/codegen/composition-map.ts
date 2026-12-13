@@ -52,40 +52,36 @@ import {
 } from "every-plugin/ui/manifest";
 import type { RuntimeConfig } from "../../types";
 import type { CompositionLockfile } from "../lockfile/schema";
+import type {
+  BackendRecord,
+  ComposedCompositionMap,
+  ComposedRoute,
+  ContentSourceRecord,
+  GeneratedCompositionMap,
+  PlacementOrigin,
+  UnresolvedSource,
+} from "./composition-map-schema";
 
 const CORE_UI_KEY = "ui";
 const FETCH_TIMEOUT_MS = Number(process.env.BOS_MAP_FETCH_TIMEOUT_MS ?? 15_000);
 
-export interface RouteRecord {
-  id: string;
-  type: string;
-  path?: string;
-  parentId?: string;
-  mount?: string;
-}
-
-export interface MapSource {
-  key: string;
-  kind: "core" | "auth-ui" | "plugin-ui";
-  source: "local" | "remote";
-  location: string;
-  manifestPath?: string;
-  manifestUrl?: string;
-  digest?: string;
-  note?: string;
-  manifest: PluginManifest;
-}
-
-export interface UnresolvedSource {
-  key: string;
-  kind: string;
-  reason: string;
-}
-
-/** The placement origin stamped on plugin records (ADR 0057 rule 1): `"app"`
- * for entries beside `host`/`ui`/`api`, `"declared"` for `plugins`-map
- * entries — placement is the taxonomy, no marker flag. */
-export type PlacementOrigin = "app" | "declared";
+/** The composition map's emitted shape — every declaration the generator
+ * writes into `.bos/generated/composition-map.json` and the rendered TS — is
+ * single-sourced as Effect Schema in `./composition-map-schema`; the types
+ * below are re-exports of what that schema derives. */
+export type {
+  BackendRecord,
+  ComposedCompositionMap,
+  ComposedRoute,
+  ContentSourceRecord,
+  DeclinedClaimEntry,
+  GeneratedCompositionMap,
+  PlacementOrigin,
+  RuntimeLockfileProvenance,
+  RuntimeMountEntry,
+  RuntimeSourceEntry,
+  UnresolvedSource,
+} from "./composition-map-schema";
 
 /** ADR 0057 rule 1 — placement is the taxonomy: where a plugin entry lives
  * is its origin. App-level entries flow through ordinary app-section
@@ -97,29 +93,6 @@ function placementOrigin(
   if (kind === "auth-ui" || kind === "auth") return "app";
   if (kind === "plugin-ui" || kind === "plugin") return "declared";
   return undefined;
-}
-
-export interface ComposedRoute {
-  id: string;
-  owner: string;
-  mount: string;
-  type: string;
-  path: string | null;
-  parentId: string | null;
-  fullPath: string;
-  core: boolean;
-  nav: null;
-}
-
-export interface ComposedCompositionMap {
-  mounts: Array<{ id: string; declaredBy: string; recordId: string }>;
-  routes: ComposedRoute[];
-  declined: Array<{
-    owner: string;
-    id: string;
-    cause: "core-wins" | "mount-not-declared" | "parent-declined" | "requirement-shadowed";
-    detail: string;
-  }>;
 }
 
 function joinPath(a: string, b?: string): string {
@@ -138,7 +111,7 @@ function manifestUrlFor(base: string): string {
   return new URL("manifest.gen.json", base.endsWith("/") ? base : `${base}/`).toString();
 }
 
-interface SourceDescriptor {
+export interface SourceDescriptor {
   key: string;
   kind: "core" | "auth-ui" | "plugin-ui";
   source: "local" | "remote";
@@ -149,6 +122,8 @@ interface SourceDescriptor {
   note?: string;
   origin?: PlacementOrigin;
 }
+
+export type MapSource = SourceDescriptor & { manifest: PluginManifest };
 
 function describeRemote(
   _root: string,
@@ -213,9 +188,7 @@ function validateManifest(source: SourceDescriptor, manifest: PluginManifest): v
  * Static model of every-plugin's `constructTree` precedence: core ui first,
  * then sources by key; core wins route/mount claims, peer collisions throw.
  */
-export function composeCompositionMap(
-  sources: Array<SourceDescriptor & { manifest: PluginManifest }>,
-): ComposedCompositionMap {
+export function composeCompositionMap(sources: MapSource[]): ComposedCompositionMap {
   const ordered = [
     ...sources.filter((source) => source.key === CORE_UI_KEY),
     ...sources
@@ -530,32 +503,6 @@ export interface PluginManifestAsset {
   docs?: { dir?: string };
 }
 
-export interface BackendRecord {
-  key: string;
-  kind: "host" | "api" | "auth" | "plugin";
-  name: string | null;
-  source: "local" | "remote";
-  /** Workspace-relative path (local) or URL (remote). */
-  location: string;
-  digest?: string;
-  integrity?: string;
-  requires?: string[];
-  requirementStates?: Array<{ key: string; satisfiedBy: string | null }>;
-  /** Plugin backends only (ADR 0057 rule 1): `"app"` for the app-level auth
-   * slot, `"declared"` for `plugins`-map entries. */
-  origin?: PlacementOrigin;
-  /** Remote backends only: the composed plugin bundle's version + contract
-   * hash, from its published `plugin.manifest.json`. */
-  pluginVersion?: string;
-  contractSha256?: string;
-  /** Where the remote manifest asset was fetched from. */
-  pluginManifestUrl?: string;
-  /** call-only attachment (`proxy` + `contract`) — no federation bundle is
-   * composed; location is the traffic endpoint */
-  callOnly?: true;
-  note?: string;
-}
-
 /** The TS emission requires a local core ui workspace (`ui/src/lib/`); a
  * remote-only core ui skips it with a note. */
 function renderTypeScript(map: GeneratedCompositionMap): string {
@@ -686,96 +633,6 @@ export type UnresolvedSource = (typeof UNRESOLVED_SOURCES)[number];
 `;
 }
 
-export interface RuntimeSourceEntry {
-  key: string;
-  kind: string;
-  origin?: "app" | "declared" | null;
-  source: string;
-  location: string;
-  manifestUrl: string | null;
-  digest: string | null;
-  note?: string | null;
-}
-export interface RuntimeBackendEntry {
-  key: string;
-  kind: string;
-  name?: string | null;
-  source: string;
-  location: string;
-  origin?: "app" | "declared";
-  digest?: string;
-  integrity?: string;
-  pluginManifestUrl?: string;
-  pluginVersion?: string;
-  contractSha256?: string;
-  callOnly?: boolean;
-  note?: string | null;
-  requires?: string[];
-  requirementStates?: Array<{ key: string; satisfiedBy: string | null }>;
-}
-export interface RuntimeContentSourceEntry {
-  name: string;
-  mount: string;
-  source: string;
-  location: string;
-}
-export interface RemoteRouteEntry {
-  id: string;
-  path: string | null;
-  parentId: string | null;
-  fullPath?: string;
-  mount: string;
-  owner: string;
-  type: string;
-  core?: boolean;
-  nav?: null;
-}
-export interface RuntimeMountEntry {
-  id: string;
-  declaredBy: string;
-  recordId: string;
-}
-export interface DeclinedClaimEntry {
-  owner: string;
-  id: string;
-  cause: string;
-  detail: string;
-}
-export interface UnresolvedSourceEntry {
-  key: string;
-  kind: string;
-  reason: string;
-}
-export interface RuntimeLockfileProvenance {
-  pointerDigest: string;
-  release: string | null;
-  resolvedAt: string;
-  drift: Array<{ key: string; kind: string; serving: string | null; frozen: string | null }>;
-}
-
-export interface GeneratedCompositionMap {
-  generatedAt: string;
-  env: string;
-  release: string | null;
-  extends: string | null;
-  sources: RuntimeSourceEntry[];
-  backends: RuntimeBackendEntry[];
-  content: RuntimeContentSourceEntry[];
-  unresolved: UnresolvedSourceEntry[];
-  mounts: RuntimeMountEntry[];
-  routes: RemoteRouteEntry[];
-  declined: DeclinedClaimEntry[];
-  lockfile?: RuntimeLockfileProvenance | null;
-}
-
-export interface ContentSourceRecord {
-  name: string;
-  mount: string;
-  source: "local" | "remote";
-  location: string;
-  declaredByManifest?: true;
-}
-
 /** The lockfile's dotted config path for a map source key (ui sources). */
 function lockfileKeyFor(key: string, kind: SourceDescriptor["kind"]): string {
   if (kind === "core") return "app.ui";
@@ -855,7 +712,7 @@ export const generateCompositionMapEffect = Effect.fn("generateCompositionMap")(
     descriptors.push(describeRemote(configDir, key, "plugin-ui", plugin.ui, unresolved));
   }
 
-  const sources: Array<SourceDescriptor & { manifest: PluginManifest }> = [];
+  const sources: MapSource[] = [];
   for (const descriptor of descriptors) {
     if (!descriptor) continue;
     if (descriptor.source === "local" && descriptor.manifestPath) {

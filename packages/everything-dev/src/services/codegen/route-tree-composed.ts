@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ComposedRoute } from "./composition-map";
+import type { ComposedRoute } from "./composition-map-schema";
 
 /**
  * KEEP: Widens the core ui's route tree TYPES with the composed plugin paths, so
