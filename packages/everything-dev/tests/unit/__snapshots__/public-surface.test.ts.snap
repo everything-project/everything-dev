@@ -1559,6 +1559,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "ClientCompositionInfo",
   },
   {
+    "kind": "const",
+    "name": "ClientCompositionInfoSchema",
+  },
+  {
     "kind": "type",
     "name": "ClientRuntimeConfig",
   },
@@ -1659,8 +1663,16 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "RuntimeDependencyNode",
   },
   {
+    "kind": "const",
+    "name": "RuntimeDependencyNodeSchema",
+  },
+  {
     "kind": "type",
     "name": "RuntimePluginConfig",
+  },
+  {
+    "kind": "const",
+    "name": "RuntimePluginConfigSchema",
   },
   {
     "kind": "type",

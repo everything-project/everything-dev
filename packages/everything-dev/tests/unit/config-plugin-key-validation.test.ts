@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { decodeBosConfig } from "../../src/services/resolution/parse";
 import { RuntimeConfigSchema } from "../../src/types";
@@ -34,65 +35,35 @@ describe("plugin key validation (SEC-01/07 chokepoint)", () => {
     }
   });
 
-  it("rejects hostile keys in the runtime config plugins record", () => {
-    expect(() =>
-      RuntimeConfigSchema.parse({
-        env: "development",
-        account: "test.near",
-        networkId: "mainnet",
-        host: {
-          name: "host",
+  it("runtime-tree plugin records accept well-formed keys — hostile keys cannot reach it (the door rejects them at parse)", () => {
+    const decodeRuntime = Schema.decodeUnknownSync(RuntimeConfigSchema);
+    const runtime = {
+      env: "development",
+      account: "test.near",
+      networkId: "mainnet",
+      host: {
+        name: "host",
+        source: "remote",
+        url: "https://x",
+        entry: "https://x/mf-manifest.json",
+      },
+      ui: { name: "ui", source: "remote", url: "https://x", entry: "https://x/mf-manifest.json" },
+      api: {
+        name: "api",
+        source: "remote",
+        url: "https://x",
+        entry: "https://x/mf-manifest.json",
+      },
+      plugins: {
+        "my-plugin.v2_x": {
+          name: "my-plugin",
           source: "remote",
           url: "https://x",
           entry: "https://x/mf-manifest.json",
         },
-        ui: { name: "ui", source: "remote", url: "https://x", entry: "https://x/mf-manifest.json" },
-        api: {
-          name: "api",
-          source: "remote",
-          url: "https://x",
-          entry: "https://x/mf-manifest.json",
-        },
-        plugins: {
-          "bad\nkey": {
-            name: "bad",
-            source: "remote",
-            url: "https://x",
-            entry: "https://x/mf-manifest.json",
-          },
-        },
-      }),
-    ).toThrow();
-  });
-
-  it("accepts keys with dots, dashes, digits and underscores", () => {
-    expect(() =>
-      RuntimeConfigSchema.parse({
-        env: "development",
-        account: "test.near",
-        networkId: "mainnet",
-        host: {
-          name: "host",
-          source: "remote",
-          url: "https://x",
-          entry: "https://x/mf-manifest.json",
-        },
-        ui: { name: "ui", source: "remote", url: "https://x", entry: "https://x/mf-manifest.json" },
-        api: {
-          name: "api",
-          source: "remote",
-          url: "https://x",
-          entry: "https://x/mf-manifest.json",
-        },
-        plugins: {
-          "my-plugin.v2_x": {
-            name: "my-plugin",
-            source: "remote",
-            url: "https://x",
-            entry: "https://x/mf-manifest.json",
-          },
-        },
-      }),
-    ).not.toThrow();
+      },
+    };
+    const decoded = decodeRuntime(runtime);
+    expect(Object.keys(decoded.plugins ?? {})).toEqual(["my-plugin.v2_x"]);
   });
 });
