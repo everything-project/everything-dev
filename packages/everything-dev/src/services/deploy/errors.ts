@@ -5,11 +5,8 @@ import type { BosConfigInput } from "../../types";
 import type { PublishedDiff } from "./changed-slots";
 
 /**
- * The publish train's typed error channel (ticket #422): every terminal
- * failure is a tagged instance carrying its leg identity — handlers map it to
- * the wire result shape mechanically via `toResult()` instead of matching
- * string errors. `kind` discriminates the failed leg; `error` is the
- * human-facing message (unchanged wording from the string-error era).
+ * The publish stage's typed error channel (ticket #422): `reason` names the
+ * failed leg — its tag is the wire `kind`; `toResult()` maps to the wire.
  */
 
 export type TrainErrorKind =
@@ -30,6 +27,22 @@ export type TrainErrorKind =
   | "sign"
   | "submit"
   | "confirm";
+
+/** Why the stage failed — the tag is the wire `kind`; variants carry the context their leg has. */
+export type TrainReason =
+  | { readonly _tag: "upload"; readonly workspace: string; readonly error: string }
+  | { readonly _tag: typeof MISSING_MANIFEST; readonly workspace: string; readonly error: string }
+  | {
+      readonly _tag: Exclude<TrainErrorKind, "upload" | typeof MISSING_MANIFEST>;
+      readonly error: string;
+    };
+
+/** How far the stage got — snapshotted at the failure boundary for the wire result. */
+export interface TrainProgress {
+  built?: string[];
+  skipped?: string[];
+  deployResults?: WorkspaceDeployResult[];
+}
 
 export interface PublishTrainOk {
   status: "published" | "dry-run";
@@ -71,27 +84,30 @@ export interface PublishTrainFailureResult {
   deployResults?: WorkspaceDeployResult[];
 }
 
-export class PublishTrainError extends Data.TaggedError("PublishTrainError")<{
-  readonly kind: TrainErrorKind;
+export class PublishError extends Data.TaggedError("PublishError")<{
+  readonly reason: TrainReason;
   readonly registryUrl: string;
-  readonly error: string;
-  /** The broadcast hash, when the train died after submitting (confirm) —
-   * the failure block links it on nearblocks. */
+  /** The broadcast hash, when the stage died after submitting (confirm). */
   readonly txHash?: string;
-  readonly built?: string[];
-  readonly skipped?: string[];
-  readonly deployResults?: WorkspaceDeployResult[];
+  readonly progress?: TrainProgress;
 }> {
+  /** The wire discriminator — the reason tag verbatim, keying the CLI's failure guidance. */
+  get kind(): TrainErrorKind {
+    return this.reason._tag;
+  }
+
   toResult(): PublishTrainFailureResult {
     return {
       status: "error",
       registryUrl: this.registryUrl,
-      error: this.error,
-      kind: this.kind,
+      error: this.reason.error,
+      kind: this.reason._tag,
       ...(this.txHash !== undefined ? { txHash: this.txHash } : {}),
-      ...(this.built !== undefined ? { built: this.built } : {}),
-      ...(this.skipped !== undefined ? { skipped: this.skipped } : {}),
-      ...(this.deployResults !== undefined ? { deployResults: this.deployResults } : {}),
+      ...(this.progress?.built !== undefined ? { built: this.progress.built } : {}),
+      ...(this.progress?.skipped !== undefined ? { skipped: this.progress.skipped } : {}),
+      ...(this.progress?.deployResults !== undefined
+        ? { deployResults: this.progress.deployResults }
+        : {}),
     };
   }
 }
