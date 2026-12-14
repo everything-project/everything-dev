@@ -1,9 +1,57 @@
+import { createHash } from "node:crypto";
 import { Effect } from "effect";
-import { API_PLUGIN_MANIFEST_FILE } from "every-plugin/api-plugin-manifest";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPinnedContract } from "../../src/services/codegen/pinned-contract";
-import { clearVerifiedCache, computeSri as sri, Verifier } from "../../src/services/verify/engine";
-import { versionManifestFetcher } from "../helpers/version-manifests";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { API_PLUGIN_MANIFEST_FILE } from "../../src/api-plugin-manifest";
+import { asDigest, fetchAndCheck, loadPinnedContract, PinnedFetch } from "../../src/integrity";
+
+const sriOf = (content: string): string =>
+  `sha384-${createHash("sha384").update(content).digest("base64")}`;
+
+const BODY = "the distributed bytes";
+const URL = "https://cdn.test/a.test/g.test/ui/remoteEntry.abc.js";
+
+const serving =
+  (body: string, status = 200) =>
+  async () =>
+    new Response(body, { status });
+
+const check = (fetchImpl: (url: string) => Promise<Response>, expected = sriOf(BODY)) =>
+  Effect.runPromise(fetchAndCheck(fetchImpl, URL, asDigest(expected)));
+
+const checkError = (fetchImpl: (url: string) => Promise<Response>, expected = sriOf(BODY)) =>
+  Effect.runPromise(Effect.flip(fetchAndCheck(fetchImpl, URL, asDigest(expected))));
+
+describe("fetchAndCheck", () => {
+  it("returns the fetched bytes when the served digest matches the pin", async () => {
+    const bytes = await check(serving(BODY));
+    expect(new TextDecoder().decode(bytes)).toBe(BODY);
+  });
+
+  it("fails with IntegrityMismatch naming expected and actual", async () => {
+    const expected = sriOf("tampered bytes");
+    const error = await checkError(serving(BODY), expected);
+    expect(error).toMatchObject({
+      _tag: "IntegrityMismatch",
+      url: URL,
+      expected,
+      actual: sriOf(BODY),
+    });
+  });
+
+  it("maps a network failure to ProvenanceUnknown with the cause", async () => {
+    const error = await checkError(async () => {
+      throw new Error("ECONNREFUSED");
+    });
+    expect(error).toMatchObject({ _tag: "ProvenanceUnknown", url: URL });
+    expect(error._tag === "ProvenanceUnknown" && error.cause).toBeInstanceOf(Error);
+    expect(error._tag === "ProvenanceUnknown" && error.status).toBeUndefined();
+  });
+
+  it("maps a non-ok status to ProvenanceUnknown carrying the status", async () => {
+    const error = await checkError(serving("gone", 404));
+    expect(error).toMatchObject({ _tag: "ProvenanceUnknown", status: 404 });
+  });
+});
 
 const base = "https://cdn.example/bundles/alice.near/app.example/nostr";
 const dir = "versions/0123456789abcdef";
@@ -36,7 +84,6 @@ const serve = (served: Record<string, string>, outages: Record<string, number> =
   const routes = Object.fromEntries(
     Object.entries(served).map(([path, body]) => [`${base}/${dir}/${path}`, body]),
   );
-  const serveRoute = versionManifestFetcher(routes);
   const remaining = { ...outages };
   const fetchMock = vi.fn(async (input: string) => {
     const path = input.slice(`${base}/${dir}/`.length);
@@ -44,18 +91,18 @@ const serve = (served: Record<string, string>, outages: Record<string, number> =
       remaining[path] = (remaining[path] ?? 0) - 1;
       return new Response("unavailable", { status: 503 });
     }
-    return serveRoute(input);
+    const body = routes[input];
+    return new Response(body ?? "", { status: body === undefined ? 404 : 200 });
   });
   vi.stubGlobal("fetch", fetchMock);
   return () => fetchMock.mock.calls.map(([url]) => url);
 };
 
 const run = (files: Record<string, string>) =>
-  loadPinnedContract({ base, dir, files }).pipe(Effect.provide(Verifier.layer));
+  loadPinnedContract({ base, dir, files }).pipe(Effect.provide(PinnedFetch.layer()));
 const load = (files: Record<string, string>) => Effect.runPromise(run(files));
 const loadError = (files: Record<string, string>) => Effect.runPromise(Effect.flip(run(files)));
 
-beforeEach(() => clearVerifiedCache());
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -66,8 +113,8 @@ describe("loadPinnedContract", () => {
     const fetched = serve({ [API_PLUGIN_MANIFEST_FILE]: manifest, [typesPath]: types });
 
     const result = await load({
-      [API_PLUGIN_MANIFEST_FILE]: sri(manifest),
-      [typesPath]: sri(types),
+      [API_PLUGIN_MANIFEST_FILE]: sriOf(manifest),
+      [typesPath]: sriOf(types),
     });
 
     expect(result.types).toBe(types);
@@ -89,8 +136,8 @@ describe("loadPinnedContract", () => {
     serve({ ...genuine, [tampered]: `${genuine[tampered]} ` });
 
     const error = await loadError({
-      [API_PLUGIN_MANIFEST_FILE]: sri(manifest),
-      [typesPath]: sri(types),
+      [API_PLUGIN_MANIFEST_FILE]: sriOf(manifest),
+      [typesPath]: sriOf(types),
     });
 
     expect(error).toMatchObject({ reason: "integrity", path: tampered });
@@ -99,7 +146,7 @@ describe("loadPinnedContract", () => {
   it("fails closed when the plugin manifest is unpinned, even if the types are pinned", async () => {
     const fetched = serve({ [typesPath]: types });
 
-    const error = await loadError({ [typesPath]: sri(types) });
+    const error = await loadError({ [typesPath]: sriOf(types) });
 
     expect(error).toMatchObject({ reason: "unpinned", path: API_PLUGIN_MANIFEST_FILE });
     expect(fetched()).toEqual([]);
@@ -110,8 +157,8 @@ describe("loadPinnedContract", () => {
     serve({ [API_PLUGIN_MANIFEST_FILE]: manifest, "types/elsewhere.d.ts": types });
 
     const error = await loadError({
-      [API_PLUGIN_MANIFEST_FILE]: sri(manifest),
-      [typesPath]: sri(types),
+      [API_PLUGIN_MANIFEST_FILE]: sriOf(manifest),
+      [typesPath]: sriOf(types),
     });
 
     expect(error).toMatchObject({ reason: "unpinned", path: "types/elsewhere.d.ts" });
@@ -121,7 +168,7 @@ describe("loadPinnedContract", () => {
     const manifest = "not json";
     serve({ [API_PLUGIN_MANIFEST_FILE]: manifest });
 
-    const error = await loadError({ [API_PLUGIN_MANIFEST_FILE]: sri(manifest) });
+    const error = await loadError({ [API_PLUGIN_MANIFEST_FILE]: sriOf(manifest) });
 
     expect(error).toMatchObject({ reason: "format", path: API_PLUGIN_MANIFEST_FILE });
     expect(error.cause).toBeInstanceOf(SyntaxError);
@@ -134,7 +181,7 @@ describe("loadPinnedContract", () => {
     const manifest = JSON.stringify(document);
     serve({ [API_PLUGIN_MANIFEST_FILE]: manifest });
 
-    const error = await loadError({ [API_PLUGIN_MANIFEST_FILE]: sri(manifest) });
+    const error = await loadError({ [API_PLUGIN_MANIFEST_FILE]: sriOf(manifest) });
 
     expect(error).toMatchObject({ reason: "format", path: API_PLUGIN_MANIFEST_FILE });
   });
@@ -148,9 +195,9 @@ describe("loadPinnedContract", () => {
     });
 
     const result = await load({
-      [API_PLUGIN_MANIFEST_FILE]: sri(manifest),
-      [typesPath]: sri(types),
-      [authExportPath]: sri(authExport),
+      [API_PLUGIN_MANIFEST_FILE]: sriOf(manifest),
+      [typesPath]: sriOf(types),
+      [authExportPath]: sriOf(authExport),
     });
 
     expect(result.additionalExports).toEqual([
@@ -167,8 +214,8 @@ describe("loadPinnedContract", () => {
     });
 
     const error = await loadError({
-      [API_PLUGIN_MANIFEST_FILE]: sri(manifest),
-      [typesPath]: sri(types),
+      [API_PLUGIN_MANIFEST_FILE]: sriOf(manifest),
+      [typesPath]: sriOf(types),
     });
 
     expect(error).toMatchObject({ reason: "unpinned", path: authExportPath });
@@ -182,8 +229,8 @@ describe("loadPinnedContract", () => {
     );
 
     const result = await load({
-      [API_PLUGIN_MANIFEST_FILE]: sri(manifest),
-      [typesPath]: sri(types),
+      [API_PLUGIN_MANIFEST_FILE]: sriOf(manifest),
+      [typesPath]: sriOf(types),
     });
 
     expect(result.types).toBe(types);
@@ -195,8 +242,8 @@ describe("loadPinnedContract", () => {
     const fetched = serve({ [API_PLUGIN_MANIFEST_FILE]: manifest });
 
     const error = await loadError({
-      [API_PLUGIN_MANIFEST_FILE]: sri(manifest),
-      [typesPath]: sri(types),
+      [API_PLUGIN_MANIFEST_FILE]: sriOf(manifest),
+      [typesPath]: sriOf(types),
     });
 
     expect(error).toMatchObject({ reason: "fetch", path: typesPath, status: 404 });

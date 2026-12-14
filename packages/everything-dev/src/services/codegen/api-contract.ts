@@ -8,13 +8,13 @@ import {
   type ApiPluginManifest,
   ApiPluginManifestSchema,
 } from "every-plugin/api-plugin-manifest";
+import { loadPinnedContract, type PinnedContract, PinnedFetch } from "every-plugin/integrity";
 import type { RemoteDigest, RuntimeConfig, RuntimePluginConfig } from "../../types";
 import { fetchJsonOrNull, fetchResponse } from "../../utils/http-client";
 import { resolveRemoteVersion } from "../deploy/version-manifest";
 import { isAuthMirrorPluginEntry } from "../dev/service-descriptor";
 import { Verifier } from "../verify/engine";
 import { buildAuthContractStub, buildAuthExportStub, buildAuthTypesGenContent } from "./auth-types";
-import { loadPinnedContract, type PinnedContract } from "./pinned-contract";
 
 export class ApiManifestFetchError extends Schema.TaggedError<ApiManifestFetchError>()(
   "ApiManifestFetchError",
@@ -188,7 +188,10 @@ export class ApiContractResolver extends Context.Service<
         });
         if (!resolved.files) return null;
         return yield* loadPinnedContract(resolved).pipe(
-          Effect.provideService(Verifier, verifier),
+          Effect.provideService(
+            PinnedFetch,
+            PinnedFetch.of({ fetchVerified: verifier.fetchVerified }),
+          ),
           Effect.mapError(
             (error) =>
               new ContractPinError({ url: pin.base, message: error.message, cause: error }),

@@ -85,4 +85,22 @@ describe("createRpcPluginClient (#848 call-only attachments)", () => {
     const client = rpc.createClient() as { ping: () => Promise<unknown> };
     await expect(client.ping()).rejects.toThrow();
   });
+
+  it("calls a plugin-targeted attachment under the target's plugin key, not its app API", async () => {
+    const calls: string[] = [];
+    const rpc = await Effect.runPromise(
+      createRpcPluginClient("storeA", callOnlyEntry({ targetKey: "inventory" }), {
+        fetch: async (input) => {
+          calls.push(String(input));
+          return jsonResponse({ json: [] });
+        },
+        resolveSecret: () => Effect.succeed(undefined),
+      }),
+    );
+
+    await (rpc.createClient() as { list: () => Promise<unknown> }).list();
+
+    expect(calls).toEqual(["https://feedback.example.com/api/rpc/inventory/list"]);
+    expect(rpc.proxy.rpcPath).toBe("/api/rpc/inventory");
+  });
 });

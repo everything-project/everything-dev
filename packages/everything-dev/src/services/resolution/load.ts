@@ -454,7 +454,7 @@ export async function resolveContractOrigin(
   baseDir: string,
   env: BosEnv,
   defaultTargetPath = "app.api",
-): Promise<string> {
+): Promise<{ contractUrl: string; targetKey?: string }> {
   const parsed = parseExtendsTarget(ref);
   if (!parsed.configPath.startsWith("bos://")) {
     throw new ConfigExtendsError({
@@ -477,8 +477,16 @@ export async function resolveContractOrigin(
       message: `contract locator "${ref}" (${targetPath}) resolves to no stamped production URL — deploy the provider app first`,
     });
   }
-  return production.replace(/\/$/, "");
+  const contractUrl = production.replace(/\/$/, "");
+  const targetKey = pluginKeyOf(targetPath);
+  return targetKey === undefined ? { contractUrl } : { contractUrl, targetKey };
 }
+
+const pluginKeyOf = (targetPath: string): string | undefined => {
+  if (!targetPath.startsWith("plugins.")) return undefined;
+  const key = targetPath.slice("plugins.".length);
+  return key.length > 0 ? key : undefined;
+};
 
 function asComposableEntry(value: unknown): BosPluginRef {
   if (value === undefined) {

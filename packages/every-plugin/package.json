@@ -204,6 +204,19 @@
       "import": "./dist/version-manifest.mjs",
       "require": "./dist/version-manifest.cjs"
     },
+    "./integrity": {
+      "bun": {
+        "types": "./src/integrity.ts",
+        "import": "./src/integrity.ts"
+      },
+      "development": {
+        "types": "./src/integrity.ts",
+        "import": "./src/integrity.ts"
+      },
+      "types": "./dist/integrity.d.mts",
+      "import": "./dist/integrity.mjs",
+      "require": "./dist/integrity.cjs"
+    },
     "./ui/manifest": {
       "bun": {
         "types": "./src/ui/manifest/index.ts",

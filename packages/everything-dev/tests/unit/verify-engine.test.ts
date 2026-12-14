@@ -27,72 +27,9 @@ const countingFetch = (body: string, status = 200) => {
   return { impl, calls };
 };
 
-const failingFetch = (message: string): typeof fetch =>
-  (async () => {
-    throw new Error(message);
-  }) as typeof fetch;
-
 beforeEach(() => clearVerifiedCache());
 
 describe("fetchVerified", () => {
-  it("returns the fetched bytes when the served digest matches the pin", async () => {
-    const { impl } = countingFetch(BODY);
-    const bytes = await fetchVerified({
-      url: URL,
-      expected: asDigest(sriOf(BODY)),
-      fetchImpl: impl,
-    });
-    expect(bytes).toBeInstanceOf(Uint8Array);
-    expect(new TextDecoder().decode(bytes)).toBe(BODY);
-  });
-
-  it("fails with IntegrityMismatch naming expected and actual", async () => {
-    const { impl } = countingFetch(BODY);
-    const expected = asDigest(sriOf("tampered bytes"));
-    try {
-      await fetchVerified({ url: URL, expected, fetchImpl: impl });
-      expect.unreachable();
-    } catch (error) {
-      expect(isVerifyError(error) && error._tag).toBe("IntegrityMismatch");
-      if (isVerifyError(error) && error._tag === "IntegrityMismatch") {
-        expect(error.url).toBe(URL);
-        expect(error.expected).toBe(expected);
-        expect(error.actual).toBe(sriOf(BODY));
-      }
-    }
-  });
-
-  it("maps a network failure to ProvenanceUnknown with the cause", async () => {
-    try {
-      await fetchVerified({
-        url: URL,
-        expected: asDigest(sriOf(BODY)),
-        fetchImpl: failingFetch("ECONNREFUSED"),
-      });
-      expect.unreachable();
-    } catch (error) {
-      expect(isVerifyError(error) && error._tag).toBe("ProvenanceUnknown");
-      if (isVerifyError(error) && error._tag === "ProvenanceUnknown") {
-        expect(error.url).toBe(URL);
-        expect(error.cause).toBeInstanceOf(Error);
-        expect(error.status).toBeUndefined();
-      }
-    }
-  });
-
-  it("maps a non-ok status to ProvenanceUnknown carrying the status", async () => {
-    const { impl } = countingFetch("gone", 404);
-    try {
-      await fetchVerified({ url: URL, expected: asDigest(sriOf(BODY)), fetchImpl: impl });
-      expect.unreachable();
-    } catch (error) {
-      expect(isVerifyError(error) && error._tag).toBe("ProvenanceUnknown");
-      if (isVerifyError(error) && error._tag === "ProvenanceUnknown") {
-        expect(error.status).toBe(404);
-      }
-    }
-  });
-
   it("caches a verified pin for the process lifetime — the second resolution performs no fetch", async () => {
     const { impl, calls } = countingFetch(BODY);
     const expected = asDigest(sriOf(BODY));
