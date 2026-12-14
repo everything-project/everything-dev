@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
+import { Duration, Effect, Option } from "effect";
 import { selectWorkspaceTargets } from "../../services/workspace/build";
 import type { BosConfig, PublishConfig } from "../../types";
 import { fetchResponse } from "../../utils/http-client";
@@ -27,6 +28,7 @@ import {
 } from "../registry/fastkv";
 import { type CdnDeployInputs, probeStorageOrigin, resolveCdnDeployInputs } from "./cdn";
 import { phase, stepOk } from "./output";
+import { waitFor } from "./wait-for";
 
 export interface PreflightDeps {
   checkPublishKeyHealth: typeof checkPublishKeyHealth;
@@ -151,10 +153,6 @@ export interface FrameworkPublishWaitOptions {
   intervalMs?: number;
   /** Total time to wait for the release pipeline's publish. Default 15 min. */
   budgetMs?: number;
-  /** Injectable sleep (unit tests fast-forward the wait). */
-  sleep?: (ms: number) => Promise<void>;
-  /** Injectable clock (unit tests drive the budget deterministically). */
-  now?: () => number;
   /** Injectable registry probe (unit tests bypass the network). */
   probe?: (name: string, version: string) => Promise<boolean | null>;
 }
@@ -181,67 +179,85 @@ export async function waitForFrameworkPackages(
   configDir: string,
   options: FrameworkPublishWaitOptions = {},
 ): Promise<FrameworkPublishWait> {
-  // Env overrides (mirroring the confirm loop's knobs) — the vitest setup
-  // pins the interval to milliseconds so publish suites don't burn a 15s poll
-  // per test; production reads the defaults.
-  const intervalMs =
-    options.intervalMs ?? envMs("BOS_PUBLISH_WAIT_INTERVAL_MS") ?? DEFAULT_PUBLISH_WAIT.intervalMs;
-  const budgetMs =
-    options.budgetMs ?? envMs("BOS_PUBLISH_WAIT_BUDGET_MS") ?? DEFAULT_PUBLISH_WAIT.budgetMs;
-  const sleep =
-    options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const now = options.now ?? Date.now;
-  const probe =
-    options.probe ?? ((name, version) => npmVersionPublished(name, version, { bustCache: true }));
-
-  const manifests = readFrameworkPackageManifests(configDir);
-  if (manifests.length === 0) return { kind: "ok" };
-
-  const listing = (packages: Array<UnpublishedPackage>) =>
-    packages.map((pkg) => `${pkg.name}@${pkg.version}`).join(", ");
-
-  const states = await probePackages(manifests, probe);
-  if (states.every((entry) => entry.state === true)) return { kind: "ok" };
-  let pending = states.filter((entry) => entry.state === false).map((entry) => entry.pkg);
-
-  console.log(
-    `  Waiting for the Release workflow to publish ${colors.cyan(listing(pending))} to npm ` +
-      `(polling every ${Math.round(intervalMs / 1000)}s, budget ${Math.round(budgetMs / 60_000)} min)`,
-  );
-
-  const startedAt = now();
-  const deadline = startedAt + budgetMs;
-  let lastProgressLog = startedAt;
-  while (true) {
-    await sleep(intervalMs);
-    const results = await probePackages(pending, probe);
-    for (const entry of results.filter((check) => check.state === true)) {
-      console.log(`  ✓ ${entry.pkg.name}@${entry.pkg.version} published`);
-    }
-    pending = results.filter((check) => check.state === false).map((check) => check.pkg);
-    if (pending.length === 0) {
-      console.log("  ✓ framework packages cleared the npm gate — resuming the deploy pipeline");
-      return { kind: "ok" };
-    }
-    if (now() >= deadline) {
-      return {
-        kind: "error",
-        error:
-          `Framework package(s) ${listing(pending)} were not published to npm within ` +
-          `${Math.round(budgetMs / 60_000)} min — deploys must not ship bundles ahead of the ` +
-          "registry (child scaffolds and update checks read these versions). The Release " +
-          "workflow for this commit may still be publishing or may have failed — check its " +
-          "run, then re-run the deploy once the packages are on npm.",
-      };
-    }
-    if (now() - lastProgressLog >= 60_000) {
-      lastProgressLog = now();
-      console.log(
-        `  Still unpublished: ${listing(pending)} (${Math.round((now() - startedAt) / 1000)}s elapsed)`,
-      );
-    }
-  }
+  return Effect.runPromise(waitForFrameworkPackagesEffect(configDir, options));
 }
+
+export const waitForFrameworkPackagesEffect = (
+  configDir: string,
+  options: FrameworkPublishWaitOptions = {},
+): Effect.Effect<FrameworkPublishWait, never> =>
+  Effect.gen(function* () {
+    // Env overrides (mirroring the confirm loop's knobs) — the vitest setup
+    // pins the interval to milliseconds so publish suites don't burn a 15s poll
+    // per test; production reads the defaults.
+    const intervalMs =
+      options.intervalMs ??
+      envMs("BOS_PUBLISH_WAIT_INTERVAL_MS") ??
+      DEFAULT_PUBLISH_WAIT.intervalMs;
+    const budgetMs =
+      options.budgetMs ?? envMs("BOS_PUBLISH_WAIT_BUDGET_MS") ?? DEFAULT_PUBLISH_WAIT.budgetMs;
+    const probe =
+      options.probe ?? ((name, version) => npmVersionPublished(name, version, { bustCache: true }));
+
+    const manifests = readFrameworkPackageManifests(configDir);
+    if (manifests.length === 0) return { kind: "ok" };
+
+    const listing = (packages: Array<UnpublishedPackage>) =>
+      packages.map((pkg) => `${pkg.name}@${pkg.version}`).join(", ");
+
+    const states = yield* Effect.tryPromise({
+      try: () => probePackages(manifests, probe),
+      catch: (error: unknown) => error,
+    }).pipe(Effect.catch(() => Effect.succeed([])));
+    let pending = states.filter((entry) => entry.state === false).map((entry) => entry.pkg);
+
+    if (pending.length === 0) return { kind: "ok" };
+
+    yield* Effect.sync(() =>
+      console.log(
+        `  Waiting for the Release workflow to publish ${colors.cyan(listing(pending))} to npm ` +
+          `(polling every ${Math.round(intervalMs / 1000)}s, budget ${Math.round(budgetMs / 60_000)} min)`,
+      ),
+    );
+
+    return yield* waitFor({
+      budget: Duration.millis(budgetMs),
+      delay: () => Duration.millis(intervalMs),
+      sample: Effect.tryPromise({
+        try: () => probePackages(pending, probe),
+        catch: (error: unknown) => error,
+      }),
+      decide: (results) => {
+        for (const entry of results.filter((check) => check.state === true)) {
+          console.log(`  ✓ ${entry.pkg.name}@${entry.pkg.version} published`);
+        }
+        pending = results.filter((check) => check.state === false).map((check) => check.pkg);
+        if (pending.length === 0) {
+          console.log("  ✓ framework packages cleared the npm gate — resuming the deploy pipeline");
+          return Option.some({ kind: "ok" } satisfies FrameworkPublishWait);
+        }
+        return Option.none();
+      },
+    }).pipe(
+      Effect.catchTag("WaitForExpired", () =>
+        Effect.succeed({
+          kind: "error",
+          error:
+            `Framework package(s) ${listing(pending)} were not published to npm within ` +
+            `${Math.round(budgetMs / 60_000)} min — deploys must not ship bundles ahead of the ` +
+            "registry (child scaffolds and update checks read these versions). The Release " +
+            "workflow for this commit may still be publishing or may have failed — check its " +
+            "run, then re-run the deploy once the packages are on npm.",
+        } satisfies FrameworkPublishWait),
+      ),
+      Effect.catchTag("WaitForAbandoned", () =>
+        Effect.succeed({
+          kind: "error",
+          error: `Framework package(s) ${listing(pending)} could not be probed on npm — deploys must not ship bundles ahead of the registry.`,
+        } satisfies FrameworkPublishWait),
+      ),
+    );
+  });
 
 async function probePackages(
   packages: Array<UnpublishedPackage>,
