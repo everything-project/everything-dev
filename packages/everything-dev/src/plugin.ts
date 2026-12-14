@@ -43,7 +43,7 @@ import { SiteClient } from "./services/auth/site-client";
 import { DbOpsService } from "./services/db/ops";
 import { BundleStorage, PreflightService, RegistryStore } from "./services/deploy/deps";
 import { DeployTrainRenderService } from "./services/deploy/render";
-import { DeployTrainService } from "./services/deploy/train";
+import { PublishService } from "./services/deploy/train";
 import { DevFlowService } from "./services/dev/flow";
 import { OpsService } from "./services/ops";
 import { ManifestService } from "./services/platform/manifest";
@@ -124,7 +124,7 @@ export default createPlugin({
         Context.get(services, DatabaseBindings),
       );
       const drizzleKitLayer = Layer.succeed(DrizzleKit, Context.get(services, DrizzleKit));
-      const deployTrainLayer = DeployTrainService.Live.pipe(
+      const publishLayer = PublishService.Live.pipe(
         Layer.provide(
           Layer.mergeAll(
             BundleStorage.Live,
@@ -146,11 +146,11 @@ export default createPlugin({
         DeviceLoginService.Live.pipe(Layer.provide(SiteClient.Live)),
         buildRenderLayer,
         buildTrainLayer,
-        deployTrainLayer,
+        publishLayer,
         deployRenderLayer,
         OpsService.Live,
         DbOpsService.Live.pipe(Layer.provide(Layer.mergeAll(dbBindingsLayer, drizzleKitLayer))),
-        PluginAdminService.Live.pipe(Layer.provide(deployTrainLayer)),
+        PluginAdminService.Live.pipe(Layer.provide(publishLayer)),
         DevFlowService.Live,
         InitFlowService.Live,
         ManifestService.Live,

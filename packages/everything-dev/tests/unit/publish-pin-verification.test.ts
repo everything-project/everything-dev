@@ -56,8 +56,8 @@ vi.mock("../../src/services/workspace/build-train", async (importOriginal) => {
   return { ...actual, buildWorkspaceTargets: buildWorkspaceTargetsMock };
 });
 
-import { publishToFastKv, realTrainDeps, type TrainDeps } from "../../src/services/deploy/train";
 import { stripLocalDevelopmentTargets } from "../../src/services/resolution/merge";
+import { runPublish } from "../helpers/publish";
 
 const bosConfig = {
   account: "dev.everything.near",
@@ -91,14 +91,9 @@ const baseInput = {
   privateKey: "ed25519:0000000000000000000000000000000000000000000000000000000000000000",
 };
 
-const hermeticTrainDeps: TrainDeps = {
-  ...realTrainDeps,
-  preflight: { checkPublishKeyHealth: async () => ({ ok: true }) },
-};
-
 let configDir: string;
 
-describe("publishToFastKv pin verification gate", () => {
+describe("runPublish pin verification gate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     configDir = mkdtempSync(join(tmpdir(), "bos-pin-verify-"));
@@ -132,7 +127,7 @@ describe("publishToFastKv pin verification gate", () => {
       ],
     });
 
-    const result = await publishToFastKv({ ...baseInput, configDir }, hermeticTrainDeps);
+    const result = await runPublish({ ...baseInput, configDir });
 
     expect(result.status).toBe("error");
     expect(result.error).toContain("Publish blocked");
@@ -157,7 +152,7 @@ describe("publishToFastKv pin verification gate", () => {
       ],
     });
 
-    const result = await publishToFastKv({ ...baseInput, configDir }, hermeticTrainDeps);
+    const result = await runPublish({ ...baseInput, configDir });
 
     expect(result.status).toBe("published");
     expect(submitRegistryWriteMock).not.toHaveBeenCalled();
@@ -166,7 +161,7 @@ describe("publishToFastKv pin verification gate", () => {
   it("a config with no pins skips the gate", async () => {
     verifyRollbackSnapshotMock.mockResolvedValue({ verifiable: false, ok: false, remotes: [] });
 
-    const result = await publishToFastKv({ ...baseInput, configDir }, hermeticTrainDeps);
+    const result = await runPublish({ ...baseInput, configDir });
 
     expect(result.status).toBe("published");
     expect(submitRegistryWriteMock).not.toHaveBeenCalled();

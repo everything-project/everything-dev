@@ -50,9 +50,9 @@ vi.mock("../../src/services/registry/fastkv", async (importOriginal) => {
 });
 
 import { preflightPublish } from "../../src/services/deploy/preflight";
-import { publishToFastKv, realTrainDeps, type TrainDeps } from "../../src/services/deploy/train";
 import { stripLocalDevelopmentTargets } from "../../src/services/resolution/merge";
 import type { BosConfig } from "../../src/types";
+import { runPublish } from "../helpers/publish";
 
 const bosConfig = {
   account: "dev.everything.near",
@@ -73,10 +73,7 @@ const baseInput = {
   packages: "",
 };
 
-const hermeticTrainDeps: TrainDeps = {
-  ...realTrainDeps,
-  preflight: { checkPublishKeyHealth: checkPublishKeyHealthMock },
-};
+const hermeticPreflight = { checkPublishKeyHealth: checkPublishKeyHealthMock };
 
 function sessionFixture(accountId: string | null) {
   return {
@@ -96,7 +93,7 @@ function sessionFixture(accountId: string | null) {
   };
 }
 
-describe("publishToFastKv publish.auth guard", () => {
+describe("runPublish publish.auth guard", () => {
   let configDir: string;
   let savedEnv: Record<string, string | undefined>;
 
@@ -125,14 +122,14 @@ describe("publishToFastKv publish.auth guard", () => {
   }
 
   it("errors when publish.auth=session but no session exists", async () => {
-    const result = await publishToFastKv(
+    const result = await runPublish(
       {
         ...baseInput,
         bosConfig: { ...bosConfig, publish: { auth: "session" } },
         configDir,
         dryRun: true,
       },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
     expect(result.status).toBe("error");
     expect(result.error).toContain("bos login");
@@ -140,14 +137,14 @@ describe("publishToFastKv publish.auth guard", () => {
 
   it("errors on account mismatch between session and config", async () => {
     writeSessionHandle(configDir, sessionFixture("someone.else.near"));
-    const result = await publishToFastKv(
+    const result = await runPublish(
       {
         ...baseInput,
         bosConfig: { ...bosConfig, publish: { auth: "session" } },
         configDir,
         dryRun: true,
       },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
     expect(result.status).toBe("error");
     expect(result.error).toContain("someone.else.near");
@@ -155,28 +152,28 @@ describe("publishToFastKv publish.auth guard", () => {
 
   it("accepts a session whose account matches the config", async () => {
     writeSessionHandle(configDir, sessionFixture("dev.everything.near"));
-    const result = await publishToFastKv(
+    const result = await runPublish(
       {
         ...baseInput,
         bosConfig: { ...bosConfig, publish: { auth: "session" } },
         configDir,
         dryRun: true,
       },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
     expect(result.status).toBe("dry-run");
   });
 
   it("a session without an accountId cannot relay — publish.auth=session fails before the build", async () => {
     writeSessionHandle(configDir, sessionFixture(null));
-    const result = await publishToFastKv(
+    const result = await runPublish(
       {
         ...baseInput,
         bosConfig: { ...bosConfig, publish: { auth: "session" } },
         configDir,
         dryRun: true,
       },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
     expect(result.status).toBe("error");
     expect(result.error).toContain("no NEAR account");
@@ -184,14 +181,14 @@ describe("publishToFastKv publish.auth guard", () => {
 
   it("custody mode without a stored custody wallet fails with the login hint", async () => {
     writeSessionHandle(configDir, sessionFixture("dev.everything.near"));
-    const result = await publishToFastKv(
+    const result = await runPublish(
       {
         ...baseInput,
         bosConfig: { ...bosConfig, publish: { auth: "custody" } },
         configDir,
         dryRun: true,
       },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
     expect(result.status).toBe("error");
     expect(result.error).toContain("custody");
@@ -213,7 +210,7 @@ describe("publishToFastKv publish.auth guard", () => {
         registeredAt: new Date().toISOString(),
       },
     });
-    const result = await publishToFastKv(
+    const result = await runPublish(
       {
         ...baseInput,
         bosConfig: {
@@ -224,13 +221,13 @@ describe("publishToFastKv publish.auth guard", () => {
         configDir,
         dryRun: true,
       },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
     expect(result.status).toBe("dry-run");
   });
 
   it("an explicit private key bypasses the session requirement", async () => {
-    const result = await publishToFastKv(
+    const result = await runPublish(
       {
         ...baseInput,
         bosConfig: { ...bosConfig, publish: { auth: "session" } },
@@ -238,7 +235,7 @@ describe("publishToFastKv publish.auth guard", () => {
         dryRun: true,
         privateKey: "ed25519:seed",
       },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
     expect(result.status).toBe("dry-run");
   });
@@ -307,13 +304,13 @@ describe("publishToFastKv publish.auth guard", () => {
       return JSON.parse(submitted[configKey]) as BosConfig;
     });
 
-    const result = await publishToFastKv(
+    const result = await runPublish(
       {
         ...baseInput,
         configDir,
         dryRun: false,
       },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
 
     expect(result.status).toBe("published");
