@@ -83,9 +83,17 @@ export interface RemoteSource {
 const isAuthExportPath = (path: string): boolean => path.includes("auth-export");
 
 export function remotePinOf(
-  source: { url?: string; digest?: RemoteDigest; contractUrl?: string } | null | undefined,
+  source:
+    | { url?: string; digest?: RemoteDigest; contractUrl?: string; contractDigest?: RemoteDigest }
+    | null
+    | undefined,
 ): RemotePin | undefined {
-  if (!source?.url || !source.digest || source.contractUrl) return undefined;
+  if (source?.contractUrl) {
+    return source.contractDigest
+      ? { base: source.contractUrl, digest: source.contractDigest }
+      : undefined;
+  }
+  if (!source?.url || !source.digest) return undefined;
   return { base: source.url, digest: source.digest };
 }
 
