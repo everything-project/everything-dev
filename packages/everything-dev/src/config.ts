@@ -25,9 +25,9 @@ export { mergeBosConfigWithExtends, resolveExtendsRef } from "./services/resolut
 // the config parse door — one decode entry for config-shaped JSON (#1475)
 export {
   assertBosConfigInput,
-  bosConfigInputZodView,
+  bosConfigInputView,
   bosConfigUnknownKeys,
-  bosConfigZodView,
+  bosConfigView,
   ConfigDecodeError,
   decodeBosConfig,
   decodeBosConfigReport,

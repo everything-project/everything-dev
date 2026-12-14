@@ -1,3 +1,7 @@
+import { domainOf } from "everything-dev/types";
+
+const domain = domainOf("linktree.com");
+
 import type { ResolutionIo } from "everything-dev/resolution/session";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeConfig } from "../../src/services/config";
@@ -56,7 +60,7 @@ function createInMemoryIo(): ResolutionIo {
 
 const ROOT_CONFIG = {
   account: "linktree.near",
-  domain: "linktree.com",
+  domain: domain,
   app: {
     host: { development: "local:host", production: "https://host.example.com" },
     ui: { name: "ui", production: "https://cdn.example.com/base-ui" },
@@ -67,7 +71,7 @@ const ROOT_CONFIG = {
 const ALICE_CONFIG = {
   extends: "bos://linktree.near/linktree.com",
   account: "alice.linktree.near",
-  domain: "linktree.com",
+  domain: domain,
   app: {
     host: { development: "local:host", production: "https://host.example.com" },
     ui: { name: "ui", production: "https://cdn.example.com/alice-ui" },
@@ -119,7 +123,7 @@ function createBaseRuntimeConfig(): RuntimeConfig {
   return {
     env: "production",
     account: "linktree.near",
-    domain: "linktree.com",
+    domain: domain,
     networkId: "mainnet",
     title: "Linktree",
     description: "Base runtime",
@@ -224,7 +228,7 @@ describe("resolveRequestRuntime", () => {
     setRemoteConfigs(ROOT_CONFIG, {
       extends: "bos://linktree.near/linktree.com",
       account: "chicago.alice.linktree.near",
-      domain: "linktree.com",
+      domain: domain,
       app: {
         host: { development: "local:host", production: "https://host.example.com" },
         ui: { name: "ui", production: "https://cdn.example.com/chicago-ui" },
@@ -265,7 +269,7 @@ describe("resolveRequestRuntime", () => {
     setRemoteConfigs(
       {
         account: "somewhere-else.near",
-        domain: "linktree.com",
+        domain: domain,
         app: {
           host: { development: "local:host", production: "https://host.example.com" },
           ui: { name: "ui", production: "https://cdn.example.com/elsewhere-ui" },
@@ -275,7 +279,7 @@ describe("resolveRequestRuntime", () => {
       {
         extends: "bos://somewhere-else.near/linktree.com",
         account: "alice.linktree.near",
-        domain: "linktree.com",
+        domain: domain,
         app: {
           host: { development: "local:host", production: "https://host.example.com" },
           ui: { name: "ui", production: "https://cdn.example.com/alice-ui" },
@@ -413,7 +417,7 @@ describe("resolveRequestRuntime", () => {
     setRemoteConfigs(ROOT_CONFIG, {
       extends: "bos://linktree.near/linktree.com",
       account: "bob.linktree.near",
-      domain: "linktree.com",
+      domain: domain,
       app: {
         host: { development: "local:host", production: "https://host.example.com" },
         ui: { name: "ui", production: "https://cdn.example.com/bob-ui" },
@@ -458,7 +462,7 @@ describe("resolveRequestRuntime", () => {
     setRemoteConfigs(ROOT_CONFIG, {
       extends: "bos://linktree.near/linktree.com",
       account: "alice.linktree.near",
-      domain: "linktree.com",
+      domain: domain,
       app: {
         host: { development: "local:host", production: "https://host.example.com" },
         ui: {
@@ -543,7 +547,7 @@ describe("resolveRequestRuntime", () => {
     setRemoteConfigs(ROOT_CONFIG, {
       extends: "bos://linktree.near/linktree.com",
       account: "alice.linktree.near",
-      domain: "linktree.com",
+      domain: domain,
       app: {
         host: { development: "local:host", production: "https://host.example.com" },
         ui: {
@@ -633,7 +637,7 @@ describe("resolveRequestRuntime", () => {
     setRemoteConfigs(ROOT_CONFIG, {
       extends: "bos://linktree.near/linktree.com",
       account: "alice.linktree.near",
-      domain: "linktree.com",
+      domain: domain,
       app: {
         host: { development: "local:host", production: "https://host.example.com" },
         ui: { name: "ui", production: "https://cdn.example.com/alice-ui" },

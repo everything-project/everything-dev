@@ -74,9 +74,11 @@ export const buildManifest = (
       tier,
       blockerCount,
       warnCount,
-      deleteFiles,
-      importRewrites: importRewrites.filter((rewrite) => rewrite.files.length > 0),
-      configKeys,
+      deleteFiles: [...deleteFiles],
+      importRewrites: importRewrites
+        .filter((rewrite) => rewrite.files.length > 0)
+        .map((rewrite) => ({ ...rewrite })),
+      configKeys: [...configKeys],
       routerSeam,
       authoredConfigTarget: "bos.app.ts",
       plugins,

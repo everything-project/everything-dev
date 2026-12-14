@@ -1,3 +1,4 @@
+import { domainOf } from "everything-dev/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearBindingResolverCache,
@@ -11,7 +12,7 @@ import { logger } from "../../src/utils/logger";
 const config: RuntimeConfig = {
   env: "production",
   account: "dev.everything.near",
-  domain: "everything.dev",
+  domain: domainOf("everything.dev"),
   networkId: "mainnet",
   host: {
     name: "host",

@@ -1,5 +1,5 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
-import { SmartCoercionHandlerPlugin } from "@orpc/json-schema";
+import { SmartCoercionHandlerPlugin, StandardJsonSchemaConverter } from "@orpc/json-schema";
 import { McpRegistrar } from "@orpc/mcp";
 import { ZodToJsonSchemaConverter } from "@orpc/zod";
 import type { Context, Hono } from "hono";
@@ -60,7 +60,7 @@ export async function mountMcpRoute(
   const registrarFor = (router: unknown): McpRegistrar<any> => {
     const cached = registrars.get(router as object);
     if (cached) return cached;
-    const converters = [new ZodToJsonSchemaConverter()];
+    const converters = [new StandardJsonSchemaConverter(), new ZodToJsonSchemaConverter()];
     const registrar = new McpRegistrar(router as any, {
       converters,
       plugins: [new SmartCoercionHandlerPlugin({ converters })],

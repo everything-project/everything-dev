@@ -1,1037 +1,1147 @@
 import "@orpc/openapi/extensions/route";
 import { oc } from "@orpc/contract";
-import * as z from "zod";
+import { Schema } from "effect";
 import { DEFAULT_HOST_PORT } from "./infra/ports";
 import { isValidImageDigest } from "./services/deploy/image";
 import type { DevSessionData, StartSummary } from "./services/dev/session";
-import { bosConfigInputZodView, bosConfigZodView } from "./services/resolution/parse";
-import { SourceModeSchema, StarterLevelSchema } from "./types";
+import { bosConfigInputView, bosConfigView } from "./services/resolution/parse";
+import { type DeepMutable, SourceModeSchema, StarterLevelSchema } from "./types";
+import { defaulted, described, opaque, standardSchema } from "./utils/standard-schema";
 import { PhaseTimingSchema } from "./utils/timing";
 
 export { PhaseTimingSchema };
 
-export const DevOptionsSchema = z.object({
-  host: SourceModeSchema.default("local"),
-  ui: SourceModeSchema.default("local"),
-  api: SourceModeSchema.default("local"),
-  auth: SourceModeSchema.default("local"),
-  remotePlugins: z
-    .array(z.string())
-    .optional()
-    .describe("Comma-separated plugin IDs to force remote (e.g. --remote-plugins auth,registry)"),
+const devSession = Schema.optional(opaque<DevSessionData>());
 
-  proxy: z.boolean().default(false),
-  ssr: z
-    .boolean()
-    .optional()
-    .describe(
+export const DevOptionsSchema = Schema.Struct({
+  host: defaulted(SourceModeSchema, "local"),
+  ui: defaulted(SourceModeSchema, "local"),
+  api: defaulted(SourceModeSchema, "local"),
+  auth: defaulted(SourceModeSchema, "local"),
+  remotePlugins: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
+      "Comma-separated plugin IDs to force remote (e.g. --remote-plugins auth,registry)",
+    ),
+  ),
+
+  proxy: defaulted(Schema.Boolean, false),
+  ssr: Schema.optional(
+    described(
+      Schema.Boolean,
       "Compat no-op when true; --no-ssr opts a ui-local dev session out of the SSR container (web-only build, CSR rendering)",
     ),
-  port: z.number().optional(),
-  apiPort: z.number().optional(),
-  uiPort: z.number().optional(),
-  authPort: z.number().optional(),
-  pluginPortStart: z.number().optional(),
-  interactive: z.boolean().optional(),
-  verbose: z
-    .boolean()
-    .default(false)
-    .describe(
-      "Print boot timings after ready (phases, per-unit ready, total; also gates the bootstrap phase summary) — recorded in .bos/boot-metrics.json regardless",
+  ),
+  port: Schema.optional(Schema.Finite),
+  apiPort: Schema.optional(Schema.Finite),
+  uiPort: Schema.optional(Schema.Finite),
+  authPort: Schema.optional(Schema.Finite),
+  pluginPortStart: Schema.optional(Schema.Finite),
+  interactive: Schema.optional(Schema.Boolean),
+  verbose: defaulted(
+    described(
+      Schema.Boolean,
+      "Print boot timings after ready (phases, per-unit ready, total; also gates the bootstrap phase summary)",
     ),
-  logLevel: z
-    .enum(["error", "warn", "info", "debug"])
-    .optional()
-    .describe(
+    false,
+  ),
+  logLevel: Schema.optional(
+    described(
+      Schema.Literals(["error", "warn", "info", "debug"]),
       "Log tail level: error, warn (default), info, or debug (overrides BOS_LOG_LEVEL; the file always gets everything)",
     ),
+  ),
 });
 
-export const DevResultSchema = z.object({
-  status: z.enum(["started", "error"]),
-  description: z.string(),
-  processes: z.array(z.string()),
-  timings: z.array(PhaseTimingSchema).optional(),
-  session: z.custom<DevSessionData>().optional(),
+export const DevResultSchema = Schema.Struct({
+  status: Schema.Literals(["started", "error"]),
+  description: Schema.String,
+  processes: Schema.Array(Schema.String),
+  timings: Schema.optional(Schema.Array(PhaseTimingSchema)),
+  session: devSession,
 });
 
-export const StartOptionsSchema = z.object({
-  port: z.number().optional(),
-  interactive: z.boolean().optional(),
-  verbose: z
-    .boolean()
-    .default(false)
-    .describe(
+export const StartOptionsSchema = Schema.Struct({
+  port: Schema.optional(Schema.Finite),
+  interactive: Schema.optional(Schema.Boolean),
+  verbose: defaulted(
+    described(
+      Schema.Boolean,
       "Print boot timings after ready (phases, per-unit ready, total) — recorded in .bos/boot-metrics.json regardless",
     ),
-  account: z.string().optional().describe("New project NEAR account (auto-derived from extends)"),
+    false,
+  ),
+  account: Schema.optional(
+    described(Schema.String, "New project NEAR account (auto-derived from extends)"),
+  ),
 
-  domain: z.string().optional(),
-  env: z
-    .enum(["production", "staging"])
-    .default("production")
-    .describe("Environment: production or staging"),
+  domain: Schema.optional(Schema.String),
+  env: defaulted(
+    described(Schema.Literals(["production", "staging"]), "Environment: production or staging"),
+    "production",
+  ),
 
-  registry: z
-    .string()
-    .optional()
-    .describe(
+  registry: Schema.optional(
+    described(
+      Schema.String,
       "Override FastKV registry contract account (defaults: dev.everything.near / dev.allthethings.testnet)",
     ),
+  ),
 
-  configPath: z
-    .string()
-    .optional()
-    .describe(
+  configPath: Schema.optional(
+    described(
+      Schema.String,
       "Boot from a local bos config file — skips FastKV resolution and SRI integrity verification",
     ),
+  ),
 
-  published: z
-    .boolean()
-    .optional()
-    .describe(
+  published: Schema.optional(
+    described(
+      Schema.Boolean,
       "Run the published runtime instead of this checkout: registry identity config + published bytes (the image smoke's mode). Needs BOS_ACCOUNT/BOS_GATEWAY or --account/--domain",
     ),
+  ),
 
-  noSsr: z
-    .boolean()
-    .optional()
-    .describe(
+  noSsr: Schema.optional(
+    described(
+      Schema.Boolean,
       "Serve web entries only — the compose falls back to the CSR shell instead of rendering SSR containers",
     ),
+  ),
 
-  logLevel: z
-    .enum(["error", "warn", "info", "debug"])
-    .optional()
-    .describe(
+  logLevel: Schema.optional(
+    described(
+      Schema.Literals(["error", "warn", "info", "debug"]),
       "Log tail level: error, warn (default), info, or debug (overrides BOS_LOG_LEVEL; the file always gets everything)",
     ),
+  ),
 });
 
-export const StartResultSchema = z.object({
-  status: z.enum(["running", "error"]),
-  url: z.string(),
-  error: z.string().optional(),
-  session: z.custom<DevSessionData>().optional(),
-  summary: z.custom<StartSummary>().optional(),
+export const StartResultSchema = Schema.Struct({
+  status: Schema.Literals(["running", "error"]),
+  url: Schema.String,
+  error: Schema.optional(Schema.String),
+  session: devSession,
+  summary: Schema.optional(opaque<StartSummary>()),
 });
 
-export const BuildOptionsSchema = z.object({
-  packages: z
-    .string()
-    .default("all")
-    .describe(
+export const BuildOptionsSchema = Schema.Struct({
+  packages: defaulted(
+    described(
+      Schema.String,
       "Comma-separated keys, 'all' (default), or 'local' (only this repo's local plugins hosted via 'local:…')",
     ),
-  force: z
-    .boolean()
-    .default(false)
-    .describe(
+    "all",
+  ),
+  force: defaulted(
+    described(
+      Schema.Boolean,
       "Allow pre-Phase-A snapshots without verifiable manifest pins (their bytes were overwritten in place)",
     ),
-  dryRun: z
-    .boolean()
-    .default(false)
-    .describe(
+    false,
+  ),
+  dryRun: defaulted(
+    described(
+      Schema.Boolean,
       "Report staleness verdicts for every member in the prerequisite closure without building (exit 0 regardless of verdicts)",
     ),
+    false,
+  ),
 });
 
-export const BuildResultSchema = z.object({
-  status: z.enum(["success", "error"]),
-  error: z.string().optional(),
-  built: z.array(z.string()),
-  skipped: z.array(z.string()).optional(),
+export const BuildResultSchema = Schema.Struct({
+  status: Schema.Literals(["success", "error"]),
+  error: Schema.optional(Schema.String),
+  built: Schema.Array(Schema.String),
+  skipped: Schema.optional(Schema.Array(Schema.String)),
 });
 
-export const ConfigOptionsSchema = z.object({
-  full: z.boolean().default(false).describe("Print the fully resolved configuration"),
+export const ConfigOptionsSchema = Schema.Struct({
+  full: defaulted(described(Schema.Boolean, "Print the fully resolved configuration"), false),
 });
 
-export const ConfigResultSchema = z.object({
-  config: z.union([bosConfigInputZodView, bosConfigZodView]).nullable(),
-  packages: z.array(z.string()),
-  remotes: z.array(z.string()),
-  full: z.boolean().default(false),
+export const ConfigResultSchema = Schema.Struct({
+  config: Schema.NullOr(Schema.Union([bosConfigInputView, bosConfigView])),
+  packages: Schema.Array(Schema.String),
+  remotes: Schema.Array(Schema.String),
+  full: defaulted(Schema.Boolean, false),
 });
 
-export const RegistryUseOptionsSchema = z.object({
-  from: z.string().describe("Published runtime to compose from (account/gateway or bos:// URL)"),
-  sections: z
-    .array(z.string())
-    .min(1)
-    .describe("Sections to compose: app.ui, app.host, app.api, app.auth, plugins.<key>"),
-  dryRun: z.boolean().default(false).describe("Preview the merged config without writing"),
+export const RegistryUseOptionsSchema = Schema.Struct({
+  from: described(
+    Schema.String,
+    "Published runtime to compose from (account/gateway or bos:// URL)",
+  ),
+  sections: described(
+    Schema.Array(Schema.String).check(Schema.isMinLength(1)),
+    "Sections to compose: app.ui, app.host, app.api, app.auth, plugins.<key>",
+  ),
+  dryRun: defaulted(described(Schema.Boolean, "Preview the merged config without writing"), false),
 });
 
-export const RegistryUseResultSchema = z.object({
-  status: z.enum(["updated", "dry-run", "error"]),
-  from: z.string(),
-  applied: z.array(z.string()),
-  configPath: z.string().optional(),
-  error: z.string().optional(),
+export const RegistryUseResultSchema = Schema.Struct({
+  status: Schema.Literals(["updated", "dry-run", "error"]),
+  from: Schema.String,
+  applied: Schema.Array(Schema.String),
+  configPath: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const PluginCompositionDeltaSchema = z.object({
-  event: z.enum(["added", "removed", "unchanged"]),
-  key: z.string(),
-  scope: z.enum(["app", "plugins"]),
-  reason: z.enum(["already-composed", "not-composed"]).optional(),
-  mounts: z.array(z.string()).optional().describe("Declared routes the entry claims"),
-  secrets: z
-    .array(z.string())
-    .optional()
-    .describe("Declared secret NAMES only — values never leave the vault"),
-  ref: z.string().optional().describe("The written extends/production/development ref"),
-  skill: z.string().optional().describe("Suggested intent skill to read next"),
+export const PluginCompositionDeltaSchema = Schema.Struct({
+  event: Schema.Literals(["added", "removed", "unchanged"]),
+  key: Schema.String,
+  scope: Schema.Literals(["app", "plugins"]),
+  reason: Schema.optional(Schema.Literals(["already-composed", "not-composed"])),
+  mounts: Schema.optional(
+    described(Schema.Array(Schema.String), "Declared routes the entry claims"),
+  ),
+  secrets: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
+      "Declared secret NAMES only — values never leave the vault",
+    ),
+  ),
+  ref: Schema.optional(described(Schema.String, "The written extends/production/development ref")),
+  skill: Schema.optional(described(Schema.String, "Suggested intent skill to read next")),
 });
 
-export const PluginAddOptionsSchema = z.object({
-  key: z
-    .string()
-    .optional()
-    .describe(
+export const PluginAddOptionsSchema = Schema.Struct({
+  key: Schema.optional(
+    described(
+      Schema.String,
       "Plugin key to compose (positional) — resolved from the extends chain when no --source is given (ADR 0058); a source-shaped value (local:/bos://https://) is treated as the source",
     ),
-  source: z
-    .string()
-    .optional()
-    .describe(
+  ),
+  source: Schema.optional(
+    described(
+      Schema.String,
       "Explicit plugin source (local:path, bos://account/domain, or URL) — wins over extends-chain resolution",
     ),
-  as: z.string().optional().describe("Plugin alias"),
+  ),
+  as: Schema.optional(described(Schema.String, "Plugin alias")),
 
-  production: z.string().optional().describe("Production URL override"),
+  production: Schema.optional(described(Schema.String, "Production URL override")),
 });
 
-export const PluginAddResultSchema = z.object({
-  status: z.enum(["added", "already-composed", "error"]),
-  key: z.string(),
-  scope: z.enum(["app", "plugins"]).optional(),
-  development: z.string().optional(),
-  production: z.string().optional(),
-  integrity: z.string().optional(),
-  version: z
-    .string()
-    .optional()
-    .describe("Block height (or timestamp) of the snapshot from the listing"),
-  resolved: z
-    .string()
-    .optional()
-    .describe("The ref resolution produced when the write validated itself"),
-  notices: z.array(z.string()).optional().describe("Loud one-line follow-ups from the add"),
-  delta: PluginCompositionDeltaSchema.optional(),
-  error: z.string().optional(),
+export const PluginAddResultSchema = Schema.Struct({
+  status: Schema.Literals(["added", "already-composed", "error"]),
+  key: Schema.String,
+  scope: Schema.optional(Schema.Literals(["app", "plugins"])),
+  development: Schema.optional(Schema.String),
+  production: Schema.optional(Schema.String),
+  integrity: Schema.optional(Schema.String),
+  version: Schema.optional(
+    described(Schema.String, "Block height (or timestamp) of the snapshot from the listing"),
+  ),
+  resolved: Schema.optional(
+    described(Schema.String, "The ref resolution produced when the write validated itself"),
+  ),
+  notices: Schema.optional(
+    described(Schema.Array(Schema.String), "Loud one-line follow-ups from the add"),
+  ),
+  delta: Schema.optional(PluginCompositionDeltaSchema),
+  error: Schema.optional(Schema.String),
 });
 
-export const PluginRemoveOptionsSchema = z.object({
-  key: z
-    .string()
-    .describe(
-      "Plugin key to drop from the composition — the app-level plugin (auth) is removed with the explicit auth: null omit; declared keys are deleted from the plugins map",
+export const PluginRemoveOptionsSchema = Schema.Struct({
+  key: described(
+    Schema.String,
+    "Plugin key to drop from the composition — the app-level plugin (auth) is removed with the explicit auth: null omit; declared keys are deleted from the plugins map",
+  ),
+});
+
+export const PluginRemoveResultSchema = Schema.Struct({
+  status: Schema.Literals(["removed", "not-composed", "error"]),
+  key: Schema.String,
+  scope: Schema.optional(Schema.Literals(["app", "plugins"])),
+  delta: Schema.optional(PluginCompositionDeltaSchema),
+  error: Schema.optional(Schema.String),
+});
+
+export const CapabilityAddOptionsSchema = Schema.Struct({
+  capability: described(
+    Schema.Literals(["auth", "i18n", "docs"]),
+    "Capability recipe to add (positional): auth (compose + sign-in affordance + secrets printout), i18n (catalogs + provider + language selector), docs (compose + content-source reminder) — ADR 0058",
+  ),
+  json: defaulted(described(Schema.Boolean, "Print the result as JSON"), false),
+});
+
+export const CapabilityAffordanceSchema = Schema.Struct({
+  status: described(
+    Schema.Literals(["present", "scaffolded", "none"]),
+    "present: the authored shell already carries the affordance; scaffolded: the recipe wrote it; none: the recipe has no affordance (docs)",
+  ),
+  files: described(
+    Schema.Array(Schema.String),
+    "Authored-surface files involved (read or written)",
+  ),
+});
+
+export const CapabilityAddResultSchema = Schema.Struct({
+  status: Schema.Literals(["added", "unchanged", "error"]),
+  capability: Schema.String,
+  delta: Schema.optional(PluginCompositionDeltaSchema),
+  affordance: Schema.optional(CapabilityAffordanceSchema),
+  mounts: Schema.optional(
+    described(Schema.Array(Schema.String), "Declared routes the composed entry claims"),
+  ),
+  secrets: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
+      "Secret names to set for the composed capability (values never printed)",
     ),
-});
-
-export const PluginRemoveResultSchema = z.object({
-  status: z.enum(["removed", "not-composed", "error"]),
-  key: z.string(),
-  scope: z.enum(["app", "plugins"]).optional(),
-  delta: PluginCompositionDeltaSchema.optional(),
-  error: z.string().optional(),
-});
-
-export const CapabilityAddOptionsSchema = z.object({
-  capability: z
-    .enum(["auth", "i18n", "docs"])
-    .describe(
-      "Capability recipe to add (positional): auth (compose + sign-in affordance + secrets printout), i18n (catalogs + provider + language selector), docs (compose + content-source reminder) — ADR 0058",
+  ),
+  env: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
+      "Additional environment/config variables the capability consumes",
     ),
-  json: z.boolean().default(false).describe("Print the result as JSON"),
+  ),
+  skill: Schema.optional(described(Schema.String, "Suggested intent skill to read next")),
+  notes: Schema.optional(described(Schema.Array(Schema.String), "Recipe-specific guidance lines")),
+  error: Schema.optional(Schema.String),
 });
 
-export const CapabilityAffordanceSchema = z.object({
-  status: z
-    .enum(["present", "scaffolded", "none"])
-    .describe(
-      "present: the authored shell already carries the affordance; scaffolded: the recipe wrote it; none: the recipe has no affordance (docs)",
-    ),
-  files: z.array(z.string()).describe("Authored-surface files involved (read or written)"),
-});
-
-export const CapabilityAddResultSchema = z.object({
-  status: z.enum(["added", "unchanged", "error"]),
-  capability: z.string(),
-  delta: PluginCompositionDeltaSchema.optional(),
-  affordance: CapabilityAffordanceSchema.optional(),
-  mounts: z.array(z.string()).optional().describe("Declared routes the composed entry claims"),
-  secrets: z
-    .array(z.string())
-    .optional()
-    .describe("Secret names to set for the composed capability (values never printed)"),
-  env: z
-    .array(z.string())
-    .optional()
-    .describe("Additional environment/config variables the capability consumes"),
-  skill: z.string().optional().describe("Suggested intent skill to read next"),
-  notes: z.array(z.string()).optional().describe("Recipe-specific guidance lines"),
-  error: z.string().optional(),
-});
-
-export const PluginListResultSchema = z.object({
-  status: z.enum(["listed", "error"]),
-  plugins: z.array(
-    z.object({
-      key: z.string(),
-      development: z.string().optional(),
-      production: z.string().optional(),
-      localPath: z.string().optional(),
-      source: z.enum(["local", "remote"]),
-      integrity: z.string().optional(),
-      version: z.string().optional(),
-      name: z.string().optional(),
+export const PluginListResultSchema = Schema.Struct({
+  status: Schema.Literals(["listed", "error"]),
+  plugins: Schema.Array(
+    Schema.Struct({
+      key: Schema.String,
+      development: Schema.optional(Schema.String),
+      production: Schema.optional(Schema.String),
+      localPath: Schema.optional(Schema.String),
+      source: Schema.Literals(["local", "remote"]),
+      integrity: Schema.optional(Schema.String),
+      version: Schema.optional(Schema.String),
+      name: Schema.optional(Schema.String),
     }),
   ),
-  error: z.string().optional(),
+  error: Schema.optional(Schema.String),
 });
 
-export const PluginPublishOptionsSchema = z.object({
-  key: z.string(),
+export const PluginPublishOptionsSchema = Schema.Struct({
+  key: Schema.String,
 });
 
-export const PluginPublishResultSchema = z.object({
-  status: z.enum(["published", "error"]),
-  key: z.string(),
-  path: z.string().optional(),
-  production: z.string().optional(),
-  version: z
-    .string()
-    .optional()
-    .describe("Block height (or timestamp) of the snapshot from the listing"),
+export const PluginPublishResultSchema = Schema.Struct({
+  status: Schema.Literals(["published", "error"]),
+  key: Schema.String,
+  path: Schema.optional(Schema.String),
+  production: Schema.optional(Schema.String),
+  version: Schema.optional(
+    described(Schema.String, "Block height (or timestamp) of the snapshot from the listing"),
+  ),
 
-  pointerDigest: z.string().optional(),
-  error: z.string().optional(),
+  pointerDigest: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const WorkspaceDeployResultSchema = z.object({
-  key: z.string(),
-  kind: z.enum(["app", "plugin"]),
-  success: z.boolean(),
-  error: z.string().optional(),
-  durationMs: z.number().optional(),
+export const WorkspaceDeployResultSchema = Schema.Struct({
+  key: Schema.String,
+  kind: Schema.Literals(["app", "plugin"]),
+  success: Schema.Boolean,
+  error: Schema.optional(Schema.String),
+  durationMs: Schema.optional(Schema.Finite),
   /** Workspace build warnings, attributed — never raw stderr. */
-  warnings: z.array(z.string()).default([]),
+  warnings: defaulted(Schema.Array(Schema.String), []),
 });
 
-export const PublishOptionsSchema = z.object({
-  dryRun: z.boolean().default(false).describe("Preview what would be published without writing"),
+export const PublishOptionsSchema = Schema.Struct({
+  dryRun: defaulted(
+    described(Schema.Boolean, "Preview what would be published without writing"),
+    false,
+  ),
 
-  verbose: z.boolean().default(false).describe("Show full build output instead of clean summary"),
+  verbose: defaulted(
+    described(Schema.Boolean, "Show full build output instead of clean summary"),
+    false,
+  ),
 
-  network: z.enum(["mainnet", "testnet"]).optional().describe("NEAR network: mainnet or testnet"),
+  network: Schema.optional(
+    described(Schema.Literals(["mainnet", "testnet"]), "NEAR network: mainnet or testnet"),
+  ),
 
-  privateKey: z.string().optional(),
+  privateKey: Schema.optional(Schema.String),
 
-  env: z
-    .enum(["production", "staging"])
-    .default("production")
-    .describe("Environment: production or staging"),
+  env: defaulted(
+    described(Schema.Literals(["production", "staging"]), "Environment: production or staging"),
+    "production",
+  ),
 
-  registry: z
-    .string()
-    .optional()
-    .describe(
+  registry: Schema.optional(
+    described(
+      Schema.String,
       "Override FastKV registry contract account (defaults: dev.everything.near / dev.allthethings.testnet)",
     ),
+  ),
 });
 
-export const RollbackOptionsSchema = z.object({
-  listOnly: z.boolean().default(false),
-  version: z.string().optional(),
-  previous: z
-    .boolean()
-    .default(false)
-    .describe("Roll back to the write immediately before the current one"),
+export const RollbackOptionsSchema = Schema.Struct({
+  listOnly: defaulted(Schema.Boolean, false),
+  version: Schema.optional(Schema.String),
+  previous: defaulted(
+    described(Schema.Boolean, "Roll back to the write immediately before the current one"),
+    false,
+  ),
 
-  force: z
-    .boolean()
-    .default(false)
-    .describe(
+  force: defaulted(
+    described(
+      Schema.Boolean,
       "Allow pre-Phase-A snapshots without verifiable manifest pins (their bytes were overwritten in place)",
     ),
+    false,
+  ),
 
-  limit: z.number().int().min(1).max(200).default(20).describe("Listing depth (1-200, default 20)"),
+  limit: defaulted(
+    described(
+      Schema.Finite.check(
+        Schema.isInt(),
+        Schema.isGreaterThanOrEqualTo(1),
+        Schema.isLessThanOrEqualTo(200),
+      ),
+      "Listing depth (1-200, default 20)",
+    ),
+    20,
+  ),
 
-  dryRun: z.boolean().default(false).describe("Preview the rollback without publishing"),
+  dryRun: defaulted(described(Schema.Boolean, "Preview the rollback without publishing"), false),
 
-  verbose: z.boolean().default(false).describe("Show full build output instead of clean summary"),
+  verbose: defaulted(
+    described(Schema.Boolean, "Show full build output instead of clean summary"),
+    false,
+  ),
 
-  network: z.enum(["mainnet", "testnet"]).optional().describe("NEAR network: mainnet or testnet"),
+  network: Schema.optional(
+    described(Schema.Literals(["mainnet", "testnet"]), "NEAR network: mainnet or testnet"),
+  ),
 
-  privateKey: z.string().optional(),
+  privateKey: Schema.optional(Schema.String),
 
-  env: z
-    .enum(["production", "staging"])
-    .default("production")
-    .describe("Environment: production or staging"),
+  env: defaulted(
+    described(Schema.Literals(["production", "staging"]), "Environment: production or staging"),
+    "production",
+  ),
 
-  registry: z
-    .string()
-    .optional()
-    .describe(
+  registry: Schema.optional(
+    described(
+      Schema.String,
       "Override FastKV registry contract account (defaults: dev.everything.near / dev.allthethings.testnet)",
     ),
+  ),
 });
 
-export const RollbackHistoryEntrySchema = z.object({
-  blockHeight: z.number(),
-  blockTimestamp: z.string(),
-  txHash: z.string().optional(),
-  summary: z.string(),
+export const RollbackHistoryEntrySchema = Schema.Struct({
+  blockHeight: Schema.Finite,
+  blockTimestamp: Schema.String,
+  txHash: Schema.optional(Schema.String),
+  summary: Schema.String,
 });
 
-export const RollbackRemoteCheckSchema = z.object({
-  remote: z.string(),
-  ok: z.boolean(),
-  reason: z.string().optional(),
+export const RollbackRemoteCheckSchema = Schema.Struct({
+  remote: Schema.String,
+  ok: Schema.Boolean,
+  reason: Schema.optional(Schema.String),
 });
 
-export const RollbackResultSchema = z.object({
-  status: z.enum(["published", "error", "dry-run", "list"]),
-  registryUrl: z.string(),
-  txHash: z.string().optional(),
-  error: z.string().optional(),
-  history: z.array(RollbackHistoryEntrySchema).optional(),
-  verification: z.array(RollbackRemoteCheckSchema).optional(),
+export const RollbackResultSchema = Schema.Struct({
+  status: Schema.Literals(["published", "error", "dry-run", "list"]),
+  registryUrl: Schema.String,
+  txHash: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
+  history: Schema.optional(Schema.Array(RollbackHistoryEntrySchema)),
+  verification: Schema.optional(Schema.Array(RollbackRemoteCheckSchema)),
 });
 
-export const PromoteOptionsSchema = z.object({
-  version: z
-    .string()
-    .describe(
-      "The deployment to activate — a block height (or timestamp prefix) from the publish history",
-    ),
-  force: z
-    .boolean()
-    .default(false)
-    .describe(
+export const PromoteOptionsSchema = Schema.Struct({
+  version: described(
+    Schema.String,
+    "The deployment to activate — a block height (or timestamp prefix) from the publish history",
+  ),
+  force: defaulted(
+    described(
+      Schema.Boolean,
       "Allow pre-Phase-A snapshots without verifiable manifest pins (their bytes were overwritten in place)",
     ),
-  dryRun: z.boolean().default(false).describe("Preview the promotion without publishing"),
-  verbose: z.boolean().default(false).describe("Show full output instead of clean summary"),
-  env: z
-    .enum(["production", "staging"])
-    .default("production")
-    .describe("Environment: production or staging"),
-  network: z.enum(["mainnet", "testnet"]).optional().describe("NEAR network: mainnet or testnet"),
-  privateKey: z.string().optional(),
-  registry: z
-    .string()
-    .optional()
-    .describe(
+    false,
+  ),
+  dryRun: defaulted(described(Schema.Boolean, "Preview the promotion without publishing"), false),
+  verbose: defaulted(described(Schema.Boolean, "Show full output instead of clean summary"), false),
+  env: defaulted(
+    described(Schema.Literals(["production", "staging"]), "Environment: production or staging"),
+    "production",
+  ),
+  network: Schema.optional(
+    described(Schema.Literals(["mainnet", "testnet"]), "NEAR network: mainnet or testnet"),
+  ),
+  privateKey: Schema.optional(Schema.String),
+  registry: Schema.optional(
+    described(
+      Schema.String,
       "Override FastKV registry contract account (defaults: dev.everything.near / dev.allthethings.testnet)",
     ),
+  ),
 });
 
 export const PromoteResultSchema = RollbackResultSchema;
 
-export const PublishResultSchema = z.object({
-  status: z.enum(["published", "error", "dry-run"]),
-  registryUrl: z.string(),
-  txHash: z.string().optional(),
-  txUrl: z.string().optional(),
-  kind: z.string().optional(),
-  pointerDigest: z.string().optional(),
-  remoteDigests: z.record(z.string(), z.string()).optional(),
-  error: z.string().optional(),
-  built: z.array(z.string()).optional(),
-  skipped: z.array(z.string()).optional(),
-  deployResults: z.array(WorkspaceDeployResultSchema).optional(),
+export const PublishResultSchema = Schema.Struct({
+  status: Schema.Literals(["published", "error", "dry-run"]),
+  registryUrl: Schema.String,
+  txHash: Schema.optional(Schema.String),
+  txUrl: Schema.optional(Schema.String),
+  kind: Schema.optional(Schema.String),
+  pointerDigest: Schema.optional(Schema.String),
+  remoteDigests: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  error: Schema.optional(Schema.String),
+  built: Schema.optional(Schema.Array(Schema.String)),
+  skipped: Schema.optional(Schema.Array(Schema.String)),
+  deployResults: Schema.optional(Schema.Array(WorkspaceDeployResultSchema)),
 });
 
-export const LockOptionsSchema = z.object({
-  check: z
-    .boolean()
-    .default(false)
-    .describe("CI gate — exit 1 when the resolved composition differs from bos.lock.json"),
+export const LockOptionsSchema = Schema.Struct({
+  check: defaulted(
+    described(
+      Schema.Boolean,
+      "CI gate — exit 1 when the resolved composition differs from bos.lock.json",
+    ),
+    false,
+  ),
 });
 
-export const LockResultSchema = z.object({
-  status: z.enum(["written", "unchanged", "drift", "error"]),
-  path: z.string(),
-  pointerDigest: z.string().optional(),
-  drift: z.array(z.string()).optional(),
-  error: z.string().optional(),
-  code: z.number().optional(),
+export const LockResultSchema = Schema.Struct({
+  status: Schema.Literals(["written", "unchanged", "drift", "error"]),
+  path: Schema.String,
+  pointerDigest: Schema.optional(Schema.String),
+  drift: Schema.optional(Schema.Array(Schema.String)),
+  error: Schema.optional(Schema.String),
+  code: Schema.optional(Schema.Finite),
 });
 
-export const CleanOptionsSchema = z.object({
-  configDir: z.string().optional().describe("Config directory to clean (defaults to cwd)"),
-  dryRun: z.boolean().default(false).describe("Report what would be removed without deleting"),
+export const CleanOptionsSchema = Schema.Struct({
+  configDir: Schema.optional(
+    described(Schema.String, "Config directory to clean (defaults to cwd)"),
+  ),
+  dryRun: defaulted(
+    described(Schema.Boolean, "Report what would be removed without deleting"),
+    false,
+  ),
 });
 
-export const CleanEntrySchema = z.object({
-  id: z.string(),
-  path: z.string(),
-  bytes: z.number(),
-  action: z.enum(["removed", "would-remove", "kept", "absent"]),
-  reason: z.string().optional(),
+export const CleanEntrySchema = Schema.Struct({
+  id: Schema.String,
+  path: Schema.String,
+  bytes: Schema.Finite,
+  action: Schema.Literals(["removed", "would-remove", "kept", "absent"]),
+  reason: Schema.optional(Schema.String),
 });
 
-export const CleanResultSchema = z.object({
-  status: z.enum(["ok", "error"]),
-  dryRun: z.boolean(),
-  entries: z.array(CleanEntrySchema),
-  freedBytes: z.number(),
-  error: z.string().optional(),
+export const CleanResultSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "error"]),
+  dryRun: Schema.Boolean,
+  entries: Schema.Array(CleanEntrySchema),
+  freedBytes: Schema.Finite,
+  error: Schema.optional(Schema.String),
 });
 
-export const SeedOptionsSchema = z.object({
-  configDir: z.string().optional().describe("Config directory (defaults to cwd)"),
-  env: z
-    .enum(["development", "production"])
-    .default("development")
-    .describe(
+export const SeedOptionsSchema = Schema.Struct({
+  configDir: Schema.optional(described(Schema.String, "Config directory (defaults to cwd)")),
+  env: defaulted(
+    described(
+      Schema.Literals(["development", "production"]),
       "Target environment — production requires postgres:// database URLs and env-provided owner credentials",
     ),
-  force: z
-    .boolean()
-    .default(false)
-    .describe("Re-run the owner bootstrap and steps even when the seed marker version matches"),
-  yes: z.boolean().default(false).describe("Skip the production confirmation prompt"),
+    "development",
+  ),
+  force: defaulted(
+    described(
+      Schema.Boolean,
+      "Re-run the owner bootstrap and steps even when the seed marker version matches",
+    ),
+    false,
+  ),
+  yes: defaulted(described(Schema.Boolean, "Skip the production confirmation prompt"), false),
 });
 
-export const SeedStepOutcomeSchema = z.object({
-  step: z.string(),
-  status: z.enum(["ran", "failed"]),
-  error: z.string().optional(),
+export const SeedStepOutcomeSchema = Schema.Struct({
+  step: Schema.String,
+  status: Schema.Literals(["ran", "failed"]),
+  error: Schema.optional(Schema.String),
 });
 
-export const SeedOwnerOutcomeSchema = z.object({
-  mode: z.enum(["near", "email"]),
-  provisioned: z.boolean(),
-  accountId: z.string(),
+export const SeedOwnerOutcomeSchema = Schema.Struct({
+  mode: Schema.Literals(["near", "email"]),
+  provisioned: Schema.Boolean,
+  accountId: Schema.String,
 });
 
-export const SeedResultSchema = z.object({
-  status: z.enum(["seeded", "already-seeded", "skipped", "error"]),
-  env: z.enum(["development", "production"]),
-  version: z.number().optional(),
-  workspaces: z.array(z.string()).optional(),
-  owner: SeedOwnerOutcomeSchema.nullable().optional(),
-  steps: z.array(SeedStepOutcomeSchema).optional(),
-  error: z.string().optional(),
+export const SeedResultSchema = Schema.Struct({
+  status: Schema.Literals(["seeded", "already-seeded", "skipped", "error"]),
+  env: Schema.Literals(["development", "production"]),
+  version: Schema.optional(Schema.Finite),
+  workspaces: Schema.optional(Schema.Array(Schema.String)),
+  owner: Schema.optional(Schema.NullOr(SeedOwnerOutcomeSchema)),
+  steps: Schema.optional(Schema.Array(SeedStepOutcomeSchema)),
+  error: Schema.optional(Schema.String),
 });
 
-export const DeployOptionsSchema = z.object({
-  statusList: z.boolean().default(false),
-  env: z
-    .enum(["production", "staging"])
-    .default("production")
-    .describe("Environment: production or staging"),
+export const DeployOptionsSchema = Schema.Struct({
+  statusList: defaulted(Schema.Boolean, false),
+  env: defaulted(
+    described(Schema.Literals(["production", "staging"]), "Environment: production or staging"),
+    "production",
+  ),
 
-  build: z
-    .boolean()
-    .default(true)
-    .describe("Build and deploy workspaces before publish (default: true)"),
+  build: defaulted(
+    described(Schema.Boolean, "Build and deploy workspaces before publish (default: true)"),
+    true,
+  ),
 
-  dryRun: z.boolean().default(false).describe("Preview what would be deployed without writing"),
+  dryRun: defaulted(
+    described(Schema.Boolean, "Preview what would be deployed without writing"),
+    false,
+  ),
 
-  verbose: z.boolean().default(false),
-  packages: z
-    .string()
-    .default("all")
-    .describe(
+  verbose: defaulted(Schema.Boolean, false),
+  packages: defaulted(
+    described(
+      Schema.String,
       "Comma-separated keys, 'all' (default), or 'local' (only this repo's local plugins hosted via 'local:…')",
     ),
-  network: z.enum(["mainnet", "testnet"]).optional().describe("NEAR network: mainnet or testnet"),
+    "all",
+  ),
+  network: Schema.optional(
+    described(Schema.Literals(["mainnet", "testnet"]), "NEAR network: mainnet or testnet"),
+  ),
 
-  privateKey: z.string().optional(),
-  service: z.string().optional().describe("Override Railway service name from config"),
+  privateKey: Schema.optional(Schema.String),
+  service: Schema.optional(described(Schema.String, "Override Railway service name from config")),
 
-  registry: z
-    .string()
-    .optional()
-    .describe(
+  registry: Schema.optional(
+    described(
+      Schema.String,
       "Override FastKV registry contract account (defaults: dev.everything.near / dev.allthethings.testnet)",
     ),
+  ),
 
-  imageDigest: z
-    .string()
-    .optional()
-    .refine((digest) => digest === undefined || isValidImageDigest(digest), {
-      message: "image digest must be sha256:<64 hex characters>",
-    })
-    .describe(
-      "Digest (sha256:…) of a pre-pushed runtime image — skips the image build/push leg and pins Railway to this digest",
+  imageDigest: described(
+    Schema.optional(Schema.String).check(
+      Schema.makeFilter(
+        (digest: string | undefined) => digest === undefined || isValidImageDigest(digest),
+        { message: "image digest must be sha256:<64 hex characters>" },
+      ),
     ),
-  fullUpload: z
-    .boolean()
-    .default(false)
-    .describe(
+    "Digest (sha256:…) of a pre-pushed runtime image — skips the image build/push leg and pins Railway to this digest",
+  ),
+  fullUpload: defaulted(
+    described(
+      Schema.Boolean,
       "Re-upload every dist file instead of diffing unchanged files against the previous deploy",
     ),
-  forceBuild: z
-    .boolean()
-    .default(false)
-    .describe(
+    false,
+  ),
+  forceBuild: defaulted(
+    described(
+      Schema.Boolean,
       "Force every prerequisite workspace rebuild even when the content-hash staleness oracle judges them fresh",
     ),
-  smoke: z
-    .boolean()
-    .default(false)
-    .describe(
+    false,
+  ),
+  smoke: defaulted(
+    described(
+      Schema.Boolean,
       "After publish, boot the runtime image against the just-published config and gate the Railway promotion on it — a red smoke rolls the config back to the previous snapshot",
     ),
-  requireSmoke: z
-    .boolean()
-    .default(false)
-    .describe(
+    false,
+  ),
+  requireSmoke: defaulted(
+    described(
+      Schema.Boolean,
       "Fail the deploy before publish when the smoke gate cannot run on this host (no docker daemon) — pass alongside --smoke in CI to demand the gate actually ran",
     ),
-  forceRailway: z
-    .boolean()
-    .default(false)
-    .describe(
+    false,
+  ),
+  forceRailway: defaulted(
+    described(
+      Schema.Boolean,
       "Run the Railway redeploy even when the published diff touches only SnapshotWatch-adopted surfaces (ui-only deploys skip it by default)",
     ),
+    false,
+  ),
 });
 
-export const DeployManifestListEntrySchema = z.object({
-  key: z.string(),
-  blockHeight: z.number(),
-  blockTimestamp: z.string(),
-  txHash: z.string().optional(),
-  publishedAt: z.string().optional(),
+export const DeployManifestListEntrySchema = Schema.Struct({
+  key: Schema.String,
+  blockHeight: Schema.Finite,
+  blockTimestamp: Schema.String,
+  txHash: Schema.optional(Schema.String),
+  publishedAt: Schema.optional(Schema.String),
 });
 
-export const DeployLegOutcomeSchema = z.object({
-  status: z.enum(["ok", "skipped", "failed"]),
-  detail: z.string().optional(),
+export const DeployLegOutcomeSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "skipped", "failed"]),
+  detail: Schema.optional(Schema.String),
 });
 
-export const DeployResultSchema = z.object({
-  status: z.enum(["deployed", "published", "error", "dry-run", "list"]),
-  registryUrl: z.string(),
-  txHash: z.string().optional(),
-  txUrl: z.string().optional(),
-  kind: z.string().optional(),
-  pointerDigest: z.string().optional(),
-  remoteDigests: z.record(z.string(), z.string()).optional(),
-  history: z.array(DeployManifestListEntrySchema).optional(),
-  built: z.array(z.string()).optional(),
-  skipped: z.array(z.string()).optional(),
-  image: z.string().optional(),
-  service: z.string().optional(),
-  legs: z
-    .object({
-      image: DeployLegOutcomeSchema.optional(),
-      smoke: DeployLegOutcomeSchema.optional(),
-      railway: DeployLegOutcomeSchema.optional(),
-      adoption: DeployLegOutcomeSchema.optional(),
-    })
-    .optional(),
-  error: z.string().optional(),
-  deployResults: z.array(WorkspaceDeployResultSchema).optional(),
+export const DeployResultSchema = Schema.Struct({
+  status: Schema.Literals(["deployed", "published", "error", "dry-run", "list"]),
+  registryUrl: Schema.String,
+  txHash: Schema.optional(Schema.String),
+  txUrl: Schema.optional(Schema.String),
+  kind: Schema.optional(Schema.String),
+  pointerDigest: Schema.optional(Schema.String),
+  remoteDigests: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  history: Schema.optional(Schema.Array(DeployManifestListEntrySchema)),
+  built: Schema.optional(Schema.Array(Schema.String)),
+  skipped: Schema.optional(Schema.Array(Schema.String)),
+  image: Schema.optional(Schema.String),
+  service: Schema.optional(Schema.String),
+  legs: Schema.optional(
+    Schema.Struct({
+      image: Schema.optional(DeployLegOutcomeSchema),
+      smoke: Schema.optional(DeployLegOutcomeSchema),
+      railway: Schema.optional(DeployLegOutcomeSchema),
+      adoption: Schema.optional(DeployLegOutcomeSchema),
+    }),
+  ),
+  error: Schema.optional(Schema.String),
+  deployResults: Schema.optional(Schema.Array(WorkspaceDeployResultSchema)),
 });
 
-export const SmokeOptionsSchema = z.object({
-  image: z
-    .string()
-    .optional()
-    .describe("Runtime image ref to boot — required unless defaulted by the deploy train"),
-  port: z
-    .number()
-    .int()
-    .default(DEFAULT_HOST_PORT)
-    .describe("Host port to publish the container on (default: 3000)"),
+export const SmokeOptionsSchema = Schema.Struct({
+  image: Schema.optional(
+    described(
+      Schema.String,
+      "Runtime image ref to boot — required unless defaulted by the deploy train",
+    ),
+  ),
+  port: defaulted(
+    described(
+      Schema.Finite.check(Schema.isInt()),
+      "Host port to publish the container on (default: 3000)",
+    ),
+    DEFAULT_HOST_PORT,
+  ),
 
-  keep: z.boolean().default(false).describe("Keep the container after the run (debugging)"),
+  keep: defaulted(described(Schema.Boolean, "Keep the container after the run (debugging)"), false),
 
-  account: z
-    .string()
-    .optional()
-    .describe("Registry identity — defaults to the resolved session config"),
-  gateway: z.string().optional(),
-  apiDatabaseUrl: z.string().optional(),
-  authDatabaseUrl: z.string().optional(),
-  env: z
-    .enum(["production", "staging"])
-    .default("production")
-    .describe("Environment: production or staging"),
+  account: Schema.optional(
+    described(Schema.String, "Registry identity — defaults to the resolved session config"),
+  ),
+  gateway: Schema.optional(Schema.String),
+  apiDatabaseUrl: Schema.optional(Schema.String),
+  authDatabaseUrl: Schema.optional(Schema.String),
+  env: defaulted(
+    described(Schema.Literals(["production", "staging"]), "Environment: production or staging"),
+    "production",
+  ),
 
-  registry: z
-    .string()
-    .optional()
-    .describe(
+  registry: Schema.optional(
+    described(
+      Schema.String,
       "Override FastKV registry contract account (defaults: dev.everything.near / dev.allthethings.testnet)",
     ),
+  ),
 });
 
-export const SmokeResultSchema = z.object({
-  status: z.enum(["ok", "error"]),
-  image: z.string().optional(),
-  summary: z.string().optional(),
-  diagnosis: z.string().optional(),
-  error: z.string().optional(),
+export const SmokeResultSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "error"]),
+  image: Schema.optional(Schema.String),
+  summary: Schema.optional(Schema.String),
+  diagnosis: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const OverrideSectionSchema = z.enum(["ui", "api", "host", "plugins"]);
+export const OverrideSectionSchema = Schema.Literals(["ui", "api", "host", "plugins"]);
 
 export const DEFAULT_LOGIN_EXPIRES_IN_SECONDS = 90 * 24 * 60 * 60;
 export const DEFAULT_DEPLOY_KEY_EXPIRES_IN_SECONDS = 365 * 24 * 60 * 60;
 
-export const LoginOptionsSchema = z.object({
-  key: z
-    .boolean()
-    .default(false)
-    .describe(
+export const LoginOptionsSchema = Schema.Struct({
+  key: defaulted(
+    described(
+      Schema.Boolean,
       "Additionally mint and export a NEAR publish key to ~/.near-credentials for headless/CI key signing (the deploy key itself is always minted for interactive use)",
     ),
-
-  custody: z
-    .boolean()
-    .default(false)
-    .describe("Also register an OutLayer custody wallet for custody publishes"),
-
-  site: z
-    .string()
-    .optional()
-    .describe(
-      "Override the login site (defaults to the root of the extends chain — the platform services' domain)",
-    ),
-
-  expiresIn: z
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .describe(
-      "Credential lifetime in seconds (default: 365 days with a deploy key — when the config sets account and gateway — else 90 days)",
-    ),
-
-  device: z
-    .string()
-    .optional()
-    .describe("Device label recorded on the credential (default: hostname)"),
-
-  env: z.enum(["production", "staging"]).default("production"),
-  registry: z.string().optional(),
-});
-
-export const LoginResultSchema = z.object({
-  status: z.enum(["logged-in", "error"]),
-  siteUrl: z.string(),
-  accountId: z.string().nullish(),
-  expiresAt: z.string().nullish(),
-  loginUrl: z.string().nullish(),
-  publishKey: z
-    .object({
-      publicKey: z.string(),
-      network: z.enum(["mainnet", "testnet"]),
-      contract: z.string(),
-      exportedTo: z.string(),
-    })
-    .nullish(),
-  deployKey: z
-    .object({
-      key: z.string(),
-      account: z.string(),
-      gateway: z.string(),
-    })
-    .nullish(),
-  custodyWallet: z
-    .object({
-      walletId: z.string(),
-      nearAccountId: z.string(),
-      network: z.enum(["mainnet", "testnet"]),
-      handoffUrl: z.string().nullish(),
-    })
-    .nullish(),
-  outlayerCli: z
-    .object({
-      status: z.enum(["linked", "cli-missing", "error"]),
-      network: z.enum(["mainnet", "testnet"]),
-      detail: z.string().nullish(),
-    })
-    .nullish(),
-  warning: z.string().nullish(),
-  error: z.string().optional(),
-});
-
-export const LogoutOptionsSchema = z.object({
-  configDir: z.string().optional().describe("Override config directory"),
-});
-
-export const LogoutResultSchema = z.object({
-  status: z.enum(["logged-out", "error"]),
-  revokedApiKey: z.boolean(),
-  removedPublishKey: z.boolean(),
-  warning: z.string().nullish(),
-  error: z.string().optional(),
-});
-
-export const RuntimeOverrideTargetBaseSchema = z.enum(["ui", "api", "plugins"]);
-
-export const RuntimeOverrideTargetSchema = z.union([
-  RuntimeOverrideTargetBaseSchema,
-  z.string().regex(/^plugins\.(\*|[a-z0-9_-]+)$/),
-]);
-
-export const InitOptionsSchema = z.object({
-  extends: z
-    .string()
-    .optional()
-    .describe("Parent to extend from (e.g. bos://account/gateway or account/gateway)"),
-  directory: z.string().optional().describe("Target directory (auto-derived from domain)"),
-
-  account: z.string().optional().describe("New project NEAR account (auto-derived from extends)"),
-
-  domain: z.string().optional().describe("New project domain (e.g. myapp.everything.dev)"),
-  source: z.string().optional().describe("Local source dir (skips GitHub download)"),
-  allowUnreleasedSource: z
-    .boolean()
-    .default(false)
-    .describe(
-      "With --source: scaffold from an unverified local tree with NO release pin — skips the release-record coherence check",
-    ),
-
-  plugins: z
-    .array(z.string())
-    .optional()
-    .describe("Comma-separated plugin keys to include (requires --overrides=plugins)"),
-  compose: z
-    .array(z.string())
-    .optional()
-    .describe(
-      "Comma-separated plugin keys the child composes, written as the declared plugins map (ADR 0057); omit to use the level default (simple: none, advanced: the starter set)",
-    ),
-  overrides: z
-    .array(OverrideSectionSchema)
-    .optional()
-    .describe("Comma-separated sections to customize locally: ui,api,host,plugins"),
-  level: StarterLevelSchema.optional().describe(
-    "Starter complexity: simple (public shell) or advanced (adds dashboard, orgs, admin)",
+    false,
   ),
 
-  noInteractive: z.boolean().default(false).describe("Skip prompts, use flags only"),
+  custody: defaulted(
+    described(Schema.Boolean, "Also register an OutLayer custody wallet for custody publishes"),
+    false,
+  ),
 
-  noInstall: z.boolean().default(false).describe("Skip pnpm install"),
+  site: Schema.optional(
+    described(
+      Schema.String,
+      "Override the login site (defaults to the root of the extends chain — the platform services' domain)",
+    ),
+  ),
 
-  json: z.boolean().default(false).describe("Print the result as JSON"),
+  expiresIn: Schema.optional(
+    described(
+      Schema.Finite.check(Schema.isInt(), Schema.isGreaterThan(0)),
+      "Credential lifetime in seconds (default: 365 days with a deploy key — when the config sets account and gateway — else 90 days)",
+    ),
+  ),
+
+  device: Schema.optional(
+    described(Schema.String, "Device label recorded on the credential (default: hostname)"),
+  ),
+
+  env: defaulted(Schema.Literals(["production", "staging"]), "production"),
+  registry: Schema.optional(Schema.String),
 });
 
-export const InitCompositionEntrySchema = z.object({
-  key: z.string(),
-  source: z.enum(["local", "extends"]),
-  mounts: z.array(z.string()),
-  secrets: z.array(z.string()),
+export const LoginResultSchema = Schema.Struct({
+  status: Schema.Literals(["logged-in", "error"]),
+  siteUrl: Schema.String,
+  accountId: Schema.optional(Schema.NullOr(Schema.String)),
+  expiresAt: Schema.optional(Schema.NullOr(Schema.String)),
+  loginUrl: Schema.optional(Schema.NullOr(Schema.String)),
+  publishKey: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        publicKey: Schema.String,
+        network: Schema.Literals(["mainnet", "testnet"]),
+        contract: Schema.String,
+        exportedTo: Schema.String,
+      }),
+    ),
+  ),
+  deployKey: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        key: Schema.String,
+        account: Schema.String,
+        gateway: Schema.String,
+      }),
+    ),
+  ),
+  custodyWallet: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        walletId: Schema.String,
+        nearAccountId: Schema.String,
+        network: Schema.Literals(["mainnet", "testnet"]),
+        handoffUrl: Schema.optional(Schema.NullOr(Schema.String)),
+      }),
+    ),
+  ),
+  outlayerCli: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        status: Schema.Literals(["linked", "cli-missing", "error"]),
+        network: Schema.Literals(["mainnet", "testnet"]),
+        detail: Schema.optional(Schema.NullOr(Schema.String)),
+      }),
+    ),
+  ),
+  warning: Schema.optional(Schema.NullOr(Schema.String)),
+  error: Schema.optional(Schema.String),
 });
 
-export const InitCompositionSchema = z.object({
-  inherited: z.array(z.string()),
-  declared: z.array(InitCompositionEntrySchema),
+export const LogoutOptionsSchema = Schema.Struct({
+  configDir: Schema.optional(described(Schema.String, "Override config directory")),
 });
 
-export const InitResultSchema = z.object({
-  status: z.enum(["initialized", "error"]),
-  directory: z.string(),
-  extendsRef: z.string(),
-  account: z.string().optional(),
-  domain: z.string().optional(),
-  extends: z.string(),
-  plugins: z.array(z.string()).optional(),
-  overrides: z.array(OverrideSectionSchema).optional(),
-  filesCopied: z.number(),
-  timings: z.array(PhaseTimingSchema).optional(),
-  targetDir: z.string().optional(),
-  composition: InitCompositionSchema.optional(),
-  error: z.string().optional(),
+export const LogoutResultSchema = Schema.Struct({
+  status: Schema.Literals(["logged-out", "error"]),
+  revokedApiKey: Schema.Boolean,
+  removedPublishKey: Schema.Boolean,
+  warning: Schema.optional(Schema.NullOr(Schema.String)),
+  error: Schema.optional(Schema.String),
 });
 
-export type InitCompositionEntry = z.infer<typeof InitCompositionEntrySchema>;
-export type InitComposition = z.infer<typeof InitCompositionSchema>;
+export const RuntimeOverrideTargetBaseSchema = Schema.Literals(["ui", "api", "plugins"]);
 
-export const SyncResultSchema = z.object({
-  status: z.enum(["synced", "dry-run", "conflicted", "error"]),
-  updated: z.array(z.string()),
-  skipped: z.array(z.string()),
-  added: z.array(z.string()),
-  conflicted: z.array(z.string()).default([]),
-  backupDir: z.string().optional(),
-  error: z.string().optional(),
+export const RuntimeOverrideTargetSchema = Schema.Union([
+  RuntimeOverrideTargetBaseSchema,
+  Schema.String.check(Schema.isPattern(/^plugins\.(\*|[a-z0-9_-]+)$/)),
+]);
+
+export const InitOptionsSchema = Schema.Struct({
+  extends: Schema.optional(
+    described(
+      Schema.String,
+      "Parent to extend from (e.g. bos://account/gateway or account/gateway)",
+    ),
+  ),
+  directory: Schema.optional(
+    described(Schema.String, "Target directory (auto-derived from domain)"),
+  ),
+
+  account: Schema.optional(
+    described(Schema.String, "New project NEAR account (auto-derived from extends)"),
+  ),
+
+  domain: Schema.optional(
+    described(Schema.String, "New project domain (e.g. myapp.everything.dev)"),
+  ),
+  source: Schema.optional(described(Schema.String, "Local source dir (skips GitHub download)")),
+  allowUnreleasedSource: defaulted(
+    described(
+      Schema.Boolean,
+      "With --source: scaffold from an unverified local tree with NO release pin — skips the release-record coherence check",
+    ),
+    false,
+  ),
+
+  plugins: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
+      "Comma-separated plugin keys to include (requires --overrides=plugins)",
+    ),
+  ),
+  compose: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
+      "Comma-separated plugin keys the child composes, written as the declared plugins map (ADR 0057); omit to use the level default (simple: none, advanced: the starter set)",
+    ),
+  ),
+  overrides: Schema.optional(
+    described(
+      Schema.Array(OverrideSectionSchema),
+      "Comma-separated sections to customize locally: ui,api,host,plugins",
+    ),
+  ),
+  level: Schema.optional(
+    described(
+      StarterLevelSchema,
+      "Starter complexity: simple (public shell) or advanced (adds dashboard, orgs, admin)",
+    ),
+  ),
+
+  noInteractive: defaulted(described(Schema.Boolean, "Skip prompts, use flags only"), false),
+
+  noInstall: defaulted(described(Schema.Boolean, "Skip pnpm install"), false),
+
+  json: defaulted(described(Schema.Boolean, "Print the result as JSON"), false),
 });
 
-export const ImportOptionsSchema = z.object({
-  workspace: z.string().describe("Workspace subtree path (e.g. plugins/auth)"),
+export const InitCompositionEntrySchema = Schema.Struct({
+  key: Schema.String,
+  source: Schema.Literals(["local", "extends"]),
+  mounts: Schema.Array(Schema.String),
+  secrets: Schema.Array(Schema.String),
+});
+
+export const InitCompositionSchema = Schema.Struct({
+  inherited: Schema.Array(Schema.String),
+  declared: Schema.Array(InitCompositionEntrySchema),
+});
+
+export const InitResultSchema = Schema.Struct({
+  status: Schema.Literals(["initialized", "error"]),
+  directory: Schema.String,
+  extendsRef: Schema.String,
+  account: Schema.optional(Schema.String),
+  domain: Schema.optional(Schema.String),
+  extends: Schema.String,
+  plugins: Schema.optional(Schema.Array(Schema.String)),
+  overrides: Schema.optional(Schema.Array(OverrideSectionSchema)),
+  filesCopied: Schema.Finite,
+  timings: Schema.optional(Schema.Array(PhaseTimingSchema)),
+  targetDir: Schema.optional(Schema.String),
+  composition: Schema.optional(InitCompositionSchema),
+  error: Schema.optional(Schema.String),
+});
+
+export type InitCompositionEntry = DeepMutable<(typeof InitCompositionEntrySchema)["Type"]>;
+export type InitComposition = DeepMutable<(typeof InitCompositionSchema)["Type"]>;
+
+export const SyncResultSchema = Schema.Struct({
+  status: Schema.Literals(["synced", "dry-run", "conflicted", "error"]),
+  updated: Schema.Array(Schema.String),
+  skipped: Schema.Array(Schema.String),
+  added: Schema.Array(Schema.String),
+  conflicted: defaulted(Schema.Array(Schema.String), []),
+  backupDir: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
+});
+
+export const ImportOptionsSchema = Schema.Struct({
+  workspace: described(Schema.String, "Workspace subtree path (e.g. plugins/auth)"),
   /** omitted → resolve the upstream from the authored config's extends chain */
-  from: z
-    .string()
-    .optional()
-    .describe(
+  from: Schema.optional(
+    described(
+      Schema.String,
       "Upstream source: bos://<account>/<gateway>, <owner>/<repo>[@<ref>], GitHub URL, or local directory — defaults to the authored config's extends chain",
     ),
+  ),
 
-  yes: z
-    .boolean()
-    .default(false)
-    .describe("Apply upstream over conflicting files without prompting"),
+  yes: defaulted(
+    described(Schema.Boolean, "Apply upstream over conflicting files without prompting"),
+    false,
+  ),
 
-  dryRun: z
-    .boolean()
-    .default(false)
-    .describe("Preview classification and report without writing files"),
+  dryRun: defaulted(
+    described(Schema.Boolean, "Preview classification and report without writing files"),
+    false,
+  ),
 
-  noInstall: z.boolean().default(false).describe("Skip pnpm install"),
+  noInstall: defaulted(described(Schema.Boolean, "Skip pnpm install"), false),
 
-  json: z.boolean().default(false),
+  json: defaulted(Schema.Boolean, false),
 });
 
-export const ImportRouteDeltaSchema = z.object({
-  oursOnly: z.array(z.string()),
-  theirsOnly: z.array(z.string()),
+export const ImportRouteDeltaSchema = Schema.Struct({
+  oursOnly: Schema.Array(Schema.String),
+  theirsOnly: Schema.Array(Schema.String),
 });
 
-export const ImportMigrationCollisionSchema = z.object({
-  kind: z.literal("tag-mismatch"),
-  idx: z.number(),
-  localTag: z.string().optional(),
-  upstreamTag: z.string().optional(),
-  message: z.string(),
+export const ImportMigrationCollisionSchema = Schema.Struct({
+  kind: Schema.Literal("tag-mismatch"),
+  idx: Schema.Finite,
+  localTag: Schema.optional(Schema.String),
+  upstreamTag: Schema.optional(Schema.String),
+  message: Schema.String,
 });
 
-export const ImportMigrationAppendSchema = z.object({
-  idx: z.number(),
-  fromTag: z.string(),
-  toTag: z.string(),
+export const ImportMigrationAppendSchema = Schema.Struct({
+  idx: Schema.Finite,
+  fromTag: Schema.String,
+  toTag: Schema.String,
 });
 
-export const ImportMigrationReconciliationSchema = z.object({
+export const ImportMigrationReconciliationSchema = Schema.Struct({
   /** local journal tags kept verbatim (already applied, never renumbered) */
-  kept: z.array(z.string()),
+  kept: Schema.Array(Schema.String),
   /** upstream migrations renumbered and appended after the local tail */
-  appended: z.array(ImportMigrationAppendSchema),
+  appended: Schema.Array(ImportMigrationAppendSchema),
   /** upstream migrations matched to local entries by SQL content hash */
-  contentMatched: z.array(z.string()),
+  contentMatched: Schema.Array(Schema.String),
 });
 
-export const ImportResultSchema = z.object({
-  status: z.enum(["imported", "dry-run", "conflicts", "error"]),
-  workspace: z.string(),
-  from: z.string(),
-  ref: z.string(),
-  resolvedSha: z.string().optional(),
+export const ImportResultSchema = Schema.Struct({
+  status: Schema.Literals(["imported", "dry-run", "conflicts", "error"]),
+  workspace: Schema.String,
+  from: Schema.String,
+  ref: Schema.String,
+  resolvedSha: Schema.optional(Schema.String),
   /** the dereferenced upstream repository when the source was chain-resolved */
-  sourceRepository: z.string().optional(),
+  sourceRepository: Schema.optional(Schema.String),
   /** resolution notes (e.g. HEAD fallback when no git sha is pinned) */
-  warnings: z.array(z.string()).default([]),
-  added: z.array(z.string()),
-  updated: z.array(z.string()),
-  unchanged: z.array(z.string()).default([]),
-  preservedLocal: z.array(z.string()).default([]),
-  merged: z.array(z.string()).default([]),
-  conflicts: z.array(z.string()).default([]),
-  heldBackMigrations: z.array(z.string()).default([]),
-  routeDelta: ImportRouteDeltaSchema.optional(),
-  migrationCollisions: z.array(ImportMigrationCollisionSchema).default([]),
-  migrationReconciliation: ImportMigrationReconciliationSchema.optional(),
-  backupDir: z.string().optional(),
-  reportPath: z.string().optional(),
-  error: z.string().optional(),
+  warnings: defaulted(Schema.Array(Schema.String), []),
+  added: Schema.Array(Schema.String),
+  updated: Schema.Array(Schema.String),
+  unchanged: defaulted(Schema.Array(Schema.String), []),
+  preservedLocal: defaulted(Schema.Array(Schema.String), []),
+  merged: defaulted(Schema.Array(Schema.String), []),
+  conflicts: defaulted(Schema.Array(Schema.String), []),
+  heldBackMigrations: defaulted(Schema.Array(Schema.String), []),
+  routeDelta: Schema.optional(ImportRouteDeltaSchema),
+  migrationCollisions: defaulted(Schema.Array(ImportMigrationCollisionSchema), []),
+  migrationReconciliation: Schema.optional(ImportMigrationReconciliationSchema),
+  backupDir: Schema.optional(Schema.String),
+  reportPath: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const UpgradeOptionsSchema = z.object({
-  dryRun: z.boolean().default(false).describe("Preview changes without writing"),
+export const UpgradeOptionsSchema = Schema.Struct({
+  dryRun: defaulted(described(Schema.Boolean, "Preview changes without writing"), false),
 
-  check: z.boolean().default(false).describe("CI check — exit 1 when updates are available"),
+  check: defaulted(
+    described(Schema.Boolean, "CI check — exit 1 when updates are available"),
+    false,
+  ),
 
   /** Overwrite conflicted template files (with a backup) instead of refusing.
    * With the interactive plan (a TTY, no --force) this flag is usually
    * unnecessary — the plan prompts per file instead. */
-  force: z.boolean().default(false),
+  force: defaulted(Schema.Boolean, false),
 
   /** The approved write set (the interactive plan's file selection, or a
    * hand-written `--overwrite a,b,c`): an exhaustive filter over the files
    * the sync would write; conflicted files outside it are preserved. */
-  overwrite: z.array(z.string()).optional(),
+  overwrite: Schema.optional(Schema.Array(Schema.String)),
 
   /** Run `bos clean` after a successful upgrade (backups kept). */
-  cleanAfter: z.boolean().default(false),
+  cleanAfter: defaulted(Schema.Boolean, false),
 
-  noInstall: z.boolean().default(false).describe("Skip pnpm install"),
+  noInstall: defaulted(described(Schema.Boolean, "Skip pnpm install"), false),
 
-  noSync: z.boolean().default(false).describe("Only upgrade packages, skip template sync"),
+  noSync: defaulted(described(Schema.Boolean, "Only upgrade packages, skip template sync"), false),
 
-  noRealign: z
-    .boolean()
-    .default(false)
-    .describe("Skip republishing owned remotes the audit finds built against an older chain"),
+  noRealign: defaulted(
+    described(
+      Schema.Boolean,
+      "Skip republishing owned remotes the audit finds built against an older chain",
+    ),
+    false,
+  ),
 
-  from: z
-    .enum(["v1"])
-    .optional()
-    .describe("v1 train: audit upgrade readiness and rewrite the pre-v2 tree in place"),
+  from: Schema.optional(
+    described(
+      Schema.Literals(["v1"]),
+      "v1 train: audit upgrade readiness and rewrite the pre-v2 tree in place",
+    ),
+  ),
 
-  audit: z
-    .boolean()
-    .default(false)
-    .describe("With --from v1: audit only — emit .bos/v2-upgrade-manifest.json, write nothing"),
+  audit: defaulted(
+    described(
+      Schema.Boolean,
+      "With --from v1: audit only — emit .bos/v2-upgrade-manifest.json, write nothing",
+    ),
+    false,
+  ),
 
-  uiSeamShim: z
-    .boolean()
-    .default(false)
-    .describe(
+  uiSeamShim: defaulted(
+    described(
+      Schema.Boolean,
       "With --from v1: scaffold the local ui/src/router-client.ts shim (stand-in for everything-dev/ui/router-client on framework versions that don't publish it). Default off — the authored router imports the framework module directly; re-run with the flag only if typecheck cannot resolve it.",
     ),
+    false,
+  ),
 
-  maintain: z
-    .array(z.enum(["route-mounts", "port-route-guards", "i18n-seam", "compose-seam"]))
-    .optional()
-    .describe(
+  maintain: Schema.optional(
+    described(
+      Schema.Array(
+        Schema.Literals(["route-mounts", "port-route-guards", "i18n-seam", "compose-seam"]),
+      ),
       "With --from v1: re-run post-upgrade maintenance steps (regression guards after sync)",
     ),
+  ),
 
-  json: z.boolean().default(false),
-  migrationsOnly: z.boolean().default(false),
+  json: defaulted(Schema.Boolean, false),
+  migrationsOnly: defaulted(Schema.Boolean, false),
 });
 
-export const UpgradeAuditFindingSchema = z.object({
-  check: z.string(),
-  path: z.string(),
-  severity: z.enum(["blocker", "warn"]),
-  message: z.string(),
+export const UpgradeAuditFindingSchema = Schema.Struct({
+  check: Schema.String,
+  path: Schema.String,
+  severity: Schema.Literals(["blocker", "warn"]),
+  message: Schema.String,
 });
 
-export const UpgradeAuditManifestSchema = z.object({
-  tier: z.enum(["A", "B"]),
-  blockerCount: z.number(),
-  warnCount: z.number(),
-  deleteFiles: z.array(z.string()).readonly(),
-  importRewrites: z
-    .array(z.object({ from: z.string(), to: z.string(), files: z.array(z.string()).readonly() }))
-    .readonly(),
-  configKeys: z.array(z.string()).readonly(),
-  routerSeam: z.enum(["monolithic", "authored-seam", "unknown", "absent"]),
-  authoredConfigTarget: z.string(),
-  plugins: z
-    .array(
-      z.object({
-        name: z.string(),
-        hasBackend: z.boolean(),
-        hasWeb: z.boolean(),
-        extendsParent: z.boolean(),
-        variables: z.array(z.string()).readonly(),
-        secrets: z.array(z.string()).readonly(),
-      }),
-    )
-    .readonly(),
-  db: z.object({
-    schemaFile: z.string().nullable(),
-    migrationsDir: z.string().nullable(),
+export const UpgradeAuditManifestSchema = Schema.Struct({
+  tier: Schema.Literals(["A", "B"]),
+  blockerCount: Schema.Finite,
+  warnCount: Schema.Finite,
+  deleteFiles: Schema.Array(Schema.String),
+  importRewrites: Schema.Array(
+    Schema.Struct({ from: Schema.String, to: Schema.String, files: Schema.Array(Schema.String) }),
+  ),
+  configKeys: Schema.Array(Schema.String),
+  routerSeam: Schema.Literals(["monolithic", "authored-seam", "unknown", "absent"]),
+  authoredConfigTarget: Schema.String,
+  plugins: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      hasBackend: Schema.Boolean,
+      hasWeb: Schema.Boolean,
+      extendsParent: Schema.Boolean,
+      variables: Schema.Array(Schema.String),
+      secrets: Schema.Array(Schema.String),
+    }),
+  ),
+  db: Schema.Struct({
+    schemaFile: Schema.NullOr(Schema.String),
+    migrationsDir: Schema.NullOr(Schema.String),
   }),
 });
 
-export const UpgradeResultSchema = z.object({
-  status: z.enum([
+export const UpgradeResultSchema = Schema.Struct({
+  status: Schema.Literals([
     "upgraded",
     "dry-run",
     "error",
@@ -1041,366 +1151,393 @@ export const UpgradeResultSchema = z.object({
     /** The interactive plan's explicit decline — nothing was written. */
     "cancelled",
   ]),
-  packages: z.array(
-    z.object({
-      name: z.string(),
-      from: z.string().optional(),
-      to: z.string(),
+  packages: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      from: Schema.optional(Schema.String),
+      to: Schema.String,
     }),
   ),
-  sync: SyncResultSchema.optional(),
-  migrated: z.array(z.string()).optional(),
-  availablePlugins: z.array(z.string()).optional(),
+  sync: Schema.optional(SyncResultSchema),
+  migrated: Schema.optional(Schema.Array(Schema.String)),
+  availablePlugins: Schema.optional(Schema.Array(Schema.String)),
   /** The resolved platform release manifest when one publishes (ADR 0034). */
-  release: z
-    .object({
-      resolved: z.string(),
-      source: z.string(),
-      fromCache: z.boolean(),
+  release: Schema.optional(
+    Schema.Struct({
+      resolved: Schema.String,
+      source: Schema.String,
+      fromCache: Schema.Boolean,
       /** version = the immutable version record (an exact authored release's
        * target); pointer = the moving manifest.json thin tag (latest
        * resolution) — #574. */
-      provenance: z.enum(["record", "pointer"]).optional(),
-      authoredRange: z
-        .object({
-          range: z.string(),
-          resolvesTo: z.string(),
-          installed: z.string().optional(),
-        })
-        .optional(),
-    })
-    .optional(),
+      provenance: Schema.optional(Schema.Literals(["record", "pointer"])),
+      authoredRange: Schema.optional(
+        Schema.Struct({
+          range: Schema.String,
+          resolvesTo: Schema.String,
+          installed: Schema.optional(Schema.String),
+        }),
+      ),
+    }),
+  ),
   /** Dry-run/check only: whether any update is available. */
-  updatesAvailable: z.boolean().optional(),
-  workflowRefDrift: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
-  pendingPluginComposition: z.array(z.string()).optional(),
-  selectedPlugins: z.array(z.string()).optional(),
-  audit: z
-    .object({
-      tier: z.enum(["A", "B"]),
-      findings: z.array(UpgradeAuditFindingSchema).readonly(),
+  updatesAvailable: Schema.optional(Schema.Boolean),
+  workflowRefDrift: Schema.optional(
+    Schema.Array(Schema.Struct({ path: Schema.String, message: Schema.String })),
+  ),
+  pendingPluginComposition: Schema.optional(Schema.Array(Schema.String)),
+  selectedPlugins: Schema.optional(Schema.Array(Schema.String)),
+  audit: Schema.optional(
+    Schema.Struct({
+      tier: Schema.Literals(["A", "B"]),
+      findings: Schema.Array(UpgradeAuditFindingSchema),
       manifest: UpgradeAuditManifestSchema,
-    })
-    .optional(),
-  blockers: z.array(UpgradeAuditFindingSchema).readonly().optional(),
-  notes: z.array(z.string()).optional(),
+    }),
+  ),
+  blockers: Schema.optional(Schema.Array(UpgradeAuditFindingSchema)),
+  notes: Schema.optional(Schema.Array(Schema.String)),
   /** Owned remotes republished after the version delta (the audit's
    * "built against an older chain" repair, executed). */
-  realignment: z
-    .object({
-      keys: z.array(z.string()),
-      realigned: z.array(z.string()),
-      failures: z.array(z.object({ key: z.string(), error: z.string() })),
-    })
-    .optional(),
-  timings: z.array(PhaseTimingSchema).optional(),
-  changelogUrl: z.string().optional(),
-  error: z.string().optional(),
+  realignment: Schema.optional(
+    Schema.Struct({
+      keys: Schema.Array(Schema.String),
+      realigned: Schema.Array(Schema.String),
+      failures: Schema.Array(Schema.Struct({ key: Schema.String, error: Schema.String })),
+    }),
+  ),
+  timings: Schema.optional(Schema.Array(PhaseTimingSchema)),
+  changelogUrl: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const DeployedVersionStatusSchema = z.object({
-  publishedDigest: z.string().optional(),
-  servedDigest: z.string().optional(),
-  inSync: z.boolean(),
-  error: z.string().optional(),
+export const DeployedVersionStatusSchema = Schema.Struct({
+  publishedDigest: Schema.optional(Schema.String),
+  servedDigest: Schema.optional(Schema.String),
+  inSync: Schema.Boolean,
+  error: Schema.optional(Schema.String),
 });
 
-export const StalenessFindingSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("nested-singleton"),
-    workspace: z.string(),
-    pkg: z.string(),
-    nestedVersion: z.string(),
-    rootVersion: z.string(),
-    remediation: z.string(),
+export const StalenessFindingSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("nested-singleton"),
+    workspace: Schema.String,
+    pkg: Schema.String,
+    nestedVersion: Schema.String,
+    rootVersion: Schema.String,
+    remediation: Schema.String,
   }),
-  z.object({
-    kind: z.literal("stale-dist"),
-    pkg: z.enum(["everything-dev", "every-plugin"]),
-    remediation: z.string(),
+  Schema.Struct({
+    kind: Schema.Literal("stale-dist"),
+    pkg: Schema.Literals(["everything-dev", "every-plugin"]),
+    remediation: Schema.String,
   }),
-  z.object({
-    kind: z.literal("stale-cli-binary"),
-    note: z.string(),
-    remediation: z.string(),
+  Schema.Struct({
+    kind: Schema.Literal("stale-cli-binary"),
+    note: Schema.String,
+    remediation: Schema.String,
   }),
-  z.object({
-    kind: z.literal("tsgo-patch-drift"),
-    note: z.string(),
-    remediation: z.string(),
+  Schema.Struct({
+    kind: Schema.Literal("tsgo-patch-drift"),
+    note: Schema.String,
+    remediation: Schema.String,
   }),
-  z.object({
-    kind: z.literal("sibling-session"),
-    pid: z.number(),
-    configDir: z.string(),
-    note: z.string(),
-    remediation: z.string(),
+  Schema.Struct({
+    kind: Schema.Literal("sibling-session"),
+    pid: Schema.Finite,
+    configDir: Schema.String,
+    note: Schema.String,
+    remediation: Schema.String,
   }),
 ]);
 
-export type StalenessFinding = z.infer<typeof StalenessFindingSchema>;
+export type StalenessFinding = DeepMutable<(typeof StalenessFindingSchema)["Type"]>;
 
-export const StatusResultSchema = z.object({
-  status: z.enum(["ok", "error"]),
-  deployedVersion: DeployedVersionStatusSchema.optional(),
-  staleness: z.array(StalenessFindingSchema).optional(),
-  extends: z.string().optional(),
-  account: z.string().optional(),
-  domain: z.string().optional(),
-  parentUnreachable: z.string().optional(),
-  updateTarget: z.string().nullable().optional(),
-  blockedUpdate: z.string().optional(),
-  packages: z.array(
-    z.object({
-      name: z.string(),
-      installed: z.string().optional(),
-      latest: z.string().optional(),
-      isLinked: z.boolean().optional(),
-      specifier: z.string().optional(),
+export const StatusResultSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "error"]),
+  deployedVersion: Schema.optional(DeployedVersionStatusSchema),
+  staleness: Schema.optional(Schema.Array(StalenessFindingSchema)),
+  extends: Schema.optional(Schema.String),
+  account: Schema.optional(Schema.String),
+  domain: Schema.optional(Schema.String),
+  parentUnreachable: Schema.optional(Schema.String),
+  updateTarget: Schema.optional(Schema.NullOr(Schema.String)),
+  blockedUpdate: Schema.optional(Schema.String),
+  packages: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      installed: Schema.optional(Schema.String),
+      latest: Schema.optional(Schema.String),
+      isLinked: Schema.optional(Schema.Boolean),
+      specifier: Schema.optional(Schema.String),
     }),
   ),
-  lastSync: z.string().optional(),
-  envFile: z.enum(["found", "missing", "example-only"]),
-  parentReachable: z.boolean().optional(),
-  error: z.string().optional(),
+  lastSync: Schema.optional(Schema.String),
+  envFile: Schema.Literals(["found", "missing", "example-only"]),
+  parentReachable: Schema.optional(Schema.Boolean),
+  error: Schema.optional(Schema.String),
 });
 
-export const TypesGenOptionsSchema = z.object({
-  env: z
-    .enum(["development", "production"])
-    .optional()
-    .describe("Environment: development (default) or production"),
-  dryRun: z
-    .boolean()
-    .default(false)
-    .describe("Preview what would be fetched without writing files"),
-  remotePlugins: z
-    .array(z.string())
-    .optional()
-    .describe(
+export const TypesGenOptionsSchema = Schema.Struct({
+  env: Schema.optional(
+    described(
+      Schema.Literals(["development", "production"]),
+      "Environment: development (default) or production",
+    ),
+  ),
+  dryRun: defaulted(
+    described(Schema.Boolean, "Preview what would be fetched without writing files"),
+    false,
+  ),
+  remotePlugins: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
       "Comma-separated plugin IDs to fetch contract types remotely (e.g. --remote-plugins auth,registry)",
     ),
+  ),
 });
 
-export const TypesGenResultSchema = z.object({
-  status: z.enum(["success", "error"]),
-  generated: z.array(z.string()),
-  fetched: z.array(z.string()),
-  skipped: z.array(z.string()),
-  failed: z.array(z.string()),
-  error: z.string().optional(),
+export const TypesGenResultSchema = Schema.Struct({
+  status: Schema.Literals(["success", "error"]),
+  generated: Schema.Array(Schema.String),
+  fetched: Schema.Array(Schema.String),
+  skipped: Schema.Array(Schema.String),
+  failed: Schema.Array(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const DbStudioOptionsSchema = z.object({
-  plugin: z
-    .string()
-    .default("api")
-    .describe("Plugin key: api, auth, or a plugin name (default: api)"),
+export const DbStudioOptionsSchema = Schema.Struct({
+  plugin: defaulted(
+    described(Schema.String, "Plugin key: api, auth, or a plugin name (default: api)"),
+    "api",
+  ),
 });
 
-export const DbStudioResultSchema = z.object({
-  status: z.enum(["success", "error"]),
-  plugin: z.string(),
-  source: z.enum(["local", "remote"]),
-  section: z.string(),
-  databaseSecret: z.string().optional(),
-  databaseUrl: z.string().optional(),
-  workspaceDir: z.string().optional(),
-  error: z.string().optional(),
+export const DbStudioResultSchema = Schema.Struct({
+  status: Schema.Literals(["success", "error"]),
+  plugin: Schema.String,
+  source: Schema.Literals(["local", "remote"]),
+  section: Schema.String,
+  databaseSecret: Schema.optional(Schema.String),
+  databaseUrl: Schema.optional(Schema.String),
+  workspaceDir: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const DbDoctorOptionsSchema = z.object({
-  plugin: z.string().describe("Plugin key: api, auth, or a plugin name"),
+export const DbDoctorOptionsSchema = Schema.Struct({
+  plugin: described(Schema.String, "Plugin key: api, auth, or a plugin name"),
 });
 
-export const DbDoctorResultSchema = z.object({
-  status: z.enum(["success", "error"]),
-  plugin: z.string(),
-  slug: z.string(),
-  journalTable: z.string(),
-  journalSchema: z.string(),
-  dataSchema: z.string(),
-  diagnosis: z.string(),
-  localMigrationCount: z.number(),
-  appliedHashCount: z.number(),
-  expectedTables: z.array(z.string()),
-  missingTables: z.array(z.string()),
-  workspaceDir: z.string().optional(),
-  dbSecret: z.string().optional(),
-  dbUrl: z.string().optional(),
-  error: z.string().optional(),
+export const DbDoctorResultSchema = Schema.Struct({
+  status: Schema.Literals(["success", "error"]),
+  plugin: Schema.String,
+  slug: Schema.String,
+  journalTable: Schema.String,
+  journalSchema: Schema.String,
+  dataSchema: Schema.String,
+  diagnosis: Schema.String,
+  localMigrationCount: Schema.Finite,
+  appliedHashCount: Schema.Finite,
+  expectedTables: Schema.Array(Schema.String),
+  missingTables: Schema.Array(Schema.String),
+  workspaceDir: Schema.optional(Schema.String),
+  dbSecret: Schema.optional(Schema.String),
+  dbUrl: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const DbRepairOptionsSchema = z.object({
-  plugin: z.string().describe("Plugin key: api, auth, or a plugin name"),
-  mode: z
-    .enum(["history-reset", "recreate"])
-    .default("history-reset")
-    .describe("Repair mode: history-reset (default) or recreate (not yet supported)"),
-  yes: z.boolean().optional().describe("Skip confirmation prompt"),
+export const DbRepairOptionsSchema = Schema.Struct({
+  plugin: described(Schema.String, "Plugin key: api, auth, or a plugin name"),
+  mode: defaulted(
+    described(
+      Schema.Literals(["history-reset", "recreate"]),
+      "Repair mode: history-reset (default) or recreate (not yet supported)",
+    ),
+    "history-reset",
+  ),
+  yes: Schema.optional(described(Schema.Boolean, "Skip confirmation prompt")),
 });
 
-export const DbRepairResultSchema = z.object({
-  status: z.enum(["repaired", "refused", "error"]),
-  message: z.string(),
-  diagnosis: z.any(),
-  error: z.string().optional(),
+export const DbRepairResultSchema = Schema.Struct({
+  status: Schema.Literals(["repaired", "refused", "error"]),
+  message: Schema.String,
+  diagnosis: Schema.Unknown,
+  error: Schema.optional(Schema.String),
 });
 
-export const PidEntrySchema = z.object({
-  pid: z.number(),
-  configDir: z.string(),
-  parentPid: z.number().optional(),
-  ports: z
-    .object({
-      host: z.number().optional(),
-      api: z.number().optional(),
-      ui: z.number().optional(),
-      auth: z.number().optional(),
-    })
-    .default({}),
-  budget: z
-    .object({
-      min: z.number(),
-      max: z.number(),
-    })
-    .optional(),
-  startedAt: z.number(),
-  description: z.string(),
-});
-
-export const PsResultSchema = z.object({
-  status: z.enum(["ok", "error"]),
-  entries: z.array(PidEntrySchema),
-  error: z.string().optional(),
-});
-
-export const LogsOptionsSchema = z.object({
-  service: z
-    .string()
-    .optional()
-    .describe("Filter by service name (e.g. host, api, auth, ui, plugin:votes)"),
-  tail: z.number().int().positive().max(100_000).optional().describe("Show only the last N lines"),
-
-  follow: z.boolean().optional().describe("Stream the log as lines are appended"),
-});
-
-export const LogsResultSchema = z.object({
-  logFile: z.string(),
-  lines: z.array(z.string()),
-});
-
-export const KillOptionsSchema = z.object({
-  configDir: z
-    .string()
-    .optional()
-    .describe("Kill processes owned by a config directory (defaults to cwd)"),
-
-  signal: z
-    .enum(["SIGTERM", "SIGKILL"])
-    .default("SIGTERM")
-    .describe("Signal: SIGTERM (default) or SIGKILL"),
-
-  all: z.boolean().default(false).describe("Kill processes across all config directories"),
-});
-
-export const KillResultSchema = z.object({
-  status: z.enum(["killed", "error"]),
-  killed: z.array(z.object({ pid: z.number(), configDir: z.string() })),
-  skipped: z.array(z.object({ pid: z.number(), reason: z.string() })),
-  error: z.string().optional(),
-});
-
-export const TypecheckOptionsSchema = z.object({
-  packages: z.string().default("all").describe("Comma-separated workspace list (default: all)"),
-});
-
-export const TypecheckWorkspaceResultSchema = z.object({
-  workspace: z.string(),
-  passed: z.boolean(),
-  output: z.string().optional(),
-  error: z.string().optional(),
-});
-
-export const TypecheckResultSchema = z.object({
-  status: z.enum(["success", "error"]),
-  checked: z.array(z.string()),
-  skipped: z.array(z.string()),
-  results: z.array(TypecheckWorkspaceResultSchema),
-  error: z.string().optional(),
-});
-
-export const MfCheckOptionsSchema = z.object({
-  timeoutMs: z.number().default(15_000),
-});
-
-export const ComposeStatusOptionsSchema = z.object({
-  timeoutMs: z.number().default(15_000),
-  url: z
-    .string()
-    .optional()
-    .describe("Target runtime base URL — defaults to the authored config's domain"),
-});
-
-export const ComposeStatusResultSchema = z.object({
-  status: z.enum(["ok", "drift", "error"]),
-  target: z.string(),
-  pointerDigest: z.string().nullish(),
-  lockPointerDigest: z.string().nullish(),
-  slots: z.array(
-    z.object({
-      key: z.string(),
-      state: z.enum(["parity", "differ", "pointerless", "unlocked"]),
-      serving: z.string().nullish(),
-      frozen: z.string().nullish(),
+export const PidEntrySchema = Schema.Struct({
+  pid: Schema.Finite,
+  configDir: Schema.String,
+  parentPid: Schema.optional(Schema.Finite),
+  ports: defaulted(
+    Schema.Struct({
+      host: Schema.optional(Schema.Finite),
+      api: Schema.optional(Schema.Finite),
+      ui: Schema.optional(Schema.Finite),
+      auth: Schema.optional(Schema.Finite),
+    }),
+    {},
+  ),
+  budget: Schema.optional(
+    Schema.Struct({
+      min: Schema.Finite,
+      max: Schema.Finite,
     }),
   ),
-  error: z.string().optional(),
+  startedAt: Schema.Finite,
+  description: Schema.String,
 });
 
-export const ComposeLogOptionsSchema = z.object({
-  limit: z.number().default(20),
-  account: z.string().optional().describe("Target account — defaults to the authored config's"),
-  gateway: z.string().optional().describe("Target gateway — defaults to the authored config's"),
+export const PsResultSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "error"]),
+  entries: Schema.Array(PidEntrySchema),
+  error: Schema.optional(Schema.String),
 });
 
-export const ComposeLogResultSchema = z.object({
-  status: z.enum(["listed", "error"]),
-  account: z.string(),
-  gateway: z.string(),
-  entries: z.array(
-    z.object({
-      blockHeight: z.number(),
-      timestamp: z.string(),
-      txHash: z.string().nullish(),
-      digest: z.string().nullish(),
-      change: z.string(),
+export const LogsOptionsSchema = Schema.Struct({
+  service: Schema.optional(
+    described(Schema.String, "Filter by service name (e.g. host, api, auth, ui, plugin:votes)"),
+  ),
+  tail: Schema.optional(
+    described(
+      Schema.Finite.check(
+        Schema.isInt(),
+        Schema.isGreaterThan(0),
+        Schema.isLessThanOrEqualTo(100_000),
+      ),
+      "Show only the last N lines",
+    ),
+  ),
+
+  follow: Schema.optional(described(Schema.Boolean, "Stream the log as lines are appended")),
+});
+
+export const LogsResultSchema = Schema.Struct({
+  logFile: Schema.String,
+  lines: Schema.Array(Schema.String),
+});
+
+export const KillOptionsSchema = Schema.Struct({
+  configDir: Schema.optional(
+    described(Schema.String, "Kill processes owned by a config directory (defaults to cwd)"),
+  ),
+
+  signal: defaulted(
+    described(Schema.Literals(["SIGTERM", "SIGKILL"]), "Signal: SIGTERM (default) or SIGKILL"),
+    "SIGTERM",
+  ),
+
+  all: defaulted(described(Schema.Boolean, "Kill processes across all config directories"), false),
+});
+
+export const KillResultSchema = Schema.Struct({
+  status: Schema.Literals(["killed", "error"]),
+  killed: Schema.Array(Schema.Struct({ pid: Schema.Finite, configDir: Schema.String })),
+  skipped: Schema.Array(Schema.Struct({ pid: Schema.Finite, reason: Schema.String })),
+  error: Schema.optional(Schema.String),
+});
+
+export const TypecheckOptionsSchema = Schema.Struct({
+  packages: defaulted(
+    described(Schema.String, "Comma-separated workspace list (default: all)"),
+    "all",
+  ),
+});
+
+export const TypecheckWorkspaceResultSchema = Schema.Struct({
+  workspace: Schema.String,
+  passed: Schema.Boolean,
+  output: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
+});
+
+export const TypecheckResultSchema = Schema.Struct({
+  status: Schema.Literals(["success", "error"]),
+  checked: Schema.Array(Schema.String),
+  skipped: Schema.Array(Schema.String),
+  results: Schema.Array(TypecheckWorkspaceResultSchema),
+  error: Schema.optional(Schema.String),
+});
+
+export const MfCheckOptionsSchema = Schema.Struct({
+  timeoutMs: defaulted(Schema.Finite, 15_000),
+});
+
+export const ComposeStatusOptionsSchema = Schema.Struct({
+  timeoutMs: defaulted(Schema.Finite, 15_000),
+  url: Schema.optional(
+    described(Schema.String, "Target runtime base URL — defaults to the authored config's domain"),
+  ),
+});
+
+export const ComposeStatusResultSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "drift", "error"]),
+  target: Schema.String,
+  pointerDigest: Schema.optional(Schema.NullOr(Schema.String)),
+  lockPointerDigest: Schema.optional(Schema.NullOr(Schema.String)),
+  slots: Schema.Array(
+    Schema.Struct({
+      key: Schema.String,
+      state: Schema.Literals(["parity", "differ", "pointerless", "unlocked"]),
+      serving: Schema.optional(Schema.NullOr(Schema.String)),
+      frozen: Schema.optional(Schema.NullOr(Schema.String)),
     }),
   ),
-  error: z.string().optional(),
+  error: Schema.optional(Schema.String),
 });
 
-export const ComposeExplainOptionsSchema = z.object({
-  subject: z.string().min(1).describe("A remote key (ui, docs-ui, …) or a route path (/docs)"),
-  timeoutMs: z.number().default(15_000),
+export const ComposeLogOptionsSchema = Schema.Struct({
+  limit: defaulted(Schema.Finite, 20),
+  account: Schema.optional(
+    described(Schema.String, "Target account — defaults to the authored config's"),
+  ),
+  gateway: Schema.optional(
+    described(Schema.String, "Target gateway — defaults to the authored config's"),
+  ),
 });
 
-export const ComposeExplainResultSchema = z.object({
-  status: z.enum(["explained", "error"]),
-  subject: z.string(),
-  kind: z.enum(["remote", "route"]).nullish(),
-  lines: z.array(z.string()),
-  error: z.string().optional(),
+export const ComposeLogResultSchema = Schema.Struct({
+  status: Schema.Literals(["listed", "error"]),
+  account: Schema.String,
+  gateway: Schema.String,
+  entries: Schema.Array(
+    Schema.Struct({
+      blockHeight: Schema.Finite,
+      timestamp: Schema.String,
+      txHash: Schema.optional(Schema.NullOr(Schema.String)),
+      digest: Schema.optional(Schema.NullOr(Schema.String)),
+      change: Schema.String,
+    }),
+  ),
+  error: Schema.optional(Schema.String),
 });
 
-export const InfoOptionsSchema = z.object({
-  domain: z.string().min(1).describe("A deployed tenant domain (the gateway, e.g. citynode.app)"),
-  json: z.boolean().default(false).describe("Print the report as JSON"),
-  timeoutMs: z.number().default(15_000),
+export const ComposeExplainOptionsSchema = Schema.Struct({
+  subject: described(
+    Schema.String.check(Schema.isMinLength(1)),
+    "A remote key (ui, docs-ui, …) or a route path (/docs)",
+  ),
+  timeoutMs: defaulted(Schema.Finite, 15_000),
 });
 
-export const InfoResultSchema = z.object({
-  status: z.enum([
+export const ComposeExplainResultSchema = Schema.Struct({
+  status: Schema.Literals(["explained", "error"]),
+  subject: Schema.String,
+  kind: Schema.optional(Schema.NullOr(Schema.Literals(["remote", "route"]))),
+  lines: Schema.Array(Schema.String),
+  error: Schema.optional(Schema.String),
+});
+
+export const InfoOptionsSchema = Schema.Struct({
+  domain: described(
+    Schema.String.check(Schema.isMinLength(1)),
+    "A deployed tenant domain (the gateway, e.g. citynode.app)",
+  ),
+  json: defaulted(described(Schema.Boolean, "Print the report as JSON"), false),
+  timeoutMs: defaulted(Schema.Finite, 15_000),
+});
+
+export const InfoResultSchema = Schema.Struct({
+  status: Schema.Literals([
     "lockstep",
     "restart-pending",
     "adopt-failing",
@@ -1410,432 +1547,455 @@ export const InfoResultSchema = z.object({
     "unreachable",
     "error",
   ]),
-  domain: z.string(),
-  account: z.string().nullish(),
-  gateway: z.string().nullish(),
-  release: z.string().nullish(),
-  pointerDigest: z.string().nullish(),
-  deploymentDigest: z.string().nullish(),
-  servedPointerDigest: z.string().nullish(),
-  bootId: z.string().nullish(),
-  startedAt: z.string().nullish(),
-  frameworkVersion: z.string().nullish(),
-  imageRef: z.string().nullish(),
-  imageTags: z.array(z.string()).nullish(),
-  remotes: z.record(z.string(), z.string()).nullish(),
-  restartRequired: z.array(z.string()).nullish(),
-  pendingRestart: z.array(z.string()).nullish(),
-  clientEvents: z
-    .object({
-      total: z.number(),
-      overflow: z.number(),
-      hydrateErrors: z.number(),
-      composePayloadMalformed: z.number(),
-      facadeFailures: z.number(),
-    })
-    .nullish(),
-  lastOutcome: z.string().nullish(),
-  note: z.string().nullish(),
-  versionUrl: z.string().nullish(),
-  error: z.string().optional(),
+  domain: Schema.String,
+  account: Schema.optional(Schema.NullOr(Schema.String)),
+  gateway: Schema.optional(Schema.NullOr(Schema.String)),
+  release: Schema.optional(Schema.NullOr(Schema.String)),
+  pointerDigest: Schema.optional(Schema.NullOr(Schema.String)),
+  deploymentDigest: Schema.optional(Schema.NullOr(Schema.String)),
+  servedPointerDigest: Schema.optional(Schema.NullOr(Schema.String)),
+  bootId: Schema.optional(Schema.NullOr(Schema.String)),
+  startedAt: Schema.optional(Schema.NullOr(Schema.String)),
+  frameworkVersion: Schema.optional(Schema.NullOr(Schema.String)),
+  imageRef: Schema.optional(Schema.NullOr(Schema.String)),
+  imageTags: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  remotes: Schema.optional(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
+  restartRequired: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  pendingRestart: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  clientEvents: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        total: Schema.Finite,
+        overflow: Schema.Finite,
+        hydrateErrors: Schema.Finite,
+        composePayloadMalformed: Schema.Finite,
+        facadeFailures: Schema.Finite,
+      }),
+    ),
+  ),
+  lastOutcome: Schema.optional(Schema.NullOr(Schema.String)),
+  note: Schema.optional(Schema.NullOr(Schema.String)),
+  versionUrl: Schema.optional(Schema.NullOr(Schema.String)),
+  error: Schema.optional(Schema.String),
 });
 
-export const InstallOptionsSchema = z.object({
-  check: z
-    .boolean()
-    .default(false)
-    .describe(
+export const InstallOptionsSchema = Schema.Struct({
+  check: defaulted(
+    described(
+      Schema.Boolean,
       "Verify the bos-rendered package surfaces only — report hand-edited drift and exit 1, install nothing",
     ),
+    false,
+  ),
 });
 
-export const InstallDriftSchema = z.object({
-  surface: z.enum(["authored-config", "workspace-catalog"]),
-  detail: z.string(),
+export const InstallDriftSchema = Schema.Struct({
+  surface: Schema.Literals(["authored-config", "workspace-catalog"]),
+  detail: Schema.String,
 });
 
-export const InstallResultSchema = z.object({
-  status: z.enum(["installed", "clean", "drift", "error"]),
-  mode: z.enum(["full", "check"]),
-  release: z
-    .string()
-    .nullish()
-    .describe("The authored release pin — null means latest via extends"),
-  deps: z.enum(["rendered", "clean"]).optional(),
-  drift: z.array(InstallDriftSchema).optional(),
-  pnpmVersion: z.string().nullish(),
-  prepare: z.enum(["ran", "skipped"]).optional(),
-  types: z.enum(["ok", "failed"]).optional(),
-  typesError: z.string().optional(),
-  error: z.string().optional(),
+export const InstallResultSchema = Schema.Struct({
+  status: Schema.Literals(["installed", "clean", "drift", "error"]),
+  mode: Schema.Literals(["full", "check"]),
+  release: Schema.optional(
+    described(
+      Schema.NullOr(Schema.String),
+      "The authored release pin — null means latest via extends",
+    ),
+  ),
+  deps: Schema.optional(Schema.Literals(["rendered", "clean"])),
+  drift: Schema.optional(Schema.Array(InstallDriftSchema)),
+  pnpmVersion: Schema.optional(Schema.NullOr(Schema.String)),
+  prepare: Schema.optional(Schema.Literals(["ran", "skipped"])),
+  types: Schema.optional(Schema.Literals(["ok", "failed"])),
+  typesError: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const PlatformCompatViolationSchema = z.object({
-  kind: z.enum(["minChild", "shared-dep"]),
-  name: z.string().optional(),
-  message: z.string(),
+export const PlatformCompatViolationSchema = Schema.Struct({
+  kind: Schema.Literals(["minChild", "shared-dep"]),
+  name: Schema.optional(Schema.String),
+  message: Schema.String,
 });
 
-export const MfCheckRemoteResultSchema = z.object({
-  role: z.string(),
-  url: z.string(),
-  reachable: z.boolean(),
-  pluginVersion: z.string().nullable(),
-  ok: z.boolean(),
-  reason: z.string().optional(),
+export const MfCheckRemoteResultSchema = Schema.Struct({
+  role: Schema.String,
+  url: Schema.String,
+  reachable: Schema.Boolean,
+  pluginVersion: Schema.NullOr(Schema.String),
+  ok: Schema.Boolean,
+  reason: Schema.optional(Schema.String),
 });
 
-export const MfCheckUiRemoteSchema = z.object({
-  remote: z.string(),
-  url: z.string(),
-  reachable: z.boolean(),
-  ok: z.boolean(),
-  reason: z.string().optional(),
+export const MfCheckUiRemoteSchema = Schema.Struct({
+  remote: Schema.String,
+  url: Schema.String,
+  reachable: Schema.Boolean,
+  ok: Schema.Boolean,
+  reason: Schema.optional(Schema.String),
 });
 
-export const MfCheckCapabilitySchema = z.object({
-  name: z.string(),
-  present: z.boolean(),
+export const MfCheckCapabilitySchema = Schema.Struct({
+  name: Schema.String,
+  present: Schema.Boolean,
 });
 
-export const MfCheckConsumerCapabilitySchema = z.object({
-  consumer: z.string(),
-  source: z.string(),
-  expose: z.string(),
-  consumed: z.array(z.string()),
-  published: z.array(z.string()),
-  missing: z.array(z.string()),
-  reason: z.string().optional(),
+export const MfCheckConsumerCapabilitySchema = Schema.Struct({
+  consumer: Schema.String,
+  source: Schema.String,
+  expose: Schema.String,
+  consumed: Schema.Array(Schema.String),
+  published: Schema.Array(Schema.String),
+  missing: Schema.Array(Schema.String),
+  reason: Schema.optional(Schema.String),
 });
 
-export const MfCheckConsumerCapabilitiesSchema = z.object({
-  ok: z.boolean(),
-  consumers: z.array(MfCheckConsumerCapabilitySchema),
+export const MfCheckConsumerCapabilitiesSchema = Schema.Struct({
+  ok: Schema.Boolean,
+  consumers: Schema.Array(MfCheckConsumerCapabilitySchema),
 });
 
-export const MfCheckCapabilitiesSchema = z.object({
-  ok: z.boolean(),
-  reachable: z.boolean(),
-  web: z.array(MfCheckCapabilitySchema),
-  node: z.array(MfCheckCapabilitySchema),
-  reason: z.string().optional(),
+export const MfCheckCapabilitiesSchema = Schema.Struct({
+  ok: Schema.Boolean,
+  reachable: Schema.Boolean,
+  web: Schema.Array(MfCheckCapabilitySchema),
+  node: Schema.Array(MfCheckCapabilitySchema),
+  reason: Schema.optional(Schema.String),
 });
 
-export const MfCheckResultSchema = z.object({
-  status: z.enum(["ok", "fail"]),
-  hostVersion: z.string().nullable(),
-  hostReachable: z.boolean(),
-  hostReason: z.string().optional(),
-  remotes: z.array(MfCheckRemoteResultSchema),
+export const MfCheckResultSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "fail"]),
+  hostVersion: Schema.NullOr(Schema.String),
+  hostReachable: Schema.Boolean,
+  hostReason: Schema.optional(Schema.String),
+  remotes: Schema.Array(MfCheckRemoteResultSchema),
   /** The UI composition compat gate (#546) — when UI remotes exist. */
-  ui: z.object({ ok: z.boolean(), remotes: z.array(MfCheckUiRemoteSchema) }).optional(),
-  capabilities: MfCheckCapabilitiesSchema.optional(),
+  ui: Schema.optional(
+    Schema.Struct({ ok: Schema.Boolean, remotes: Schema.Array(MfCheckUiRemoteSchema) }),
+  ),
+  capabilities: Schema.optional(MfCheckCapabilitiesSchema),
   /** Per-consumer facade capability gate (#1265). */
-  consumerCapabilities: MfCheckConsumerCapabilitiesSchema.optional(),
+  consumerCapabilities: Schema.optional(MfCheckConsumerCapabilitiesSchema),
   /** The release compat gate (ADR 0034 pt 5) — when a manifest resolves. */
-  manifest: z
-    .object({
-      ok: z.boolean(),
-      violations: z.array(PlatformCompatViolationSchema),
-    })
-    .optional(),
+  manifest: Schema.optional(
+    Schema.Struct({
+      ok: Schema.Boolean,
+      violations: Schema.Array(PlatformCompatViolationSchema),
+    }),
+  ),
 });
 
-export type ComposeStatusOptions = z.infer<typeof ComposeStatusOptionsSchema>;
-export type ComposeStatusResult = z.infer<typeof ComposeStatusResultSchema>;
-export type ComposeLogOptions = z.infer<typeof ComposeLogOptionsSchema>;
-export type ComposeLogResult = z.infer<typeof ComposeLogResultSchema>;
-export type ComposeExplainOptions = z.infer<typeof ComposeExplainOptionsSchema>;
-export type ComposeExplainResult = z.infer<typeof ComposeExplainResultSchema>;
-export type InfoOptions = z.infer<typeof InfoOptionsSchema>;
-export type InfoResult = z.infer<typeof InfoResultSchema>;
+export type ComposeStatusOptions = DeepMutable<(typeof ComposeStatusOptionsSchema)["Type"]>;
+export type ComposeStatusResult = DeepMutable<(typeof ComposeStatusResultSchema)["Type"]>;
+export type ComposeLogOptions = DeepMutable<(typeof ComposeLogOptionsSchema)["Type"]>;
+export type ComposeLogResult = DeepMutable<(typeof ComposeLogResultSchema)["Type"]>;
+export type ComposeExplainOptions = DeepMutable<(typeof ComposeExplainOptionsSchema)["Type"]>;
+export type ComposeExplainResult = DeepMutable<(typeof ComposeExplainResultSchema)["Type"]>;
+export type InfoOptions = DeepMutable<(typeof InfoOptionsSchema)["Type"]>;
+export type InfoResult = DeepMutable<(typeof InfoResultSchema)["Type"]>;
 
-export type InstallDrift = z.infer<typeof InstallDriftSchema>;
-export type InstallResult = z.infer<typeof InstallResultSchema>;
-export type CheckGateResult = z.infer<typeof CheckGateResultSchema>;
-export type CheckResult = z.infer<typeof CheckResultSchema>;
+export type InstallDrift = DeepMutable<(typeof InstallDriftSchema)["Type"]>;
+export type InstallResult = DeepMutable<(typeof InstallResultSchema)["Type"]>;
+export type CheckGateResult = DeepMutable<(typeof CheckGateResultSchema)["Type"]>;
+export type CheckResult = DeepMutable<(typeof CheckResultSchema)["Type"]>;
 
-export const CheckOptionsSchema = z.object({
-  timeoutMs: z.number().default(15_000).describe("Per-gate network timeout for remote checks"),
+export const CheckOptionsSchema = Schema.Struct({
+  timeoutMs: defaulted(
+    described(Schema.Finite, "Per-gate network timeout for remote checks"),
+    15_000,
+  ),
 });
 
-export const CheckGateResultSchema = z.object({
-  gate: z.enum(["install", "lock", "manifest", "mf"]),
-  status: z.enum(["ok", "red", "error"]),
-  detail: z.array(z.string()).optional(),
+export const CheckGateResultSchema = Schema.Struct({
+  gate: Schema.Literals(["install", "lock", "manifest", "mf"]),
+  status: Schema.Literals(["ok", "red", "error"]),
+  detail: Schema.optional(Schema.Array(Schema.String)),
 });
 
-export const CheckResultSchema = z.object({
-  status: z.enum(["ok", "red", "error"]),
-  gates: z.array(CheckGateResultSchema),
-  error: z.string().optional(),
+export const CheckResultSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "red", "error"]),
+  gates: Schema.Array(CheckGateResultSchema),
+  error: Schema.optional(Schema.String),
 });
 
-export const ManifestOptionsSchema = z.object({
-  check: z
-    .boolean()
-    .default(false)
-    .describe("Also run the release compat check against the local workspace"),
+export const ManifestOptionsSchema = Schema.Struct({
+  check: defaulted(
+    described(Schema.Boolean, "Also run the release compat check against the local workspace"),
+    false,
+  ),
 });
 
-export const VerifyFileMismatchSchema = z.object({
-  file: z.string(),
-  expected: z.string(),
-  actual: z.string().optional(),
-  error: z.string().optional(),
+export const VerifyFileMismatchSchema = Schema.Struct({
+  file: Schema.String,
+  expected: Schema.String,
+  actual: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const VerifyRemoteResultSchema = z.object({
-  remote: z.string(),
-  base: z.string(),
-  manifest: z.string(),
-  manifestOk: z.boolean(),
-  manifestReason: z.string().optional(),
+export const VerifyRemoteResultSchema = Schema.Struct({
+  remote: Schema.String,
+  base: Schema.String,
+  manifest: Schema.String,
+  manifestOk: Schema.Boolean,
+  manifestReason: Schema.optional(Schema.String),
   /** attribution leg (ADR 0056) — present only when the walked
    * config demands attribution (`publish.verification`) */
-  signature: z
-    .object({
-      ok: z.boolean(),
-      reason: z.string().optional(),
-    })
-    .optional(),
+  signature: Schema.optional(
+    Schema.Struct({
+      ok: Schema.Boolean,
+      reason: Schema.optional(Schema.String),
+    }),
+  ),
   /** the immutable version directory the pin resolves into (absent on legacy pins) */
-  dir: z.string().optional(),
-  legacy: z.boolean(),
-  filesChecked: z.number(),
-  mismatches: z.array(VerifyFileMismatchSchema),
+  dir: Schema.optional(Schema.String),
+  legacy: Schema.Boolean,
+  filesChecked: Schema.Finite,
+  mismatches: Schema.Array(VerifyFileMismatchSchema),
 });
 
-export const VerifyChainEntryResultSchema = z.object({
-  remote: z.string(),
-  url: z.string(),
-  ok: z.boolean(),
-  reason: z.string().optional(),
+export const VerifyChainEntryResultSchema = Schema.Struct({
+  remote: Schema.String,
+  url: Schema.String,
+  ok: Schema.Boolean,
+  reason: Schema.optional(Schema.String),
 });
 
-export const VerifyFreshnessSchema = z.object({
-  behind: z.boolean(),
-  pinned: z.string().optional(),
-  published: z.string().optional(),
-  message: z.string(),
+export const VerifyFreshnessSchema = Schema.Struct({
+  behind: Schema.Boolean,
+  pinned: Schema.optional(Schema.String),
+  published: Schema.optional(Schema.String),
+  message: Schema.String,
 });
 
-export const VerifyOptionsSchema = z.object({
-  json: z.boolean().default(false).describe("Print the report as JSON"),
-  registry: z.string().optional().describe("Registry base URL override"),
-  depth: z
-    .enum(["pointer", "entries", "files"])
-    .default("files")
-    .describe(
+export const VerifyOptionsSchema = Schema.Struct({
+  json: defaulted(described(Schema.Boolean, "Print the report as JSON"), false),
+  registry: Schema.optional(described(Schema.String, "Registry base URL override")),
+  depth: defaulted(
+    described(
+      Schema.Literals(["pointer", "entries", "files"]),
       "How deep the chain walk goes: pointer = the pinned manifest documents; entries = + the pinned remoteEntry/ssr bytes; files = + every file in each manifest's files map (the full sweep)",
     ),
+    "files",
+  ),
 });
 
-export const VerifyResultSchema = z.object({
+export const VerifyResultSchema = Schema.Struct({
   /** fail = a pin no longer resolves byte-for-byte (rot); drift = behind the
    * parent's release (advisory — never blocks); ok = verified */
-  status: z.enum(["ok", "drift", "fail"]),
-  remotes: z.array(VerifyRemoteResultSchema),
-  entries: z.array(VerifyChainEntryResultSchema).optional(),
-  freshness: VerifyFreshnessSchema.optional(),
-  error: z.string().optional(),
+  status: Schema.Literals(["ok", "drift", "fail"]),
+  remotes: Schema.Array(VerifyRemoteResultSchema),
+  entries: Schema.optional(Schema.Array(VerifyChainEntryResultSchema)),
+  freshness: Schema.optional(VerifyFreshnessSchema),
+  error: Schema.optional(Schema.String),
 });
 
-export const ManifestResultSchema = z.object({
-  status: z.enum(["ok", "absent", "fail"]),
-  version: z.string().nullable(),
-  source: z.string().optional(),
-  fromCache: z.boolean().optional(),
+export const ManifestResultSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "absent", "fail"]),
+  version: Schema.NullOr(Schema.String),
+  source: Schema.optional(Schema.String),
+  fromCache: Schema.optional(Schema.Boolean),
   /** remote = immutable version remote (an exact pin's target); pointer = the
    * moving manifest.json thin tag (unpinned resolution) — #574. *
-  provenance: z.enum(["record", "pointer"]).optional(),
-  error: z.string().optional(),
+  provenance: Schema.optional(Schema.Literals(["record", "pointer"])),
+  error: Schema.optional(Schema.String),
   /** Set when the authored release no longer matches anything in the
    * extends chain — the root republished past it (issue #546). */
-  drift: z
-    .object({
-      pinned: z.string(),
-      published: z.string(),
-    })
-    .optional(),
-  compat: z
-    .object({
-      ok: z.boolean(),
-      violations: z.array(PlatformCompatViolationSchema),
-    })
-    .optional(),
+  drift: Schema.optional(
+    Schema.Struct({
+      pinned: Schema.String,
+      published: Schema.String,
+    }),
+  ),
+  compat: Schema.optional(
+    Schema.Struct({
+      ok: Schema.Boolean,
+      violations: Schema.Array(PlatformCompatViolationSchema),
+    }),
+  ),
 });
 
-export const SecretsSetOptionsSchema = z.object({
-  name: z.string().describe("Secret name (UPPER_SNAKE_CASE; BOS_* and PORT are reserved)"),
-  value: z.string().optional().describe("Secret value — omitted: hidden prompt (TTY)"),
-  site: z
-    .string()
-    .optional()
-    .describe("Override the vault site (default: the session credential's site)"),
+export const SecretsSetOptionsSchema = Schema.Struct({
+  name: described(Schema.String, "Secret name (UPPER_SNAKE_CASE; BOS_* and PORT are reserved)"),
+  value: Schema.optional(described(Schema.String, "Secret value — omitted: hidden prompt (TTY)")),
+  site: Schema.optional(
+    described(Schema.String, "Override the vault site (default: the session credential's site)"),
+  ),
 });
 
-export const SecretsSetResultSchema = z.object({
-  status: z.enum(["set", "error"]),
-  name: z.string().optional(),
-  siteUrl: z.string().optional(),
-  warning: z.string().optional(),
-  error: z.string().optional(),
+export const SecretsSetResultSchema = Schema.Struct({
+  status: Schema.Literals(["set", "error"]),
+  name: Schema.optional(Schema.String),
+  siteUrl: Schema.optional(Schema.String),
+  warning: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const SecretsListOptionsSchema = z.object({
-  account: z.string().optional().describe("Target runtime account (default: the declared config)"),
-  gateway: z.string().optional().describe("Target runtime gateway (default: the declared domain)"),
-  site: z.string().optional(),
+export const SecretsListOptionsSchema = Schema.Struct({
+  account: Schema.optional(
+    described(Schema.String, "Target runtime account (default: the declared config)"),
+  ),
+  gateway: Schema.optional(
+    described(Schema.String, "Target runtime gateway (default: the declared domain)"),
+  ),
+  site: Schema.optional(Schema.String),
 });
 
-export const SecretsListResultSchema = z.object({
-  status: z.enum(["listed", "error"]),
-  secrets: z
-    .array(
-      z.object({
-        name: z.string(),
-        state: z.enum(["set", "missing", "undeclared"]),
+export const SecretsListResultSchema = Schema.Struct({
+  status: Schema.Literals(["listed", "error"]),
+  secrets: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        state: Schema.Literals(["set", "missing", "undeclared"]),
       }),
-    )
-    .optional(),
-  missing: z.array(z.string()).optional(),
-  siteUrl: z.string().optional(),
-  warning: z.string().optional(),
-  error: z.string().optional(),
+    ),
+  ),
+  missing: Schema.optional(Schema.Array(Schema.String)),
+  siteUrl: Schema.optional(Schema.String),
+  warning: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const SecretsRotateOptionsSchema = z.object({
-  previous: z
-    .string()
-    .optional()
-    .describe(
+export const SecretsRotateOptionsSchema = Schema.Struct({
+  previous: Schema.optional(
+    described(
+      Schema.String,
       "The previous root secret (BETTER_AUTH_SECRET before the rotation) — prompted when omitted",
     ),
-  site: z.string().optional(),
+  ),
+  site: Schema.optional(Schema.String),
 });
 
-export const SecretsRotateResultSchema = z.object({
-  status: z.enum(["rotated", "error"]),
-  rotated: z.number().optional(),
-  failed: z.number().optional(),
-  message: z.string().optional(),
-  error: z.string().optional(),
+export const SecretsRotateResultSchema = Schema.Struct({
+  status: Schema.Literals(["rotated", "error"]),
+  rotated: Schema.optional(Schema.Finite),
+  failed: Schema.optional(Schema.Finite),
+  message: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const SecretsRemoveOptionsSchema = z.object({
-  name: z.string().describe("Secret name to remove"),
-  yes: z.boolean().default(false).describe("Skip the confirmation prompt"),
+export const SecretsRemoveOptionsSchema = Schema.Struct({
+  name: described(Schema.String, "Secret name to remove"),
+  yes: defaulted(described(Schema.Boolean, "Skip the confirmation prompt"), false),
 });
 
-export const SecretsRemoveResultSchema = z.object({
-  status: z.enum(["removed", "not-found", "error"]),
-  name: z.string().optional(),
-  error: z.string().optional(),
+export const SecretsRemoveResultSchema = Schema.Struct({
+  status: Schema.Literals(["removed", "not-found", "error"]),
+  name: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-const StageSubstrateSchema = z
-  .enum(["docker", "fly"])
-  .describe("Hosting substrate (default: BOS_HOSTING_SUBSTRATE, else docker)");
+const StageSubstrateSchema = described(
+  Schema.Literals(["docker", "fly"]),
+  "Hosting substrate (default: BOS_HOSTING_SUBSTRATE, else docker)",
+);
 
-const StageNameSchema = z
-  .string()
-  .min(1)
-  .describe("Stage name — one stage of the runtime's stack (a dedicated tenant stage here)");
+const StageNameSchema = described(
+  Schema.String.check(Schema.isMinLength(1)),
+  "Stage name — one stage of the runtime's stack (a dedicated tenant stage here)",
+);
 
-const StageRefSchema = z.object({
+const StageRefSchema = Schema.Struct({
   stage: StageNameSchema,
-  substrate: StageSubstrateSchema.default("docker"),
+  substrate: defaulted(StageSubstrateSchema, "docker"),
 });
 
-export const StageDeployOptionsSchema = z.object({
-  stage: StageNameSchema.describe(
+export const StageDeployOptionsSchema = Schema.Struct({
+  stage: described(
+    StageNameSchema,
     "Stage name — the alchemy stage that materializes this runtime deployment (one Fly app, one container)",
   ),
-  account: z.string().min(1).describe("Runtime account (BOS_ACCOUNT)"),
-  gateway: z.string().min(1).describe("Runtime gateway (BOS_GATEWAY)"),
-  image: z
-    .string()
-    .min(1)
-    .describe("OCI image ref, digest-pinned in production (e.g. ghcr.io/<repo>@sha256:...)"),
-  substrate: StageSubstrateSchema.default("docker"),
-  region: z.string().optional().describe("Fly region (default: FLY_REGION, else iad)"),
-  domain: z
-    .string()
-    .optional()
-    .describe(
+  account: described(Schema.String.check(Schema.isMinLength(1)), "Runtime account (BOS_ACCOUNT)"),
+  gateway: described(Schema.String.check(Schema.isMinLength(1)), "Runtime gateway (BOS_GATEWAY)"),
+  image: described(
+    Schema.String.check(Schema.isMinLength(1)),
+    "OCI image ref, digest-pinned in production (e.g. ghcr.io/<repo>@sha256:...)",
+  ),
+  substrate: defaulted(StageSubstrateSchema, "docker"),
+  region: Schema.optional(described(Schema.String, "Fly region (default: FLY_REGION, else iad)")),
+  domain: Schema.optional(
+    described(
+      Schema.String,
       "Custom domain for the stage — publishes the DNS record (Cloudflare) + the certificate + BASE_URL; default *.fly.dev",
     ),
-  data: z
-    .enum(["pglite", "neon"])
-    .default("pglite")
-    .describe(
+  ),
+  data: defaulted(
+    described(
+      Schema.Literals(["pglite", "neon"]),
       "Stage data — pglite in-machine, or a Neon project with Api/Auth branches (needs NEON_API_KEY)",
     ),
-  env: z.array(z.string()).default([]).describe("Extra identity env K=V entries (comma-separated)"),
-  secret: z
-    .string()
-    .optional()
-    .describe("BETTER_AUTH_SECRET for the stage (generated and printed when absent)"),
+    "pglite",
+  ),
+  env: defaulted(
+    described(Schema.Array(Schema.String), "Extra identity env K=V entries (comma-separated)"),
+    [],
+  ),
+  secret: Schema.optional(
+    described(
+      Schema.String,
+      "BETTER_AUTH_SECRET for the stage (generated and printed when absent)",
+    ),
+  ),
 });
 
-export const StageDeployResultSchema = z.object({
-  status: z.enum(["deployed", "error"]),
-  stage: z.string().optional(),
-  url: z.string().optional(),
-  app: z.string().optional(),
-  generatedSecret: z.string().optional(),
-  warning: z.string().optional(),
-  error: z.string().optional(),
+export const StageDeployResultSchema = Schema.Struct({
+  status: Schema.Literals(["deployed", "error"]),
+  stage: Schema.optional(Schema.String),
+  url: Schema.optional(Schema.String),
+  app: Schema.optional(Schema.String),
+  generatedSecret: Schema.optional(Schema.String),
+  warning: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
 export const StageStatusOptionsSchema = StageRefSchema;
 
-export const StageStatusResultSchema = z.object({
-  status: z.enum(["running", "stopped", "unknown", "error"]),
-  stage: z.string().optional(),
-  url: z.string().optional(),
-  image: z.string().optional(),
-  error: z.string().optional(),
+export const StageStatusResultSchema = Schema.Struct({
+  status: Schema.Literals(["running", "stopped", "unknown", "error"]),
+  stage: Schema.optional(Schema.String),
+  url: Schema.optional(Schema.String),
+  image: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
 export const StageStopOptionsSchema = StageRefSchema;
 
-export const StageStopResultSchema = z.object({
-  status: z.enum(["stopped", "error"]),
-  stage: z.string().optional(),
-  error: z.string().optional(),
+export const StageStopResultSchema = Schema.Struct({
+  status: Schema.Literals(["stopped", "error"]),
+  stage: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const StageDestroyOptionsSchema = StageRefSchema.extend({
-  yes: z.boolean().default(false).describe("Skip the confirmation prompt"),
+export const StageDestroyOptionsSchema = Schema.Struct({
+  ...StageRefSchema.fields,
+  yes: defaulted(described(Schema.Boolean, "Skip the confirmation prompt"), false),
 });
 
-export const StageDestroyResultSchema = z.object({
-  status: z.enum(["destroyed", "not-found", "error"]),
-  stage: z.string().optional(),
-  warning: z.string().optional(),
-  error: z.string().optional(),
+export const StageDestroyResultSchema = Schema.Struct({
+  status: Schema.Literals(["destroyed", "not-found", "error"]),
+  stage: Schema.optional(Schema.String),
+  warning: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
 });
 
-export const StageListResultSchema = z.object({
-  status: z.enum(["listed", "error"]),
-  stages: z
-    .array(
-      z.object({
-        stage: z.string(),
-        account: z.string(),
-        gateway: z.string(),
-        url: z.string().nullish(),
-        image: z.string().nullish(),
-        domain: z.string().nullish(),
-        data: z.enum(["pglite", "neon"]),
-        lastStatus: z.string(),
-        lastDeployedAt: z.string(),
+export const StageListResultSchema = Schema.Struct({
+  status: Schema.Literals(["listed", "error"]),
+  stages: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        stage: Schema.String,
+        account: Schema.String,
+        gateway: Schema.String,
+        url: Schema.optional(Schema.NullOr(Schema.String)),
+        image: Schema.optional(Schema.NullOr(Schema.String)),
+        domain: Schema.optional(Schema.NullOr(Schema.String)),
+        data: Schema.Literals(["pglite", "neon"]),
+        lastStatus: Schema.String,
+        lastDeployedAt: Schema.String,
       }),
-    )
-    .optional(),
-  error: z.string().optional(),
+    ),
+  ),
+  error: Schema.optional(Schema.String),
 });
 
 export const commandOptionSchemas = {
@@ -1886,166 +2046,173 @@ export const commandOptionSchemas = {
   stageList: StageListResultSchema,
   stageStop: StageStopOptionsSchema,
   stageDestroy: StageDestroyOptionsSchema,
-} satisfies Partial<Record<keyof typeof bosContract, z.ZodType>>;
+} satisfies Partial<Record<keyof typeof bosContract, Schema.ConstraintDecoder<unknown>>>;
 
 export const bosContract = oc.router({
-  dev: oc.route({ method: "POST", path: "/dev" }).input(DevOptionsSchema).output(DevResultSchema),
+  dev: oc
+    .route({ method: "POST", path: "/dev" })
+    .input(standardSchema(DevOptionsSchema))
+    .output(standardSchema(DevResultSchema)),
   start: oc
     .route({ method: "POST", path: "/start" })
-    .input(StartOptionsSchema)
-    .output(StartResultSchema),
+    .input(standardSchema(StartOptionsSchema))
+    .output(standardSchema(StartResultSchema)),
   build: oc
     .route({ method: "POST", path: "/build" })
-    .input(BuildOptionsSchema)
-    .output(BuildResultSchema),
+    .input(standardSchema(BuildOptionsSchema))
+    .output(standardSchema(BuildResultSchema)),
   install: oc
     .route({ method: "POST", path: "/install" })
-    .input(InstallOptionsSchema)
-    .output(InstallResultSchema),
+    .input(standardSchema(InstallOptionsSchema))
+    .output(standardSchema(InstallResultSchema)),
   check: oc
     .route({ method: "POST", path: "/check" })
-    .input(CheckOptionsSchema)
-    .output(CheckResultSchema),
+    .input(standardSchema(CheckOptionsSchema))
+    .output(standardSchema(CheckResultSchema)),
   config: oc
     .route({ method: "GET", path: "/config" })
-    .input(ConfigOptionsSchema)
-    .output(ConfigResultSchema),
+    .input(standardSchema(ConfigOptionsSchema))
+    .output(standardSchema(ConfigResultSchema)),
   registryUse: oc
     .route({ method: "POST", path: "/registry/use" })
-    .input(RegistryUseOptionsSchema)
-    .output(RegistryUseResultSchema),
+    .input(standardSchema(RegistryUseOptionsSchema))
+    .output(standardSchema(RegistryUseResultSchema)),
   pluginAdd: oc
     .route({ method: "POST", path: "/plugin/add" })
-    .input(PluginAddOptionsSchema)
-    .output(PluginAddResultSchema),
+    .input(standardSchema(PluginAddOptionsSchema))
+    .output(standardSchema(PluginAddResultSchema)),
   pluginRemove: oc
     .route({ method: "POST", path: "/plugin/remove" })
-    .input(PluginRemoveOptionsSchema)
-    .output(PluginRemoveResultSchema),
-  pluginList: oc.route({ method: "GET", path: "/plugin/list" }).output(PluginListResultSchema),
+    .input(standardSchema(PluginRemoveOptionsSchema))
+    .output(standardSchema(PluginRemoveResultSchema)),
+  pluginList: oc
+    .route({ method: "GET", path: "/plugin/list" })
+    .output(standardSchema(PluginListResultSchema)),
   pluginPublish: oc
     .route({ method: "POST", path: "/plugin/publish" })
-    .input(PluginPublishOptionsSchema)
-    .output(PluginPublishResultSchema),
+    .input(standardSchema(PluginPublishOptionsSchema))
+    .output(standardSchema(PluginPublishResultSchema)),
   capabilityAdd: oc
     .route({ method: "POST", path: "/capability/add" })
-    .input(CapabilityAddOptionsSchema)
-    .output(CapabilityAddResultSchema),
+    .input(standardSchema(CapabilityAddOptionsSchema))
+    .output(standardSchema(CapabilityAddResultSchema)),
   publish: oc
     .route({ method: "POST", path: "/publish" })
-    .input(PublishOptionsSchema)
-    .output(PublishResultSchema),
+    .input(standardSchema(PublishOptionsSchema))
+    .output(standardSchema(PublishResultSchema)),
   lock: oc
     .route({ method: "POST", path: "/lock" })
-    .input(LockOptionsSchema)
-    .output(LockResultSchema),
+    .input(standardSchema(LockOptionsSchema))
+    .output(standardSchema(LockResultSchema)),
   clean: oc
     .route({ method: "POST", path: "/clean" })
-    .input(CleanOptionsSchema)
-    .output(CleanResultSchema),
+    .input(standardSchema(CleanOptionsSchema))
+    .output(standardSchema(CleanResultSchema)),
   seed: oc
     .route({ method: "POST", path: "/seed" })
-    .input(SeedOptionsSchema)
-    .output(SeedResultSchema),
+    .input(standardSchema(SeedOptionsSchema))
+    .output(standardSchema(SeedResultSchema)),
   rollback: oc
     .route({ method: "POST", path: "/rollback" })
-    .input(RollbackOptionsSchema)
-    .output(RollbackResultSchema),
+    .input(standardSchema(RollbackOptionsSchema))
+    .output(standardSchema(RollbackResultSchema)),
   promote: oc
     .route({ method: "POST", path: "/promote" })
-    .input(PromoteOptionsSchema)
-    .output(PromoteResultSchema),
+    .input(standardSchema(PromoteOptionsSchema))
+    .output(standardSchema(PromoteResultSchema)),
   deploy: oc
     .route({ method: "POST", path: "/deploy" })
-    .input(DeployOptionsSchema)
-    .output(DeployResultSchema),
+    .input(standardSchema(DeployOptionsSchema))
+    .output(standardSchema(DeployResultSchema)),
   smoke: oc
     .route({ method: "POST", path: "/smoke" })
-    .input(SmokeOptionsSchema)
-    .output(SmokeResultSchema),
+    .input(standardSchema(SmokeOptionsSchema))
+    .output(standardSchema(SmokeResultSchema)),
   login: oc
     .route({ method: "POST", path: "/login" })
-    .input(LoginOptionsSchema)
-    .output(LoginResultSchema),
+    .input(standardSchema(LoginOptionsSchema))
+    .output(standardSchema(LoginResultSchema)),
   logout: oc
     .route({ method: "POST", path: "/logout" })
-    .input(LogoutOptionsSchema)
-    .output(LogoutResultSchema),
+    .input(standardSchema(LogoutOptionsSchema))
+    .output(standardSchema(LogoutResultSchema)),
   init: oc
     .route({ method: "POST", path: "/init" })
-    .input(InitOptionsSchema)
-    .output(InitResultSchema),
+    .input(standardSchema(InitOptionsSchema))
+    .output(standardSchema(InitResultSchema)),
   import: oc
     .route({ method: "POST", path: "/import" })
-    .input(ImportOptionsSchema)
-    .output(ImportResultSchema),
+    .input(standardSchema(ImportOptionsSchema))
+    .output(standardSchema(ImportResultSchema)),
   upgrade: oc
     .route({ method: "POST", path: "/upgrade" })
-    .input(UpgradeOptionsSchema)
-    .output(UpgradeResultSchema),
-  status: oc.route({ method: "GET", path: "/status" }).output(StatusResultSchema),
+    .input(standardSchema(UpgradeOptionsSchema))
+    .output(standardSchema(UpgradeResultSchema)),
+  status: oc.route({ method: "GET", path: "/status" }).output(standardSchema(StatusResultSchema)),
   typesGen: oc
     .route({ method: "POST", path: "/types/gen" })
-    .input(TypesGenOptionsSchema)
-    .output(TypesGenResultSchema),
+    .input(standardSchema(TypesGenOptionsSchema))
+    .output(standardSchema(TypesGenResultSchema)),
   dbStudio: oc
     .route({ method: "POST", path: "/db/studio" })
-    .input(DbStudioOptionsSchema)
-    .output(DbStudioResultSchema),
+    .input(standardSchema(DbStudioOptionsSchema))
+    .output(standardSchema(DbStudioResultSchema)),
   dbDoctor: oc
     .route({ method: "POST", path: "/db/doctor" })
-    .input(DbDoctorOptionsSchema)
-    .output(DbDoctorResultSchema),
+    .input(standardSchema(DbDoctorOptionsSchema))
+    .output(standardSchema(DbDoctorResultSchema)),
   dbRepair: oc
     .route({ method: "POST", path: "/db/repair" })
-    .input(DbRepairOptionsSchema)
-    .output(DbRepairResultSchema),
-  ps: oc.route({ method: "GET", path: "/ps" }).output(PsResultSchema),
+    .input(standardSchema(DbRepairOptionsSchema))
+    .output(standardSchema(DbRepairResultSchema)),
+  ps: oc.route({ method: "GET", path: "/ps" }).output(standardSchema(PsResultSchema)),
   logs: oc
     .route({ method: "GET", path: "/logs" })
-    .input(LogsOptionsSchema)
-    .output(LogsResultSchema),
+    .input(standardSchema(LogsOptionsSchema))
+    .output(standardSchema(LogsResultSchema)),
   kill: oc
     .route({ method: "POST", path: "/kill" })
-    .input(KillOptionsSchema)
-    .output(KillResultSchema),
+    .input(standardSchema(KillOptionsSchema))
+    .output(standardSchema(KillResultSchema)),
   stageDeploy: oc
     .route({ method: "POST", path: "/stage/deploy" })
-    .input(StageDeployOptionsSchema)
-    .output(StageDeployResultSchema),
+    .input(standardSchema(StageDeployOptionsSchema))
+    .output(standardSchema(StageDeployResultSchema)),
   stageStatus: oc
     .route({ method: "GET", path: "/stage/status" })
-    .input(StageStatusOptionsSchema)
-    .output(StageStatusResultSchema),
-  stageList: oc.route({ method: "GET", path: "/stage/list" }).output(StageListResultSchema),
+    .input(standardSchema(StageStatusOptionsSchema))
+    .output(standardSchema(StageStatusResultSchema)),
+  stageList: oc
+    .route({ method: "GET", path: "/stage/list" })
+    .output(standardSchema(StageListResultSchema)),
   stageStop: oc
     .route({ method: "POST", path: "/stage/stop" })
-    .input(StageStopOptionsSchema)
-    .output(StageStopResultSchema),
+    .input(standardSchema(StageStopOptionsSchema))
+    .output(standardSchema(StageStopResultSchema)),
   stageDestroy: oc
     .route({ method: "POST", path: "/stage/destroy" })
-    .input(StageDestroyOptionsSchema)
-    .output(StageDestroyResultSchema),
+    .input(standardSchema(StageDestroyOptionsSchema))
+    .output(standardSchema(StageDestroyResultSchema)),
   typecheck: oc
     .route({ method: "POST", path: "/typecheck" })
-    .input(TypecheckOptionsSchema)
-    .output(TypecheckResultSchema),
+    .input(standardSchema(TypecheckOptionsSchema))
+    .output(standardSchema(TypecheckResultSchema)),
   mfCheck: oc
     .route({ method: "POST", path: "/mf/check" })
-    .input(MfCheckOptionsSchema)
-    .output(MfCheckResultSchema),
+    .input(standardSchema(MfCheckOptionsSchema))
+    .output(standardSchema(MfCheckResultSchema)),
   composeStatus: oc
     .route({ method: "POST", path: "/compose/status" })
-    .input(ComposeStatusOptionsSchema)
-    .output(ComposeStatusResultSchema),
+    .input(standardSchema(ComposeStatusOptionsSchema))
+    .output(standardSchema(ComposeStatusResultSchema)),
   composeLog: oc
     .route({ method: "POST", path: "/compose/log" })
-    .input(ComposeLogOptionsSchema)
-    .output(ComposeLogResultSchema),
+    .input(standardSchema(ComposeLogOptionsSchema))
+    .output(standardSchema(ComposeLogResultSchema)),
   composeExplain: oc
     .route({ method: "POST", path: "/compose/explain" })
-    .input(ComposeExplainOptionsSchema)
-    .output(ComposeExplainResultSchema),
+    .input(standardSchema(ComposeExplainOptionsSchema))
+    .output(standardSchema(ComposeExplainResultSchema)),
   info: oc
     .route({
       method: "POST",
@@ -2055,12 +2222,12 @@ export const bosContract = oc.router({
         "Resolve a domain to its published FastKV pointer (account, gateway, pointer digest, release), then probe /.well-known/version (boot generation, restartRequired, watch.lastOutcome). Verdict: lockstep | restart-pending | adopt-failing | unreachable. Exit 1 only on adopt-failing — the restart-crash-loop precursor.",
       tags: ["Deploy"],
     })
-    .input(InfoOptionsSchema)
-    .output(InfoResultSchema),
+    .input(standardSchema(InfoOptionsSchema))
+    .output(standardSchema(InfoResultSchema)),
   manifest: oc
     .route({ method: "POST", path: "/manifest" })
-    .input(ManifestOptionsSchema)
-    .output(ManifestResultSchema),
+    .input(standardSchema(ManifestOptionsSchema))
+    .output(standardSchema(ManifestResultSchema)),
   verify: oc
     .route({
       method: "POST",
@@ -2070,112 +2237,114 @@ export const bosContract = oc.router({
         "The drift alarm (#826): for every pinned remote, SRI-verify the pinned version manifest and hash every file it names against the served bytes. Rot (any mismatch) fails; being behind the parent's release is advisory only.",
       tags: ["Deploy"],
     })
-    .input(VerifyOptionsSchema)
-    .output(VerifyResultSchema),
+    .input(standardSchema(VerifyOptionsSchema))
+    .output(standardSchema(VerifyResultSchema)),
   secretsSet: oc
     .route({ method: "POST", path: "/secrets/set" })
-    .input(SecretsSetOptionsSchema)
-    .output(SecretsSetResultSchema),
+    .input(standardSchema(SecretsSetOptionsSchema))
+    .output(standardSchema(SecretsSetResultSchema)),
   secretsList: oc
     .route({ method: "POST", path: "/secrets/list" })
-    .input(SecretsListOptionsSchema)
-    .output(SecretsListResultSchema),
+    .input(standardSchema(SecretsListOptionsSchema))
+    .output(standardSchema(SecretsListResultSchema)),
   secretsRemove: oc
     .route({ method: "POST", path: "/secrets/remove" })
-    .input(SecretsRemoveOptionsSchema)
-    .output(SecretsRemoveResultSchema),
+    .input(standardSchema(SecretsRemoveOptionsSchema))
+    .output(standardSchema(SecretsRemoveResultSchema)),
   secretsRotate: oc
     .route({ method: "POST", path: "/secrets/rotate" })
-    .input(SecretsRotateOptionsSchema)
-    .output(SecretsRotateResultSchema),
+    .input(standardSchema(SecretsRotateOptionsSchema))
+    .output(standardSchema(SecretsRotateResultSchema)),
 });
 
-export type DevOptions = z.infer<typeof DevOptionsSchema>;
-export type DevResult = z.infer<typeof DevResultSchema>;
-export type StartOptions = z.infer<typeof StartOptionsSchema>;
-export type StartResult = z.infer<typeof StartResultSchema>;
-export type BuildOptions = z.infer<typeof BuildOptionsSchema>;
-export type BosConfigResult = z.infer<typeof ConfigResultSchema>;
-export type PluginAddOptions = z.infer<typeof PluginAddOptionsSchema>;
-export type PluginAddResult = z.infer<typeof PluginAddResultSchema>;
-export type PluginRemoveOptions = z.infer<typeof PluginRemoveOptionsSchema>;
-export type PluginRemoveResult = z.infer<typeof PluginRemoveResultSchema>;
-export type PluginListResult = z.infer<typeof PluginListResultSchema>;
-export type CapabilityAddOptions = z.infer<typeof CapabilityAddOptionsSchema>;
-export type CapabilityAddResult = z.infer<typeof CapabilityAddResultSchema>;
-export type CapabilityAffordance = z.infer<typeof CapabilityAffordanceSchema>;
-export type PluginPublishOptions = z.infer<typeof PluginPublishOptionsSchema>;
-export type PluginPublishResult = z.infer<typeof PluginPublishResultSchema>;
-export type WorkspaceDeployResult = z.infer<typeof WorkspaceDeployResultSchema>;
-export type PublishOptions = z.infer<typeof PublishOptionsSchema>;
-export type PublishResult = z.infer<typeof PublishResultSchema>;
-export type LockOptions = z.infer<typeof LockOptionsSchema>;
-export type LockResult = z.infer<typeof LockResultSchema>;
-export type CleanResult = z.infer<typeof CleanResultSchema>;
-export type SeedOptions = z.infer<typeof SeedOptionsSchema>;
-export type SeedResult = z.infer<typeof SeedResultSchema>;
-export type RollbackResult = z.infer<typeof RollbackResultSchema>;
-export type PromoteOptions = z.infer<typeof PromoteOptionsSchema>;
-export type PromoteResult = z.infer<typeof PromoteResultSchema>;
-export type DeployOptions = z.infer<typeof DeployOptionsSchema>;
-export type DeployResult = z.infer<typeof DeployResultSchema>;
-export type DeployLegOutcome = z.infer<typeof DeployLegOutcomeSchema>;
-export type LoginOptions = z.infer<typeof LoginOptionsSchema>;
-export type LoginResult = z.infer<typeof LoginResultSchema>;
-export type LogoutOptions = z.infer<typeof LogoutOptionsSchema>;
-export type LogoutResult = z.infer<typeof LogoutResultSchema>;
-export type InitOptions = z.infer<typeof InitOptionsSchema>;
-export type InitResult = z.infer<typeof InitResultSchema>;
-export type OverrideSection = z.infer<typeof OverrideSectionSchema>;
-export type PhaseTiming = z.infer<typeof PhaseTimingSchema>;
-export type SyncResult = z.infer<typeof SyncResultSchema>;
-export type ImportOptions = z.infer<typeof ImportOptionsSchema>;
-export type ImportResult = z.infer<typeof ImportResultSchema>;
-export type ImportRouteDelta = z.infer<typeof ImportRouteDeltaSchema>;
-export type ImportMigrationCollision = z.infer<typeof ImportMigrationCollisionSchema>;
-export type ImportMigrationAppend = z.infer<typeof ImportMigrationAppendSchema>;
-export type ImportMigrationReconciliation = z.infer<typeof ImportMigrationReconciliationSchema>;
-export type UpgradeOptions = z.infer<typeof UpgradeOptionsSchema>;
-export type UpgradeResult = z.infer<typeof UpgradeResultSchema>;
-export type StatusResult = z.infer<typeof StatusResultSchema>;
-export type TypesGenOptions = z.infer<typeof TypesGenOptionsSchema>;
-export type TypesGenResult = z.infer<typeof TypesGenResultSchema>;
-export type DbStudioOptions = z.infer<typeof DbStudioOptionsSchema>;
-export type DbStudioResult = z.infer<typeof DbStudioResultSchema>;
-export type DbDoctorOptions = z.infer<typeof DbDoctorOptionsSchema>;
-export type DbDoctorResult = z.infer<typeof DbDoctorResultSchema>;
-export type DbRepairOptions = z.infer<typeof DbRepairOptionsSchema>;
-export type DbRepairResult = z.infer<typeof DbRepairResultSchema>;
-export type RuntimeOverrideTarget = z.infer<typeof RuntimeOverrideTargetSchema>;
-export type PidEntry = z.infer<typeof PidEntrySchema>;
-export type PsResult = z.infer<typeof PsResultSchema>;
-export type LogsOptions = z.infer<typeof LogsOptionsSchema>;
-export type LogsResult = z.infer<typeof LogsResultSchema>;
-export type KillOptions = z.infer<typeof KillOptionsSchema>;
-export type KillResult = z.infer<typeof KillResultSchema>;
+export type DevOptions = DeepMutable<(typeof DevOptionsSchema)["Type"]>;
+export type DevResult = DeepMutable<(typeof DevResultSchema)["Type"]>;
+export type StartOptions = DeepMutable<(typeof StartOptionsSchema)["Type"]>;
+export type StartResult = DeepMutable<(typeof StartResultSchema)["Type"]>;
+export type BuildOptions = DeepMutable<(typeof BuildOptionsSchema)["Type"]>;
+export type BosConfigResult = DeepMutable<(typeof ConfigResultSchema)["Type"]>;
+export type PluginAddOptions = DeepMutable<(typeof PluginAddOptionsSchema)["Type"]>;
+export type PluginAddResult = DeepMutable<(typeof PluginAddResultSchema)["Type"]>;
+export type PluginRemoveOptions = DeepMutable<(typeof PluginRemoveOptionsSchema)["Type"]>;
+export type PluginRemoveResult = DeepMutable<(typeof PluginRemoveResultSchema)["Type"]>;
+export type PluginListResult = DeepMutable<(typeof PluginListResultSchema)["Type"]>;
+export type CapabilityAddOptions = DeepMutable<(typeof CapabilityAddOptionsSchema)["Type"]>;
+export type CapabilityAddResult = DeepMutable<(typeof CapabilityAddResultSchema)["Type"]>;
+export type CapabilityAffordance = DeepMutable<(typeof CapabilityAffordanceSchema)["Type"]>;
+export type PluginPublishOptions = DeepMutable<(typeof PluginPublishOptionsSchema)["Type"]>;
+export type PluginPublishResult = DeepMutable<(typeof PluginPublishResultSchema)["Type"]>;
+export type WorkspaceDeployResult = DeepMutable<(typeof WorkspaceDeployResultSchema)["Type"]>;
+export type PublishOptions = DeepMutable<(typeof PublishOptionsSchema)["Type"]>;
+export type PublishResult = DeepMutable<(typeof PublishResultSchema)["Type"]>;
+export type LockOptions = DeepMutable<(typeof LockOptionsSchema)["Type"]>;
+export type LockResult = DeepMutable<(typeof LockResultSchema)["Type"]>;
+export type CleanResult = DeepMutable<(typeof CleanResultSchema)["Type"]>;
+export type SeedOptions = DeepMutable<(typeof SeedOptionsSchema)["Type"]>;
+export type SeedResult = DeepMutable<(typeof SeedResultSchema)["Type"]>;
+export type RollbackResult = DeepMutable<(typeof RollbackResultSchema)["Type"]>;
+export type PromoteOptions = DeepMutable<(typeof PromoteOptionsSchema)["Type"]>;
+export type PromoteResult = DeepMutable<(typeof PromoteResultSchema)["Type"]>;
+export type DeployOptions = DeepMutable<(typeof DeployOptionsSchema)["Type"]>;
+export type DeployResult = DeepMutable<(typeof DeployResultSchema)["Type"]>;
+export type DeployLegOutcome = DeepMutable<(typeof DeployLegOutcomeSchema)["Type"]>;
+export type LoginOptions = DeepMutable<(typeof LoginOptionsSchema)["Type"]>;
+export type LoginResult = DeepMutable<(typeof LoginResultSchema)["Type"]>;
+export type LogoutOptions = DeepMutable<(typeof LogoutOptionsSchema)["Type"]>;
+export type LogoutResult = DeepMutable<(typeof LogoutResultSchema)["Type"]>;
+export type InitOptions = DeepMutable<(typeof InitOptionsSchema)["Type"]>;
+export type InitResult = DeepMutable<(typeof InitResultSchema)["Type"]>;
+export type OverrideSection = DeepMutable<(typeof OverrideSectionSchema)["Type"]>;
+export type PhaseTiming = DeepMutable<(typeof PhaseTimingSchema)["Type"]>;
+export type SyncResult = DeepMutable<(typeof SyncResultSchema)["Type"]>;
+export type ImportOptions = DeepMutable<(typeof ImportOptionsSchema)["Type"]>;
+export type ImportResult = DeepMutable<(typeof ImportResultSchema)["Type"]>;
+export type ImportRouteDelta = DeepMutable<(typeof ImportRouteDeltaSchema)["Type"]>;
+export type ImportMigrationCollision = DeepMutable<(typeof ImportMigrationCollisionSchema)["Type"]>;
+export type ImportMigrationAppend = DeepMutable<(typeof ImportMigrationAppendSchema)["Type"]>;
+export type ImportMigrationReconciliation = DeepMutable<
+  (typeof ImportMigrationReconciliationSchema)["Type"]
+>;
+export type UpgradeOptions = DeepMutable<(typeof UpgradeOptionsSchema)["Type"]>;
+export type UpgradeResult = DeepMutable<(typeof UpgradeResultSchema)["Type"]>;
+export type StatusResult = DeepMutable<(typeof StatusResultSchema)["Type"]>;
+export type TypesGenOptions = DeepMutable<(typeof TypesGenOptionsSchema)["Type"]>;
+export type TypesGenResult = DeepMutable<(typeof TypesGenResultSchema)["Type"]>;
+export type DbStudioOptions = DeepMutable<(typeof DbStudioOptionsSchema)["Type"]>;
+export type DbStudioResult = DeepMutable<(typeof DbStudioResultSchema)["Type"]>;
+export type DbDoctorOptions = DeepMutable<(typeof DbDoctorOptionsSchema)["Type"]>;
+export type DbDoctorResult = DeepMutable<(typeof DbDoctorResultSchema)["Type"]>;
+export type DbRepairOptions = DeepMutable<(typeof DbRepairOptionsSchema)["Type"]>;
+export type DbRepairResult = DeepMutable<(typeof DbRepairResultSchema)["Type"]>;
+export type RuntimeOverrideTarget = DeepMutable<(typeof RuntimeOverrideTargetSchema)["Type"]>;
+export type PidEntry = DeepMutable<(typeof PidEntrySchema)["Type"]>;
+export type PsResult = DeepMutable<(typeof PsResultSchema)["Type"]>;
+export type LogsOptions = DeepMutable<(typeof LogsOptionsSchema)["Type"]>;
+export type LogsResult = DeepMutable<(typeof LogsResultSchema)["Type"]>;
+export type KillOptions = DeepMutable<(typeof KillOptionsSchema)["Type"]>;
+export type KillResult = DeepMutable<(typeof KillResultSchema)["Type"]>;
 
-export type StageDeployOptions = z.infer<typeof StageDeployOptionsSchema>;
-export type StageDeployResult = z.infer<typeof StageDeployResultSchema>;
-export type StageStatusOptions = z.infer<typeof StageStatusOptionsSchema>;
-export type StageStatusResult = z.infer<typeof StageStatusResultSchema>;
-export type StageListResult = z.infer<typeof StageListResultSchema>;
-export type StageStopOptions = z.infer<typeof StageStopOptionsSchema>;
-export type StageStopResult = z.infer<typeof StageStopResultSchema>;
-export type StageDestroyOptions = z.infer<typeof StageDestroyOptionsSchema>;
-export type StageDestroyResult = z.infer<typeof StageDestroyResultSchema>;
-export type TypecheckOptions = z.infer<typeof TypecheckOptionsSchema>;
-export type TypecheckResult = z.infer<typeof TypecheckResultSchema>;
-export type TypecheckWorkspaceResult = z.infer<typeof TypecheckWorkspaceResultSchema>;
-export type MfCheckOptions = z.infer<typeof MfCheckOptionsSchema>;
-export type MfCheckResult = z.infer<typeof MfCheckResultSchema>;
-export type SecretsSetOptions = z.infer<typeof SecretsSetOptionsSchema>;
-export type SecretsSetResult = z.infer<typeof SecretsSetResultSchema>;
-export type SecretsListOptions = z.infer<typeof SecretsListOptionsSchema>;
-export type SecretsListResult = z.infer<typeof SecretsListResultSchema>;
-export type SecretsRemoveOptions = z.infer<typeof SecretsRemoveOptionsSchema>;
-export type SecretsRemoveResult = z.infer<typeof SecretsRemoveResultSchema>;
-export type SecretsRotateOptions = z.infer<typeof SecretsRotateOptionsSchema>;
-export type SecretsRotateResult = z.infer<typeof SecretsRotateResultSchema>;
+export type StageDeployOptions = DeepMutable<(typeof StageDeployOptionsSchema)["Type"]>;
+export type StageDeployResult = DeepMutable<(typeof StageDeployResultSchema)["Type"]>;
+export type StageStatusOptions = DeepMutable<(typeof StageStatusOptionsSchema)["Type"]>;
+export type StageStatusResult = DeepMutable<(typeof StageStatusResultSchema)["Type"]>;
+export type StageListResult = DeepMutable<(typeof StageListResultSchema)["Type"]>;
+export type StageStopOptions = DeepMutable<(typeof StageStopOptionsSchema)["Type"]>;
+export type StageStopResult = DeepMutable<(typeof StageStopResultSchema)["Type"]>;
+export type StageDestroyOptions = DeepMutable<(typeof StageDestroyOptionsSchema)["Type"]>;
+export type StageDestroyResult = DeepMutable<(typeof StageDestroyResultSchema)["Type"]>;
+export type TypecheckOptions = DeepMutable<(typeof TypecheckOptionsSchema)["Type"]>;
+export type TypecheckResult = DeepMutable<(typeof TypecheckResultSchema)["Type"]>;
+export type TypecheckWorkspaceResult = DeepMutable<(typeof TypecheckWorkspaceResultSchema)["Type"]>;
+export type MfCheckOptions = DeepMutable<(typeof MfCheckOptionsSchema)["Type"]>;
+export type MfCheckResult = DeepMutable<(typeof MfCheckResultSchema)["Type"]>;
+export type SecretsSetOptions = DeepMutable<(typeof SecretsSetOptionsSchema)["Type"]>;
+export type SecretsSetResult = DeepMutable<(typeof SecretsSetResultSchema)["Type"]>;
+export type SecretsListOptions = DeepMutable<(typeof SecretsListOptionsSchema)["Type"]>;
+export type SecretsListResult = DeepMutable<(typeof SecretsListResultSchema)["Type"]>;
+export type SecretsRemoveOptions = DeepMutable<(typeof SecretsRemoveOptionsSchema)["Type"]>;
+export type SecretsRemoveResult = DeepMutable<(typeof SecretsRemoveResultSchema)["Type"]>;
+export type SecretsRotateOptions = DeepMutable<(typeof SecretsRotateOptionsSchema)["Type"]>;
+export type SecretsRotateResult = DeepMutable<(typeof SecretsRotateResultSchema)["Type"]>;
 
 export type CliCommandMeta = {
   commandPath?: string[];

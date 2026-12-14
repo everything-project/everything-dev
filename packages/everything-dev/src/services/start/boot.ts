@@ -19,6 +19,7 @@ import { captureShellEnv, ProjectEnv } from "../../env/project-env";
 import { planInfra } from "../../infra/planner";
 import type { InfraPlan } from "../../infra/types";
 import type { BosConfig } from "../../types";
+import { domainOf } from "../../types";
 import { generateCodeArtifacts } from "../codegen/artifacts";
 import { type BootstrapDeps, DevStepError, loadEnvStep } from "../dev/boot";
 import { emitProgress } from "../dev/progress";
@@ -180,7 +181,7 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
         config = { ...config, account: explicitConfig.registry.account };
       }
       if (explicitConfig.registry?.domain) {
-        config = { ...config, domain: explicitConfig.registry.domain };
+        config = { ...config, domain: domainOf(explicitConfig.registry.domain) };
       }
     }
 
