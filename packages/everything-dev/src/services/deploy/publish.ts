@@ -42,6 +42,7 @@ import {
   readManifestTag,
   readVersionRecord,
 } from "../registry/pointer";
+import { collectRegistryKeyEntries, type RegistryKeyEntriesInput } from "../registry/remote-keys";
 import {
   mergeAuthoredOverPublished,
   stripLocalDevelopmentTargets,
@@ -153,6 +154,8 @@ interface PublishDeps {
   /** the preflight's outbound probe seam (issue #783) — real in production,
    * faked in tests so publish suites stay hermetic */
   preflight: PreflightDeps;
+  /** The registry-keys write seam (#1495): entries merged into the atomic write. */
+  registryKeys: (input: RegistryKeyEntriesInput) => Promise<Record<string, string | null>>;
   content?: ContentDeps;
   /** presentation seam (#431) — sections render; the publish pipeline never prints */
   render?: DeployRender;
@@ -185,6 +188,8 @@ export interface PublishInput {
    * config-only guard. Rollbacks use this: the payload is the previous
    * snapshot, already assembled. */
   exactPayload?: boolean;
+  /** The previous snapshot in authored shape — rides the write verbatim. */
+  exactPayloadConfig?: BosConfigInput;
   /** Rollback-only pointer restore (#573): a smoke-failed release rolls the
    * config AND the platform pointer back in the same atomic write; `value:
    * null` is the FastKV tombstone — a first-release rollback deletes the
@@ -282,11 +287,19 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         return { algorithm: "ed25519", publicKey: signed.publicKey, value: signed.value };
       };
     } else {
-      const resolvedKey = await resolveSigningKey({
-        privateKey: input.privateKey,
-        account,
-        network,
-      });
+      let resolvedKey: Awaited<ReturnType<typeof resolveSigningKey>>;
+      try {
+        resolvedKey = await resolveSigningKey({
+          privateKey: input.privateKey,
+          account,
+          network,
+        });
+      } catch (error) {
+        throw fail({
+          _tag: "sign",
+          error: `could not resolve the publish signing key for ${account}: ${error instanceof Error ? error.message : String(error)}`,
+        });
+      }
       signManifest = async (payload) => {
         const signed = signManifestPayload(payload, resolvedKey.privateKey);
         assertSigningIdentityMatches(signed.publicKey, verificationPublicKey);
@@ -498,10 +511,17 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
 
   if (input.build) {
     phase("Build");
-    await generateCodeArtifacts(configDir, bosConfig, {
-      env: "production",
-      runtimeConfig: runtimeConfig ?? undefined,
-    });
+    try {
+      await generateCodeArtifacts(configDir, bosConfig, {
+        env: "production",
+        runtimeConfig: runtimeConfig ?? undefined,
+      });
+    } catch (error) {
+      throw fail({
+        _tag: "build",
+        error: `generated code artifacts failed: ${error instanceof Error ? error.message : String(error)}`,
+      });
+    }
 
     const result = await deps.buildService.buildTargets(
       {
@@ -604,10 +624,8 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
 
   let publishPayload: BosConfigInput =
     input.exactPayload === true
-      ? // The rollback payload is a previous snapshot: Zod-parsed form, already
-        // assembled — the hand-written input shape and the parsed shape agree
-        // at runtime; the declared types don't (pre-existing publish.ts:779).
-        (input.bosConfig as unknown as BosConfigInput)
+      ? // The rollback payload rides `exactPayloadConfig` verbatim, no casts.
+        (input.exactPayloadConfig ?? (input.bosConfig as unknown as BosConfigInput))
       : tsForm && !input.build
         ? // Config-only publish on a TS-form project: the authored config owns
           // composition (hand-edits win) while live pipeline state (bundle
@@ -1063,6 +1081,17 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   if (input.exactPayload && input.restorePlatformPointer) {
     registryEntries[input.restorePlatformPointer.key] = input.restorePlatformPointer.value;
   }
+  {
+    const extra = await deps.registryKeys({
+      bosConfig: publishPayload,
+      account,
+      gateway,
+      network,
+      registryUrl,
+      publishedAt,
+    });
+    Object.assign(registryEntries, extra);
+  }
 
   render?.publish?.({
     registryUrl,
@@ -1381,6 +1410,7 @@ export class PublishService extends Context.Service<
                 registry,
                 signer,
                 preflight,
+                registryKeys: collectRegistryKeyEntries,
                 buildService: Option.getOrUndefined(buildServiceOption) ?? defaultBuildService,
                 render: Option.getOrUndefined(renderOption),
               }),

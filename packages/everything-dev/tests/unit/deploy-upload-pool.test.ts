@@ -14,6 +14,7 @@ const {
   platformUrlDeployEntriesMock,
   checkPublishKeyHealthMock,
   probeStorageOriginMock,
+  collectRegistryKeyEntriesMock,
   fetchRegistryKeyMock,
 } = vi.hoisted(() => ({
   uploadWorkspaceBundleMock: vi.fn(),
@@ -25,8 +26,14 @@ const {
   platformUrlDeployEntriesMock: vi.fn(() => []),
   checkPublishKeyHealthMock: vi.fn(),
   probeStorageOriginMock: vi.fn(async () => undefined),
+  collectRegistryKeyEntriesMock: vi.fn(async () => ({})),
   fetchRegistryKeyMock: vi.fn(async () => null),
 }));
+
+vi.mock("../../src/services/registry/remote-keys", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/services/registry/remote-keys")>();
+  return { ...actual, collectRegistryKeyEntries: collectRegistryKeyEntriesMock };
+});
 
 vi.mock("../../src/services/deploy/cdn", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/services/deploy/cdn")>();
@@ -138,6 +145,7 @@ const okOutcome = (key: string) => ({
 });
 
 const outcomes = new Map<string, () => unknown>();
+let seenRegistryUrl: string | undefined;
 
 let configDir: string;
 let render: { uploadOutcome: ReturnType<typeof vi.fn> };
@@ -274,5 +282,35 @@ describe("the upload pool", () => {
     expect(result.kind).toBe("upload");
     expect(result.error).toContain("boom-host");
     expect(result.error).not.toContain("boom-api");
+  }, 120_000);
+
+  it("merges registry-key entries from the #1495 seam into the atomic write", async () => {
+    stubBuilt(["host", "ui", "api"]);
+    outcomes.set("host", async () => okOutcome("host"));
+    outcomes.set("ui", async () => okOutcome("ui"));
+    outcomes.set("api", async () => okOutcome("api"));
+    collectRegistryKeyEntriesMock.mockImplementation(
+      async (slotInput: { account: string; gateway: string; registryUrl: string }) => {
+        expect(slotInput.account).toBe("dev.everything.near");
+        expect(slotInput.gateway).toBe("everything.dev");
+        seenRegistryUrl = slotInput.registryUrl;
+        return {
+          "registry/dev.everything.near/everything.dev/plugins/host": JSON.stringify({
+            pin: slotInput.registryUrl,
+          }),
+        };
+      },
+    );
+
+    const result = await runPublish({ ...baseInput, configDir });
+
+    expect(result.status).toBe("published");
+    const write = submitRegistryWriteMock.mock.calls[0]?.[0] as {
+      args: Record<string, string>;
+    };
+    const entry = JSON.parse(
+      write.args["registry/dev.everything.near/everything.dev/plugins/host"]!,
+    );
+    expect(entry.pin).toBe(seenRegistryUrl);
   }, 120_000);
 });
