@@ -5,11 +5,6 @@ import { RPCHandler } from "@orpc/server/fetch";
 import { Effect, Exit, Layer, Scope } from "effect";
 import { PluginIdTag, type PluginInitializeInput } from "./plugin";
 
-/**
- * The program carrier's boot — framework machinery, written once. A unit
- * placed as its own runtime (`Service`) mains three lines; the manifest-driven
- * boot removes even those later (plan 112 sequencing).
- */
 export const run = async (
   unit: {
     initialize: (
@@ -53,13 +48,13 @@ export const run = async (
         return;
       }
 
-      const request = new Request(`http://127.0.0.1:${port}${req.url}`, {
+      const requestInit = {
         method: req.method,
         headers: req.headers as Record<string, string>,
         body: req.method === "GET" || req.method === "HEAD" ? undefined : (req as never),
-        // @ts-expect-error undici duplex streaming body
         duplex: "half",
-      });
+      } as unknown as RequestInit;
+      const request = new Request(`http://127.0.0.1:${port}${req.url}`, requestInit);
       const mounted = new URL(request.url);
       const path = mounted.pathname.startsWith("/rpc/")
         ? mounted.pathname.slice(4)
