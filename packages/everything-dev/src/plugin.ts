@@ -41,6 +41,7 @@ import { SessionStore } from "./services/auth/session-store";
 import { SignerService } from "./services/auth/signer";
 import { SiteClient } from "./services/auth/site-client";
 import { DbOpsService } from "./services/db/ops";
+import { DeployService } from "./services/deploy/deploy";
 import { BundleStorage, PreflightService, RegistryStore } from "./services/deploy/deps";
 import { PublishService } from "./services/deploy/publish";
 import { DeployRenderService } from "./services/deploy/render";
@@ -136,6 +137,7 @@ export default createPlugin({
         ),
       );
 
+      const deployStageLayer = DeployService.Live.pipe(Layer.provide(publishLayer));
       return Layer.mergeAll(
         Layer.succeed(ResolutionSessionService, session),
         dbBindingsLayer,
@@ -147,6 +149,7 @@ export default createPlugin({
         buildRenderLayer,
         buildServiceLayer,
         publishLayer,
+        deployStageLayer,
         deployRenderLayer,
         OpsService.Live,
         DbOpsService.Live.pipe(Layer.provide(Layer.mergeAll(dbBindingsLayer, drizzleKitLayer))),
