@@ -148,7 +148,7 @@ const outcomes = new Map<string, () => unknown>();
 let seenRegistryUrl: string | undefined;
 
 let configDir: string;
-let render: { uploadOutcome: ReturnType<typeof vi.fn> };
+let render: Record<string, ReturnType<typeof vi.fn>>;
 
 const stubBuilt = (built: string[]) => {
   buildWorkspaceTargetsMock.mockImplementation(async (_input, deps) => {
@@ -171,7 +171,16 @@ describe("the upload pool", () => {
     outcomes.clear();
     configDir = mkdtempSync(join(tmpdir(), "bos-upload-pool-"));
     writeFileSync(join(configDir, "bos.config.json"), JSON.stringify(bosConfig, null, 2));
-    render = { uploadOutcome: vi.fn() };
+    render = {
+      uploadOutcome: vi.fn(),
+      phase: vi.fn(),
+      stepOk: vi.fn(),
+      stepFail: vi.fn(),
+      running: vi.fn(),
+      line: vi.fn(),
+      blank: vi.fn(),
+      errorLine: vi.fn(),
+    };
     uploadWorkspaceBundleMock.mockImplementation(async (input: { workspaceKey: string }) => {
       inFlight += 1;
       inFlightCounts.push(inFlight);

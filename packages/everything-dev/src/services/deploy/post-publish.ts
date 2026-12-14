@@ -18,7 +18,6 @@ import {
   resolveImageRef,
   resolveRegistryDigest,
 } from "./image";
-import { phase, stepFail, stepOk } from "./output";
 import { deriveImageRefFromPlatformManifest } from "./platform-manifest";
 import {
   PROMOTE_PROBE_BUDGET_MS,
@@ -30,6 +29,7 @@ import {
 import type { PublishBridge } from "./publish";
 import { type RailwayDeploymentWatch, waitForRailwayDeployment } from "./railway-deployment";
 import { parseGhcrImageRef, probeAnonymousPull } from "./registry-visibility";
+import type { DeployRender } from "./render";
 import { rollbackToPreviousSnapshot } from "./rollback-flow";
 import { runSmoke } from "./smoke";
 
@@ -316,6 +316,7 @@ export function resolveRailwayStep(input: {
  */
 
 export interface PostPublishInput {
+  render?: DeployRender;
   sessionRoot: string;
   env: "production" | "staging";
   smoke: boolean;
@@ -410,6 +411,7 @@ export async function runPostPublish(
   input: PostPublishInput,
   deps: PostPublishDeps,
 ): Promise<PostPublishOutcome> {
+  const render = input.render;
   const legs: PostPublishSteps = {};
   let image: string | undefined;
   let imageDigest: string | undefined;
@@ -432,7 +434,7 @@ export async function runPostPublish(
       const message = error instanceof Error ? error.message : String(error);
       const detail = `Image pin failed: ${message}`;
       legs.image = { status: "failed", detail };
-      console.log(colors.yellow(`  ${detail}`));
+      render?.line(colors.yellow(`  ${detail}`));
       return { legs, failure: `Config published but ${detail}` };
     }
   }
@@ -453,8 +455,8 @@ export async function runPostPublish(
   switch (plan.image.action) {
     case "skip": {
       legs.image = { status: "skipped", detail: plan.image.reason };
-      console.log();
-      console.log(colors.yellow(`  Image skipped: ${plan.image.reason}`));
+      render?.blank();
+      render?.line(colors.yellow(`  Image skipped: ${plan.image.reason}`));
       break;
     }
     case "pinned": {
@@ -464,8 +466,8 @@ export async function runPostPublish(
         status: "ok",
         detail: `pinned ${plan.image.image}:${plan.image.tag} @ ${plan.image.digest.slice(0, 19)}…`,
       };
-      console.log();
-      console.log(
+      render?.blank();
+      render?.line(
         colors.green(
           `  ${icons.ok} Pinned ${plan.image.image}:${plan.image.tag} @ ${plan.image.digest.slice(0, 19)}… (platform manifest)`,
         ),
@@ -479,8 +481,8 @@ export async function runPostPublish(
         status: "ok",
         detail: `pre-pushed ${plan.image.image}@${plan.image.digest.slice(0, 19)}…`,
       };
-      console.log();
-      console.log(
+      render?.blank();
+      render?.line(
         colors.green(
           `  ${icons.ok} Using pre-pushed image ${plan.image.image}@${plan.image.digest.slice(0, 19)}…`,
         ),
@@ -488,7 +490,7 @@ export async function runPostPublish(
       break;
     }
     case "build": {
-      console.log();
+      render?.blank();
       try {
         // Release-conditional image tags (#571/#573): the release decision is
         // made once in the publish pipeline (the single pointer read) and threaded here
@@ -506,7 +508,7 @@ export async function runPostPublish(
           status: "ok",
           detail: `built and pushed ${imageResult.image}:${imageResult.tag}`,
         };
-        console.log(
+        render?.line(
           colors.green(
             `  ${icons.ok} Image pushed ${imageResult.image}:${imageResult.tag}${imageResult.digest ? ` (${imageResult.digest.slice(0, 19)}…)` : ""}`,
           ),
@@ -518,7 +520,7 @@ export async function runPostPublish(
             ? "Docker not found — install Docker to build the runtime image"
             : `Image build/push failed: ${message}`;
         legs.image = { status: "failed", detail: imageError };
-        console.log(colors.yellow(`  ${imageError}`));
+        render?.line(colors.yellow(`  ${imageError}`));
         return {
           legs,
           failure: `Config published but ${imageError}`,
@@ -533,14 +535,14 @@ export async function runPostPublish(
     if (!parseGhcrImageRef(pullRef)) {
       legs.registryVisibility = { status: "skipped", detail: `not a ghcr.io ref: ${pullRef}` };
     } else {
-      phase("Verify — registry visibility");
+      render?.phase("Verify — registry visibility");
       const visibility = await deps.probeAnonymousPull(pullRef);
       if (visibility.kind === "pullable") {
         legs.registryVisibility = { status: "ok", detail: `anonymous pull ok — ${pullRef}` };
-        stepOk("the pinned digest is anonymously pullable — Railway can fetch it");
+        render?.stepOk("the pinned digest is anonymously pullable — Railway can fetch it");
       } else if (visibility.kind === "unverifiable") {
         legs.registryVisibility = { status: "skipped", detail: visibility.detail };
-        console.log(
+        render?.line(
           colors.yellow(
             `  ! Registry visibility unverifiable (${visibility.detail}) — continuing, not blocking the deploy`,
           ),
@@ -551,9 +553,9 @@ export async function runPostPublish(
             ? `the image is not anonymously pullable (${visibility.detail}) — Railway pulls without credentials (ADR 0021)`
             : `the pinned digest does not serve anonymously (${visibility.detail})`;
         legs.registryVisibility = { status: "failed", detail };
-        console.log();
-        stepFail(detail);
-        console.log(
+        render?.blank();
+        render?.stepFail(detail);
+        render?.line(
           colors.yellow(
             "  Fix: flip the GHCR package public (GitHub → org → Packages → package → " +
               "Package settings → Danger Zone → Change visibility → Public), then re-run this deploy.",
@@ -572,8 +574,8 @@ export async function runPostPublish(
   if (plan.smoke) {
     if (plan.smoke.action === "skip") {
       legs.smoke = { status: "skipped", detail: plan.smoke.reason };
-      console.log();
-      console.log(colors.yellow(`  Post-publish smoke skipped: ${plan.smoke.reason}`));
+      render?.blank();
+      render?.line(colors.yellow(`  Post-publish smoke skipped: ${plan.smoke.reason}`));
     } else {
       const ref =
         plan.smoke.ref ??
@@ -581,10 +583,10 @@ export async function runPostPublish(
       if (!ref || !imageDigest) {
         const smokeSkip = "no runtime image digest — pass BOS_IMAGE_DIGEST for a pre-pushed image";
         legs.smoke = { status: "skipped", detail: smokeSkip };
-        console.log();
-        console.log(colors.yellow(`  Post-publish smoke skipped: ${smokeSkip}`));
+        render?.blank();
+        render?.line(colors.yellow(`  Post-publish smoke skipped: ${smokeSkip}`));
       } else {
-        phase("Verify — boot gate");
+        render?.phase("Verify — boot gate");
         // The manifest step (sprint registry-primitive 05): on a release
         // train the pointer must already serve the version this train just
         // published — one registry read-back before the boot gate. A
@@ -612,7 +614,9 @@ export async function runPostPublish(
                   `release pointer serves ${decoded.data.version}, ` +
                   `expected ${input.publishedFrameworkVersion}`;
               } else {
-                stepOk(`release pointer verified — manifest.json serves ${decoded.data.version}`);
+                render?.stepOk(
+                  `release pointer verified — manifest.json serves ${decoded.data.version}`,
+                );
               }
             }
           } catch (error) {
@@ -631,24 +635,24 @@ export async function runPostPublish(
             diagnosis = smokeResult.diagnosis;
           } else {
             legs.smoke = { status: "ok", detail: smokeResult.summary };
-            stepOk(`boot gate passed — ${smokeResult.summary ?? ""}`);
+            render?.stepOk(`boot gate passed — ${smokeResult.summary ?? ""}`);
           }
         }
         if (cause) {
-          console.log();
-          stepFail(`boot gate failed — ${cause}`);
+          render?.blank();
+          render?.stepFail(`boot gate failed — ${cause}`);
           if (diagnosis) {
-            console.log(colors.yellow(`  ${diagnosis}`));
+            render?.line(colors.yellow(`  ${diagnosis}`));
           }
           legs.smoke = { status: "failed", detail: cause };
           if (!input.account || !input.domain) {
-            console.log(colors.yellow("  Rollback skipped: no registry identity in the session"));
+            render?.line(colors.yellow("  Rollback skipped: no registry identity in the session"));
             return {
               legs,
               failure: `Post-publish smoke failed (${cause}) — config NOT rolled back: no registry identity`,
             };
           }
-          console.log(colors.yellow("  Rolling the published config back…"));
+          render?.line(colors.yellow("  Rolling the published config back…"));
           const rollback = await deps.rollbackToPreviousSnapshot(
             {
               account: input.account,
@@ -666,7 +670,7 @@ export async function runPostPublish(
           const rollbackNote = rollback.ok
             ? `config rolled back to block ${rollback.blockHeight}`
             : `config NOT rolled back: ${rollback.error ?? "unknown"}`;
-          console.log(colors.yellow(`  ${rollbackNote}`));
+          render?.line(colors.yellow(`  ${rollbackNote}`));
           return {
             legs,
             failure: `Post-publish smoke failed (${cause}) — ${rollbackNote}`,
@@ -682,7 +686,7 @@ export async function runPostPublish(
   // GitHub Actions exports set-but-empty env vars for absent secrets, so the
   // project token var is deleted even when empty: the railway CLI reads
   // Some("") as a set token and keeps failing the connect.
-  phase("Promote — Railway");
+  render?.phase("Promote — Railway");
   const probeBaseUrl =
     input.probeBaseUrl ??
     (input.runtimeConfig?.domain ? `https://${input.runtimeConfig.domain}` : undefined);
@@ -691,7 +695,7 @@ export async function runPostPublish(
   if (workspaceToken) {
     const projectToken = process.env.RAILWAY_TOKEN;
     if (projectToken) {
-      console.log(
+      render?.line(
         colors.yellow(
           "  RAILWAY_API_TOKEN set — dropping RAILWAY_TOKEN (project tokens cannot repoint a service source)",
         ),
@@ -715,12 +719,12 @@ export async function runPostPublish(
 
   if (railwayStep.action === "skip") {
     legs.railway = { status: "skipped", detail: railwayStep.detail };
-    console.log();
-    console.log(colors.yellow(`  Railway deploy skipped: ${railwayStep.detail}`));
+    render?.blank();
+    render?.line(colors.yellow(`  Railway deploy skipped: ${railwayStep.detail}`));
   } else if (railwayStep.action === "fail") {
     legs.railway = { status: "failed", detail: railwayStep.detail };
-    console.log();
-    console.log(colors.yellow(`  Railway deploy failed: ${railwayStep.detail}`));
+    render?.blank();
+    render?.line(colors.yellow(`  Railway deploy failed: ${railwayStep.detail}`));
     return {
       legs,
       failure: `Config published but ${railwayStep.detail}`,
@@ -728,7 +732,7 @@ export async function runPostPublish(
   } else {
     service = railwayStep.service;
     if (railwayStep.action === "redeploy" && railwayStep.notice) {
-      console.log(colors.yellow(`  ${railwayStep.notice}`));
+      render?.line(colors.yellow(`  ${railwayStep.notice}`));
     }
     try {
       // A pinned child's service source follows the platform manifest pin
@@ -768,17 +772,17 @@ export async function runPostPublish(
             `the previous deployment keeps serving. Read the deployment log in the Railway dashboard ` +
             `for service "${railwayStep.service}".`;
           legs.railway = { status: "failed", detail };
-          console.log(colors.yellow(`  ${detail}`));
+          render?.line(colors.yellow(`  ${detail}`));
           return { legs, image, imageDigest, service, failure: `Config published but ${detail}` };
         }
         if (deployment?.status === "success") {
-          console.log(
+          render?.line(
             colors.green(
               `  Railway deployment ${deployment.deployment.id} is live — confirming the serving runtime`,
             ),
           );
         } else if (deployment?.status === "unknown") {
-          console.log(
+          render?.line(
             colors.dim(
               `  Railway deployment status unavailable (${deployment.detail}) — confirming from the serving runtime`,
             ),
@@ -806,7 +810,7 @@ export async function runPostPublish(
             `did a replacement crash (the previous deployment keeps serving), and does ` +
             `RAILWAY_ENVIRONMENT_ID target the environment the ${input.runtimeConfig?.domain ?? "domain"} is attached to?`;
           legs.railway = { status: "failed", detail };
-          console.log(colors.yellow(`  ${detail}`));
+          render?.line(colors.yellow(`  ${detail}`));
           return {
             legs,
             image,
@@ -815,7 +819,7 @@ export async function runPostPublish(
             failure: `Config published but ${detail}`,
           };
         }
-        console.log(
+        render?.line(
           colors.green(`  ${icons.ok} Promote verified — ${poll.reason} (${poll.samples} samples)`),
         );
       }
@@ -833,7 +837,7 @@ export async function runPostPublish(
           ? "Railway CLI not found. Install it: npm i -g @railway/cli"
           : `Railway deploy failed: ${message}`;
       legs.railway = { status: "failed", detail: railError };
-      console.log(colors.yellow(`  ${railError}`));
+      render?.line(colors.yellow(`  ${railError}`));
       return {
         legs,
         image,
@@ -864,6 +868,7 @@ const runAdoptionLeg = async (
   deps: PostPublishDeps,
   context: { probeBaseUrl?: string; promotionVerified: boolean },
 ): Promise<DeployLegOutcome> => {
+  const render = input.render;
   if (context.promotionVerified) {
     return {
       status: "skipped",
@@ -895,8 +900,8 @@ const runAdoptionLeg = async (
     return { status: "ok", detail: `${poll.reason} (${poll.samples} samples)` };
   }
   if (poll.neverReachable) {
-    console.log();
-    console.log(
+    render?.blank();
+    render?.line(
       colors.yellow(
         `  Adoption unverifiable: no serving runtime answered ${context.probeBaseUrl} — ` +
           "nothing is serving the domain, so no adoption could be observed",
@@ -913,7 +918,7 @@ const runAdoptionLeg = async (
     `stays live while the host serves the previous generation — a mixed generation. ` +
     `Read watch.lastOutcome and the host log; restart the service to re-adopt the boot generation, ` +
     `or roll back with bos rollback.`;
-  console.log();
-  console.log(colors.yellow(`  ${detail}`));
+  render?.blank();
+  render?.line(colors.yellow(`  ${detail}`));
   return { status: "failed", detail };
 };

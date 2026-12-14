@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
 import type { DeployResult } from "../../contract";
 import type { BosConfig, BosConfigInput, RuntimeConfig } from "../../types";
 import { openResolution } from "../resolution/session";
@@ -6,6 +6,7 @@ import type { PublishError, PublishOk } from "./errors";
 import { hasDocker, isValidImageDigest } from "./image";
 import { realPostPublishDeps, runPostPublish } from "./post-publish";
 import { type PublishInput, PublishService, toPublishBridge } from "./publish";
+import { type DeployRender, DeployRenderService } from "./render";
 
 export interface DeploySession {
   readonly config: BosConfig;
@@ -41,6 +42,7 @@ const deployStage = (
   publish: {
     publish: (input: PublishInput) => Effect.Effect<PublishOk, PublishError>;
   },
+  render: DeployRender | undefined,
   session: DeploySession,
   input: DeployInput,
 ): Effect.Effect<DeployResult, never> =>
@@ -120,6 +122,7 @@ const deployStage = (
         try: () => openResolution({ cwd: session.root }),
         catch: () => undefined,
       }).pipe(Effect.catch(() => Effect.succeed(undefined)));
+      void render;
       if (opened) {
         nextSession = { config: opened.config, runtime: opened.runtime, root: opened.root };
       }
@@ -140,6 +143,7 @@ const deployStage = (
       try: () =>
         runPostPublish(
           {
+            render,
             sessionRoot: session.root,
             env: input.env,
             smoke: input.smoke,
@@ -200,9 +204,11 @@ export class DeployService extends Context.Service<
     this,
     Effect.gen(function* () {
       const publish = yield* PublishService;
+      const renderOption = yield* Effect.serviceOption(DeployRenderService);
+      const render = Option.getOrUndefined(renderOption);
       return DeployService.of({
         deploy: (session, input) =>
-          deployStage(publish, session, input).pipe(
+          deployStage(publish, render, session, input).pipe(
             Effect.catchDefect((error) => Effect.succeed(asDeployError(error))),
           ),
       });
