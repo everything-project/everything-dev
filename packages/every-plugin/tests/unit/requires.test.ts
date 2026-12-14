@@ -9,8 +9,6 @@ import { z } from "zod";
 import { createPluginRuntime } from "../../src/runtime";
 import { Plugin, type UnitClientOf } from "../../src/unit";
 
-// ── provider unit ──
-
 const greeterContract = oc.router({
   greet: oc
     .route({ method: "POST", path: "/greet" })
@@ -34,8 +32,6 @@ const GreeterPlugin = Plugin(
     },
   }),
 );
-
-// ── consumer unit: requires the greeter ──
 
 const consumerVariables = z.object({});
 const consumerSecrets = z.object({});
