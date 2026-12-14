@@ -24,8 +24,6 @@ export type FlagFieldView = {
   defaultValue: unknown;
 };
 
-/** The one flag-level projection of a contract option schema — the schema is
- * the single flag source (#426); parsing and help both read this view. */
 export function flagFieldView(field: unknown): FlagFieldView {
   const ast = valueAstOf(field);
   return {

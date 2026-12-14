@@ -1,15 +1,6 @@
 import { Effect, Schema, type SchemaAST, SchemaIssue } from "effect";
 import type { DeepMutable } from "../types";
 
-/**
- * The Standard Schema V1 door for the contract — one idiom, every oRPC
- * boundary. The bridge carries both faces oRPC needs: `~standard.validate`
- * (runtime validation, decoding defaults applied) and `~standard.jsonSchema`
- * (the OpenAPI/MCP converters). The underlying schema stays intact, so CLI
- * introspection (`.fields`, AST annotations) keeps working on the same object.
- * The wire types are DeepMutable-projected so the contract's inferred input and
- * output stay exactly what zod inferred (oRPC reads both off the bridge).
- */
 export const standardSchema = <S extends Schema.ConstraintDecoder<unknown>>(schema: S) =>
   Schema.toStandardJSONSchemaV1(
     Schema.toStandardSchemaV1(schema),
