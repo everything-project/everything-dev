@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { Context, Effect, Layer, Option } from "effect";
+import { Cause, Context, Effect, Exit, Fiber, Layer, Option, Semaphore } from "effect";
 import { hasFolderFormUi } from "every-plugin/build/ui";
 import type { ManifestSignature } from "every-plugin/version-manifest";
 import { findConfigPath, isAppDescriptorPath, resolveUiRuntimeName } from "../../config";
@@ -97,8 +97,12 @@ import {
 import { type PreflightDeps, type PublishPreflightPlan, preflightPublish } from "./preflight";
 import { type DeployTrainRender, DeployTrainRenderService } from "./render";
 import { verifyRollbackSnapshot } from "./rollback";
-import { type StorageLegDeps, sourceLegDirs, uploadWorkspaceBundle } from "./upload-leg";
-import { createSlotLimiter } from "./upload-slots";
+import {
+  type StorageLegDeps,
+  sourceLegDirs,
+  uploadWorkspaceBundle,
+  type WorkspaceBundleUpload,
+} from "./upload-leg";
 
 /** Best-effort repo HEAD for the version manifest (`gitSha`): non-git
  * contexts (child bundles built outside a repo) omit the field silently —
@@ -328,6 +332,20 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
 
   render?.cdnBanner?.(storageOrigin);
 
+  const bundleOutcomeOrThrow: (
+    bundle: WorkspaceBundleUpload,
+    workspace: string,
+  ) => asserts bundle is Extract<WorkspaceBundleUpload, { kind: "ok" }> = (bundle, workspace) => {
+    if (bundle.kind === "error") throw fail({ _tag: "upload", workspace, error: bundle.message });
+    if (bundle.kind === "memory") throw memoryBackendAbort();
+    if (bundle.kind === MISSING_MANIFEST)
+      throw fail({
+        _tag: MISSING_MANIFEST,
+        workspace,
+        error: `bundle upload for ${workspace}: version manifest missing — the dist predates hashed entry names`,
+      });
+  };
+
   // One workspace = one upload unit: the workspace bundle, then (for
   // folder-form plugin workspaces) its <plugin>/ui/dist as its own bundle
   // key. Workspace paths resolve from the authored config — identical before
@@ -343,12 +361,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   }> => {
     const startedAt = Date.now();
     const ws = resolveWorkspaceTarget(key, bosConfig, runtimeConfig, configDir);
-    if (!ws)
-      return {
-        entries: [],
-        detail: { base: "", uploaded: 0, skipped: 0, durationMs: 0, notes: [] },
-        shared: {},
-      };
+    if (!ws) return emptyUnitResult;
 
     const outcome = await uploadWorkspaceBundle({
       account,
@@ -364,18 +377,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
       ...(signManifest ? { sign: signManifest } : {}),
       deps: deps.storage,
     });
-    if (outcome.kind === "error") {
-      throw fail({ _tag: "upload", workspace: key, error: outcome.message });
-    }
-    if (outcome.kind === "memory") throw memoryBackendAbort();
-    if (outcome.kind === MISSING_MANIFEST) {
-      throw fail({
-        _tag: MISSING_MANIFEST,
-        workspace: key,
-        error: `bundle upload for ${key}: version manifest missing — the dist predates hashed entry names`,
-      });
-    }
-
+    bundleOutcomeOrThrow(outcome, key);
     if (sourcePublish && outcome.storage === "memory") throw memoryBackendAbort();
 
     const entries = platformUrlDeployEntries({
@@ -417,17 +419,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
           ...(signManifest ? { sign: signManifest } : {}),
           deps: deps.storage,
         });
-        if (uiOutcome.kind === "error") {
-          throw fail({ _tag: "upload", workspace: `${key}-ui`, error: uiOutcome.message });
-        }
-        if (uiOutcome.kind === "memory") throw memoryBackendAbort();
-        if (uiOutcome.kind === MISSING_MANIFEST) {
-          throw fail({
-            _tag: MISSING_MANIFEST,
-            workspace: `${key}-ui`,
-            error: `bundle upload for ${key}-ui: version manifest missing — the dist predates hashed entry names`,
-          });
-        }
+        bundleOutcomeOrThrow(uiOutcome, `${key}-ui`);
         uiIntegrity = uiOutcome.entryIntegrity;
         uiSsrIntegrity = uiOutcome.ssrEntryIntegrity;
         uiDigest = uiOutcome.pin;
@@ -482,21 +474,25 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
      * gate cross-checks these against the platform release manifest. */
     shared: Record<string, Record<string, string>>;
   }
-  const uploaded = new Map<string, Promise<UploadUnitResult>>();
-  // Rejections stay in the map until the drain's allSettled — deleting would
-  // both swallow the failure (the drain substitutes an empty result) and let
-  // the fallback loop silently re-attempt the upload. The immediate no-op
-  // catch keeps the pipelined rejection handled while the build continues.
-  const trackUpload = (key: string, pending: Promise<UploadUnitResult>) => {
-    uploaded.set(key, pending);
-    pending.catch(() => {});
+  const emptyUnitResult: UploadUnitResult = {
+    entries: [],
+    detail: { base: "", uploaded: 0, skipped: 0, durationMs: 0, notes: [] },
+    shared: {},
   };
-  const runInUploadSlot = createSlotLimiter(uploadConcurrency);
-  const startUpload = (key: string) => {
-    if (uploaded.has(key)) return;
-    trackUpload(
+  const uploadSlots = Semaphore.makeUnsafe(uploadConcurrency);
+  // A failed fork retains its exit until the drain joins it — no silent
+  // re-attempt, no unhandled rejection; the semaphore caps in-flight uploads.
+  const fibers = new Map<string, Fiber.Fiber<UploadUnitResult, unknown>>();
+  const startUpload = (key: string): void => {
+    if (fibers.has(key)) return;
+    fibers.set(
       key,
-      runInUploadSlot(() => uploadOneWorkspace(key, authoredRawConfig)),
+      Effect.runFork(
+        Effect.tryPromise({
+          try: () => uploadOneWorkspace(key, authoredRawConfig),
+          catch: (error: unknown) => error,
+        }).pipe(uploadSlots.withPermits(1)),
+      ),
     );
   };
 
@@ -629,42 +625,41 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   }
 
   const deployTargets = (built ?? []).filter((key) => targets.includes(key));
-  const settled = await Promise.allSettled(
-    deployTargets.map(
-      (key) =>
-        uploaded.get(key) ??
-        Promise.resolve({
-          entries: [],
-          detail: { base: "", uploaded: 0, skipped: 0, durationMs: 0, notes: [] },
-          shared: {},
-        }),
-    ),
-  );
+  const joinExit = (key: string): Promise<Exit.Exit<UploadUnitResult, unknown>> => {
+    const fiber = fibers.get(key);
+    if (!fiber) return Promise.resolve(Exit.succeed(emptyUnitResult));
+    return Effect.runPromise(Effect.exit(Fiber.join(fiber)));
+  };
+  const settled = await Promise.all(deployTargets.map(joinExit));
   // Shared-singleton versions per uploaded bundle key (#546) — the truth gate
   // consumes this before the platform manifest rides the atomic publish.
   const sharedByWorkspace = new Map<string, Record<string, string>>();
 
   const uploadFailures = settled
-    .map((result, index) =>
-      result.status === "rejected"
-        ? { key: deployTargets[index], error: result.reason as unknown }
-        : null,
-    )
+    .map((exit, index) => {
+      if (exit._tag !== "Failure") return null;
+      const failure = Cause.findErrorOption(exit.cause);
+      return {
+        key: deployTargets[index],
+        error: Option.isSome(failure) ? failure.value : Cause.squash(exit.cause),
+      };
+    })
     .filter((entry): entry is { key: string; error: unknown } => entry !== null);
 
   for (let index = 0; index < deployTargets.length; index++) {
-    const result = settled[index];
+    const exit = settled[index];
     const key = deployTargets[index];
-    if (result.status === "fulfilled") {
-      platformEntries.push(...result.value.entries);
-      for (const [bundleKey, shared] of Object.entries(result.value.shared)) {
+    if (exit._tag === "Success") {
+      const result = exit.value;
+      platformEntries.push(...result.entries);
+      for (const [bundleKey, shared] of Object.entries(result.shared)) {
         sharedByWorkspace.set(bundleKey, shared);
       }
       render?.uploadOutcome?.({
         key,
         ok: true,
-        ...(input.verbose ? { detailNotes: result.value.detail.notes } : {}),
-        ...result.value.detail,
+        ...(input.verbose ? { detailNotes: result.detail.notes } : {}),
+        ...result.detail,
       });
     } else {
       render?.uploadOutcome?.({ key, ok: false });
