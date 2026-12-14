@@ -1,6 +1,8 @@
-import { createORPCClient } from "@orpc/client";
+import { createORPCClient, MalformedResponseError, ORPCError } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
+import type { StandardLinkInterceptor } from "@orpc/client/standard";
 import type { ContractRouterClient, RouterContract } from "@orpc/contract";
+import { Data } from "effect";
 
 /**
  * Bare typed oRPC client over the RPC protocol — a thin convenience over
@@ -18,3 +20,53 @@ export function createRpcClient<T extends RouterContract = RouterContract>(
 ): ContractRouterClient<T> {
   return createORPCClient(new RPCLink({ origin: hostUrl, url: path })) as ContractRouterClient<T>;
 }
+
+export class CallOnlyError extends Data.TaggedError("CallOnlyError")<{
+  readonly reason: "unreachable" | "timeout" | "http" | "decode";
+  readonly origin: string;
+  readonly key: string;
+  readonly procedure: string;
+  readonly status?: number;
+  readonly cause?: unknown;
+}> {
+  override get message() {
+    const status = this.status === undefined ? "" : ` ${this.status}`;
+    return `${this.key}.${this.procedure} at ${this.origin} failed: ${this.reason}${status}`;
+  }
+}
+
+const passesThrough = (error: unknown) =>
+  error instanceof ORPCError || (error instanceof Error && error.name === "AbortError");
+
+const toCallOnlyError = (
+  error: unknown,
+  target: { readonly origin: string; readonly key: string },
+  procedure: string,
+): CallOnlyError => {
+  const at = { ...target, procedure, cause: error };
+  if (error instanceof MalformedResponseError) {
+    const status = error.response.status;
+    return new CallOnlyError({ ...at, reason: status < 400 ? "decode" : "http", status });
+  }
+  if (error instanceof SyntaxError) {
+    return new CallOnlyError({ ...at, reason: "decode" });
+  }
+  if (error instanceof Error && error.name === "TimeoutError") {
+    return new CallOnlyError({ ...at, reason: "timeout" });
+  }
+  return new CallOnlyError({ ...at, reason: "unreachable" });
+};
+
+export const callOnlyInterceptor =
+  (target: {
+    readonly origin: string;
+    readonly key: string;
+  }): StandardLinkInterceptor<Record<never, never>> =>
+  async ({ path, next }) => {
+    try {
+      return await next();
+    } catch (error) {
+      if (passesThrough(error)) throw error;
+      throw toCallOnlyError(error, target, path.join("."));
+    }
+  };
