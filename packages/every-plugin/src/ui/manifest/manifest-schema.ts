@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { Schema } from "effect";
 import { MOUNTS } from "./mount-registry";
 
 /**
@@ -15,51 +15,55 @@ import { MOUNTS } from "./mount-registry";
 export const MANIFEST_VERSION = 2;
 export const SUPPORTED_MANIFEST_VERSION = MANIFEST_VERSION;
 
-export const RouteRecordSchema = z.object({
+const RouteRecordStruct = Schema.Struct({
   /** Full route id, root-relative, no leading slash. e.g. "_public/login" */
-  id: z.string(),
+  id: Schema.String,
   /** Node kind — the @tanstack/virtual-file-routes vocabulary. */
-  type: z.enum(["route", "layout", "index"]),
+  type: Schema.Literals(["route", "layout", "index"]),
   /** URL path relative to the parent; absent for pathless layouts. */
-  path: z.string().optional(),
+  path: Schema.optional(Schema.String),
   /** id of the parent record within the same plugin; absent = mount-level. */
-  parentId: z.string().optional(),
+  parentId: Schema.optional(Schema.String),
   /** Set on ROOT-level pathless layouts: the mount this subtree declares. */
-  mount: z.enum(MOUNTS as [string, ...string[]]).optional(),
+  mount: Schema.optional(Schema.Literals(MOUNTS)),
   /** Route file relative to the routes directory (options source). */
-  file: z.string().optional(),
+  file: Schema.optional(Schema.String),
 });
+export const RouteRecordSchema = Schema.toStandardSchemaV1(RouteRecordStruct);
+export type RouteRecord = (typeof RouteRecordStruct)["Type"];
 
-export const ComponentSurfaceSchema = z.object({
+const ComponentSurfaceStruct = Schema.Struct({
   /** the MF expose path, e.g. "./components" */
-  expose: z.string(),
+  expose: Schema.String,
   /** export names, values and types, in declaration order */
-  exports: z.array(z.string()),
+  exports: Schema.Array(Schema.String),
 });
+export const ComponentSurfaceSchema = Schema.toStandardSchemaV1(ComponentSurfaceStruct);
+export type ComponentSurface = (typeof ComponentSurfaceStruct)["Type"];
 
-export type ComponentSurface = z.infer<typeof ComponentSurfaceSchema>;
-
-export const PluginManifestSchema = z.object({
+const PluginManifestStruct = Schema.Struct({
   /** Plugin key — derived from the workspace/config key by the emitter. */
-  name: z.string(),
+  name: Schema.String,
   /** Contract version — enforced by `parsePluginManifest` / the payload check. */
-  manifestVersion: z.number().int(),
+  manifestVersion: Schema.Int,
   /** Lifted from the plugin's `__root` route options, if any. */
-  rootMeta: z
-    .object({
-      hasHead: z.boolean().optional(),
-      hasStaticData: z.boolean().optional(),
-    })
-    .optional(),
-  routes: z.array(RouteRecordSchema),
+  rootMeta: Schema.optional(
+    Schema.Struct({
+      hasHead: Schema.optional(Schema.Boolean),
+      hasStaticData: Schema.optional(Schema.Boolean),
+    }),
+  ),
+  routes: Schema.Array(RouteRecordStruct),
   /** Capability surfaces a core ui provider publishes (ADR 0059 §4) — what
    * `@/ui` resolves, read from the expose files at manifest generation. */
-  components: z.array(ComponentSurfaceSchema).optional(),
+  components: Schema.optional(Schema.Array(ComponentSurfaceStruct)),
 });
+export const PluginManifestSchema = Schema.toStandardSchemaV1(PluginManifestStruct);
+export type PluginManifest = (typeof PluginManifestStruct)["Type"];
 
 /** The load-time contract check — a manifest from a different major fails. */
 export function parsePluginManifest(data: unknown): PluginManifest {
-  const parsed = PluginManifestSchema.parse(data);
+  const parsed = Schema.decodeUnknownSync(PluginManifestStruct)(data);
   if (parsed.manifestVersion !== SUPPORTED_MANIFEST_VERSION) {
     throw new Error(manifestVersionIssue(parsed.name, parsed.manifestVersion));
   }
@@ -69,46 +73,44 @@ export function parsePluginManifest(data: unknown): PluginManifest {
 const manifestVersionIssue = (name: string, found: number): string =>
   `unsupported manifest version ${found} in "${name}" — this build speaks ${SUPPORTED_MANIFEST_VERSION}; regenerate manifest.gen.json with the installed framework`;
 
-export const ManifestSchema = z.object({
-  manifestVersion: z.number().int(),
-  plugins: z.array(PluginManifestSchema),
+const ManifestStruct = Schema.Struct({
+  manifestVersion: Schema.Int,
+  plugins: Schema.Array(PluginManifestStruct),
 });
+export const ManifestSchema = Schema.toStandardSchemaV1(ManifestStruct);
+export type Manifest = (typeof ManifestStruct)["Type"];
 
-export type RouteRecord = z.infer<typeof RouteRecordSchema>;
-export type PluginManifest = z.infer<typeof PluginManifestSchema>;
-export type Manifest = z.infer<typeof ManifestSchema>;
-
-/** The client compose payload — the `ui.compose` block the server embeds
- * and the client reconstructs the tree from. */
-export const ComposeRemoteSchema = z.object({
-  key: z.string(),
-  name: z.string(),
-  entry: z.string(),
+const ComposeRemoteStruct = Schema.Struct({
+  key: Schema.String,
+  name: Schema.String,
+  entry: Schema.String,
   /** the remote's (hashed) browser-manifest URL — preferred over deriving
    * one from `entry` by stripping the legacy fixed entry name */
-  manifestUrl: z.string().optional(),
+  manifestUrl: Schema.optional(Schema.String),
   /** browser chunk URLs to preload from the SSR document (the core ui's
    * components expose) — collapses the remoteEntry → manifest → chunk
    * waterfall behind document parse instead of hydration */
-  preload: z.array(z.string()).optional(),
+  preload: Schema.optional(Schema.Array(Schema.String)),
 });
+export const ComposeRemoteSchema = Schema.toStandardSchemaV1(ComposeRemoteStruct);
+export type ComposeRemote = (typeof ComposeRemoteStruct)["Type"];
 
-export const ComposePayloadSchema = z
-  .object({
-    digest: z.string(),
-    remotes: z.array(ComposeRemoteSchema),
-    manifests: z.array(PluginManifestSchema),
-  })
-  .superRefine((payload, ctx) => {
+/** The client compose payload — the `ui.compose` block the server embeds
+ * and the client reconstructs the tree from. */
+const ComposePayloadStruct = Schema.Struct({
+  digest: Schema.String,
+  remotes: Schema.Array(ComposeRemoteStruct),
+  manifests: Schema.Array(PluginManifestStruct),
+}).check(
+  Schema.makeFilter((payload) => {
+    const issues: Schema.FilterIssue[] = [];
     for (const manifest of payload.manifests) {
       if (manifest.manifestVersion !== SUPPORTED_MANIFEST_VERSION) {
-        ctx.addIssue({
-          code: "custom",
-          message: manifestVersionIssue(manifest.name, manifest.manifestVersion),
-        });
+        issues.push(manifestVersionIssue(manifest.name, manifest.manifestVersion));
       }
     }
-  });
-
-export type ComposeRemote = z.infer<typeof ComposeRemoteSchema>;
-export type ComposePayload = z.infer<typeof ComposePayloadSchema>;
+    return issues;
+  }),
+);
+export const ComposePayloadSchema = Schema.toStandardSchemaV1(ComposePayloadStruct);
+export type ComposePayload = (typeof ComposePayloadStruct)["Type"];
