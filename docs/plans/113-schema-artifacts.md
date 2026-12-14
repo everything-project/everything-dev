@@ -1,15 +1,14 @@
 # 113 — Schema artifacts: publishing, composing and pinning data types
 
-Written 2026-12-14 against `9b05bfc7`. **BLOCKED** on the types-registry decision
-[#1440](https://github.com/everything-project/everything-dev/issues/1440) left open
-([ADR 0072](../adr/0072-building-blocks-three-packages.md): "do not build until the pattern is chosen"). This is the framework half
-of **candidate (b), types as first-class registry documents**, which
+Written 2026-12-14 against `9b05bfc7`. **TODO**: #1440's types-registry decision is
+[recorded](https://github.com/everything-project/everything-dev/issues/1440#issuecomment-7709281854),
+D1–D4 below, settling what [ADR 0072](../adr/0072-building-blocks-three-packages.md) held open. This is the framework half of
+**candidate (b), types as first-class registry documents**, which
 everything-market settled on
 ([57995045](https://github.com/everything-project/everything-market/commit/57995045fe02a869644e38cda5fc425367cb62db);
 [white paper §5](https://github.com/everything-project/everything-market/blob/main/WHITEPAPER.md#5-the-types-registry-full-type-safety-and-convergence)):
 a shared type outlives any one plugin's release, and importing it must never pull in
-code. Under (a), plugin-declared `dataTypes`, L1, L3 and L4 carry over and L2 and L5
-move into plugin manifests and `index/`.
+code.
 
 ## The target
 
@@ -46,36 +45,34 @@ mapping and [ADR 0072](../adr/0072-building-blocks-three-packages.md) §5's form
 | resolution (the FastKV read), publish verification, search | `everything-dev` | `everything-dev` |
 | validation at write | the using plugin's runtime (generated validators) | same |
 
-## Decisions to confirm before L1
+## Decisions
 
-- **D1 — source format.** Recommended: authors write Effect Schema, and the record
+- **D1 — source format.** Authors write Effect Schema, and the record
   is its stored representation (`effect/SchemaRepresentation`, marked stable),
   restricted to a closed subset: no `Unknown`, `Any`, `Declaration`, index
   signature or check. Both checks walk that representation, and Effect already
   derives all three outputs from it. The cost: Effect owns the format. It's stable
   within 4.x, but a later major may change it, so each record names the Effect major
-  that wrote it. Alternatives: a small closed JSON IR of our own
-  (independent of Effect, but we write and keep three compilers), or a closed JSON
-  Schema subset (the "derived" output becomes the source, and every open keyword
-  needs a ban).
-- **D2 — who owns a type ID.** Recommended: the composition that publishes it,
+  that wrote it. Not chosen: a closed JSON IR of our own, or a closed JSON Schema
+  subset.
+- **D2 — who owns a type ID.** The composition that publishes it,
   written `<gateway>/<name>@<major>` as the white paper does
   (`everything.market/used-guitar@1`). A gateway doesn't name a signer
   (`nearbuilders.org` has three claimants; [ADR 0001](../adr/0001-fastkv-registry-namespace-signer.md)), so pins carry the account: the
   declaring composition's gateway maps to its own account, an `extends` gateway to
   the account its `bos://` ref names, and any other type is written in full,
-  `<account>/<gateway>/<name>@<major>`. Alternative: account-owned
-  `<account>/<name>@<major>`, with no mapping but a canonical set under one account.
-- **D3 — key layout.** Recommended: a top-level `types/` family beside `index/`
+  `<account>/<gateway>/<name>@<major>`. Not chosen: account-owned
+  `<account>/<name>@<major>`.
+- **D3 — key layout.** A top-level `types/` family beside `index/`
   ([ADR 0066](../adr/0066-registry-discovery-index.md)'s reasoning: listing the prefix returns only types), with [ADR 0040](../adr/0040-registry-wire-cutover.md)'s tag
   over immutable records: `types/<account>/<gateway>/<name>/<major>.<minor>.json`
   and a `<major>.json` tag naming the latest minor and its digest.
-- **D4 — adoption signal for search.** Count declarations from published configs
-  (no new wire surface, slower), or add a field to the `index/` record (an [ADR 0066](../adr/0066-registry-discovery-index.md)
-  amendment). "Which compositions declare type T" is
+- **D4 — adoption signal for search.** Counted from published configs, with no new
+  wire surface. "Which compositions declare type T" is
   [#1501](https://github.com/everything-project/everything-dev/issues/1501)'s query
-  asked of types and should share its route; ranking by adoption is this plan's
-  choice, since #1501 leaves ranking out.
+  asked of types and shares its route; if #1501 later adds a capabilities field to
+  `index/`, types join that amendment. Ranking by adoption is this plan's, since
+  #1501 leaves ranking out.
 
 ## Legs
 
