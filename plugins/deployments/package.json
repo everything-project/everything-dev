@@ -17,10 +17,14 @@
     "build": "every-plugin build",
     "dev": "every-plugin dev",
     "typecheck": "tsc --noEmit",
-    "typecheck:ui": "tsc --noEmit -p ui/tsconfig.json"
+    "typecheck:ui": "tsc --noEmit -p ui/tsconfig.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
+    "@orpc/contract": "catalog:",
+    "@orpc/experimental-effect": "catalog:",
+    "@orpc/server": "catalog:",
     "@phosphor-icons/react": "^2.1.10",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
