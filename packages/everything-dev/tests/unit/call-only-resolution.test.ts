@@ -11,6 +11,8 @@ const originalFetch = globalThis.fetch;
 const CONTRACT_PRODUCTION =
   "https://cdn.everything.dev/bundles/nearbuilding.near/feedback.nearbuilders.org/api";
 const PROXY_ORIGIN = "https://feedback.nearbuilders.org";
+const INVENTORY_PRODUCTION =
+  "https://cdn.everything.dev/bundles/nearbuilding.near/feedback.nearbuilders.org/inventory";
 
 vi.mock("../../src/services/registry/fastkv", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/services/registry/fastkv")>();
@@ -28,6 +30,7 @@ vi.mock("../../src/services/registry/fastkv", async (importOriginal) => {
             },
             api: { production: CONTRACT_PRODUCTION },
           },
+          plugins: { inventory: { production: INVENTORY_PRODUCTION } },
         };
       }
       throw new Error(`No config found for ${bosUrl}`);
@@ -100,6 +103,19 @@ describe("call-only plugin resolution (#848)", () => {
     expect(feedback?.entry).toBe("");
     expect(feedback?.secrets).toEqual(["FEEDBACK_API_KEY"]);
     expect(feedback?.localPath).toBeUndefined();
+    expect(feedback?.targetKey).toBeUndefined();
+  });
+
+  it("records the target's plugin key when the locator targets one of its plugins", async () => {
+    const plugins = await buildRuntimePluginsForConfig(
+      callOnlyConfig({
+        contract: "bos://nearbuilding.near/feedback.nearbuilders.org#plugins.inventory",
+      }),
+      "/tmp",
+      "development",
+    );
+    expect(plugins?.feedback?.contractUrl).toBe(INVENTORY_PRODUCTION);
+    expect(plugins?.feedback?.targetKey).toBe("inventory");
   });
 
   it("refuses a call-only entry without a contract locator", async () => {

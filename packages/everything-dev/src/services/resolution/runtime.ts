@@ -814,7 +814,7 @@ const resolveCallOnlyEntry = Effect.fn("resolveCallOnlyEntry")(function* (
     });
   }
 
-  const contractUrl = yield* Effect.tryPromise({
+  const { contractUrl, targetKey } = yield* Effect.tryPromise({
     try: () => resolveContractOrigin(source.contract!, baseDir, env),
     catch: (cause) =>
       new ConfigExtendsError({
@@ -837,6 +837,7 @@ const resolveCallOnlyEntry = Effect.fn("resolveCallOnlyEntry")(function* (
       port: parsePort(proxyUrl),
       proxy: proxyUrl,
       contractUrl,
+      ...(targetKey ? { targetKey } : {}),
       secrets: normalizeStringArray(source.secrets),
       connectSrc: normalizeStringArray(source.connectSrc),
       requires: source.requires ? normalizeStringArray(source.requires) : undefined,

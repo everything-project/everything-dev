@@ -563,7 +563,7 @@ describe("API Proxy", () => {
             createClient: () => ({}),
             router: undefined,
             metadata: { remoteUrl: "https://feedback.example.com" },
-            proxy: { target: "https://feedback.example.com" },
+            proxy: { target: "https://feedback.example.com", rpcPath: "/api/rpc" },
           },
         });
 
@@ -663,6 +663,7 @@ describe("API Proxy", () => {
             metadata: { remoteUrl: "https://feedback.example.com" },
             proxy: {
               target: "https://feedback.example.com",
+              rpcPath: "/api/rpc",
               apiKey: Redacted.make("api_secret_123"),
             },
           },
@@ -693,6 +694,39 @@ describe("API Proxy", () => {
       }
     });
 
+    it("forwards a plugin-targeted attachment under the target's plugin key", async () => {
+      const app = new Hono<HonoEnv>();
+      const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+        createMockResponse("{}"),
+      );
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+      try {
+        const plugins = makePlugins(await makeMinimalApiRouter(), {
+          storeA: {
+            key: "storeA",
+            name: "inventory-plugin",
+            createClient: () => ({}),
+            router: undefined,
+            metadata: { remoteUrl: "https://store.example.com" },
+            proxy: { target: "https://store.example.com", rpcPath: "/api/rpc/inventory" },
+          },
+        });
+
+        await setupApiRoutes(app, makeConfig(), plugins, async (_c, next) => next(), loadingState);
+
+        await app.fetch(
+          new Request("http://localhost:3000/api/rpc/storeA/list", { method: "POST", body: "{}" }),
+        );
+
+        const forwarded = fetchMock.mock.calls[0]?.[0] as unknown as Request;
+        expect(forwarded.url).toBe("https://store.example.com/api/rpc/inventory/list");
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
     it("still serves composed plugin routers when an rpc attachment is present", async () => {
       const app = new Hono<HonoEnv>();
       const fetchMock = vi.fn(async () => createMockResponse("{}"));
@@ -707,7 +741,7 @@ describe("API Proxy", () => {
             createClient: () => ({}),
             router: undefined,
             metadata: { remoteUrl: "https://feedback.example.com" },
-            proxy: { target: "https://feedback.example.com" },
+            proxy: { target: "https://feedback.example.com", rpcPath: "/api/rpc" },
           },
         });
 
