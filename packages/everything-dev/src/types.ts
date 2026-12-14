@@ -383,6 +383,26 @@ const RuntimePluginConfigStruct = Schema.Struct(runtimePluginConfigFields);
 export const RuntimePluginConfigSchema = RuntimePluginConfigStruct;
 export type RuntimePluginConfig = DeepMutable<(typeof RuntimePluginConfigStruct)["Type"]>;
 
+export interface RemotePin {
+  base: string;
+  digest: RemoteDigest;
+}
+
+export type RemotePinSource = Pick<
+  Partial<RuntimePluginConfig>,
+  "url" | "digest" | "contractUrl" | "contractDigest"
+>;
+
+export const remotePinOf = (source: RemotePinSource | null | undefined): RemotePin | undefined => {
+  if (source?.contractUrl) {
+    return source.contractDigest
+      ? { base: source.contractUrl, digest: source.contractDigest }
+      : undefined;
+  }
+  if (!source?.url || !source.digest) return undefined;
+  return { base: source.url, digest: source.digest };
+};
+
 const runtimeDependencyNodeFields = {
   key: Schema.String,
   kind: Schema.Literals(["api", "auth", "ui", "plugin"]),

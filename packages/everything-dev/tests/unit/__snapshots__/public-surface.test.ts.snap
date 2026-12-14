@@ -1651,6 +1651,18 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "RemoteDigestPairSchema",
   },
   {
+    "kind": "interface",
+    "name": "RemotePin",
+  },
+  {
+    "kind": "const",
+    "name": "remotePinOf",
+  },
+  {
+    "kind": "type",
+    "name": "RemotePinSource",
+  },
+  {
     "kind": "type",
     "name": "RuntimeConfig",
   },

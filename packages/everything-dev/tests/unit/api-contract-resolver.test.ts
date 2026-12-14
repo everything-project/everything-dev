@@ -10,10 +10,10 @@ import {
   ApiContractResolver,
   disposeApiContractResolver,
   fetchApiPluginManifest,
-  remotePinOf,
 } from "../../src/services/codegen/api-contract";
 import { clearRemoteVersionCache } from "../../src/services/deploy/version-manifest";
 import { computeSri as sri } from "../../src/services/verify/engine";
+import { remotePinOf } from "../../src/types";
 import { clearHttpCache } from "../../src/utils/http-client";
 import { versionManifestFetcher } from "../helpers/version-manifests";
 
