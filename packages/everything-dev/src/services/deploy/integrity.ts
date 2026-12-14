@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Data } from "effect";
+import { Data, Effect, Option, Schedule } from "effect";
 import { MANIFEST_DOCUMENT_PATTERN } from "every-plugin/ui/manifest/contract";
 import { fetchResponse } from "../../utils/http-client";
 import { fetchBosConfigFromFastKv } from "../registry/fastkv";
@@ -73,13 +73,19 @@ export async function computeSriHashForUrl(
   url: string,
   options?: SriUrlOptions,
 ): Promise<string | null> {
-  const attempts = 3;
-  for (let attempt = 1; attempt < attempts; attempt++) {
-    const hash = await computeSriHashOnce(url, options);
-    if (hash) return hash;
-    await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
-  }
-  return computeSriHashOnce(url, options);
+  return Effect.runPromise(
+    Effect.tryPromise({
+      try: () => computeSriHashOnce(url, options),
+      catch: (error: unknown) => error,
+    }).pipe(
+      Effect.flatMap((hash) => (hash ? Effect.succeed(hash) : Effect.fail(undefined))),
+      Effect.retry({
+        times: 2,
+        schedule: Schedule.exponential("1 seconds", 2),
+      }),
+      Effect.option,
+    ),
+  ).then((outcome) => (Option.isSome(outcome) ? outcome.value : null));
 }
 
 async function computeSriHashOnce(url: string, options?: SriUrlOptions): Promise<string | null> {

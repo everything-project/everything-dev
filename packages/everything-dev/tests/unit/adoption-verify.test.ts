@@ -3,8 +3,10 @@ import {
   ADOPTION_VERIFY_BUDGET_MS,
   evaluateAdoptionSample,
   waitForAdoption,
+  waitForAdoptionEffect,
 } from "../../src/services/deploy/adoption-verify";
 import type { RuntimeStateSample } from "../../src/services/deploy/promote-probe";
+import { runOnTestClock } from "../helpers/test-clock";
 
 const EXPECTED = "ptr-digest-train";
 const NOW = 1_000_000;
@@ -79,16 +81,10 @@ describe("evaluateAdoptionSample", () => {
 });
 
 describe("waitForAdoption", () => {
-  const deps = (observed: RuntimeStateSample[], tickMs = 1000) => {
+  const deps = (observed: RuntimeStateSample[]) => {
     let sampleIndex = 0;
-    let clock = NOW;
     return {
       sample: async () => observed[Math.min(sampleIndex++, observed.length - 1)],
-      sleep: async () => {},
-      now: () => {
-        clock += tickMs;
-        return clock;
-      },
     };
   };
 
@@ -119,13 +115,15 @@ describe("waitForAdoption", () => {
   });
 
   it("fails naming the unhealthy outcome when the budget expires stuck", async () => {
-    const result = await waitForAdoption({
-      baseUrl: "https://gw.test",
-      expectedPointerDigest: EXPECTED,
-      budgetMs: 5_000,
-      intervalMs: 1,
-      deps: deps([sample({ pointerDigest: "ptr-digest-old", watchLastOutcome: "swap-failed" })]),
-    });
+    const result = await runOnTestClock(
+      waitForAdoptionEffect({
+        baseUrl: "https://gw.test",
+        expectedPointerDigest: EXPECTED,
+        budgetMs: 5_000,
+        intervalMs: 1,
+        deps: deps([sample({ pointerDigest: "ptr-digest-old", watchLastOutcome: "swap-failed" })]),
+      }),
+    );
     expect(result.adopted).toBe(false);
     expect(result.lastUnhealthyOutcome).toBe("swap-failed");
     expect(result.reason).toContain("swap-failed");
@@ -133,26 +131,30 @@ describe("waitForAdoption", () => {
   });
 
   it("fails naming the stale pointer when the host never adopts", async () => {
-    const result = await waitForAdoption({
-      baseUrl: "https://gw.test",
-      expectedPointerDigest: EXPECTED,
-      budgetMs: 5_000,
-      intervalMs: 1,
-      deps: deps([sample({ pointerDigest: "ptr-digest-old", watchLastOutcome: "clean" })]),
-    });
+    const result = await runOnTestClock(
+      waitForAdoptionEffect({
+        baseUrl: "https://gw.test",
+        expectedPointerDigest: EXPECTED,
+        budgetMs: 5_000,
+        intervalMs: 1,
+        deps: deps([sample({ pointerDigest: "ptr-digest-old", watchLastOutcome: "clean" })]),
+      }),
+    );
     expect(result.adopted).toBe(false);
     expect(result.lastUnhealthyOutcome).toBeUndefined();
     expect(result.reason).toContain("ptr-digest-old");
   });
 
   it("reports neverReachable when nothing answers the whole budget", async () => {
-    const result = await waitForAdoption({
-      baseUrl: "https://gw.test",
-      expectedPointerDigest: EXPECTED,
-      budgetMs: 5_000,
-      intervalMs: 1,
-      deps: deps([sample({ reachable: false, error: "version endpoint unreachable" })]),
-    });
+    const result = await runOnTestClock(
+      waitForAdoptionEffect({
+        baseUrl: "https://gw.test",
+        expectedPointerDigest: EXPECTED,
+        budgetMs: 5_000,
+        intervalMs: 1,
+        deps: deps([sample({ reachable: false, error: "version endpoint unreachable" })]),
+      }),
+    );
     expect(result.adopted).toBe(false);
     expect(result.neverReachable).toBe(true);
   });
