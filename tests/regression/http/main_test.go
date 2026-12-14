@@ -21,7 +21,7 @@ var baseURL string
 // red. Any other outcome (aligned, or the window state is undeterminable)
 // runs the leg — a registry outage must not mask a real regression.
 func backcompatWindowSkewed() bool {
-	script := filepath.Join("..", "..", "lib", "backcompat-window.mjs")
+	script := filepath.Join("..", "lib", "backcompat-window.mjs")
 	cmd := exec.Command("node", script)
 	out, err := cmd.CombinedOutput()
 	log.Printf("backcompat window gate: %s", strings.TrimSpace(string(out)))
