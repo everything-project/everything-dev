@@ -2,7 +2,7 @@
 name: plugin-development
 description: Build, register, and deploy plugins within everything.dev. Covers the _template scaffold, contract/service/index pattern, database setup with Drizzle, authored-config registration, plugin UI/sidebar, and CLI workflow. Use when creating new plugins, adding database-backed routes, or deploying plugins to production.
 metadata:
-  sources: "plugins/_template/src/index.ts,plugins/_template/src/contract.ts,plugins/_template/src/service.ts,packages/every-plugin/src/build/rspack,plugins/_template/bos.dev.ts,plugins/_template/src/db/schema.ts,plugins/_template/src/db/layer.ts,api/src/db/layer.ts,packages/everything-dev/src/db/layer.ts,packages/everything-dev/src/db/run-migrations.ts,packages/everything-dev/src/db/driver.ts,packages/every-plugin/src/plugin.ts,packages/everything-dev/src/cli.ts"
+sources: "plugins/_template/src/index.ts,plugins/_template/src/contract.ts,plugins/_template/src/service.ts,packages/every-plugin/src/build/rspack,plugins/_template/bos.dev.ts,plugins/_template/src/db/schema.ts,plugins/_template/src/db/database.ts,api/src/db/layer.ts,packages/everything-dev/src/db/layer.ts,packages/everything-dev/src/db/run-migrations.ts,packages/everything-dev/src/db/driver.ts,packages/every-plugin/src/unit.ts,packages/every-plugin/src/plugin.ts,packages/everything-dev/src/cli.ts"
 ---
 
 > **Config form:** the authored config is `bos.app.ts` (canonical, preferred when both exist). A legacy `bos.config.json` is still supported for older children. Where this doc says `bos.config.json` for the *local authored file*, read "the authored config". The published artifact on FastKV keeps the key name `bos.config.json`.
@@ -16,11 +16,10 @@ plugins/your-plugin/
 ├── src/
 │   ├── contract.ts          # oRPC route definitions + Zod schemas
 │   ├── service.ts           # Business logic (class or plain functions)
-│   ├── index.ts             # createPlugin() wiring
-│   ├── db/                  # Optional: database schema + migrations
+│   ├── index.ts             # Plugin() constructor wiring
+│   ├── db/                  # Optional: schema + migrations + the database declaration
 │   │   ├── schema.ts
-│   │   ├── layer.ts
-│   │   ├── migrator.ts
+│   │   ├── database.ts      # defineDatabase({ schema, migrations })
 │   │   └── migrations/
 │   ├── plugins-client.gen.ts  # Generated — in-process plugin client types
 │   └── __tests__/            # Tests
@@ -128,16 +127,25 @@ export class TemplateService {
 
 Use `Effect.runPromise(service.method())` to bridge Effect and async handlers in `createRouter`.
 
-## Step 4: Wire with `createPlugin` (`src/index.ts`)
+## Step 4: Wire with the `Plugin` constructor (`src/index.ts`)
+
+> **ADR 0076** (plan 112): units are authored with the Effectful Constructor —
+> the program receives the resolved config, builds its services with
+> `Layer.build` against the plugin's scope, closes over them in handlers, and
+> returns what the unit exposes. `createPlugin` (shown at the bottom of this
+> section) remains the migration shim for one rc window; the migrated
+> `_template` is the reference.
 
 ```ts
 import { MemoryPublisher } from "@orpc/publisher/memory";
-import { ORPCError } from "@orpc/server";
+import { ORPCError, type Implementer } from "@orpc/server";
+import { implement } from "@orpc/server";
+import "@orpc/experimental-effect/extensions/effect";
+import type { WithEffectContext } from "@orpc/experimental-effect";
 import { Context, Effect, Layer, type Cause } from "effect";
-import { createPlugin } from "every-plugin";
+import { Plugin } from "every-plugin";
 import { z } from "zod";
 import { contract } from "./contract";
-import type { PluginsClient } from "./plugins-client.gen";
 import { TemplateService } from "./service";
 
 type Item = { id: string; title: string; createdAt: string };
@@ -154,9 +162,12 @@ type TemplateEvents = {
   "item-updates": { id: string; timestamp: number };
 };
 
-class TemplatePublisherTag extends Context.Service<TemplatePublisherTag, MemoryPublisher<TemplateEvents>>()("template/TemplatePublisher") {}
+const builder: Implementer<
+  typeof contract,
+  z.infer<typeof contextSchema> & WithEffectContext<any>
+> = implement(contract).$context<z.infer<typeof contextSchema> & WithEffectContext<any>>();
 
-export default createPlugin.withPlugins<PluginsClient>()({
+export default Plugin("template", {
   variables: z.object({
     baseUrl: z.url().default("https://api.example.com"),
     timeout: z.number().min(1000).max(60000).default(10000),
@@ -177,43 +188,46 @@ export default createPlugin.withPlugins<PluginsClient>()({
   }),
 
   contract,
+}, (config) =>
+  Effect.gen(function* () {
+    // services built against the plugin's scope — handlers close over them
+    const service: TemplateServiceApi = new TemplateService(config.variables.baseUrl, config.secrets.apiKey, config.variables.timeout);
+    yield* service.ping(); // health check on startup
 
-  initialize: (config) =>
-    Effect.gen(function* () {
-      const service: TemplateServiceApi = new TemplateService(config.variables.baseUrl, config.secrets.apiKey, config.variables.timeout);
-      yield* service.ping(); // health check on startup
+    const publisher = new MemoryPublisher<TemplateEvents>({ resume: { enabled: true, ttl: 120_000 } });
 
-      const publisher = new MemoryPublisher<TemplateEvents>({ resume: { enabled: true, ttl: 120_000 } });
-
-      return Layer.mergeAll(
-        Layer.succeed(TemplateServiceTag, service),
-        Layer.succeed(TemplatePublisherTag, publisher),
-      );
-    }),
-
-  createRouter: (builder) => {
     return {
-      getById: builder.getById.effect(function* ({ input, context, errors }) {
-        if (!context.userId) return yield* Effect.fail(errors.UNAUTHORIZED({ message: "User ID required" }));
-        const service = yield* TemplateServiceTag;
-        const item = yield* service.getById(input.id).pipe(
-          Effect.mapError((error) => new ORPCError("INTERNAL_SERVER_ERROR", { message: error.message })),
-        );
-        return { item, userId: context.userId };
-      }),
+      rpc: {
+        getById: builder.getById.effect(function* ({ input, context, errors }) {
+          if (!context.userId) return yield* Effect.fail(errors.UNAUTHORIZED({ message: "User ID required" }));
+          const item = yield* service.getById(input.id).pipe(
+            Effect.mapError((error) => new ORPCError("INTERNAL_SERVER_ERROR", { message: error.message })),
+          );
+          return { item, userId: context.userId };
+        }),
 
-      ping: builder.ping.effect(function* () {
-        const service = yield* TemplateServiceTag;
-        return yield* service.ping();
-      }),
+        ping: builder.ping.effect(function* () {
+          return yield* service.ping();
+        }),
 
-      search: builder.search.handler(async function* ({ input, context }) {
-        const service = Context.get(context["effect/context"], TemplateServiceTag);
-        const generator = service.search(input.query, input.limit);
-        for await (const result of generator) yield result;
-      }),
+        search: builder.search.handler(async function* ({ input }) {
+          const generator = service.search(input.query, input.limit);
+          for await (const result of generator) yield result;
+        }),
+      },
     };
-  },
+  }),
+);
+```
+
+The migration shim — same mechanics, options-record form (ADR 0076):
+
+```ts
+import { createPlugin } from "every-plugin";
+
+export default createPlugin({ /* variables, secrets, context, contract */
+  initialize: (config) => Effect.gen(/* returns the services layer */),
+  createRouter: (builder) => ({ /* handlers via yield* Tag / effect/context */ }),
 });
 ```
 
@@ -256,8 +270,9 @@ Good practice:
 **`variables`** — Public config exposed in the authored config (typed, with defaults).  
 **`secrets`** — Private values from `process.env` (typed, dev defaults).  
 **`context`** — Per-request context injected by the host. See "Request Context Reference" below for all available fields.  
-**`initialize`** — Effect-based startup. Return an Effect `Layer`; the runtime builds it against the plugin's lifecycle scope. Use `buildScoped(tag, layer)` (or `buildScopedContext(layer)` for multi-service layers) from `"every-plugin"` to build scoped resources (DB pools, caches, repositories) that live for the plugin's lifetime.  
-**`createRouter`** — Maps contract procedures to handlers. Receives the value returned by `initialize` plus a pre-configured `builder`.
+**`initialize`** *(shim)* — Effect-based startup. Return an Effect `Layer`; the runtime builds it against the plugin's lifecycle scope. Use `buildScoped(tag, layer)` (or `buildScopedContext(layer)` for multi-service layers) from `"every-plugin"` to build scoped resources (DB pools, caches, repositories) that live for the plugin's lifetime.  
+**`createRouter`** *(shim)* — Maps contract procedures to handlers. Receives the value returned by `initialize` plus a pre-configured `builder`.  
+**`Plugin(id, options, program)`** *(v-next, ADR 0076)* — the constructor form shown in Step 4: the program receives the resolved config, builds services with `Layer.build` (they live on the plugin's scope), closes over them in handlers, and returns `{ rpc }`. The `database` option takes `defineDatabase({ schema, migrations })` — the runtime resolves the URL and provides a schema-typed `Database`.
 
 ## Request Context
 
@@ -364,17 +379,50 @@ export const items = pgTable("items", {
 }));
 ```
 
-### The database seam (`src/db/layer.ts`)
+### The database seam (`src/db/database.ts`)
 
-One ~15-line file, scaffolded once and owned by the plugin (ADR 0033): the plugin-owned `DatabaseTag` (id `"<pluginId>/Database"`), the typed `Database` alias, and `DatabaseLive` calling `databaseLayer` from `everything-dev/db`:
+One declaration, scaffolded once and owned by the plugin (ADR 0033): the
+schema, the migrations, and `defineDatabase` — which creates the unit's typed
+`Database` tag and the runtime-provided layer. The program yields
+`database.Database`; the runtime resolves the URL, opens the pool, and runs
+migrate-on-boot against the plugin's scope.
+
+```ts
+import { defineDatabase } from "everything-dev/db";
+import type { DatabaseError, LoadedMigrations } from "everything-dev/db";
+import { loadMigrations as loadSharedMigrations } from "everything-dev/db";
+import type { Effect } from "effect";
+import * as schema from "./schema";
+
+const loadMigrations: Effect.Effect<LoadedMigrations, DatabaseError> = loadSharedMigrations({
+  fromDir: import.meta.dirname,
+  virtual: () => import("virtual:drizzle-migrations.sql"),
+});
+
+export const database = defineDatabase({ schema, migrations: loadMigrations });
+export const DatabaseTag = database.Database;
+```
+
+Then pass `database` in the `Plugin` options and yield it in the program:
+
+```ts
+export default Plugin("your-plugin", { variables, secrets, contract, database }, (config) =>
+  Effect.gen(function* () {
+    const db = yield* database.Database;
+    /* ... */
+  }),
+);
+```
 
 ```ts
 // everything-dev/db's databaseLayer supports:
 //   "pglite:.bos/db/<slug>"             — persistent PGlite data dir, per workspace (local default, ADR 0044)
 //   "pglite::memory:"                   — in-memory PGlite (tests, throwaway)
 //   "<postgres connection string>"      — real PostgreSQL (prod)
-// namespace: true (default) scopes into plugin_<slug>; false keeps the
-// public schema (api shell) or the dedicated database (auth)
+// The URL comes from the `<UNIT>_DATABASE_URL` secret by convention; the
+// per-unit PGlite dir is the fallback. namespace: true (default) scopes into
+// plugin_<slug>; false keeps the public schema (api shell) or the dedicated
+// database (auth)
 ```
 
 ### Layer Pattern
