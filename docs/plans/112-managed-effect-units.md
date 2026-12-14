@@ -407,7 +407,7 @@ costs recorded, not hidden.
 **GO obligates follow-ups — the sequenced path, one decision/PR each** (vocabulary
 per the Review decisions above; each step boots green without the next):
 
-1. **ADR: the plugin contract v-next** — **DRAFTED**: [ADR 0075](../adr/0075-plugin-contract-v-next.md)
+1. **ADR: the plugin contract v-next** — **DRAFTED**: [ADR 0076](../adr/0076-plugin-contract-v-next.md)
    (Proposed, opened with the shim surface + the `deployments` migration proof).
    The `Everything.*` authoring surface (`everything-dev/app`), the
    `Plugin`/`Service` constructors (Effectful Constructor shape; requirements in

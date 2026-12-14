@@ -1,4 +1,4 @@
-# 0075 — The plugin contract v-next: the Effectful Constructor, requirements in R, oRPC stays
+# 0076 — The plugin contract v-next: the Effectful Constructor, requirements in R, oRPC stays
 
 Date: 2026-12-14
 Status: Proposed (plan [112](../plans/112-managed-effect-units.md)'s GO verdict; this PR — not merged, review artifact)
