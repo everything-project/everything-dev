@@ -17,7 +17,7 @@ export const runPublish = (
       const publish = yield* PublishService;
       return yield* publish.publish(input);
     }).pipe(
-      Effect.catchTag("PublishTrainError", (error) => Effect.succeed(error.toResult())),
+      Effect.catchTag("PublishError", (error) => Effect.succeed(error.toResult())),
       Effect.provide(
         PublishService.Live.pipe(
           Layer.provide(

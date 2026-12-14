@@ -558,9 +558,7 @@ export class PluginAdminService extends Context.Service<
                 verbose: false,
                 packages: input.key,
               })
-              .pipe(
-                Effect.catchTag("PublishTrainError", (error) => Effect.succeed(error.toResult())),
-              );
+              .pipe(Effect.catchTag("PublishError", (error) => Effect.succeed(error.toResult())));
             if (result.status === "error") {
               return {
                 status: "error" as const,

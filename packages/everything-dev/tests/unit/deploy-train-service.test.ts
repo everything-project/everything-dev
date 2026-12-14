@@ -5,7 +5,7 @@ import { Effect, Layer } from "effect";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignerService } from "../../src/services/auth/signer";
 import { BundleStorage, PreflightService, RegistryStore } from "../../src/services/deploy/deps";
-import { PublishTrainError } from "../../src/services/deploy/errors";
+import { PublishError } from "../../src/services/deploy/errors";
 import { PublishService } from "../../src/services/deploy/train";
 import type { BosConfig } from "../../src/types";
 
@@ -100,7 +100,7 @@ afterAll(() => {
 });
 
 describe("PublishService", () => {
-  it("fails the typed channel — a preflight guard surfaces as PublishTrainError with its leg kind", async () => {
+  it("fails the typed channel — a preflight guard surfaces as PublishError with its leg kind", async () => {
     const program = Effect.gen(function* () {
       const train = yield* PublishService;
       return yield* train.publish({
@@ -114,10 +114,12 @@ describe("PublishService", () => {
       (error: unknown) => error,
     );
 
-    expect(failure).toBeInstanceOf(PublishTrainError);
+    expect(failure).toBeInstanceOf(PublishError);
     expect(failure).toMatchObject({
-      kind: "preflight",
-      error: "authored config must define domain to publish",
+      reason: {
+        _tag: "preflight",
+        error: "authored config must define domain to publish",
+      },
     });
   });
 
@@ -126,7 +128,7 @@ describe("PublishService", () => {
       const train = yield* PublishService;
       return yield* train
         .publish({ ...baseInput, bosConfig: configWithoutDomain, configDir })
-        .pipe(Effect.catchTag("PublishTrainError", (e) => Effect.succeed(e.toResult())));
+        .pipe(Effect.catchTag("PublishError", (e) => Effect.succeed(e.toResult())));
     });
     const result = await Effect.runPromise(Effect.provide(program, trainLayers));
 

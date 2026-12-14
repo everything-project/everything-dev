@@ -7,7 +7,7 @@ import type {
   RollbackResult,
   WorkspaceDeployResult,
 } from "../contract";
-import type { PublishTrainError, PublishTrainOk } from "../services/deploy/errors";
+import type { PublishError, PublishTrainOk } from "../services/deploy/errors";
 import { hasDocker, isValidImageDigest } from "../services/deploy/image";
 import { realPostPublishLegsDeps, runPostPublishLegs } from "../services/deploy/legs";
 import { summarizeRemoteDigests, verifyRollbackSnapshot } from "../services/deploy/rollback";
@@ -44,7 +44,7 @@ type TrainErrorResult = {
 type TrainOk = PublishTrainOk & { status: "published" | "dry-run" };
 type TrainResult = TrainOk | TrainErrorResult;
 
-const mapTrainError = (error: PublishTrainError) =>
+const mapTrainError = (error: PublishError) =>
   Effect.succeed({ ...error.toResult(), status: "error" as const }) as Effect.Effect<TrainResult>;
 
 function unknownAuthoredKeysError(keys: readonly string[]): string {
@@ -90,7 +90,7 @@ export function registerDeploy(builder: BosBuilder) {
           privateKey: input.privateKey,
           registry: input.registry,
         })
-        .pipe(Effect.catchTag("PublishTrainError", mapTrainError));
+        .pipe(Effect.catchTag("PublishError", mapTrainError));
 
       return {
         status: result.status,
@@ -372,7 +372,7 @@ async function rollbackBody(
 
 async function deployBody(
   publish: {
-    publish: (input: DeployTrainInput) => Effect.Effect<PublishTrainOk, PublishTrainError>;
+    publish: (input: DeployTrainInput) => Effect.Effect<PublishTrainOk, PublishError>;
   },
   session: {
     config: BosConfig;
@@ -470,7 +470,7 @@ async function deployBody(
         registry: input.registry,
         fullUpload: input.fullUpload,
       })
-      .pipe(Effect.catchTag("PublishTrainError", mapTrainError)),
+      .pipe(Effect.catchTag("PublishError", mapTrainError)),
   );
 
   if (result.status === "error") {

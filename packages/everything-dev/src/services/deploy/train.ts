@@ -75,7 +75,12 @@ import {
   pinsFromDeployState,
   upsertDeployStatePins,
 } from "./diff";
-import { PublishTrainError, type PublishTrainFailureResult, type PublishTrainOk } from "./errors";
+import {
+  PublishError,
+  type PublishTrainFailureResult,
+  type PublishTrainOk,
+  type TrainReason,
+} from "./errors";
 import { formatNearError } from "./format";
 import { readFrameworkVersion } from "./image";
 import { applyDeployResults, type DeployResultEntry } from "./integrity";
@@ -191,16 +196,15 @@ export interface DeployTrainInput {
  * ships real bytes to the storage origin — same as the full train, nothing
  * image-native left.
  *
- * Terminal failures throw `PublishTrainError` (the typed channel, ticket
+ * Terminal failures throw `PublishError` (the typed channel, ticket
  * #422); callers behind the service map it to wire shapes mechanically.
  */
 async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promise<PublishTrainOk> {
   const preflight = await preflightPublish(input, deps.preflight);
   if (preflight.kind === "error") {
-    throw new PublishTrainError({
-      kind: "preflight",
+    throw new PublishError({
+      reason: { _tag: "preflight", error: preflight.error },
       registryUrl: preflight.registryUrl,
-      error: preflight.error,
     });
   }
   if (preflight.kind === "dry-run") {
@@ -209,6 +213,19 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   const plan: PublishPreflightPlan = preflight.plan;
   const { isStaging, account, gateway, network, registryUrl, registryNamespace, targets, signing } =
     plan;
+  let built: string[] | undefined;
+  let skipped: string[] | undefined;
+  let deployResults: WorkspaceDeployResult[] | undefined;
+  // Every terminal throw reads progress from these locals — sites name only what the leg knows.
+  const fail = (reason: TrainReason, txHash?: string): PublishError =>
+    new PublishError({
+      reason,
+      registryUrl,
+      ...(txHash !== undefined ? { txHash } : {}),
+      ...(built !== undefined || skipped !== undefined || deployResults !== undefined
+        ? { progress: { built, skipped, deployResults } }
+        : {}),
+    });
   const storageOrigin = plan.storageOrigin;
   const storageApiKey = plan.storageApiKey;
 
@@ -224,9 +241,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
         siteUrl: signing.credential.siteUrl,
       });
     } catch (error) {
-      throw new PublishTrainError({
-        kind: "preflight",
-        registryUrl,
+      throw fail({
+        _tag: "preflight",
         error: `Could not obtain a delegate key for ${account}: ${error instanceof Error ? error.message : String(error)}`,
       });
     }
@@ -236,9 +252,6 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   const render = deps.render;
   let bosConfig = input.bosConfig;
   const runtimeConfig = input.runtimeConfig;
-  let built: string[] | undefined;
-  let skipped: string[] | undefined;
-  let deployResults: WorkspaceDeployResult[] | undefined;
   const urlOrigin = plan.cdnOrigin ?? `https://${gateway}`;
   const platformEntries: DeployResultEntry[] = [];
   const fullUpload = input.fullUpload === true || process.env.BOS_FULL_UPLOAD === "1";
@@ -278,12 +291,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
     }
   }
   const memoryBackendAbort = () =>
-    new PublishTrainError({
-      kind: "memory-backend",
-      registryUrl,
-      built,
-      skipped,
-      deployResults,
+    fail({
+      _tag: "memory-backend",
       error:
         "The receiving instance is serving bundle storage from memory (BOS_STORAGE_* R2 credentials are not configured there) — uploaded bytes would be lost on restart. Aborting before publish.",
     });
@@ -312,14 +321,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   // publishRawConfig for the publish payload.
   const openedRaw = await openResolution({ cwd: configDir });
   if (!openedRaw?.rawConfig) {
-    throw new PublishTrainError({
-      kind: "reload",
-      registryUrl,
-      built,
-      skipped,
-      deployResults,
-      error: "Failed to load the authored config for publish",
-    });
+    throw fail({ _tag: "reload", error: "Failed to load the authored config for publish" });
   }
   const authoredRawConfig = openedRaw.rawConfig;
   let publishRawConfig: BosConfigInput = authoredRawConfig;
@@ -363,23 +365,13 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
       deps: deps.storage,
     });
     if (outcome.kind === "error") {
-      throw new PublishTrainError({
-        kind: "upload",
-        registryUrl,
-        built,
-        skipped,
-        deployResults,
-        error: outcome.message,
-      });
+      throw fail({ _tag: "upload", workspace: key, error: outcome.message });
     }
     if (outcome.kind === "memory") throw memoryBackendAbort();
     if (outcome.kind === MISSING_MANIFEST) {
-      throw new PublishTrainError({
-        kind: MISSING_MANIFEST,
-        registryUrl,
-        built,
-        skipped,
-        deployResults,
+      throw fail({
+        _tag: MISSING_MANIFEST,
+        workspace: key,
         error: `bundle upload for ${key}: version manifest missing — the dist predates hashed entry names`,
       });
     }
@@ -426,23 +418,13 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
           deps: deps.storage,
         });
         if (uiOutcome.kind === "error") {
-          throw new PublishTrainError({
-            kind: "upload",
-            registryUrl,
-            built,
-            skipped,
-            deployResults,
-            error: uiOutcome.message,
-          });
+          throw fail({ _tag: "upload", workspace: `${key}-ui`, error: uiOutcome.message });
         }
         if (uiOutcome.kind === "memory") throw memoryBackendAbort();
         if (uiOutcome.kind === MISSING_MANIFEST) {
-          throw new PublishTrainError({
-            kind: MISSING_MANIFEST,
-            registryUrl,
-            built,
-            skipped,
-            deployResults,
+          throw fail({
+            _tag: MISSING_MANIFEST,
+            workspace: `${key}-ui`,
             error: `bundle upload for ${key}-ui: version manifest missing — the dist predates hashed entry names`,
           });
         }
@@ -566,12 +548,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
           console.log(colors.dim("  Run with --verbose for full build output."));
           console.log();
         }
-        throw new PublishTrainError({
-          kind: "build",
-          registryUrl,
-          built,
-          skipped,
-          deployResults,
+        throw fail({
+          _tag: "build",
           error: `${failures.length} of ${total} workspaces failed to deploy`,
         });
       }
@@ -579,14 +557,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
 
     const refreshed = await openResolution({ cwd: configDir });
     if (!refreshed?.config) {
-      throw new PublishTrainError({
-        kind: "reload",
-        registryUrl,
-        built,
-        skipped,
-        deployResults,
-        error: "Failed to reload the config after build",
-      });
+      throw fail({ _tag: "reload", error: "Failed to reload the config after build" });
     }
 
     bosConfig = refreshed.config;
@@ -601,12 +572,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   ) {
     // A config-only TS-form publish derives its pipeline state from the live
     // published config — publishing without it would wipe bundle URLs.
-    throw new PublishTrainError({
-      kind: "config-state",
-      registryUrl,
-      built,
-      skipped,
-      deployResults,
+    throw fail({
+      _tag: "config-state",
       error:
         "Cannot read the currently published config from the registry — a config-only publish would overwrite live bundle URLs. Retry when the registry is reachable, or run a full deploy.",
     });
@@ -632,12 +599,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
       }
       publishRawConfig = wireContentSources(publishRawConfig, wirings);
     } catch (error) {
-      throw new PublishTrainError({
-        kind: "content",
-        registryUrl,
-        built,
-        skipped,
-        deployResults,
+      throw fail({
+        _tag: "content",
         error: `repository-content leg failed: ${error instanceof Error ? error.message : String(error)}`,
       });
     }
@@ -710,13 +673,10 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
 
   if (uploadFailures.length > 0) {
     const thrown = uploadFailures[0].error;
-    if (thrown instanceof PublishTrainError) throw thrown;
-    throw new PublishTrainError({
-      kind: "upload",
-      registryUrl,
-      built,
-      skipped,
-      deployResults,
+    if (thrown instanceof PublishError) throw thrown;
+    throw fail({
+      _tag: "upload",
+      workspace: uploadFailures[0].key,
       error: thrown instanceof Error ? thrown.message : String(thrown),
     });
   }
@@ -730,12 +690,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
       try {
         writeFileSync(join(configDir, "bos.config.json"), `${JSON.stringify(merged, null, 2)}\n`);
       } catch (error) {
-        throw new PublishTrainError({
-          kind: "config-write",
-          registryUrl,
-          built,
-          skipped,
-          deployResults,
+        throw fail({
+          _tag: "config-write",
           error: `Failed to write bundle URLs to bos.config.json: ${error instanceof Error ? error.message : String(error)}`,
         });
       }
@@ -820,12 +776,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
       .join("\n");
     const chainNote =
       bootCheck.chain.length > 0 ? ` (extends chain: ${bootCheck.chain.join(" -> ")})` : "";
-    throw new PublishTrainError({
-      kind: "preflight",
-      registryUrl,
-      built,
-      skipped,
-      deployResults,
+    throw fail({
+      _tag: "preflight",
       error: `Canonicalized publish payload fails a consumer boot${chainNote} — booting it would fail everywhere:\n${detail}`,
     });
   }
@@ -839,12 +791,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
     console.error(
       `  ${colors.error(icons.err)} Publish blocked — a pinned remote's bytes do not serve at its production URL:\n${failures}`,
     );
-    throw new PublishTrainError({
-      kind: "pin-verification",
-      registryUrl,
-      built,
-      skipped,
-      deployResults,
+    throw fail({
+      _tag: "pin-verification",
       error: `Publish blocked — pinned remote bytes missing or SRI mismatched:\n${failures}`,
     });
   }
@@ -855,12 +803,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
     // remotes merge over the parent's moved-on pins; boot-check + pin
     // verification above already gate the bytes).
     if (!bootShape) {
-      throw new PublishTrainError({
-        kind: "composition",
-        registryUrl,
-        built,
-        skipped,
-        deployResults,
+      throw fail({
+        _tag: "composition",
         error: "the extends walk failed without a boot-check rejection",
       });
     }
@@ -875,12 +819,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
       ...(verifiedRemotes ? { verifiedRemotes } : {}),
     });
     if (!compositionGate.ok) {
-      throw new PublishTrainError({
-        kind: "composition",
-        registryUrl,
-        built,
-        skipped,
-        deployResults,
+      throw fail({
+        _tag: "composition",
         error:
           `Publish blocked — a consumer boot would refuse this composition:\n` +
           compositionGate.violations.map((line) => `    ${line}`).join("\n"),
@@ -973,12 +913,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
       const tagBytes = await readManifestTag<unknown>(account, gateway, input.registry);
       pointerVersion = tagBytes ? ManifestTagSchema.parse(tagBytes).version : null;
     } catch (error) {
-      throw new PublishTrainError({
-        kind: "platform-manifest",
-        registryUrl,
-        built,
-        skipped,
-        deployResults,
+      throw fail({
+        _tag: "platform-manifest",
         error:
           `could not read the published platform release — the release classifier and ` +
           `the compat floor must never be guessed: ${error instanceof Error ? error.message : String(error)}`,
@@ -1018,12 +954,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
     if (composed) {
       const violations = platformTruthViolations(composed.manifest, sharedByWorkspace);
       if (violations.length > 0) {
-        throw new PublishTrainError({
-          kind: "platform-truth",
-          registryUrl,
-          built,
-          skipped,
-          deployResults,
+        throw fail({
+          _tag: "platform-truth",
           error:
             `platform manifest does not match the uploaded bundles:\n` +
             violations.map((line) => `    ${line}`).join("\n"),
@@ -1049,24 +981,16 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
             // An unreadable window is not an empty one — skipping the gate
             // here would publish a chain the pinned window may not serve.
             const recordKey = getVersionKey(account, gateway, pointerVersion);
-            throw new PublishTrainError({
-              kind: "compat-window",
-              registryUrl,
-              built,
-              skipped,
-              deployResults,
+            throw fail({
+              _tag: "compat-window",
               error: `the compat gate could not read the published version record (${recordKey}): ${error instanceof Error ? error.message : String(error)}`,
             });
           }
         }
         const windowViolations = compatWindowViolations(publishedSharedDeps, sharedByWorkspace);
         if (windowViolations.length > 0) {
-          throw new PublishTrainError({
-            kind: "compat-window",
-            registryUrl,
-            built,
-            skipped,
-            deployResults,
+          throw fail({
+            _tag: "compat-window",
             error:
               `non-release deploy bakes a chain the pinned compat window doesn't serve — ` +
               `pinned children would resolve skew under an unchanged platform manifest:\n` +
@@ -1086,12 +1010,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
             input.registry,
           );
         } catch (error) {
-          throw new PublishTrainError({
-            kind: "platform-manifest",
-            registryUrl,
-            built,
-            skipped,
-            deployResults,
+          throw fail({
+            _tag: "platform-manifest",
             error: `the release leg could not verify the version record's immutability (${recordKey}): ${error instanceof Error ? error.message : String(error)}`,
           });
         }
@@ -1099,12 +1019,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
           const existingValue =
             typeof existingRecord === "string" ? existingRecord : JSON.stringify(existingRecord);
           if (existingValue !== composed.record.value) {
-            throw new PublishTrainError({
-              kind: "platform-manifest",
-              registryUrl,
-              built,
-              skipped,
-              deployResults,
+            throw fail({
+              _tag: "platform-manifest",
               error: `version ${frameworkVersion} is burned — the immutable record ${recordKey} already holds different bytes. Bump the version and cut a fresh release; never reuse a burned one.`,
             });
           }
@@ -1393,15 +1309,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
         throw new Error(describeConfirmTimeout(confirmLegs, verdict));
       }
     } catch (error) {
-      throw new PublishTrainError({
-        kind: "confirm",
-        registryUrl,
-        error: formatNearError(error),
-        ...(result.txHash ? { txHash: result.txHash } : {}),
-        built,
-        skipped,
-        deployResults,
-      });
+      throw fail({ _tag: "confirm", error: formatNearError(error) }, result.txHash);
     }
     persistDeployState();
     persistLockfile();
@@ -1423,15 +1331,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
       ...(diff ? { diff } : {}),
     };
   } catch (error) {
-    if (error instanceof PublishTrainError) throw error;
-    throw new PublishTrainError({
-      kind: "sign",
-      registryUrl,
-      error: formatNearError(error),
-      built,
-      skipped,
-      deployResults,
-    });
+    if (error instanceof PublishError) throw error;
+    throw fail({ _tag: "sign", error: formatNearError(error) });
   }
 }
 
@@ -1446,7 +1347,7 @@ export const toPublishBridge =
     Effect.runPromise(
       publish
         .publish(input)
-        .pipe(Effect.catchTag("PublishTrainError", (error) => Effect.succeed(error.toResult()))),
+        .pipe(Effect.catchTag("PublishError", (error) => Effect.succeed(error.toResult()))),
     );
 
 const defaultBuildTrain = {
@@ -1457,15 +1358,14 @@ const defaultBuildTrain = {
 export type PublishToFastKvResult = PublishTrainOk | PublishTrainFailureResult;
 
 /**
- * The publish stage as a Context.Service (ticket #422, renamed per plan
- * 112 L1 — "train" is the whole pipeline; this is its publish leg):
- * `publish` fails with the typed `PublishTrainError`; handlers yield the
+ * The publish stage as a Context.Service (ticket #422, plan 112 L1):
+ * `publish` fails with the typed `PublishError`; handlers yield the
  * service and map failures mechanically.
  */
 export class PublishService extends Context.Service<
   PublishService,
   {
-    publish: (input: DeployTrainInput) => Effect.Effect<PublishTrainOk, PublishTrainError>;
+    publish: (input: DeployTrainInput) => Effect.Effect<PublishTrainOk, PublishError>;
   }
 >()("everything-dev/deploy/publish") {
   static readonly Live = Layer.effect(
@@ -1490,9 +1390,12 @@ export class PublishService extends Context.Service<
                 render: Option.getOrUndefined(renderOption),
               }),
             catch: (error) =>
-              error instanceof PublishTrainError
+              error instanceof PublishError
                 ? error
-                : new PublishTrainError({ kind: "submit", registryUrl: "", error: String(error) }),
+                : new PublishError({
+                    reason: { _tag: "submit", error: String(error) },
+                    registryUrl: "",
+                  }),
           }),
       });
     }),
