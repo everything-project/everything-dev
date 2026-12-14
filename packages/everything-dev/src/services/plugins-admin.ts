@@ -510,7 +510,7 @@ export class PluginAdminService extends Context.Service<
               delete nextPlugins[key];
               yield* persisted(() => saveBosConfig(root, { ...config, plugins: nextPlugins }));
             }
-            const { failure: genFailure, resolved: regenerated } = yield* regenerate();
+            const { failure: genFailure } = yield* regenerate();
             yield* refreezeLock(root);
             return genFailure
               ? removedResult(removed, formatUnknownError(genFailure))

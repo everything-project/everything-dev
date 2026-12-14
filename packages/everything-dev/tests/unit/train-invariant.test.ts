@@ -293,7 +293,7 @@ describe("train invariant — adoption leg (#1465)", () => {
   it("adoptionExpectedDigest reads configDigest off the discovery index", async () => {
     const digest = await adoptionExpectedDigest(
       fastkvFetch({
-        [`index/a/g.json`]: JSON.stringify({ account: "a", gateway: "g", configDigest: EXPECTED }),
+        "index/a/g.json": JSON.stringify({ account: "a", gateway: "g", configDigest: EXPECTED }),
       }),
       "a",
       "g",
@@ -302,7 +302,7 @@ describe("train invariant — adoption leg (#1465)", () => {
     await expect(adoptionExpectedDigest(fastkvFetch({}), "a", "g")).rejects.toThrow();
     await expect(
       adoptionExpectedDigest(
-        fastkvFetch({ [`index/a/g.json`]: JSON.stringify({ account: "a" }) }),
+        fastkvFetch({ "index/a/g.json": JSON.stringify({ account: "a" }) }),
         "a",
         "g",
       ),
@@ -314,7 +314,7 @@ describe("train invariant — pointer audit reader", () => {
   it("reads configDigest off the discovery index", async () => {
     expect(
       await readPointerDigest(
-        fastkvFetch({ [`index/a/g.json`]: JSON.stringify({ configDigest: "ptr-digest" }) }),
+        fastkvFetch({ "index/a/g.json": JSON.stringify({ configDigest: "ptr-digest" }) }),
         "a",
         "g",
       ),
@@ -325,7 +325,7 @@ describe("train invariant — pointer audit reader", () => {
     expect(await readPointerDigest(fastkvFetch({}), "a", "g")).toBe("none");
     expect(
       await readPointerDigest(
-        fastkvFetch({ [`index/a/g.json`]: JSON.stringify({ account: "a" }) }),
+        fastkvFetch({ "index/a/g.json": JSON.stringify({ account: "a" }) }),
         "a",
         "g",
       ),

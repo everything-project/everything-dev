@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { Effect, Exit, Layer, Queue, Stream } from "effect";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ShellEnvLive } from "../../src/env/project-env";
-import { probeOk } from "../../src/services/boot/readiness";
 import { BootFailure } from "../../src/services/boot/types";
 import {
   Supervisor,

@@ -1,4 +1,3 @@
-import { Effect } from "effect";
 import { run } from "every-plugin/program";
 import { describe, expect, it } from "vitest";
 import unit from "../src/index";
