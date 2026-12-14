@@ -6,11 +6,11 @@ import type { RuntimePluginConfig } from "everything-dev/types";
 /**
  * A call-only plugin attachment (`plugins.<key>` authored with `proxy` +
  * `contract`): the host never federation-loads the plugin — it holds a typed
- * oRPC client over the remote's `/api/rpc` and forwards browser traffic
- * (`/api/rpc/{key}/*`) to the same target. The declared secret, when present
- * in the environment, rides as `x-api-key` on both paths and never leaves
- * the server (held redacted end to end; only the outgoing header sees the
- * raw value).
+ * oRPC client over the remote's RPC surface (`/api/rpc`, or `/api/rpc/<K>`
+ * when the contract locator targets `#plugins.<K>`) and forwards browser
+ * traffic (`/api/rpc/{key}/*`) to the same path. The declared secret, when
+ * set, rides as `x-api-key` on both paths and never leaves the server (held
+ * redacted end to end; only the outgoing header sees the raw value).
  *
  * The client is typed at the CONSUMER (generated `plugins-types.gen.ts`
  * narrows it per contract); at runtime it is the plain oRPC proxy, so
@@ -31,8 +31,8 @@ export interface RpcPluginClient {
   createClient: (context?: unknown) => unknown;
   router: undefined;
   metadata: { remoteUrl: string; version?: string };
-  /** routes-layer forward target for `/api/rpc/{key}/*`; the credential is
-   * redacted — unredact at the header-set site */
+  /** routes-layer forward target — the request goes to `{target}{rpcPath}`;
+   * the credential is redacted — unredact at the header-set site */
   proxy: RpcPluginProxy;
   warnings: [];
 }

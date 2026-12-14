@@ -8,8 +8,7 @@ import {
   type ApiPluginManifest,
   ApiPluginManifestSchema,
 } from "every-plugin/api-plugin-manifest";
-import { PinnedFetch } from "every-plugin/integrity";
-import { loadPinnedContract, type PinnedContract } from "every-plugin/pinned-contract";
+import { loadPinnedContract, type PinnedContract, PinnedFetch } from "every-plugin/integrity";
 import type { RemoteDigest, RuntimeConfig, RuntimePluginConfig } from "../../types";
 import { fetchJsonOrNull, fetchResponse } from "../../utils/http-client";
 import { resolveRemoteVersion } from "../deploy/version-manifest";

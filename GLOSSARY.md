@@ -343,7 +343,7 @@ The call-only attachment's `contract` value — a `bos://account/gateway[#target
 _Avoid_: extends (that composes the targeted entry — merging, UI adoption, pins), types URL (the locator is a ref, not a URL)
 
 **Call-only proxy endpoint**:
-The attachment's `proxy` value — the live app origin whose `/api/rpc` serves the plugin's traffic. The host forwards `/api/rpc/{key}/*` to it with the declared secret as `x-api-key` (server-side only), through the same dispatch seam as composed-plugin routers; readiness probes its rpc ping, because a manifest-200 from the artifact CDN says nothing about whether the API serves.
+The attachment's `proxy` value — the live app origin whose RPC surface serves the plugin's traffic: `/api/rpc`, or `/api/rpc/<K>` when the contract locator targets `#plugins.<K>`. The host forwards `/api/rpc/{key}/*` to `{proxy}{rpcPath}` with the declared secret as `x-api-key` (server-side only), through the same dispatch seam as composed-plugin routers; readiness probes its rpc ping, because a manifest-200 from the artifact CDN says nothing about whether the API serves.
 _Avoid_: contract origin (the CDN serving types — the other locator), reverse proxy (uncharged term)
 
 ## App composition
