@@ -26,6 +26,45 @@ export interface EveryPluginBuildOptions {
   dts?: boolean;
 }
 
+const PORTABLE_ENV_FLAG = "EVERY_PLUGIN_PORTABLE";
+const PORTABLE_SHARED_VERSIONS = {
+  react: "^19.3.0",
+  "react-native": "^0.88.2",
+} as const;
+
+function portableEnabled(): boolean {
+  return process.env[PORTABLE_ENV_FLAG] === "1";
+}
+
+function portableGlobalName(normalizedName: string): string {
+  return normalizedName.replace(/[^a-zA-Z0-9_$]/g, "_");
+}
+
+function buildPortableSharedDependencies(): Record<
+  string,
+  {
+    singleton: boolean;
+    eager: boolean;
+    import: false;
+    requiredVersion: string;
+  }
+> {
+  return {
+    react: {
+      singleton: true,
+      eager: false,
+      import: false,
+      requiredVersion: PORTABLE_SHARED_VERSIONS.react,
+    },
+    "react-native": {
+      singleton: true,
+      eager: false,
+      import: false,
+      requiredVersion: PORTABLE_SHARED_VERSIONS["react-native"],
+    },
+  };
+}
+
 export interface PluginManifestEmitterOptions {
   manifestFileName?: string;
   contractFileName?: string;
@@ -171,27 +210,35 @@ export class EveryPluginBuild implements RspackPluginInstance {
 
   apply(compiler: Compiler) {
     const pluginInfo = getPluginInfo(compiler.options.context || process.cwd());
+    const portable = portableEnabled();
+    const pluginName = process.env.EVERY_PLUGIN_NAME ?? pluginInfo.normalizedName;
 
-    this.configureDefaults(compiler, pluginInfo);
+    this.configureDefaults(compiler, pluginInfo, portable, pluginName);
 
     const sharedDependencies = buildSharedDependencies(pluginInfo);
     new ModuleFederationPlugin({
-      name: pluginInfo.normalizedName,
+      name: pluginName,
       filename: uiEntryFilename({ isBuild: isBuildInvocation() }),
       dts: this.options.dts !== false,
       manifest: {},
-      runtimePlugins: [require.resolve("@module-federation/node/runtimePlugin")],
-      library: { type: "commonjs-module" },
-      exposes: {
-        "./plugin": "./src/index.ts",
-      },
-      shared: sharedDependencies,
+      runtimePlugins: portable ? [] : [require.resolve("@module-federation/node/runtimePlugin")],
+      library: portable
+        ? { type: "self", name: portableGlobalName(pluginName) }
+        : { type: "commonjs-module" },
+      exposes: portable
+        ? { "./widget": "./src/portable/widget.tsx" }
+        : {
+            "./plugin": "./src/index.ts",
+          },
+      shared: portable ? buildPortableSharedDependencies() : sharedDependencies,
       shareStrategy: "version-first",
     }).apply(compiler);
 
-    new BuildReportPlugin("remoteEntry", {
-      shared: sharedVersionRecord(sharedDependencies),
-    }).apply(compiler);
+    if (!portable) {
+      new BuildReportPlugin("remoteEntry", {
+        shared: sharedVersionRecord(sharedDependencies),
+      }).apply(compiler);
+    }
     new ChunkCompletenessPlugin().apply(compiler);
 
     if (this.options.dts === false) {
@@ -204,20 +251,31 @@ export class EveryPluginBuild implements RspackPluginInstance {
     }
   }
 
-  private configureDefaults(compiler: Compiler, pluginInfo: any) {
+  private configureDefaults(
+    compiler: Compiler,
+    pluginInfo: any,
+    portable: boolean = false,
+    pluginName: string = pluginInfo.normalizedName,
+  ) {
     const context = compiler.options.context || process.cwd();
 
     if (!compiler.options.output) {
       compiler.options.output = {};
     }
-    compiler.options.output.uniqueName = pluginInfo.normalizedName;
-    compiler.options.output.publicPath = "auto";
+    compiler.options.output.uniqueName = pluginName;
+    compiler.options.output.publicPath = process.env.EVERY_PLUGIN_PUBLIC_PATH ?? "auto";
     compiler.options.output.path = path.resolve(context, "dist");
     compiler.options.output.clean = !compiler.options.watch;
-    compiler.options.output.library = { type: "commonjs-module" };
+    compiler.options.output.library = portable
+      ? { type: "self", name: portableGlobalName(pluginName) }
+      : { type: "commonjs-module" };
 
     if (!compiler.options.target) {
-      compiler.options.target = "async-node";
+      compiler.options.target = portable ? "web" : "async-node";
+    }
+
+    if (portable) {
+      compiler.options.entry = {};
     }
 
     if (!compiler.options.mode) {
