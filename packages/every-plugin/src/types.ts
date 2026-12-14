@@ -60,28 +60,27 @@ export type AnyPluginConstructor = {
   };
 };
 
+/** A bare-string `remote` loads unpinned; `PinnedRemote` loads only if the entry matches `integrity`. */
+export type PinnedRemote = { readonly url: string; readonly integrity: string };
+
 /**
  * Registry entry that supports both direct module imports and remote URLs
  */
 export type PluginRegistryEntry =
   | {
       module: AnyPluginConstructor;
-      remote?: string;
+      remote?: string | PinnedRemote;
       endpoint?: PluginEndpoint;
       version?: string;
       description?: string;
     }
   | {
-      remote: string;
-      entryIntegrity?: string;
+      remote: string | PinnedRemote;
       endpoint?: PluginEndpoint;
       version?: string;
       description?: string;
     };
 
-/**
- * Extract plugin constructor type from registry entry
- */
 export type ExtractPluginType<E> = E extends { module: infer M } ? M : never;
 
 /**
@@ -195,7 +194,6 @@ export type PluginConfigInput<T> = {
  */
 export type PluginMetadata = {
   readonly remoteUrl: string;
-  readonly entryIntegrity?: string;
   readonly version?: string;
   readonly description?: string;
 };
@@ -219,6 +217,7 @@ export interface SecretsConfig {
 export interface LoadedPlugin<T extends AnyPlugin = AnyPlugin> {
   readonly ctor: new () => T;
   readonly metadata: PluginMetadata;
+  readonly pinned?: PinnedRemote;
 }
 
 /**

@@ -55,7 +55,11 @@ describe("entryIntegrity", () => {
   };
   const runtimeFor = (entryIntegrity: string | undefined, remote = base) =>
     createPluginRuntime({
-      registry: { "test-plugin": { remote, entryIntegrity } },
+      registry: {
+        "test-plugin": {
+          remote: entryIntegrity ? { url: remote, integrity: entryIntegrity } : remote,
+        },
+      },
       secrets: { API_KEY: "test-api-key-value" },
     });
 
@@ -75,10 +79,10 @@ describe("entryIntegrity", () => {
       (e: unknown) => e as Error,
     );
     expect(String(error)).toContain(
-      `mf-manifest.json (remote entry ${base}${entryFile} failed its entryIntegrity pin (IntegrityMismatch))`,
+      `mf-manifest.json (remote entry ${base}${entryFile} failed its integrity pin (IntegrityMismatch))`,
     );
     expect(String(error)).toContain(
-      `remoteEntry.js (remote entry ${base}remoteEntry.js failed its entryIntegrity pin`,
+      `remoteEntry.js (remote entry ${base}remoteEntry.js failed its integrity pin`,
     );
   }, 30000);
 

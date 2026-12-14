@@ -312,7 +312,12 @@ export class PluginRuntime<R = RegisteredPlugins> {
     this.pluginCache.delete(cacheKey);
     this.routerCache.delete(cacheKey);
 
-    const remoteUrl = entry && !("module" in entry) ? entry.remote : undefined;
+    const remoteUrl =
+      entry && !("module" in entry)
+        ? typeof entry.remote === "string"
+          ? entry.remote
+          : entry.remote?.url
+        : undefined;
     if (remoteUrl) {
       const purge = Effect.gen(function* () {
         const pluginService = yield* PluginService;

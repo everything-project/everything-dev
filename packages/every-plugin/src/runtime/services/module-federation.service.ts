@@ -74,14 +74,34 @@ function buildSharedConfig(): Record<
   );
 }
 
-const entryPins = new Map<string, { readonly pin: string; readonly holders: Set<symbol> }>();
-const loadedEntries = new Map<string, string>();
-const verifiedPins = new Map<string, string>();
+type RemoteEntryState = {
+  readonly holders: Set<symbol>;
+  pin?: string;
+  loadedUrl?: string;
+  readonly verified: Map<string, string>;
+};
+
+const remoteStates = new Map<string, RemoteEntryState>();
+
+const stateOf = (name: string): RemoteEntryState => {
+  let state = remoteStates.get(name);
+  if (!state) {
+    state = { holders: new Set(), verified: new Map() };
+    remoteStates.set(name, state);
+  }
+  return state;
+};
+
+const releasePin = (state: RemoteEntryState, holder: symbol) => {
+  state.holders.delete(holder);
+  if (state.holders.size === 0) state.pin = undefined;
+};
 
 const entryIntegrityPlugin = {
   name: "every-plugin:entry-integrity",
   loadEntry: async ({ remoteInfo }: { remoteInfo: { name: string; entry: string } }) => {
-    const expected = entryPins.get(remoteInfo.name)?.pin;
+    const state = stateOf(remoteInfo.name);
+    const expected = state.pin;
     if (expected) {
       const checked = await Effect.runPromise(
         PinnedFetch.use((pinned) =>
@@ -90,15 +110,15 @@ const entryIntegrityPlugin = {
       );
       if (checked._tag === "Failure") {
         throw new Error(
-          `remote entry ${remoteInfo.entry} failed its entryIntegrity pin (${checked.failure._tag})`,
+          `remote entry ${remoteInfo.entry} failed its integrity pin (${checked.failure._tag})`,
           { cause: checked.failure },
         );
       }
-      verifiedPins.set(remoteInfo.entry, expected);
+      state.verified.set(remoteInfo.entry, expected);
     } else {
-      verifiedPins.delete(remoteInfo.entry);
+      state.verified.delete(remoteInfo.entry);
     }
-    loadedEntries.set(remoteInfo.name, remoteInfo.entry);
+    state.loadedUrl = remoteInfo.entry;
     return undefined;
   },
 };
@@ -160,8 +180,7 @@ const resolveRemoteSelfName = (pluginId: string, url: string) =>
 export interface ModuleFederationServiceShape {
   registerRemote: (
     pluginId: string,
-    url: string,
-    entryIntegrity?: string,
+    remote: { url: string; integrity?: string },
   ) => Effect.Effect<void, ModuleFederationError>;
   /**
    * Drop one remote's loaded state so its next load re-fetches fresh bytes —
@@ -192,10 +211,7 @@ export const ModuleFederationServiceDefault = Layer.effect(
     const holder = Symbol("plugin-runtime");
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
-        for (const [name, held] of entryPins) {
-          held.holders.delete(holder);
-          if (held.holders.size === 0) entryPins.delete(name);
-        }
+        for (const state of remoteStates.values()) releasePin(state, holder);
       }),
     );
     const expectedIdentity = expectedSharedIdentity();
@@ -224,24 +240,26 @@ export const ModuleFederationServiceDefault = Layer.effect(
     };
 
     return {
-      registerRemote: (pluginId: string, url: string, entryIntegrity?: string) =>
+      registerRemote: (pluginId: string, remote: { url: string; integrity?: string }) =>
         Effect.gen(function* () {
+          const url = remote.url;
+          const integrity = remote.integrity;
           const remoteName = yield* resolveRemoteSelfName(pluginId, url);
-          const held = entryPins.get(remoteName);
-          if (entryIntegrity) {
-            if (held && held.pin !== entryIntegrity) {
+          const state = remoteStates.get(remoteName);
+          if (integrity) {
+            if (state?.pin && state.pin !== integrity) {
               return yield* Effect.fail(
                 new ModuleFederationError({
                   pluginId,
                   remoteUrl: url,
                   cause: new Error(
-                    `remote "${remoteName}" is pinned differently by a live runtime in this process (${held.pin})`,
+                    `remote "${remoteName}" is pinned differently by a live runtime in this process (${state.pin})`,
                   ),
                 }),
               );
             }
-            const loaded = loadedEntries.get(remoteName);
-            if (loaded && verifiedPins.get(loaded) !== entryIntegrity) {
+            const loaded = state?.loadedUrl;
+            if (loaded && state.verified.get(loaded) !== integrity) {
               return yield* Effect.fail(
                 new ModuleFederationError({
                   pluginId,
@@ -252,11 +270,11 @@ export const ModuleFederationServiceDefault = Layer.effect(
                 }),
               );
             }
-            if (held) held.holders.add(holder);
-            else entryPins.set(remoteName, { pin: entryIntegrity, holders: new Set([holder]) });
-          } else if (held) {
-            held.holders.delete(holder);
-            if (held.holders.size === 0) entryPins.delete(remoteName);
+            const entryState = stateOf(remoteName);
+            entryState.pin = integrity;
+            entryState.holders.add(holder);
+          } else if (state?.pin) {
+            releasePin(state, holder);
           }
           yield* Effect.logDebug(`[MF][${pluginId}] Registering as "${remoteName}"`);
 

@@ -19,7 +19,8 @@ class LoadedFromEntry {}
 function loadWith(remote: string, loadable: (url: string) => boolean) {
   const calls: string[] = [];
   const federation = Layer.succeed(ModuleFederationService, {
-    registerRemote: (_pluginId, url) => Effect.sync(() => void calls.push(`register ${url}`)),
+    registerRemote: (_pluginId, remoteRef) =>
+      Effect.sync(() => void calls.push(`register ${remoteRef.url}`)),
     unregisterRemote: (_pluginId, url) => Effect.sync(() => void calls.push(`unregister ${url}`)),
     loadRemoteConstructor: (pluginId, url) =>
       loadable(url)
