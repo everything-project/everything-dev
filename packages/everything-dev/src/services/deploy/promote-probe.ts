@@ -1,3 +1,6 @@
+import { Duration, Effect, Option } from "effect";
+import { waitFor } from "./wait-for";
+
 export const PROMOTE_PROBE_INTERVAL_MS = 10_000;
 export const PROMOTE_PROBE_FAST_INTERVAL_MS = 2_000;
 export const PROMOTE_PROBE_BUDGET_MS = 8 * 60_000;
@@ -36,7 +39,6 @@ export interface RotationVerdict {
 
 export interface PromoteProbeDeps {
   fetchImpl?: typeof fetch;
-  sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   sample?: typeof sampleRuntimeState;
 }
@@ -219,50 +221,84 @@ export async function waitForPromotion(input: {
   consecutive?: number;
   deps?: PromoteProbeDeps;
 }): Promise<PromotionPollResult> {
-  const budgetMs = input.budgetMs ?? PROMOTE_PROBE_BUDGET_MS;
-  const sleep = input.deps?.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const now = input.deps?.now ?? Date.now;
-  const deadline = now() + budgetMs;
-  let samples = 0;
-  let lastReason = "the promote window expired before any sample was taken";
-  let streak: RuntimeStateSample[] = [];
-  const sample = input.deps?.sample ?? sampleRuntimeState;
-  while (now() < deadline) {
-    const after = await sample(input.baseUrl, input.deps);
-    samples += 1;
-    const verdict = evaluateRotationSample({
-      before: input.before,
-      after,
-      expectedPointerDigest: input.expectedPointerDigest,
-      windowStart: input.windowStart,
-    });
-    if (!verdict.verified) {
-      streak = [];
-      lastReason = verdict.reason;
-    } else {
-      const last = streak[streak.length - 1];
-      const sameProcessStart = last === undefined || isSameProcess(last, after);
-      streak = sameProcessStart ? [...streak, after] : [after];
-      const consecutive =
-        input.consecutive ??
-        (after.bootId !== undefined ? PROMOTE_PROBE_FAST_CONSECUTIVE : PROMOTE_PROBE_CONSECUTIVE);
-      if (streak.length >= consecutive) {
-        return { verified: true, reason: verdict.reason, samples };
-      }
-      lastReason = `${streak.length}/${consecutive} fresh samples (waiting for a stable rotation)`;
-    }
-    const remaining = deadline - now();
-    if (remaining <= 0) break;
-    await sleep(
-      Math.min(
-        input.intervalMs ??
-          (after.bootId !== undefined ? PROMOTE_PROBE_FAST_INTERVAL_MS : PROMOTE_PROBE_INTERVAL_MS),
-        remaining,
+  return Effect.runPromise(waitForPromotionEffect(input));
+}
+
+export const waitForPromotionEffect = (input: {
+  baseUrl: string;
+  expectedPointerDigest: string;
+  before: RuntimeStateSample | undefined;
+  windowStart?: number;
+  budgetMs?: number;
+  intervalMs?: number;
+  consecutive?: number;
+  deps?: PromoteProbeDeps;
+}): Effect.Effect<PromotionPollResult, never> =>
+  Effect.gen(function* () {
+    const sample = input.deps?.sample ?? sampleRuntimeState;
+    let samples = 0;
+    let streak: RuntimeStateSample[] = [];
+    let lastReason = "the promote window expired before any sample was taken";
+    return yield* waitFor({
+      budget: Duration.millis(input.budgetMs ?? PROMOTE_PROBE_BUDGET_MS),
+      sample: Effect.tryPromise({
+        try: () => sample(input.baseUrl, input.deps),
+        catch: (error: unknown) => error,
+      }),
+      decide: (after) => {
+        samples += 1;
+        const verdict = evaluateRotationSample({
+          before: input.before,
+          after,
+          expectedPointerDigest: input.expectedPointerDigest,
+          windowStart: input.windowStart,
+        });
+        if (!verdict.verified) {
+          streak = [];
+          lastReason = verdict.reason;
+          return Option.none();
+        }
+        const last = streak[streak.length - 1];
+        const sameProcessStart = last === undefined || isSameProcess(last, after);
+        streak = sameProcessStart ? [...streak, after] : [after];
+        const consecutive =
+          input.consecutive ??
+          (after.bootId !== undefined ? PROMOTE_PROBE_FAST_CONSECUTIVE : PROMOTE_PROBE_CONSECUTIVE);
+        if (streak.length >= consecutive) {
+          return Option.some({
+            verified: true,
+            reason: verdict.reason,
+            samples,
+          } satisfies PromotionPollResult);
+        }
+        lastReason = `${streak.length}/${consecutive} fresh samples (waiting for a stable rotation)`;
+        return Option.none();
+      },
+      delay: (lastSample) =>
+        Duration.millis(
+          input.intervalMs ??
+            (lastSample?.bootId !== undefined
+              ? PROMOTE_PROBE_FAST_INTERVAL_MS
+              : PROMOTE_PROBE_INTERVAL_MS),
+        ),
+    }).pipe(
+      Effect.catchTag("WaitForAbandoned", (abandoned) =>
+        Effect.succeed({
+          verified: false,
+          reason: abandoned.reason,
+          samples,
+        } satisfies PromotionPollResult),
+      ),
+      Effect.catchTag("WaitForExpired", () =>
+        Effect.succeed({
+          verified: false,
+          reason:
+            samples === 0 ? "the promote window expired before any sample was taken" : lastReason,
+          samples,
+        } satisfies PromotionPollResult),
       ),
     );
-  }
-  return { verified: false, reason: lastReason, samples };
-}
+  });
 
 function absoluteUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/$/, "")}${path}`;
