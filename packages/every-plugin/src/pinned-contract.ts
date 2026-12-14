@@ -1,10 +1,12 @@
 import { Data, Duration, Effect, Schedule } from "effect";
+import { API_PLUGIN_MANIFEST_FILE, ApiPluginManifestSchema } from "./api-plugin-manifest";
 import {
-  API_PLUGIN_MANIFEST_FILE,
-  ApiPluginManifestSchema,
-} from "every-plugin/api-plugin-manifest";
-import type { ResolvedRemoteVersion } from "../deploy/version-manifest";
-import { asDigest, Verifier, type VerifyError } from "../verify/engine";
+  asDigest,
+  type FetchAndCheckError,
+  PinnedFetch,
+  type PinnedVersion,
+  pinnedFileUrl,
+} from "./integrity";
 
 const FETCH_RETRIES = 3;
 const RETRY_BASE_DELAY = Duration.millis(500);
@@ -25,7 +27,7 @@ export interface PinnedContract {
 
 const relativePath = (path: string): string => path.replace(/^\.\//, "");
 
-const isTransient = (error: VerifyError): boolean =>
+const isTransient = (error: FetchAndCheckError): boolean =>
   error._tag === "ProvenanceUnknown" &&
   (error.status === undefined ||
     error.status >= 500 ||
@@ -37,7 +39,7 @@ const retrySchedule = Schedule.exponential(RETRY_BASE_DELAY).pipe(
   Schedule.jittered,
 );
 
-const toPinnedContractError = (path: string, error: VerifyError): PinnedContractError =>
+const toPinnedContractError = (path: string, error: FetchAndCheckError): PinnedContractError =>
   error._tag === "ProvenanceUnknown"
     ? new PinnedContractError({
         reason: "fetch",
@@ -54,11 +56,9 @@ const toPinnedContractError = (path: string, error: VerifyError): PinnedContract
       });
 
 export const loadPinnedContract = Effect.fn("loadPinnedContract")(function* (
-  version: Pick<ResolvedRemoteVersion, "base" | "dir" | "files">,
-): Effect.fn.Return<PinnedContract, PinnedContractError, Verifier> {
-  const verifier = yield* Verifier;
-  const root = version.base.replace(/\/$/, "");
-  const dirBase = version.dir ? `${root}/${version.dir}` : root;
+  version: PinnedVersion,
+): Effect.fn.Return<PinnedContract, PinnedContractError, PinnedFetch> {
+  const pinnedFetch = yield* PinnedFetch;
 
   const readPinned = Effect.fn("loadPinnedContract.readPinned")(function* (path: string) {
     const integrity = version.files?.[path];
@@ -69,10 +69,12 @@ export const loadPinnedContract = Effect.fn("loadPinnedContract")(function* (
         message: `The version manifest pins no file at ${path}`,
       });
     }
-    const bytes = yield* verifier.fetchVerified(`${dirBase}/${path}`, asDigest(integrity)).pipe(
-      Effect.retry({ schedule: retrySchedule, while: isTransient }),
-      Effect.mapError((error) => toPinnedContractError(path, error)),
-    );
+    const bytes = yield* pinnedFetch
+      .fetchVerified(pinnedFileUrl(version, path), asDigest(integrity))
+      .pipe(
+        Effect.retry({ schedule: retrySchedule, while: isTransient }),
+        Effect.mapError((error) => toPinnedContractError(path, error)),
+      );
     return new TextDecoder().decode(bytes);
   });
 
