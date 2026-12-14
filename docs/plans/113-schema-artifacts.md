@@ -1,6 +1,6 @@
 # 113 — Schema artifacts: publishing, composing and pinning data types
 
-Written 2026-12-14 against `9b05bfc7`. **TODO**: #1440's types-registry decision is
+Written 2026-12-14 against `9b05bfc7`. **TODO** — unblocked: #1440's types-registry decision is
 [recorded](https://github.com/everything-project/everything-dev/issues/1440#issuecomment-7709281854),
 D1–D4 below, settling what [ADR 0072](../adr/0072-building-blocks-three-packages.md) held open. This is the framework half of
 **candidate (b), types as first-class registry documents**, which
@@ -68,10 +68,10 @@ mapping and [ADR 0072](../adr/0072-building-blocks-three-packages.md) §5's form
   over immutable records: `types/<account>/<gateway>/<name>/<major>.<minor>.json`
   and a `<major>.json` tag naming the latest minor and its digest.
 - **D4 — adoption signal for search.** Counted from published configs, with no new
-  wire surface. "Which compositions declare type T" is
+  wire surface (slower). "Which compositions declare type T" is
   [#1501](https://github.com/everything-project/everything-dev/issues/1501)'s query
   asked of types and shares its route; if #1501 later adds a capabilities field to
-  `index/`, types join that amendment. Ranking by adoption is this plan's, since
+  `index/`, types join that amendment. Ranking by adoption is this plan's choice, since
   #1501 leaves ranking out.
 
 ## Legs
