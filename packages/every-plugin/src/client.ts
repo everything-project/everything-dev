@@ -21,6 +21,8 @@ export function createRpcClient<T extends RouterContract = RouterContract>(
   return createORPCClient(new RPCLink({ origin: hostUrl, url: path })) as ContractRouterClient<T>;
 }
 
+export type CallOnlyTarget = { readonly origin: string; readonly key: string };
+
 export class CallOnlyError extends Data.TaggedError("CallOnlyError")<{
   readonly reason: "unreachable" | "timeout" | "http" | "decode";
   readonly origin: string;
@@ -40,28 +42,25 @@ const passesThrough = (error: unknown) =>
 
 const toCallOnlyError = (
   error: unknown,
-  target: { readonly origin: string; readonly key: string },
+  target: CallOnlyTarget,
   procedure: string,
 ): CallOnlyError => {
-  const at = { ...target, procedure, cause: error };
+  const failure = { ...target, procedure, cause: error };
   if (error instanceof MalformedResponseError) {
     const status = error.response.status;
-    return new CallOnlyError({ ...at, reason: status < 400 ? "decode" : "http", status });
+    return new CallOnlyError({ ...failure, reason: status < 400 ? "decode" : "http", status });
   }
   if (error instanceof SyntaxError) {
-    return new CallOnlyError({ ...at, reason: "decode" });
+    return new CallOnlyError({ ...failure, reason: "decode" });
   }
   if (error instanceof Error && error.name === "TimeoutError") {
-    return new CallOnlyError({ ...at, reason: "timeout" });
+    return new CallOnlyError({ ...failure, reason: "timeout" });
   }
-  return new CallOnlyError({ ...at, reason: "unreachable" });
+  return new CallOnlyError({ ...failure, reason: "unreachable" });
 };
 
 export const callOnlyInterceptor =
-  (target: {
-    readonly origin: string;
-    readonly key: string;
-  }): StandardLinkInterceptor<Record<never, never>> =>
+  (target: CallOnlyTarget): StandardLinkInterceptor<Record<never, never>> =>
   async (context) => {
     try {
       return await context.next();
