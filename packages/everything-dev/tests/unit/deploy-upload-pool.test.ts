@@ -102,7 +102,6 @@ const baseInput = {
   privateKey: "ed25519:0000000000000000000000000000000000000000000000000000000000000000",
 };
 
-/** Deferred per workspace key — a test resolves uploads in a chosen order. */
 const gated = new Map<string, Array<(outcome: unknown) => void>>();
 const released = new Map<string, unknown>();
 const inFlightCounts: Array<number> = [];
@@ -182,8 +181,6 @@ describe("the upload pool", () => {
     checkPublishKeyHealthMock.mockResolvedValue({ ok: true });
     submitRegistryWriteMock.mockImplementation(
       async (tx: { args: Record<string, string | null> }) => {
-        // the read-back must serve what the train published, or the confirm leg
-        // never verifies — serve the runtimeConfig entry off the submit args
         const payloadKey = Object.keys(tx.args ?? {}).find((key) =>
           key.endsWith("/bos.config.json"),
         );
@@ -223,8 +220,6 @@ describe("the upload pool", () => {
 
   it("assembles uploads in target order even when they complete out of order", async () => {
     stubBuilt(["host", "ui", "api"]);
-    // api completes immediately, ui after 5ms, host after 20ms — the payload
-    // must still read host, ui, api
     outcomes.set("api", async () => okOutcome("api"));
     outcomes.set("ui", async () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -251,7 +246,6 @@ describe("the upload pool", () => {
   it("bounds in-flight uploads to the slot capacity", async () => {
     process.env.BOS_UPLOAD_CONCURRENCY = "2";
     stubBuilt(["host", "ui", "api"]);
-    // nothing releases until the train is already waiting in the drain
     setTimeout(() => {
       releaseUpload("host", okOutcome("host"));
       releaseUpload("ui", okOutcome("ui"));
@@ -267,8 +261,6 @@ describe("the upload pool", () => {
 
   it("throws the first failure in target order, not the first failure in time", async () => {
     stubBuilt(["host", "ui", "api"]);
-    // gamma-analog: api fails immediately; host fails too, but after api —
-    // target order still names host first
     outcomes.set("api", async () => ({ kind: "error", message: "boom-api" }));
     outcomes.set("ui", async () => okOutcome("ui"));
     outcomes.set("host", async () => {
