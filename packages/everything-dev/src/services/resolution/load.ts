@@ -478,10 +478,15 @@ export async function resolveContractOrigin(
     });
   }
   const contractUrl = production.replace(/\/$/, "");
-  return targetPath.startsWith("plugins.")
-    ? { contractUrl, targetKey: targetPath.slice("plugins.".length) }
-    : { contractUrl };
+  const targetKey = pluginKeyOf(targetPath);
+  return targetKey === undefined ? { contractUrl } : { contractUrl, targetKey };
 }
+
+const pluginKeyOf = (targetPath: string): string | undefined => {
+  if (!targetPath.startsWith("plugins.")) return undefined;
+  const key = targetPath.slice("plugins.".length);
+  return key.length > 0 ? key : undefined;
+};
 
 function asComposableEntry(value: unknown): BosPluginRef {
   if (value === undefined) {

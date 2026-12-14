@@ -107,3 +107,14 @@ Module Federation stays; no upstream work is required.
   verification + index families → `everything-dev`; validation at write → the
   using plugin's runtime) maps onto the split but is **not settled** — do not
   build until the pattern is chosen (#1440's open decision).
+
+## Amendment (2026-12-14): the pinned-contract loader lands in `every-plugin`
+
+#1505 recorded the pinned-contract loader's destination as `every-remote` at
+plan 110 L1. Landing the typed client (#1498) reversed that: the loader feeds
+the client, and the client is plugin semantics, so `loadPinnedContract` lives
+in `every-plugin/integrity` beside `fetchAndCheck` and `PinnedFetch` (PR
+#1538, consolidated into the one module in review). Only the fetch-and-SRI
+check rides `version-manifest` to `every-remote` at L1. everything-dev's
+`Verifier` keeps the engine and delegates the check to it, so the ADR 0046
+single-implementation rule holds.

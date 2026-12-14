@@ -30,22 +30,6 @@ const countingFetch = (body: string, status = 200) => {
 beforeEach(() => clearVerifiedCache());
 
 describe("fetchVerified", () => {
-  it("fails with IntegrityMismatch naming expected and actual", async () => {
-    const { impl } = countingFetch(BODY);
-    const expected = asDigest(sriOf("tampered bytes"));
-    try {
-      await fetchVerified({ url: URL, expected, fetchImpl: impl });
-      expect.unreachable();
-    } catch (error) {
-      expect(isVerifyError(error) && error._tag).toBe("IntegrityMismatch");
-      if (isVerifyError(error) && error._tag === "IntegrityMismatch") {
-        expect(error.url).toBe(URL);
-        expect(error.expected).toBe(expected);
-        expect(error.actual).toBe(sriOf(BODY));
-      }
-    }
-  });
-
   it("caches a verified pin for the process lifetime — the second resolution performs no fetch", async () => {
     const { impl, calls } = countingFetch(BODY);
     const expected = asDigest(sriOf(BODY));

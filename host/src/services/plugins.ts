@@ -102,8 +102,8 @@ export interface HostPluginEntry {
   /** non-fatal config warnings (plugin-declared, or the default missing-secret policy) */
   warnings: PluginWarningInfo[];
   /** call-only attachment (`proxy` + `contract`) — the routes layer forwards
-   * `/api/rpc/{key}/*` to this target; composed plugins leave it unset. The
-   * credential is redacted — unredact at the header-set site. */
+   * `/api/rpc/{key}/*` to `{target}{rpcPath}`; composed plugins leave it unset.
+   * The credential is redacted — unredact at the header-set site. */
   proxy?: RpcPluginProxy;
   /** The exact usePlugin args this instance loaded with — the dev adopt's
    * reload re-uses them so the eviction's cache key and the fresh
