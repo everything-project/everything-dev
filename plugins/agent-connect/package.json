@@ -20,6 +20,7 @@
     "@electric-sql/pglite": "catalog:",
     "@near-intents-agent-api/sdk": "catalog:",
     "@orpc/contract": "catalog:",
+    "@orpc/experimental-effect": "catalog:",
     "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
     "drizzle-orm": "catalog:",

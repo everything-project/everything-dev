@@ -1,11 +1,11 @@
 import { count, eq } from "drizzle-orm";
 import { Effect, Exit, type Layer } from "effect";
 import { describe, expect, it } from "vitest";
-import { DatabaseLive, DatabaseTag } from "../../../../plugins/votes/src/db/layer";
+import { DatabaseTag, database } from "../../../../plugins/votes/src/db/database";
 import { upvotes } from "../../../../plugins/votes/src/db/schema";
 
-const layer = DatabaseLive({
-  pluginId: "votes",
+const layer = database.live({
+  id: "votes",
   secrets: { VOTES_DATABASE_URL: "pglite::memory:" },
 }) as Layer.Layer<DatabaseTag, never, never>;
 
@@ -24,7 +24,7 @@ const countFor = (entityId: string) =>
 
 const probe = (entityId: string) => countFor(entityId).pipe(Effect.provide(layer));
 
-describe("votes DatabaseLive on pglite::memory: — the reload's fresh instance", () => {
+describe("votes database declaration on pglite::memory: — the reload's fresh instance", () => {
   it("migrations apply and the count query serves on a fresh instance", async () => {
     const exit = await Effect.runPromiseExit(probe("e1"));
     if (Exit.isFailure(exit)) throw new Error(`probe failed: ${String(exit.cause)}`);
