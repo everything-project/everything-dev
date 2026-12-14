@@ -7,7 +7,7 @@ import {
   type HydrationBrowser,
   type HydrationPage,
   matchHydrationFailureSignatures,
-  runHydrationLeg,
+  runHydrationCheck,
 } from "../../src/services/deploy/smoke-hydration";
 
 const ok = (stdout = "", stderr = ""): DockerResult => ({ status: 0, stdout, stderr });
@@ -319,12 +319,12 @@ describe("matchHydrationFailureSignatures", () => {
   });
 });
 
-describe("runHydrationLeg", () => {
+describe("runHydrationCheck", () => {
   const document = documentWithCompose();
 
   it("passes one clean plugin page load", async () => {
     vi.stubGlobal("window", cleanWindow());
-    const result = await runHydrationLeg({
+    const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       browser: fakeBrowser(),
@@ -336,7 +336,7 @@ describe("runHydrationLeg", () => {
 
   it("fails on a compose/facade console error", async () => {
     vi.stubGlobal("window", cleanWindow());
-    const result = await runHydrationLeg({
+    const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       browser: fakeBrowser({
@@ -356,7 +356,7 @@ describe("runHydrationLeg", () => {
     const windowStub = cleanWindow();
     windowStub.__CLIENT_PROGRESS__ = ["degraded compose: votes dropped — client-render"];
     vi.stubGlobal("window", windowStub);
-    const result = await runHydrationLeg({
+    const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       browser: fakeBrowser(),
@@ -372,7 +372,7 @@ describe("runHydrationLeg", () => {
       __EVERYTHING_DEV_HYDRATE_PROMISE__: rejection,
       __CLIENT_PROGRESS__: [],
     });
-    const result = await runHydrationLeg({
+    const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       browser: fakeBrowser(),
@@ -390,7 +390,7 @@ describe("runHydrationLeg", () => {
       tick += 5_000;
       return base + tick;
     });
-    const result = await runHydrationLeg({
+    const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       browser: fakeBrowser(),
@@ -401,7 +401,7 @@ describe("runHydrationLeg", () => {
   });
 
   it("skips green when the deploy composes no plugin ui — no browser is opened", async () => {
-    const result = await runHydrationLeg({
+    const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document: "<html><body></body></html>",
       browser: unavailableBrowser("should never be opened"),
@@ -414,14 +414,14 @@ describe("runHydrationLeg", () => {
     const browser = unavailableBrowser(
       "the playwright chromium browser is not available — run `pnpm exec playwright install chromium`",
     );
-    const lenient = await runHydrationLeg({
+    const lenient = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       browser,
     });
     expect(lenient.status).toBe("skipped");
     expect(lenient.detail).toContain("chromium");
-    const strict = await runHydrationLeg({
+    const strict = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       requireSmoke: true,

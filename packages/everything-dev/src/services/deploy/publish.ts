@@ -31,7 +31,7 @@ import {
 } from "../lockfile/schema";
 import type { Manifest } from "../platform/manifest";
 import { ManifestTagSchema } from "../platform/manifest-schema";
-import { type ConfirmLeg, confirmPublish, describeConfirmTimeout } from "../registry/confirm";
+import { type ConfirmEntry, confirmPublish, describeConfirmTimeout } from "../registry/confirm";
 import { DeployRecordSchema } from "../registry/deploy-record";
 import { pointerDigest, remoteDigests } from "../registry/digest";
 import { fetchBosConfigFromFastKv } from "../registry/fastkv";
@@ -49,13 +49,13 @@ import {
 } from "../resolution/merge";
 import { bootSnapshotOf, writeBootSnapshot } from "../snapshot/schema";
 import {
+  BuildService,
   type BuildTargetsDeps,
   type BuildTargetsInput,
   type BuildTargetsResult,
-  BuildTrainService,
   buildWorkspaceTargets,
   resolveWorkspaceTarget,
-} from "../workspace/build-train";
+} from "../workspace/build";
 import { classifyPublishedDiff, type PublishedDiff } from "./changed-slots";
 import {
   resolveReleaseManifestForDeploy,
@@ -63,11 +63,11 @@ import {
   stampRemotesFromRelease,
 } from "./composition";
 import {
-  type ContentLegDeps,
-  realContentLegDeps,
-  runContentSourcesLeg,
+  type ContentDeps,
+  realContentDeps,
+  runContentSources,
   wireContentSources,
-} from "./content-leg";
+} from "./content";
 import { BundleStorage, PreflightService, RegistryStore, type RegistryStoreShape } from "./deps";
 import {
   digestsFromPublishedConfig,
@@ -77,9 +77,9 @@ import {
 } from "./diff";
 import {
   PublishError,
-  type PublishTrainFailureResult,
-  type PublishTrainOk,
-  type TrainReason,
+  type PublishFailureResult,
+  type PublishOk,
+  type PublishReason,
 } from "./errors";
 import { formatNearError } from "./format";
 import { readFrameworkVersion } from "./image";
@@ -95,14 +95,14 @@ import {
   platformTruthViolations,
 } from "./platform-manifest";
 import { type PreflightDeps, type PublishPreflightPlan, preflightPublish } from "./preflight";
-import { type DeployTrainRender, DeployTrainRenderService } from "./render";
+import { type DeployRender, DeployRenderService } from "./render";
 import { verifyRollbackSnapshot } from "./rollback";
 import {
-  type StorageLegDeps,
+  type StorageDeps,
   sourceLegDirs,
   uploadWorkspaceBundle,
   type WorkspaceBundleUpload,
-} from "./upload-leg";
+} from "./upload";
 
 /** Best-effort repo HEAD for the version manifest (`gitSha`): non-git
  * contexts (child bundles built outside a repo) omit the field silently —
@@ -136,7 +136,7 @@ export async function isConfigAlreadyPublished(opts: {
   }
 }
 
-/** Per-workspace upload facts the renderer needs (#431) — the leg reports,
+/** Per-workspace upload facts the renderer needs (#431) — the step reports,
  * the renderer shows. */
 export interface UploadUnitDetail {
   base: string;
@@ -146,17 +146,17 @@ export interface UploadUnitDetail {
   notes: string[];
 }
 
-interface TrainDeps {
-  storage: StorageLegDeps;
+interface PublishDeps {
+  storage: StorageDeps;
   registry: RegistryStoreShape;
   signer: SignerServiceShape;
   /** the preflight's outbound probe seam (issue #783) — real in production,
-   * faked in tests so train suites stay hermetic */
+   * faked in tests so publish suites stay hermetic */
   preflight: PreflightDeps;
-  content?: ContentLegDeps;
-  /** presentation seam (#431) — sections render; the train never prints */
-  render?: DeployTrainRender;
-  buildTrain: {
+  content?: ContentDeps;
+  /** presentation seam (#431) — sections render; the publish pipeline never prints */
+  render?: DeployRender;
+  buildService: {
     buildTargets: (
       input: BuildTargetsInput,
       deps?: BuildTargetsDeps,
@@ -164,7 +164,7 @@ interface TrainDeps {
   };
 }
 
-export interface DeployTrainInput {
+export interface PublishInput {
   bosConfig: BosConfig;
   runtimeConfig: RuntimeConfig | null;
   configDir: string;
@@ -193,17 +193,17 @@ export interface DeployTrainInput {
 }
 
 /**
- * The deploy-train publish core (ADR 0020, as amended): preflight
+ * The publish pipeline core (ADR 0020, as amended): preflight
  * (storage/CDN creds + signing) fails fast before the build, then build →
  * upload → version-manifest pin → config write-back → FastKV publish +
  * read-back. Scoped to one plugin via `packages`, a single-plugin redeploy
- * ships real bytes to the storage origin — same as the full train, nothing
+ * ships real bytes to the storage origin — same as the full pipeline, nothing
  * image-native left.
  *
  * Terminal failures throw `PublishError` (the typed channel, ticket
  * #422); callers behind the service map it to wire shapes mechanically.
  */
-async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promise<PublishTrainOk> {
+async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promise<PublishOk> {
   const preflight = await preflightPublish(input, deps.preflight);
   if (preflight.kind === "error") {
     throw new PublishError({
@@ -220,8 +220,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   let built: string[] | undefined;
   let skipped: string[] | undefined;
   let deployResults: WorkspaceDeployResult[] | undefined;
-  // Every terminal throw reads progress from these locals — sites name only what the leg knows.
-  const fail = (reason: TrainReason, txHash?: string): PublishError =>
+  // Every terminal throw reads progress from these locals — sites name only what the step knows.
+  const fail = (reason: PublishReason, txHash?: string): PublishError =>
     new PublishError({
       reason,
       registryUrl,
@@ -265,7 +265,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   // demands it (publish.verification.publicKey), every pinned manifest is
   // signed by the runtime's existing publish identity — the custody wallet's
   // TEE-held key or the explicit publish key the registry write uses. The
-  // signing key must equal the configured record; a mismatch fails the train
+  // signing key must equal the configured record; a mismatch fails the publish pipeline
   // before anything uploads (rotation is a config publish, never a silent
   // key swap).
   const verificationPublicKey = (() => {
@@ -319,9 +319,9 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   const authoredPath = findConfigPath(configDir);
   const tsForm = authoredPath !== null && isAppDescriptorPath(authoredPath);
   // Resolved before the build phase: pipelined uploads (#430) start the moment
-  // a workspace build completes and the folder-form plugin-ui leg reads the
+  // a workspace build completes and the folder-form plugin-ui step reads the
   // authored config — the binding must be live by then, never first
-  // initialized after the train. The post-build refresh reassigns
+  // initialized after the publish pipeline. The post-build refresh reassigns
   // publishRawConfig for the publish payload.
   const openedRaw = await openResolution({ cwd: configDir });
   if (!openedRaw?.rawConfig) {
@@ -463,8 +463,8 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
 
   // Uploads are independent bundle keys (#430): bounded concurrency, and —
   // when building — each workspace's upload pipelines as its build completes
-  // instead of waiting for the whole train. The merged config assembles in
-  // target order (byte-identical to the serial train); the first failure in
+  // instead of waiting for the whole pipeline. The merged config assembles in
+  // target order (byte-identical to the serial pipeline); the first failure in
   // that order is the one thrown.
   const uploadConcurrency = Math.max(1, Number(process.env.BOS_UPLOAD_CONCURRENCY) || 4);
   interface UploadUnitResult {
@@ -503,7 +503,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
       runtimeConfig: runtimeConfig ?? undefined,
     });
 
-    const result = await deps.buildTrain.buildTargets(
+    const result = await deps.buildService.buildTargets(
       {
         configDir,
         bosConfig,
@@ -577,7 +577,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   if (input.exactPayload !== true) {
     const contentNotes: string[] = [];
     try {
-      const wirings = await runContentSourcesLeg({
+      const wirings = await runContentSources({
         configDir,
         rawConfig: publishRawConfig,
         account,
@@ -588,7 +588,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
         localWorkspaceOf: (key) =>
           resolveWorkspaceTarget(key, bosConfig, runtimeConfig, configDir)?.path ?? null,
         notes: contentNotes,
-        deps: deps.content ?? realContentLegDeps,
+        deps: deps.content ?? realContentDeps,
       });
       for (const note of contentNotes) {
         console.log(colors.dim(`  ${note}`));
@@ -597,7 +597,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
     } catch (error) {
       throw fail({
         _tag: "content",
-        error: `repository-content leg failed: ${error instanceof Error ? error.message : String(error)}`,
+        error: `repository-content step failed: ${error instanceof Error ? error.message : String(error)}`,
       });
     }
   }
@@ -832,10 +832,10 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   const publishPointerDigest = pointerDigest(publishPayload as never);
   const publishRemoteDigests = remoteDigests(publishPayload as never);
   // The published-config diff (#826 follow-up): what changed vs the live
-  // config decides the Railway leg's ui-only skip — SnapshotWatch adopts the
+  // config decides the Railway step's ui-only skip — SnapshotWatch adopts the
   // ui surfaces without a restart, so a restart would break the soft-refresh
   // story it exists to serve. A failed read (first publish, registry
-  // offline) leaves the diff undefined and the legs read cold.
+  // offline) leaves the diff undefined and the steps read cold.
   let diff: PublishedDiff | undefined;
   try {
     const liveConfig = await deps.registry.fetchConfig<BosConfigInput>(
@@ -860,7 +860,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
     publishedAt,
     configDigest: publishPointerDigest,
   });
-  // The composition lockfile producer leg (ADR 0042): the train
+  // The composition lockfile producer step (ADR 0042): the publish pipeline
   // freezes the exact composition it is about to publish, and the per-deploy
   // audit record names the lockfile digest — a deployment record then
   // answers "what exact composition was live". Non-fatal: the lockfile is
@@ -880,18 +880,18 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   } catch (error) {
     console.log(
       colors.dim(
-        `  lockfile leg skipped: ${error instanceof Error ? error.message : String(error)}`,
+        `  lockfile step skipped: ${error instanceof Error ? error.message : String(error)}`,
       ),
     );
   }
   const manifestKey = deployAuditKeyOf(account, gateway, publishedAt);
   // ADR 0034 + #573: the platform release manifest rides the same atomic
   // write as the config. The truth gate (shared-singleton cross-check) runs
-  // on every production build deploy — but only the **release leg** writes
+  // on every production build deploy — but only the **release step** writes
   // keys: the immutable `versions/<version>.json` record plus the
   // `manifest.json` thin-tag flip. Non-release deploys write no manifest
   // keys at all. The preflight npm gate guarantees npm is published before
-  // the build (npmOwed is impossible in-train until #575 moves the npm leg
+  // the build (npmOwed is impossible in-pipeline until #575 moves the npm step
   // in), so the release classifier is the tag alone — and its read MUST
   // succeed: an unknown state must never silently classify a release as
   // non-release (the skip path is deleted, #573). Satellites keep
@@ -921,10 +921,10 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
         : { state: "absent" },
       localFrameworkVersion: readFrameworkVersion(configDir),
     });
-    const releaseLeg = owed.release;
+    const isRelease = owed.release;
     phase(
       "Release",
-      releaseLeg
+      isRelease
         ? `the platform release manifest moves ${
             owed.detail.pointerFrameworkVersion ?? "unset"
           } → ${owed.detail.localFrameworkVersion}`
@@ -956,7 +956,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
             violations.map((line) => `    ${line}`).join("\n"),
         });
       }
-      if (!releaseLeg) {
+      if (!isRelease) {
         // The published sharedDeps come from the live version record the tag
         // names — a non-release deploy compares against the bytes children
         // actually resolve.
@@ -993,7 +993,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
           });
         }
       }
-      if (releaseLeg) {
+      if (isRelease) {
         const frameworkVersion = composed.manifest.frameworkVersion;
         const recordKey = getVersionKey(account, gateway, frameworkVersion);
         let existingRecord: unknown;
@@ -1007,7 +1007,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
         } catch (error) {
           throw fail({
             _tag: "platform-manifest",
-            error: `the release leg could not verify the version record's immutability (${recordKey}): ${error instanceof Error ? error.message : String(error)}`,
+            error: `the release step could not verify the version record's immutability (${recordKey}): ${error instanceof Error ? error.message : String(error)}`,
           });
         }
         if (existingRecord !== null) {
@@ -1103,12 +1103,12 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
     }
   };
 
-  // The staging leg (ADR 0043): the control plane writes the approved
+  // The staging step (ADR 0043): the control plane writes the approved
   // snapshot for the composition it just confirmed live, so restarts of
   // this runtime boot from the staged state instead of resolving. Stamped
-  // with the release thin tag (when the release leg ran) and the lockfile
+  // with the release thin tag (when the release step ran) and the lockfile
   // digest (the deployment record's identity). Non-fatal, like every
-  // provenance leg — and AWAITED: a floating write settles after the caller
+  // provenance step — and AWAITED: a floating write settles after the caller
   // (a test's teardown, a process exit) has removed the target dir, and the
   // escaped rejection kills the run.
   const stageBootSnapshot = async () => {
@@ -1216,7 +1216,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
 
     running("waiting for publish confirmation (registry read-back)");
     try {
-      const confirmLegs: ConfirmLeg[] = [
+      const confirmLegs: ConfirmEntry[] = [
         {
           kind: "runtimeConfig",
           key: {
@@ -1225,10 +1225,10 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
           },
           expected: publishPayload,
         },
-        // The release legs' writes verify like any other — the thin tag and
+        // The release steps' writes verify like any other — the thin tag and
         // the immutable version record read back byte-equal through the
         // pointer transports before the publish counts (the Nov-03 smoke
-        // caught these reads resolving a double-prefixed key; a leg that
+        // caught these reads resolving a double-prefixed key; a step that
         // never verified is how a broken read hides).
         ...(platformManifest
           ? [
@@ -1265,7 +1265,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
           legs: confirmLegs,
           ...(txHash ? { txHash } : {}),
           // The status probe queries the transaction by (hash, sender) — a
-          // query only this train can answer for its own direct-key
+          // query only this pipeline can answer for its own direct-key
           // broadcast. Relay (wallet) and custody submissions move someone
           // else's signed transaction, so the probe would chase the wrong
           // sender and must not gate the wait.
@@ -1321,7 +1321,7 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
       skipped,
       deployResults,
       publishConfig: publishPayload,
-      releaseLeg: platformManifest !== null,
+      isRelease: platformManifest !== null,
       ...(platformManifest ? { frameworkVersion: platformManifest.manifest.frameworkVersion } : {}),
       ...(diff ? { diff } : {}),
     };
@@ -1331,10 +1331,10 @@ async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promis
   }
 }
 
-/** The publish train as a plain promise for plain-async consumers (the
- * rollback flow, the post-publish legs) — the typed channel maps to the
+/** The publish pipeline as a plain promise for plain-async consumers (the
+ * rollback flow, the post-publish steps) — the typed channel maps to the
  * string-error result at the bridge, never inside the pipeline. */
-export type PublishBridge = (input: DeployTrainInput) => Promise<PublishToFastKvResult>;
+export type PublishBridge = (input: PublishInput) => Promise<PublishOutcome>;
 
 export const toPublishBridge =
   (publish: PublishService["Service"]): PublishBridge =>
@@ -1345,12 +1345,12 @@ export const toPublishBridge =
         .pipe(Effect.catchTag("PublishError", (error) => Effect.succeed(error.toResult()))),
     );
 
-const defaultBuildTrain = {
+const defaultBuildService = {
   buildTargets: (input: BuildTargetsInput, deps?: BuildTargetsDeps) =>
     buildWorkspaceTargets(input, deps),
 };
 
-export type PublishToFastKvResult = PublishTrainOk | PublishTrainFailureResult;
+export type PublishOutcome = PublishOk | PublishFailureResult;
 
 /**
  * The publish stage as a Context.Service (ticket #422, plan 112 L1):
@@ -1360,7 +1360,7 @@ export type PublishToFastKvResult = PublishTrainOk | PublishTrainFailureResult;
 export class PublishService extends Context.Service<
   PublishService,
   {
-    publish: (input: DeployTrainInput) => Effect.Effect<PublishTrainOk, PublishError>;
+    publish: (input: PublishInput) => Effect.Effect<PublishOk, PublishError>;
   }
 >()("everything-dev/deploy/publish") {
   static readonly Live = Layer.effect(
@@ -1370,18 +1370,18 @@ export class PublishService extends Context.Service<
       const registry = yield* RegistryStore;
       const signer = yield* SignerService;
       const preflight = yield* PreflightService;
-      const buildTrainOption = yield* Effect.serviceOption(BuildTrainService);
-      const renderOption = yield* Effect.serviceOption(DeployTrainRenderService);
+      const buildServiceOption = yield* Effect.serviceOption(BuildService);
+      const renderOption = yield* Effect.serviceOption(DeployRenderService);
       return PublishService.of({
-        publish: (input: DeployTrainInput) =>
+        publish: (input: PublishInput) =>
           Effect.tryPromise({
             try: () =>
-              runPublishTrain(input, {
+              runPublishPipeline(input, {
                 storage,
                 registry,
                 signer,
                 preflight,
-                buildTrain: Option.getOrUndefined(buildTrainOption) ?? defaultBuildTrain,
+                buildService: Option.getOrUndefined(buildServiceOption) ?? defaultBuildService,
                 render: Option.getOrUndefined(renderOption),
               }),
             catch: (error) =>

@@ -1,6 +1,6 @@
 import { phase } from "../../services/deploy/output";
 import type {
-  DeployTrainRender,
+  DeployRender,
   PublishSectionRender,
   UploadOutcomeRender,
 } from "../../services/deploy/render";
@@ -32,13 +32,13 @@ import { formatDuration } from "../../utils/timing";
 const NAME_COLUMN = 28;
 
 /**
- * The deploy train's sectioned renderer (#431): Build / Upload / Publish /
+ * The deploy pipeline's sectioned renderer (#431): Build / Upload / Publish /
  * Image+Railway, one consistent name-padded column, deterministic order (the
  * train reports outcomes in target order — parallel units never interleave).
  * Default view: one line per workspace upload; detail lines only under
  * --verbose.
  */
-export const cliDeployTrainRender: DeployTrainRender = {
+export const cliDeployRender: DeployRender = {
   cdnBanner: (storageOrigin) => {
     phase("Upload", `workspace dists → ${storageOrigin}`);
   },

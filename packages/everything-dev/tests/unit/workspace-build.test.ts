@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   type BuildTargetsDeps,
+  buildEnv,
   buildWorkspaceTargets,
-  trainBuildEnv,
   type WorkspaceBuildOutcome,
   type WorkspaceBuildRender,
   type WorkspaceStalenessRow,
-} from "../../src/services/workspace/build-train";
+} from "../../src/services/workspace/build";
 import type { BosConfig } from "../../src/types";
 
 const consoleSpy = vi.spyOn(console, "log").mockImplementation(() => {});
@@ -391,7 +391,7 @@ function makeRealTargetRoot(): string {
   return root;
 }
 
-describe("trainBuildEnv (#940)", () => {
+describe("buildEnv (#940)", () => {
   const ambient = {
     BOS_UI_SSR_BUILD: "1",
     BOS_DEV_SSR_INTENT: "1",
@@ -401,7 +401,7 @@ describe("trainBuildEnv (#940)", () => {
   };
 
   it("a dev-shape train build strips the session intent wires and DEPLOY, keeps the dev-server escape hatch", () => {
-    const env = trainBuildEnv({ configDir, deploy: false }, ambient);
+    const env = buildEnv({ configDir, deploy: false }, ambient);
     expect(env.NODE_ENV).toBe("development");
     expect(env.BOS_UI_SSR_BUILD).toBeUndefined();
     expect(env.BOS_DEV_SSR_INTENT).toBeUndefined();
@@ -420,7 +420,7 @@ describe("trainBuildEnv (#940)", () => {
       `${JSON.stringify({ name: "everything-dev", version: "2.0.0-rc.18" })}\n`,
     );
 
-    const env = trainBuildEnv({ configDir: root, deploy: true }, ambient);
+    const env = buildEnv({ configDir: root, deploy: true }, ambient);
     expect(env.NODE_ENV).toBe("production");
     expect(env.DEPLOY).toBe("true");
     expect(env.BOS_UI_SSR_BUILD).toBeUndefined();
@@ -429,21 +429,21 @@ describe("trainBuildEnv (#940)", () => {
   });
 
   it("deploy without an installed framework version carries no MF_BUILD_VERSION", () => {
-    const env = trainBuildEnv({ configDir, deploy: true }, { PATH: "/bin" });
+    const env = buildEnv({ configDir, deploy: true }, { PATH: "/bin" });
     expect(env.MF_BUILD_VERSION).toBeUndefined();
   });
 });
 
-describe("BuildTrainService", () => {
+describe("BuildService", () => {
   it("Live resolves the composition-provided render through the context", async () => {
     const rendered: string[] = [];
-    const { BuildTrainService, WorkspaceBuildRenderService } = await import(
-      "../../src/services/workspace/build-train"
+    const { BuildService, WorkspaceBuildRenderService } = await import(
+      "../../src/services/workspace/build"
     );
     const { Effect, Layer } = await import("effect");
 
     const result = await Effect.gen(function* () {
-      const train = yield* BuildTrainService;
+      const train = yield* BuildService;
       return yield* Effect.promise(() =>
         train.buildTargets(
           {
@@ -459,7 +459,7 @@ describe("BuildTrainService", () => {
       );
     }).pipe(
       Effect.provide(
-        BuildTrainService.Live.pipe(
+        BuildService.Live.pipe(
           Layer.provideMerge(
             Layer.succeed(
               WorkspaceBuildRenderService,
@@ -478,11 +478,11 @@ describe("BuildTrainService", () => {
   });
 
   it("Live falls back to a quiet render when the composition provides none", async () => {
-    const { BuildTrainService } = await import("../../src/services/workspace/build-train");
+    const { BuildService } = await import("../../src/services/workspace/build");
     const { Effect } = await import("effect");
 
     const result = await Effect.gen(function* () {
-      const train = yield* BuildTrainService;
+      const train = yield* BuildService;
       return yield* Effect.promise(() =>
         train.buildTargets(
           {
@@ -497,7 +497,7 @@ describe("BuildTrainService", () => {
         ),
       );
     })
-      .pipe(Effect.provide(BuildTrainService.Live), Effect.runPromise)
+      .pipe(Effect.provide(BuildService.Live), Effect.runPromise)
       .then((result) => ({ ...result, renderedOk: consoleSpy.mock.calls.length === 0 }));
 
     expect(result.built).toEqual(["ui"]);

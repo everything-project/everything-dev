@@ -31,7 +31,7 @@ import { latestUrlFor } from "../registry/client";
 import { compositionRefOf } from "../registry/keys";
 import { resolvePublishedConfig } from "../registry/published";
 import { bootSnapshotOf, readBootSnapshot, writeBootSnapshot } from "../snapshot/schema";
-import { buildWorkspaceTargets, selectWorkspaceTargets } from "../workspace/build-train";
+import { buildWorkspaceTargets, selectWorkspaceTargets } from "../workspace/build";
 import {
   collectLocalByteSlots,
   digestSlotDist,
@@ -235,7 +235,7 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
           catch: (cause) => new StartBuildFailed({ phase: "generate build inputs", cause }),
         });
 
-        const trainResult = yield* Effect.tryPromise({
+        const publishResult = yield* Effect.tryPromise({
           try: () =>
             buildWorkspaceTargets(
               {
@@ -264,7 +264,7 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
             ),
           catch: (cause) => new StartBuildFailed({ phase: "build local workspaces", cause }),
         });
-        const failures = (trainResult.deployResults ?? []).filter((entry) => !entry.success);
+        const failures = (publishResult.deployResults ?? []).filter((entry) => !entry.success);
         if (failures.length > 0) {
           return yield* new StartBuildFailed({
             phase: "build local workspaces",
@@ -299,7 +299,7 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
         });
         warnings.push(
           `local bytes: serving ${localSlots.map((slot) => slot.key).join(", ")} from built dists ` +
-            `over loopback (${trainResult.built.length} workspace(s) built through the train)` +
+            `over loopback (${publishResult.built.length} workspace(s) built through the publish pipeline)` +
             (input.noSsr === true ? " — SSR disabled (--no-ssr)" : ""),
         );
       }

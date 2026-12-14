@@ -2,19 +2,19 @@ import { Effect, Layer } from "effect";
 import { SignerService } from "../../src/services/auth/signer";
 import { BundleStorage, PreflightService, RegistryStore } from "../../src/services/deploy/deps";
 import type { PreflightDeps } from "../../src/services/deploy/preflight";
-import { type DeployTrainRender, DeployTrainRenderService } from "../../src/services/deploy/render";
 import {
-  type DeployTrainInput,
+  type PublishInput,
+  type PublishOutcome,
   PublishService,
-  type PublishToFastKvResult,
-} from "../../src/services/deploy/train";
-import type { StorageLegDeps } from "../../src/services/deploy/upload-leg";
+} from "../../src/services/deploy/publish";
+import { type DeployRender, DeployRenderService } from "../../src/services/deploy/render";
+import type { StorageDeps } from "../../src/services/deploy/upload";
 
 export const runPublish = (
-  input: DeployTrainInput,
+  input: PublishInput,
   preflight: PreflightDeps = { checkPublishKeyHealth: async () => ({ ok: true }) },
-  overrides?: { storage?: StorageLegDeps; render?: DeployTrainRender },
-): Promise<PublishToFastKvResult> =>
+  overrides?: { storage?: StorageDeps; render?: DeployRender },
+): Promise<PublishOutcome> =>
   Effect.runPromise(
     Effect.gen(function* () {
       const publish = yield* PublishService;
@@ -32,12 +32,7 @@ export const runPublish = (
               SignerService.Live,
               Layer.succeed(PreflightService, PreflightService.of(preflight)),
               ...(overrides?.render
-                ? [
-                    Layer.succeed(
-                      DeployTrainRenderService,
-                      DeployTrainRenderService.of(overrides.render),
-                    ),
-                  ]
+                ? [Layer.succeed(DeployRenderService, DeployRenderService.of(overrides.render))]
                 : []),
             ),
           ),

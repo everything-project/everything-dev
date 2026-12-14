@@ -6,8 +6,8 @@ import {
 } from "../registry/fastkv";
 import { getManifestKey, MANIFEST_TAG_REL_KEY } from "../registry/pointer";
 import { verifyBootPayload } from "../resolution/boot-check";
+import type { PublishBridge, PublishInput } from "./publish";
 import { buildRollbackPayload, verifyRollbackSnapshot } from "./rollback";
-import type { DeployTrainInput, PublishBridge } from "./train";
 
 /**
  * The shared rollback flow (ticket #422): the post-publish smoke failure
@@ -133,7 +133,7 @@ export async function publishRollbackSnapshot(
   const result = await publish({
     // Declared-vs-runtime split: the runtime payload is the raw snapshot, not
     // the parsed input type (train.ts exactPayload documents the same cast).
-    bosConfig: payload as unknown as DeployTrainInput["bosConfig"],
+    bosConfig: payload as unknown as PublishInput["bosConfig"],
     runtimeConfig: input.runtimeConfig,
     configDir: input.configDir,
     env: input.env,

@@ -13,7 +13,7 @@ import type { BosConfig, RuntimePluginConfig } from "../types";
 import { formatUnknownError } from "../utils/errors";
 import { saveBosConfig } from "../utils/save-config";
 import { generateCodeArtifacts } from "./codegen/artifacts";
-import { PublishService } from "./deploy/train";
+import { PublishService } from "./deploy/publish";
 import { freezeCompositionLock } from "./lockfile/freeze";
 import {
   entryMountsAndSecrets,
@@ -32,7 +32,7 @@ import { openResolution, type ResolutionSession } from "./resolution/session";
 import { renameLegacyDevOverlay } from "./scaffold/dev-overlay-migration";
 import { runPnpmInstall } from "./scaffold/init";
 import { ensureWorkspacePackageGlob } from "./scaffold/workspace-packages";
-import { getPluginRef } from "./workspace/build-train";
+import { getPluginRef } from "./workspace/build";
 
 export class PluginAdminError extends Data.TaggedError("PluginAdminError")<{
   readonly message: string;

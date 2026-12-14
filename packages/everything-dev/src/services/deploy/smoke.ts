@@ -7,7 +7,7 @@ import { pgliteDefaultUrlForSlug } from "../../db/binding";
 import { DEFAULT_HOST_PORT } from "../../infra/ports";
 import { REGISTRY_NAMESPACE_MAINNET } from "../registry/client";
 import { formatElapsed, stepFail, stepOk } from "./output";
-import { type HydrationBrowser, runHydrationLeg } from "./smoke-hydration";
+import { type HydrationBrowser, runHydrationCheck } from "./smoke-hydration";
 
 /**
  * The runtime-image boot gate: boots a runtime image the way production
@@ -23,7 +23,7 @@ import { type HydrationBrowser, runHydrationLeg } from "./smoke-hydration";
  * dev-session finalizer flushes its pending log lines on SIGTERM) and
  * capturing the full container stdout and session logs to `.bos/logs/smoke`.
  *
- * As the post-publish leg of `bos deploy --smoke`, this is the lockstep gate
+ * As the post-publish step of `bos deploy --smoke`, this is the lockstep gate
  * between the published config and the Railway promotion: an image that
  * cannot boot against its own bundles never reaches production.
  */
@@ -330,7 +330,7 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
     console.log(`  ℹ surface: ${surface}`);
 
     console.log(`  … plugin page hydration (#1461)`);
-    const hydration = await runHydrationLeg({
+    const hydration = await runHydrationCheck({
       baseUrl,
       document,
       requireSmoke: options.requireSmoke ?? false,

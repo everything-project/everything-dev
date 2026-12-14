@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildWorkspaceTargets,
   type WorkspaceStalenessRow,
-} from "../../src/services/workspace/build-train";
+} from "../../src/services/workspace/build";
 import {
   BUILD_CACHE_REMOTE_ENV,
   createRemoteBuildCache,
@@ -628,7 +628,7 @@ describe("contentHashStalenessOracle with a remote seam", () => {
   });
 });
 
-function trainConfig(): BosConfig {
+function publishConfigFixture(): BosConfig {
   return {
     account: "acme.near",
     domain: "app.example.dev",
@@ -652,7 +652,7 @@ function makeDryRunFixture(): string {
   return root;
 }
 
-function makeTrainFixture(): string {
+function makePublishFixture(): string {
   const root = tmp("remote-cache-train-");
   writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - lib\n  - app\n");
   for (const [name, deps] of [
@@ -677,7 +677,7 @@ function makeTrainFixture(): string {
 
 const dryRunInput = (root: string) => ({
   configDir: root,
-  bosConfig: trainConfig(),
+  bosConfig: publishConfigFixture(),
   runtimeConfig: null,
   targets: ["ui"],
   deploy: false,
@@ -723,13 +723,13 @@ describe("build train with a remote build cache", () => {
   });
 
   it("publishes each built prerequisite after a real run and skips remote reads while locally fresh", async () => {
-    const root = makeTrainFixture();
+    const root = makePublishFixture();
     const remote = makeFakeRemote();
 
     const first = await buildWorkspaceTargets(
       {
         configDir: root,
-        bosConfig: trainConfig(),
+        bosConfig: publishConfigFixture(),
         runtimeConfig: null,
         targets: ["ui"],
         deploy: false,
@@ -751,7 +751,7 @@ describe("build train with a remote build cache", () => {
     const second = await buildWorkspaceTargets(
       {
         configDir: root,
-        bosConfig: trainConfig(),
+        bosConfig: publishConfigFixture(),
         runtimeConfig: null,
         targets: ["ui"],
         deploy: false,

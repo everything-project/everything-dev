@@ -1,7 +1,7 @@
 /**
- * Owed-work detection (#571): the train derives release work from live
+ * Owed-work detection (#571): the publish pipeline derives release work from live
  * state — npm registry reads and the FastKV platform-manifest pointer —
- * never git history. Two facts decide the release leg:
+ * never git history. Two facts decide the release step:
  *
  * - `npmOwed` — a publishable workspace's version is not on npm yet
  * - `manifestOwed` — the published pointer's frameworkVersion trails the
@@ -10,7 +10,7 @@
  * Unknown states (npm unreachable, FastKV read failure) never block: they
  * read as not-owed, matching the preflight npm gate's tolerance. The
  * cross-check — owed on one side only, with a completed release cycle on
- * record — is drift and fails the train loudly (#568's silent-skip class).
+ * record — is drift and fails the publish pipeline loudly (#568's silent-skip class).
  */
 
 import { compareSemver as compareVersions } from "../../utils/semver";
@@ -36,7 +36,7 @@ export interface OwedWorkDetail {
 export interface OwedWork {
   npmOwed: boolean;
   manifestOwed: boolean;
-  /** The release leg — any owed work. Drives release-conditional image tags. */
+  /** The release step — any owed work. Drives release-conditional image tags. */
   release: boolean;
   detail: OwedWorkDetail;
 }
@@ -45,9 +45,9 @@ export type UnpublishedPackage = { name: string; version: string };
 
 /**
  * The pure decision core — no I/O. `pointer` is tri-state; `unpublished` is
- * optional (the npm leg is not consulted everywhere: the deploy train's
+ * optional (the npm step is not consulted everywhere: the deploy pipeline's
  * preflight npm gate already hard-fails unpublished versions before the
- * build, so in-train the release classifier is the pointer alone).
+ * build, so in-pipeline the release classifier is the pointer alone).
  */
 export function computeOwedWork(input: {
   pointer: PointerRead;

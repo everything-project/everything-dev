@@ -33,8 +33,8 @@ vi.mock("../../src/services/deploy/cdn", async (importOriginal) => {
   return { ...actual, probeStorageOrigin: probeStorageOriginMock };
 });
 
-vi.mock("../../src/services/deploy/upload-leg", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/deploy/upload-leg")>();
+vi.mock("../../src/services/deploy/upload", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/services/deploy/upload")>();
   return { ...actual, uploadWorkspaceBundle: uploadWorkspaceBundleMock };
 });
 
@@ -62,8 +62,8 @@ vi.mock("../../src/services/auth/near-signer", async (importOriginal) => {
   };
 });
 
-vi.mock("../../src/services/workspace/build-train", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/workspace/build-train")>();
+vi.mock("../../src/services/workspace/build", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/services/workspace/build")>();
   return { ...actual, buildWorkspaceTargets: buildWorkspaceTargetsMock };
 });
 
