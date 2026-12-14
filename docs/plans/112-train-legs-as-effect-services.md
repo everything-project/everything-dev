@@ -85,6 +85,26 @@ the publish→legs handoff untestable: orchestration tests could not fake publis
   workflows, and script names (`train-invariant.mjs` keeps its name). The two
   services are named for their planes.
 
+## Progress (2026-12-15)
+
+L1 (#1541), L2 (#1543), L3.1 (#1545), the vocabulary sweep (#1546), L5
+(#1549), L4 (#1554), L3.2a — the #1495 seam (#1555), and L6.1 (#1556) are
+merged. L3.2 proper landed as #1573 (the publish/ package — `PublishContext`
+extracted, the declared step walk) and #1572 (the boot gate unifies, the pin
+refusals share one wording). #1495's implementation landed against the seam:
+#1562 writes one registry key per remote in the same atomic write, and #1567
+makes the hosted rollback tombstone the dropped keys. The renames went
+further than drafted: `TrainReason` →
+`PublishReason`, `TrainErrorKind` → `PublishErrorKind`, `BuildTrainService`
+→ `BuildService`, `DeployTrainRender(Service)` → `DeployRender(Service)`,
+`train.ts` → `publish.ts`, `legs.ts` → `post-publish.ts`,
+`upload-leg.ts` → `upload.ts`, `content-leg.ts` → `content.ts`.
+`confirmPublish` stays a state machine (amended from L5's bullet — it was
+never a naive loop). The poll engine's `delay` is a function of the last
+sample, not a static schedule. Remaining: L6.2 (the preflight/smoke/
+delegate-signer planes + the data-driven formatters), and the terminal-tx
+resubmit as a length-1 schedule when the submit step lands.
+
 ## Legs (six PRs, merged in order; main moves through deploy/ fast — keep slices small)
 
 - **L1 — the publish seam.** `DeployTrainService` → `PublishService` (mechanical:
