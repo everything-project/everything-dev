@@ -1,73 +1,36 @@
+import { Result, Schema } from "effect";
 import { commandOptionSchemas } from "../contract";
+import { formatLeaves, leavesOf } from "../utils/schema-strict";
 import type { CommandDescriptor } from "./catalog";
+import { flagFieldView } from "./flag-schema";
 
-type SchemaLike = {
-  def?: {
-    type?: string;
-    innerType?: SchemaLike;
-    shape?: Record<string, SchemaLike>;
-    values?: Record<string, string> | string[];
-  };
-  parse: (value: unknown) => unknown;
-};
-
-function unwrap(schema: SchemaLike): SchemaLike {
-  let current = schema;
-  while (true) {
-    const type = current.def?.type;
-    if (type === "default" || type === "optional" || type === "nullable" || type === "nullish") {
-      const inner = current.def?.innerType;
-      if (!inner) break;
-      current = inner;
-      continue;
-    }
-    return current;
+function coerceValue(raw: string, field: unknown): unknown {
+  const view = flagFieldView(field);
+  if (view.isBoolean) {
+    return raw === "true" || raw === "1" || raw === "yes";
   }
-  return current;
-}
-
-function isBooleanSchema(schema: SchemaLike): boolean {
-  return unwrap(schema).def?.type === "boolean";
-}
-
-function isArraySchema(schema: SchemaLike): boolean {
-  return unwrap(schema).def?.type === "array";
-}
-
-function coerceValue(raw: string, schema: SchemaLike): unknown {
-  const inner = unwrap(schema);
-  switch (inner.def?.type) {
-    case "boolean":
-      return raw === "true" || raw === "1" || raw === "yes";
-    case "number": {
-      const value = Number(raw);
-      if (Number.isNaN(value)) throw new Error(`Invalid number: ${raw}`);
-      return value;
-    }
-    case "enum":
-      return raw;
-    default:
-      return raw;
+  if (view.isNumber) {
+    const value = Number(raw);
+    if (Number.isNaN(value)) throw new Error(`Invalid number: ${raw}`);
+    return value;
   }
+  return raw;
 }
 
 function toFlagName(field: string): string {
   return `--${field.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase()}`;
 }
 
-function getShape(schema: SchemaLike): Record<string, SchemaLike> {
-  const inner = unwrap(schema);
-  const shape = inner.def?.shape;
-  if (!shape) return {};
-  return shape;
+function fieldsOf(schema: unknown): Record<string, unknown> {
+  const fields = (schema as { fields?: Record<string, unknown> }).fields;
+  return fields ?? {};
 }
 
 export function parseCommandInput(descriptor: CommandDescriptor, argv: string[]): unknown {
   const schema = commandOptionSchemas[descriptor.key as keyof typeof commandOptionSchemas];
   if (!schema) return {};
 
-  const shape = getShape(schema);
-  const fields = Object.entries(shape);
+  const fields = Object.entries(fieldsOf(schema));
   const fieldByFlag = new Map<string, string>();
   const positionalFields: string[] = [];
 
@@ -99,15 +62,16 @@ export function parseCommandInput(descriptor: CommandDescriptor, argv: string[])
 
       if (!fieldName) throw new Error(`Unknown flag: ${token}`);
 
-      const fieldSchema = shape[fieldName];
-      if (isBooleanSchema(fieldSchema)) {
-        input[fieldName] = inline ? coerceValue(inline, fieldSchema) : true;
+      const field = fields.find(([name]) => name === fieldName)?.[1];
+      const view = flagFieldView(field);
+      if (view.isBoolean) {
+        input[fieldName] = inline ? coerceValue(inline, field) : true;
         continue;
       }
 
       const next = inline ?? argv[i + 1];
 
-      if (isArraySchema(fieldSchema)) {
+      if (view.isArray) {
         if (next === undefined || next.startsWith("--")) {
           input[fieldName] = [];
           continue;
@@ -123,7 +87,7 @@ export function parseCommandInput(descriptor: CommandDescriptor, argv: string[])
       if (next === undefined || next.startsWith("--")) {
         throw new Error(`Missing value for ${flag}`);
       }
-      input[fieldName] = coerceValue(next, fieldSchema);
+      input[fieldName] = coerceValue(next, field);
       if (!inline) i += 1;
       continue;
     }
@@ -135,16 +99,20 @@ export function parseCommandInput(descriptor: CommandDescriptor, argv: string[])
     positionalFields.forEach((fieldName, index) => {
       const raw = positionals[index];
       if (raw !== undefined) {
-        input[fieldName] = coerceValue(raw, shape[fieldName]);
+        input[fieldName] = coerceValue(raw, fields.find(([name]) => name === fieldName)?.[1]);
       }
     });
   } else if (positionals.length > 0) {
-    const candidate = fields.find(([, fieldSchema]) => !isBooleanSchema(fieldSchema));
+    const candidate = fields.find(([, field]) => !flagFieldView(field).isBoolean);
     if (candidate) {
-      const [fieldName, fieldSchema] = candidate;
-      input[fieldName] = coerceValue(positionals[0], fieldSchema);
+      const [fieldName, field] = candidate;
+      input[fieldName] = coerceValue(positionals[0], field);
     }
   }
 
-  return schema.parse(input);
+  const decoded = Schema.decodeUnknownResult(schema as Schema.Codec<unknown>, { errors: "all" })(
+    input,
+  );
+  if (Result.isSuccess(decoded)) return decoded.success;
+  throw new Error(formatLeaves(leavesOf(decoded.failure)));
 }

@@ -1,4 +1,5 @@
 import { ConfigProvider, Effect } from "effect";
+import { domainOf } from "everything-dev/types";
 import { describe, expect, it } from "vitest";
 import type { RuntimeConfig } from "../../src/services/config";
 import { buildAuthBaseVariables, hostOriginCovered } from "../../src/services/plugins";
@@ -7,7 +8,7 @@ function config(input: Partial<RuntimeConfig>): RuntimeConfig {
   return {
     env: "development",
     account: "test.near",
-    domain: "test.app",
+    domain: domainOf("test.app"),
     networkId: "mainnet",
     ...input,
   } as RuntimeConfig;
@@ -57,7 +58,11 @@ describe("buildAuthBaseVariables", () => {
   });
 
   it("uses the bos config domain as baseUrl in production (protocol-normalized)", async () => {
-    const variables = await build({ env: "production", domain: "everything.dev" }, [], {});
+    const variables = await build(
+      { env: "production", domain: domainOf("everything.dev") },
+      [],
+      {},
+    );
 
     expect(variables.baseUrl).toBe("https://everything.dev");
   });
@@ -76,7 +81,7 @@ describe("buildAuthBaseVariables", () => {
   });
 
   it("BASE_URL env wins over the derived origin", async () => {
-    const variables = await build({ env: "production", domain: "everything.dev" }, [], {
+    const variables = await build({ env: "production", domain: domainOf("everything.dev") }, [], {
       BASE_URL: "http://localhost:4100",
     });
 
@@ -87,7 +92,7 @@ describe("buildAuthBaseVariables", () => {
     const variables = await build(
       {
         env: "production",
-        domain: "everything.dev",
+        domain: domainOf("everything.dev"),
         auth: {
           name: "auth",
           url: "http://localhost:4102",
@@ -107,7 +112,7 @@ describe("buildAuthBaseVariables", () => {
     const variables = await build(
       {
         env: "production",
-        domain: "everything.dev",
+        domain: domainOf("everything.dev"),
         auth: {
           name: "auth",
           url: "http://localhost:4102",
@@ -124,7 +129,7 @@ describe("buildAuthBaseVariables", () => {
   });
 
   it("ignores a blank BASE_URL env", async () => {
-    const variables = await build({ env: "production", domain: "everything.dev" }, [], {
+    const variables = await build({ env: "production", domain: domainOf("everything.dev") }, [], {
       BASE_URL: "   ",
     });
 
@@ -132,7 +137,7 @@ describe("buildAuthBaseVariables", () => {
   });
 
   it("ignores a non-origin BASE_URL — vitest sets '/' as its Vite base", async () => {
-    const variables = await build({ env: "production", domain: "everything.dev" }, [], {
+    const variables = await build({ env: "production", domain: domainOf("everything.dev") }, [], {
       BASE_URL: "/",
     });
 
@@ -140,7 +145,7 @@ describe("buildAuthBaseVariables", () => {
   });
 
   it("ignores a BASE_URL missing the scheme (operator typo)", async () => {
-    const variables = await build({ env: "production", domain: "everything.dev" }, [], {
+    const variables = await build({ env: "production", domain: domainOf("everything.dev") }, [], {
       BASE_URL: "everything.dev",
     });
 
@@ -148,7 +153,7 @@ describe("buildAuthBaseVariables", () => {
   });
 
   it("normalizes a trailing slash in the env override", async () => {
-    const variables = await build({ env: "production", domain: "everything.dev" }, [], {
+    const variables = await build({ env: "production", domain: domainOf("everything.dev") }, [], {
       BASE_URL: "http://localhost:4100/",
     });
 

@@ -1,3 +1,4 @@
+import { StandardJsonSchemaConverter } from "@orpc/json-schema";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { OpenAPIReferenceHandlerPlugin } from "@orpc/openapi/plugins";
@@ -112,7 +113,7 @@ export class PluginRpcServing {
   buildApiCell(apiRouter: unknown, config: RuntimeConfig, effectContext: unknown): ApiSlotCell {
     const rpcHandler = this.buildHandler(apiRouter);
     const openApiGenerator = new OpenAPIGenerator({
-      converters: [new ZodToJsonSchemaConverter()],
+      converters: [new StandardJsonSchemaConverter(), new ZodToJsonSchemaConverter()],
     });
     const apiHandler = new OpenAPIHandler(apiRouter as any, {
       errorStatusMap: PLUGIN_ERROR_STATUS_MAP,

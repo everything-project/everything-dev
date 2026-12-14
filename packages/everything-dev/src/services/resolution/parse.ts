@@ -1,5 +1,4 @@
 import { Result, Schema } from "effect";
-import * as z from "zod";
 import {
   type BosConfig,
   type BosConfigInput,
@@ -18,6 +17,7 @@ import {
   underStrictPath,
   unexpectedKeyLeaves,
 } from "../../utils/schema-strict";
+import { doorSchema } from "../../utils/standard-schema";
 
 export class ConfigDecodeError extends Schema.TaggedError<ConfigDecodeError>()(
   "ConfigDecodeError",
@@ -130,17 +130,12 @@ export function decodeBosConfigReport(value: unknown): BosConfigDecodeReport {
   });
 }
 
-export const bosConfigZodView: z.ZodType<BosConfig> = z
-  .custom<BosConfig>(() => true)
-  .transform((value) => decodeBosConfig(value));
-
-export const bosConfigInputZodView: z.ZodType<BosConfigInput> = z
-  .custom<BosConfigInput>(() => true)
-  .transform((value) => {
-    const decoded = inputResult(value);
-    if (Result.isFailure(decoded)) throw decoded.failure;
-    return decoded.success as BosConfigInput;
-  });
+export const bosConfigView = doorSchema<BosConfig>((value) => decodeBosConfig(value));
+export const bosConfigInputView = doorSchema<BosConfigInput>((value) => {
+  const decoded = inputResult(value);
+  if (Result.isFailure(decoded)) throw decoded.failure;
+  return decoded.success as BosConfigInput;
+});
 
 export function assertBosConfigInput(value: unknown, source: string): void {
   const result = inputResult(value);

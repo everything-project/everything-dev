@@ -123,7 +123,7 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "reexport",
-    "name": "bosConfigInputZodView",
+    "name": "bosConfigInputView",
   },
   {
     "kind": "reexport",
@@ -135,7 +135,7 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "reexport",
-    "name": "bosConfigZodView",
+    "name": "bosConfigView",
   },
   {
     "kind": "reexport-type",
@@ -1577,6 +1577,18 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "const",
     "name": "DevModePairSchema",
+  },
+  {
+    "kind": "type",
+    "name": "Domain",
+  },
+  {
+    "kind": "function",
+    "name": "domainOf",
+  },
+  {
+    "kind": "const",
+    "name": "DomainSchema",
   },
   {
     "kind": "type",
