@@ -8,28 +8,8 @@ import {
 } from "./plugin";
 import type { PluginRuntimeError } from "./runtime/errors";
 
-/**
- * The v-next authoring surface (plan 112, ADR 0075): the Effectful Constructor.
- *
- *   Plugin("id", { variables, secrets, contract }, (config) => Effect.gen(...))
- *
- * The program runs once at initialize with the unit's resolved config, and
- * returns what the unit contributes: its implemented procedures (`rpc`) and,
- * when it has services, the layer that provides them. Handlers keep today's
- * idioms unchanged (`yield* Tag` / `effect/context`). Sibling requirements
- * stay in the program's R channel — satisfied by the runtime owner once the
- * runtime inversion lands (plan 110 L3); the shim proof needs none.
- *
- * This constructor compiles down to the exact plugin object today's loader
- * consumes — `initialize` + `createRouter` + contract + config schema — so it
- * is additive: the host, the registry, and `createPlugin` all keep working,
- * and `createPlugin` remains the migration shim for one rc window.
- */
-
 export interface UnitExports {
-  /** The unit's implemented procedures (`implement(contract).$context(...)`). */
   readonly rpc: Record<string, unknown>;
-  /** The layer providing the unit's own services; built against the plugin scope. */
   readonly layer?: Layer.Layer<any, unknown, never>;
 }
 
@@ -73,7 +53,6 @@ export function Plugin<V extends AnySchema, S extends AnySchema, C extends AnyCo
   return plugin as unknown as LoadedPluginWithBinding<C, V, S, undefined>;
 }
 
-/** The resolved config shape a unit program receives. */
 export type UnitConfigOf<V extends AnySchema, S extends AnySchema> = PluginInitializeInput<V, S> & {
   variables: InferSchemaOutput<V>;
   secrets: InferSchemaOutput<S>;
