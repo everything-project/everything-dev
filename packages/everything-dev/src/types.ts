@@ -375,6 +375,7 @@ const runtimePluginConfigFields = {
   /** Call-only attachment: traffic endpoint is `url` (authored `proxy`),
    * types locator is `contractUrl` — the contract ref's stamped production. */
   contractUrl: Schema.optional(Schema.String),
+  targetKey: Schema.optional(Schema.String),
   dev: Schema.optional(devModeSchema),
 };
 const RuntimePluginConfigStruct = Schema.Struct(runtimePluginConfigFields);
