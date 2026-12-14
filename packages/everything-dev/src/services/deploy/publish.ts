@@ -86,7 +86,7 @@ import { formatNearError } from "./format";
 import { readFrameworkVersion } from "./image";
 import { applyDeployResults, type DeployResultEntry } from "./integrity";
 import { assertSigningIdentityMatches, signManifestPayload } from "./manifest-signature";
-import { nearblocksUrl, phase, running, stepOk } from "./output";
+import { nearblocksUrl } from "./output";
 import { computeOwedWork } from "./owed";
 import { platformUrlDeployEntries, pluginUiUrlDeployEntries } from "./platform";
 import {
@@ -438,7 +438,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         uiDigest = uiOutcome.pin;
         uiOutcomeShared = uiOutcome.shared;
       } else {
-        console.log(
+        render?.line(
           `    ${colors.green(icons.ok)} ${padRight(`${key}-ui`, 28)} → ${urlOrigin}/bundles/${account}/${gateway}/${key}-ui/`,
         );
       }
@@ -510,7 +510,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   };
 
   if (input.build) {
-    phase("Build");
+    render?.phase("Build");
     try {
       await generateCodeArtifacts(configDir, bosConfig, {
         env: "production",
@@ -548,21 +548,21 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       const failures = deployResults.filter((r) => !r.success);
       if (failures.length > 0) {
         const total = deployResults.length;
-        console.log();
-        console.log(
+        render?.blank();
+        render?.line(
           colors.error(
             `  ${icons.err} Deploy failed — ${failures.length} of ${total} workspace${total > 1 ? "s" : ""} failed`,
           ),
         );
-        console.log();
+        render?.blank();
         for (const f of failures) {
           const errorLine = (f.error ?? "Failed").split("\n")[0];
-          console.log(`    ${colors.error(icons.err)} ${padRight(f.key, 28)} ${errorLine}`);
+          render?.line(`    ${colors.error(icons.err)} ${padRight(f.key, 28)} ${errorLine}`);
         }
-        console.log();
+        render?.blank();
         if (!input.verbose) {
-          console.log(colors.dim("  Run with --verbose for full build output."));
-          console.log();
+          render?.line(colors.dim("  Run with --verbose for full build output."));
+          render?.blank();
         }
         throw fail({
           _tag: "build",
@@ -611,7 +611,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         deps: deps.content ?? realContentDeps,
       });
       for (const note of contentNotes) {
-        console.log(colors.dim(`  ${note}`));
+        render?.line(colors.dim(`  ${note}`));
       }
       publishRawConfig = wireContentSources(publishRawConfig, wirings);
     } catch (error) {
@@ -745,7 +745,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
           manifest: resolvedRelease,
         });
         if (stamped.stamped.length > 0) {
-          console.log(
+          render?.line(
             colors.dim(
               `  Release-scoped remotes (${resolvedRelease.frameworkVersion}): stamped ${stamped.stamped.join(", ")}`,
             ),
@@ -753,7 +753,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         }
       }
     } catch (error) {
-      console.log(
+      render?.line(
         colors.dim(
           `  Note: release-manifest resolution failed — continuing without release-scoped remotes: ${error instanceof Error ? error.message : String(error)}`,
         ),
@@ -801,7 +801,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       .filter((check) => !check.ok)
       .map((check) => `    ${check.remote}: ${check.reason}`)
       .join("\n");
-    console.error(
+    render?.errorLine(
       `  ${colors.error(icons.err)} Publish blocked — a pinned remote's bytes do not serve at its production URL:\n${failures}`,
     );
     throw fail({
@@ -896,7 +896,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     lockfileSerialized = serializeLockfile(lock);
     lockfileDigest = digestOfLockfile(lockfileSerialized);
   } catch (error) {
-    console.log(
+    render?.line(
       colors.dim(
         `  lockfile step skipped: ${error instanceof Error ? error.message : String(error)}`,
       ),
@@ -940,7 +940,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       localFrameworkVersion: readFrameworkVersion(configDir),
     });
     const isRelease = owed.release;
-    phase(
+    render?.phase(
       "Release",
       isRelease
         ? `the platform release manifest moves ${
@@ -1037,7 +1037,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
               error: `version ${frameworkVersion} is burned — the immutable record ${recordKey} already holds different bytes. Bump the version and cut a fresh release; never reuse a burned one.`,
             });
           }
-          console.log(
+          render?.line(
             colors.dim(
               `  version record ${frameworkVersion} already holds identical bytes — idempotent republish`,
             ),
@@ -1109,7 +1109,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         upsertDeployStatePins(configDir, account, gateway, pins);
       }
     } catch (error) {
-      console.log(
+      render?.line(
         colors.dim(
           `  Note: could not update .bos/deploy-state.json — ${error instanceof Error ? error.message : String(error)}`,
         ),
@@ -1124,7 +1124,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     try {
       writeLockfileSync(lock, configDir);
     } catch (error) {
-      console.log(
+      render?.line(
         colors.dim(
           `  Note: could not write bos.lock.json — ${error instanceof Error ? error.message : String(error)}`,
         ),
@@ -1161,7 +1161,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       // feature for every extends child (#800) — it must not hide in a dim
       // note. Yellow warning: the deploy itself is unaffected, but the
       // generation is unstaged and nothing will boot from it.
-      console.log(
+      render?.line(
         colors.yellow(
           `  ! Boot snapshot NOT staged — restarts will resolve from the live registry instead of the pinned generation: ${
             error instanceof Error ? error.message : String(error)
@@ -1185,7 +1185,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       fetchConfig: deps.registry.fetchConfig,
     });
     if (alreadyPublished) {
-      stepOk("already up to date — skipping the transaction");
+      render?.stepOk("already up to date — skipping the transaction");
       persistDeployState();
       persistLockfile();
       await stageBootSnapshot();
@@ -1236,14 +1236,14 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       });
     };
 
-    phase("Publish");
-    running(`submitting the publish transaction on ${network}`);
+    render?.phase("Publish");
+    render?.running(`submitting the publish transaction on ${network}`);
     let result = await submitOnce();
     if (result.txHash) {
-      stepOk(`transaction submitted — ${nearblocksUrl(result.txHash, network)}`);
+      render?.stepOk(`transaction submitted — ${nearblocksUrl(result.txHash, network)}`);
     }
 
-    running("waiting for publish confirmation (registry read-back)");
+    render?.running("waiting for publish confirmation (registry read-back)");
     try {
       const confirmLegs: ConfirmEntry[] = [
         {
@@ -1318,15 +1318,15 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
 
       let verdict = await runConfirm(result.txHash);
       if (!verdict.ok && verdict.terminalTx) {
-        console.log(colors.yellow(`  ${verdict.lastError ?? "transaction rejected"}`));
-        console.log(
+        render?.line(colors.yellow(`  ${verdict.lastError ?? "transaction rejected"}`));
+        render?.line(
           colors.yellow("  Resubmitting the identical publish bytes (fresh signing attempt)..."),
         );
         result = await submitOnce();
         if (result.txHash) {
-          stepOk(`transaction submitted — ${nearblocksUrl(result.txHash, network)}`);
+          render?.stepOk(`transaction submitted — ${nearblocksUrl(result.txHash, network)}`);
         }
-        running("waiting for publish confirmation (registry read-back)");
+        render?.running("waiting for publish confirmation (registry read-back)");
         verdict = await runConfirm(result.txHash);
       }
       if (!verdict.ok) {

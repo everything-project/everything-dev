@@ -34,6 +34,13 @@ export interface DeployRender {
   cdnBanner?(storageOrigin: string): void;
   uploadOutcome?(outcome: UploadOutcomeRender): void;
   publish?(info: PublishSectionRender): void;
+  phase(title: string, detail?: string): void;
+  stepOk(message: string): void;
+  stepFail(message: string): void;
+  running(message: string): void;
+  line(text: string): void;
+  blank(): void;
+  errorLine(text: string): void;
 }
 
 export class DeployRenderService extends Context.Service<DeployRenderService, DeployRender>()(

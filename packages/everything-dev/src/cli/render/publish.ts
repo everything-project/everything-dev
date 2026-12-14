@@ -1,4 +1,9 @@
-import { phase } from "../../services/deploy/output";
+import {
+  running as outputRunning,
+  stepFail as outputStepFail,
+  stepOk as outputStepOk,
+  phase,
+} from "../../services/deploy/output";
 import type {
   DeployRender,
   PublishSectionRender,
@@ -41,6 +46,34 @@ const NAME_COLUMN = 28;
 export const cliDeployRender: DeployRender = {
   cdnBanner: (storageOrigin) => {
     phase("Upload", `workspace dists → ${storageOrigin}`);
+  },
+
+  phase: (title, detail) => {
+    phase(title, detail);
+  },
+
+  stepOk: (message) => {
+    outputStepOk(message);
+  },
+
+  stepFail: (message) => {
+    outputStepFail(message);
+  },
+
+  running: (message) => {
+    outputRunning(message);
+  },
+
+  line: (text) => {
+    console.log(text);
+  },
+
+  blank: () => {
+    console.log();
+  },
+
+  errorLine: (text) => {
+    console.error(text);
   },
 
   uploadOutcome: (outcome: UploadOutcomeRender) => {
