@@ -2,7 +2,7 @@
 name: plugin-development
 description: Build, register, and deploy plugins within everything.dev. Covers the _template scaffold, contract/service/index pattern, database setup with Drizzle, authored-config registration, plugin UI/sidebar, and CLI workflow. Use when creating new plugins, adding database-backed routes, or deploying plugins to production.
 metadata:
-sources: "plugins/_template/src/index.ts,plugins/_template/src/contract.ts,plugins/_template/src/service.ts,packages/every-plugin/src/build/rspack,plugins/_template/bos.dev.ts,plugins/_template/src/db/schema.ts,plugins/_template/src/db/database.ts,api/src/db/layer.ts,packages/everything-dev/src/db/layer.ts,packages/everything-dev/src/db/run-migrations.ts,packages/everything-dev/src/db/driver.ts,packages/every-plugin/src/unit.ts,packages/every-plugin/src/plugin.ts,packages/everything-dev/src/cli.ts"
+  sources: "plugins/_template/src/index.ts,plugins/_template/src/contract.ts,plugins/_template/src/service.ts,packages/every-plugin/src/build/rspack,plugins/_template/bos.dev.ts,plugins/_template/src/db/schema.ts,plugins/_template/src/db/database.ts,api/src/db/layer.ts,packages/everything-dev/src/db/layer.ts,packages/everything-dev/src/db/run-migrations.ts,packages/everything-dev/src/db/driver.ts,packages/every-plugin/src/unit.ts,packages/every-plugin/src/plugin.ts,packages/everything-dev/src/cli.ts"
 ---
 
 > **Config form:** the authored config is `bos.app.ts` (canonical, preferred when both exist). A legacy `bos.config.json` is still supported for older children. Where this doc says `bos.config.json` for the *local authored file*, read "the authored config". The published artifact on FastKV keeps the key name `bos.config.json`.
@@ -114,10 +114,7 @@ export class TemplateService {
 
   getById(id: string): Effect.Effect<{ id: string; title: string; createdAt: string }, Cause.UnknownError> {
     return Effect.tryPromise(async () => {
-      const res = await fetch(`${this.baseUrl}/items/${id}`, {
-        headers: { Authorization: `Bearer ${this.apiKey}` },
-        signal: AbortSignal.timeout(this.timeout),
-      });
+      const res = await fetch(`${this.baseUrl}/items/${id}`, { headers: { Authorization: `Bearer ${this.apiKey}` } });
       if (!res.ok) throw new Error("Item not found");
       return res.json();
     });
@@ -206,10 +203,6 @@ export default Plugin("template", {
           return { item, userId: context.userId };
         }),
 
-        ping: builder.ping.effect(function* () {
-          return yield* service.ping();
-        }),
-
         search: builder.search.handler(async function* ({ input }) {
           const generator = service.search(input.query, input.limit);
           for await (const result of generator) yield result;
@@ -222,10 +215,9 @@ export default Plugin("template", {
 
 The migration shim — same mechanics, options-record form (ADR 0076):
 
-```ts
-import { createPlugin } from "every-plugin";
-
-export default createPlugin({ /* variables, secrets, context, contract */
+```ts no-check
+export default createPlugin({
+  variables, secrets, context, contract,
   initialize: (config) => Effect.gen(/* returns the services layer */),
   createRouter: (builder) => ({ /* handlers via yield* Tag / effect/context */ }),
 });
@@ -233,21 +225,7 @@ export default createPlugin({ /* variables, secrets, context, contract */
 
 ### Thing Provider Pattern
 
-When the API owns the registry but the plugin owns the payload, add a small provider surface to your contract:
-
-```ts no-check
-createThing: oc
-  .route({ method: "POST", path: "/things" })
-  .input(z.object({ thingId: z.string(), payload: z.unknown() }))
-  .output(z.object({ type: z.string(), payload: z.unknown(), action: z.string().optional() })),
-
-getThing: oc
-  .route({ method: "GET", path: "/things/{thingId}" })
-  .input(z.object({ thingId: z.string() }))
-  .output(z.object({ type: z.string(), payload: z.unknown() })),
-```
-
-In `service.ts`, keep the plugin-specific type derivation close to the data source:
+When the API owns the registry but the plugin owns the payload, add a small provider surface to your contract (`createThing`/`getThing` with `thingId`, `payload`, and a plugin-derived `type`). In `service.ts`, keep the plugin-specific type derivation close to the data source:
 
 ```ts no-check
 createThing(thingId: string, payload: unknown) {
@@ -263,7 +241,7 @@ Good practice:
 - Let the API store only `thingId`, `pluginId`, and timestamps.
 - Let the plugin decide the public `type` string and payload shape.
 - Use `pluginId` as the API routing key, not as a UI concern.
-- Keep `plugins-client.gen.ts` local to the plugin scaffold so `createPlugin.withPlugins<PluginsClient>()` stays typed.
+- Keep `plugins-client.gen.ts` local to the plugin scaffold so sibling access stays typed.
 
 ### Key Patterns
 
@@ -403,16 +381,7 @@ export const database = defineDatabase({ schema, migrations: loadMigrations });
 export const DatabaseTag = database.Database;
 ```
 
-Then pass `database` in the `Plugin` options and yield it in the program:
-
-```ts
-export default Plugin("your-plugin", { variables, secrets, contract, database }, (config) =>
-  Effect.gen(function* () {
-    const db = yield* database.Database;
-    /* ... */
-  }),
-);
-```
+Then pass `database` in the `Plugin` options and yield `database.Database` in the program (see Step 4's shape — handlers close over the typed `db`).
 
 ```ts
 // everything-dev/db's databaseLayer supports:
@@ -425,17 +394,13 @@ export default Plugin("your-plugin", { variables, secrets, contract, database },
 // database (auth)
 ```
 
-### Layer Pattern
-
-`DatabaseLive(config)` is a Layer built by `databaseLayer`: it creates the driver with `acquireRelease`, runs migrations on boot (journal-scoped advisory lock — the pool stays open for migration queries), detects drift, and returns the typed `db` on the tag. The driver closes when the layer's scope closes.
-
 ### Migration Generation
 
 1. Create `drizzle.config.ts` in your plugin directory
 2. Run `drizzle-kit generate` to produce SQL migration files
 3. Store migrations in `src/db/migrations/` with an explicit `storage` resolved from the workspace (the no-arg fallback reads `npm_package_name`, unreliable under rspack/Module Federation bundling)
 
-Migrations run inside `DatabaseLive`'s scoped layer. The critical rule is to **build the DB-backed service via `buildScoped`** so the scope (and the pool) lives for the plugin's lifetime. Do NOT call `DatabaseLive` directly in `initialize` and extract the driver — that creates a transient scope that releases the pool immediately. See [database](references/database.md) for correct/wrong examples. To swap the storage situation, provide any other `Layer` for `DatabaseTag` — the tag is the seam.
+Migrations run inside `database.live(...)`'s scoped build — the pool lives for the plugin's lifetime (built with `Layer.build` in the program). To swap the storage situation, provide any other layer for the database tag — the tag is the seam. See [database](references/database.md) for correct/wrong examples.
 
 ### Per-Plugin Isolation
 
@@ -491,20 +456,7 @@ Declare the UI remote on the plugin's authored-config entry:
 
 ### Mounts and route ownership (ADR 0008)
 
-The host owns the route graph. Plugin routes compose under a **mount** — a host-owned, pathless layout position named by the `_`-prefixed segment (`_authenticated` → the `authenticated` mount). The mount registry implements `public` (unguarded), `authenticated`, and `admin` (guarded); `org`/`team` are declared vocabulary but rejected at construction until they land. Guards attach host-side at construction, so a plugin route cannot escape its mount's gate.
-
-### Navigation
-
-Routes opt into the sidebar with `staticData.nav` — the nav manifest derives at construction from the composed routes:
-
-```ts
-export const Route = createFileRoute("/_authenticated/chat")({
-  staticData: {
-    nav: { label: "AI Chat", icon: "sparkles", order: 100 },
-  },
-  component: ChatPage,
-});
-```
+The host owns the route graph. Plugin routes compose under a **mount** — a host-owned, pathless layout position named by the `_`-prefixed segment (`_authenticated` → the `authenticated` mount). The mount registry implements `public` (unguarded), `authenticated`, and `admin` (guarded); `org`/`team` are declared vocabulary but rejected at construction until they land. Guards attach host-side at construction, so a plugin route cannot escape its mount's gate. Routes opt into the sidebar with `staticData.nav` (`{ label, icon, order }`), and the nav manifest derives at construction from the composed routes.
 
 ### Component exposure
 

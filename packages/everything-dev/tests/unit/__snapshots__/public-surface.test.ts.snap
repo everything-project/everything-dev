@@ -370,6 +370,14 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "reexport",
+    "name": "defineDatabase",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "DefinedDatabase",
+  },
+  {
+    "kind": "reexport",
     "name": "detectDrift",
   },
   {
