@@ -71,7 +71,13 @@ export type PluginRegistryEntry =
       version?: string;
       description?: string;
     }
-  | { remote: string; endpoint?: PluginEndpoint; version?: string; description?: string };
+  | {
+      remote: string;
+      entryIntegrity?: string;
+      endpoint?: PluginEndpoint;
+      version?: string;
+      description?: string;
+    };
 
 /**
  * Extract plugin constructor type from registry entry
@@ -189,6 +195,7 @@ export type PluginConfigInput<T> = {
  */
 export type PluginMetadata = {
   readonly remoteUrl: string;
+  readonly entryIntegrity?: string;
   readonly version?: string;
   readonly description?: string;
 };
