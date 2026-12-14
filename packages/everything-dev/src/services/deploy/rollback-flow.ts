@@ -131,9 +131,10 @@ export async function publishRollbackSnapshot(
     ? (targetValue as BosConfigInput)
     : buildRollbackPayload(targetValue as BosConfigInput, new Date().toISOString());
   const result = await publish({
-    // Declared-vs-runtime split: the runtime payload is the raw snapshot, not
-    // the parsed input type (train.ts exactPayload documents the same cast).
+    // The snapshot rides `bosConfig` verbatim; the payload travels cast-free
+    // via `exactPayloadConfig`.
     bosConfig: payload as unknown as PublishInput["bosConfig"],
+    exactPayloadConfig: payload,
     runtimeConfig: input.runtimeConfig,
     configDir: input.configDir,
     env: input.env,
