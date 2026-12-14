@@ -5,7 +5,7 @@ import { versionDirPath } from "every-plugin/version-manifest";
 import { afterAll, describe, expect, it } from "vitest";
 import { localSriMap } from "../../src/services/deploy/diff";
 import type { BundleUploadResult, DistFile } from "../../src/services/deploy/storage";
-import { type StorageLegDeps, uploadWorkspaceBundle } from "../../src/services/deploy/upload-leg";
+import { type StorageDeps, uploadWorkspaceBundle } from "../../src/services/deploy/upload";
 
 const archiveDir = mkdtempSync(join(tmpdir(), "upload-leg-"));
 const archivePath = join(archiveDir, "app.tar.gz");
@@ -20,7 +20,7 @@ function report(entry: string) {
   return { entry, browserManifest: undefined, ssr: undefined };
 }
 
-function fakeDeps(overrides?: Partial<StorageLegDeps>): StorageLegDeps {
+function fakeDeps(overrides?: Partial<StorageDeps>): StorageDeps {
   const integrity: Record<string, string> = {
     "entry.abc.js": "sha384-entry",
     "ssr/entry.def.js": "sha384-ssr",

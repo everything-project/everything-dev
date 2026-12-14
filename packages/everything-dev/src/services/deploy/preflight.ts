@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { selectWorkspaceTargets } from "../../services/workspace/build-train";
+import { selectWorkspaceTargets } from "../../services/workspace/build";
 import type { BosConfig, PublishConfig } from "../../types";
 import { fetchResponse } from "../../utils/http-client";
 import { getNetworkIdForAccount } from "../../utils/network";
@@ -36,18 +36,18 @@ export const defaultPreflightDeps: PreflightDeps = { checkPublishKeyHealth };
 
 /**
  * Pure publish preflight (resolve, don't mutate) — every failure returns
- * before the build train runs (issue #287). Dry-run exits after the auth
+ * before the build service runs (issue #287). Dry-run exits after the auth
  * guards, before any signing (keychain/TTY side effects).
  *
  * The validated auth handles are captured on the plan (guards once per run,
- * ticket #422): the train's submit phase consumes `plan.custodyWallet` /
+ * ticket #422): the publish pipeline's submit phase consumes `plan.custodyWallet` /
  * `plan.credential` instead of re-reading and re-validating the session file.
  */
 
 export type PublishMode = "session" | "key" | "custody";
 
 /** The resolved signing identity — the preflight guards validate each arm
- * once (ticket #422); the train consumes the arm, never re-checks it. */
+ * once (ticket #422); the publish pipeline consumes the arm, never re-checks it. */
 export type PublishSigning =
   | { mode: "session"; credential: SessionCredential }
   | { mode: "custody"; custodyWallet: CustodyWalletRecord }
@@ -149,7 +149,7 @@ interface UnpublishedPackage {
 export interface FrameworkPublishWaitOptions {
   /** Poll cadence. Default 15s. */
   intervalMs?: number;
-  /** Total time to wait for the Release train's publish. Default 15 min. */
+  /** Total time to wait for the release pipeline's publish. Default 15 min. */
   budgetMs?: number;
   /** Injectable sleep (unit tests fast-forward the wait). */
   sleep?: (ms: number) => Promise<void>;
@@ -182,7 +182,7 @@ export async function waitForFrameworkPackages(
   options: FrameworkPublishWaitOptions = {},
 ): Promise<FrameworkPublishWait> {
   // Env overrides (mirroring the confirm loop's knobs) — the vitest setup
-  // pins the interval to milliseconds so train suites don't burn a 15s poll
+  // pins the interval to milliseconds so publish suites don't burn a 15s poll
   // per test; production reads the defaults.
   const intervalMs =
     options.intervalMs ?? envMs("BOS_PUBLISH_WAIT_INTERVAL_MS") ?? DEFAULT_PUBLISH_WAIT.intervalMs;
@@ -220,7 +220,7 @@ export async function waitForFrameworkPackages(
     }
     pending = results.filter((check) => check.state === false).map((check) => check.pkg);
     if (pending.length === 0) {
-      console.log("  ✓ framework packages cleared the npm gate — resuming the deploy train");
+      console.log("  ✓ framework packages cleared the npm gate — resuming the deploy pipeline");
       return { kind: "ok" };
     }
     if (now() >= deadline) {
@@ -377,7 +377,7 @@ export async function preflightPublish(
   if (pendingSigning?.mode === "custody") {
     const { custodyWallet } = pendingSigning;
     // The custody wallet's gas balance gates the whole publish — checked
-    // here, before the build train, so an underfunded wallet fails in
+    // here, before the build service, so an underfunded wallet fails in
     // seconds with the funding link instead of after a full build/upload.
     const balance = await checkCustodyBalance(custodyWallet);
     if (!balance.ok) {
@@ -405,7 +405,7 @@ export async function preflightPublish(
       return fail(error instanceof Error ? error.message : "Unknown error");
     }
     signing = { mode: "key", strategy };
-    // The publish key's on-chain health is checked before the build train so a
+    // The publish key's on-chain health is checked before the build service so a
     // rotated or exhausted key fails in seconds with the repair hint instead
     // of surfacing after a full build as a broadcast that never appears
     // on-chain.
@@ -437,7 +437,7 @@ export async function preflightPublish(
     }
   }
 
-  // CDN deploy credentials (ADR 0020) — resolved before the build train so a
+  // CDN deploy credentials (ADR 0020) — resolved before the build service so a
   // missing bundle origin or BOS_STORAGE_API_KEY fails fast instead of after
   // the full build. Config-only publishes ship the committed config verbatim;
   // nothing is uploaded, so no deploy origins are required.

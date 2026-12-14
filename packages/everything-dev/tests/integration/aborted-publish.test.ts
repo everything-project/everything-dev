@@ -28,8 +28,8 @@ vi.mock("../../src/services/auth/near-signer", async (importOriginal) => {
 });
 
 vi.mock("../../src/services/codegen/artifacts", () => ({ generateCodeArtifacts: vi.fn() }));
-vi.mock("../../src/services/workspace/build-train", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/workspace/build-train")>();
+vi.mock("../../src/services/workspace/build", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/services/workspace/build")>();
   return {
     ...actual,
     buildWorkspaceTargets: vi.fn().mockResolvedValue({
@@ -45,7 +45,7 @@ vi.mock("../../src/services/resolution/session", async (importOriginal) => {
 });
 
 import { openResolution } from "../../src/services/resolution/session";
-import { buildWorkspaceTargets } from "../../src/services/workspace/build-train";
+import { buildWorkspaceTargets } from "../../src/services/workspace/build";
 import { runPublish } from "../helpers/publish";
 
 const sriOf = (content: Buffer | string) =>

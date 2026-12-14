@@ -52,8 +52,8 @@ const {
   fetchRegistryKeyMock: vi.fn(async () => null),
 }));
 
-vi.mock("../../src/services/workspace/build-train", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/workspace/build-train")>();
+vi.mock("../../src/services/workspace/build", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/services/workspace/build")>();
   return { ...actual, buildWorkspaceTargets: buildWorkspaceTargetsMock };
 });
 
@@ -162,7 +162,7 @@ const hostDeployEntry = {
   integrityField: "app.host.integrity",
 } as const;
 
-function setupDeployTrain(): void {
+function setupPublishPipeline(): void {
   process.env.BOS_BUNDLE_CDN_ORIGIN = "https://cdn.example.test";
   process.env.BOS_STORAGE_API_KEY = "api_ci_key";
   process.env.BOS_STORAGE_ORIGIN = "https://upload.example.test";
@@ -706,7 +706,7 @@ describe("runPublish preflight ordering", () => {
   it("deploy write-back stays off the authoring surface for TS-form", async () => {
     rmSync(join(configDir, "bos.config.json"));
     writeFileSync(join(configDir, "bos.app.ts"), "export default {};");
-    setupDeployTrain();
+    setupPublishPipeline();
     // order-independence: the submit mock is cleared (implementations leak
     // across clearAllMocks) — set it explicitly instead of relying on a
     // previous test having done so
@@ -733,7 +733,7 @@ describe("runPublish preflight ordering", () => {
   }, 120_000);
 
   it("deploy write-back still records pipeline state in bos.config.json for JSON-form", async () => {
-    setupDeployTrain();
+    setupPublishPipeline();
     const merged = applyDeployResults(bosConfig as unknown as Record<string, unknown>, [
       hostDeployEntry,
     ]);
@@ -761,7 +761,7 @@ describe("runPublish preflight ordering", () => {
     process.env.BOS_BUNDLE_CDN_ORIGIN = "https://cdn.example.test";
     process.env.BOS_STORAGE_API_KEY = "api_ci_key";
     process.env.BOS_STORAGE_ORIGIN = "https://upload.example.test";
-    setupDeployTrain();
+    setupPublishPipeline();
     const drifted = JSON.parse(JSON.stringify(bosConfig)) as Record<string, unknown>;
     delete (drifted.app as Record<string, unknown>).api;
     openResolutionMock.mockResolvedValue({ config: bosConfig, rawConfig: drifted } as never);

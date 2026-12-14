@@ -55,9 +55,9 @@ export {
   registryNamespaceForNetwork,
 } from "./client";
 export type {
-  ConfigConfirmLeg,
-  ConfirmLeg,
-  ConfirmLegKind,
+  ConfigConfirmEntry,
+  ConfirmEntry,
+  ConfirmEntryKind,
   ConfirmOptions,
   ConfirmVerdict,
   TxStatus,

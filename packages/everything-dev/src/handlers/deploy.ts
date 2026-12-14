@@ -7,9 +7,15 @@ import type {
   RollbackResult,
   WorkspaceDeployResult,
 } from "../contract";
-import type { PublishError, PublishTrainOk } from "../services/deploy/errors";
+import type { PublishError, PublishOk } from "../services/deploy/errors";
 import { hasDocker, isValidImageDigest } from "../services/deploy/image";
-import { realPostPublishLegsDeps, runPostPublishLegs } from "../services/deploy/legs";
+import { realPostPublishDeps, runPostPublish } from "../services/deploy/post-publish";
+import {
+  type PublishBridge,
+  type PublishInput,
+  PublishService,
+  toPublishBridge,
+} from "../services/deploy/publish";
 import { summarizeRemoteDigests, verifyRollbackSnapshot } from "../services/deploy/rollback";
 import {
   fetchLiveConfig,
@@ -18,18 +24,12 @@ import {
   publishRollbackSnapshot,
   resolvePointerRestore,
 } from "../services/deploy/rollback-flow";
-import {
-  type DeployTrainInput,
-  type PublishBridge,
-  PublishService,
-  toPublishBridge,
-} from "../services/deploy/train";
 import { fetchDeployManifests } from "../services/registry/fastkv";
 import { openResolution, ResolutionSessionService } from "../services/resolution/session";
 import type { BosConfig, BosConfigInput, RuntimeConfig } from "../types";
 import type { BosBuilder } from "./shared";
 
-type TrainErrorResult = {
+type PublishErrorResult = {
   status: "error";
   registryUrl: string;
   error: string;
@@ -41,11 +41,13 @@ type TrainErrorResult = {
   deployResults?: WorkspaceDeployResult[];
 };
 
-type TrainOk = PublishTrainOk & { status: "published" | "dry-run" };
-type TrainResult = TrainOk | TrainErrorResult;
+type PublishTrainOutcome = PublishOk | PublishErrorResult;
 
-const mapTrainError = (error: PublishError) =>
-  Effect.succeed({ ...error.toResult(), status: "error" as const }) as Effect.Effect<TrainResult>;
+const mapPublishError = (error: PublishError) =>
+  Effect.succeed({
+    ...error.toResult(),
+    status: "error" as const,
+  }) as Effect.Effect<PublishTrainOutcome>;
 
 function unknownAuthoredKeysError(keys: readonly string[]): string {
   if (keys.includes("platform")) {
@@ -76,7 +78,7 @@ export function registerDeploy(builder: BosBuilder) {
         } satisfies PublishResult;
       }
 
-      const result: TrainResult = yield* publish
+      const result: PublishTrainOutcome = yield* publish
         .publish({
           bosConfig: session.config,
           runtimeConfig: session.runtime,
@@ -90,7 +92,7 @@ export function registerDeploy(builder: BosBuilder) {
           privateKey: input.privateKey,
           registry: input.registry,
         })
-        .pipe(Effect.catchTag("PublishError", mapTrainError));
+        .pipe(Effect.catchTag("PublishError", mapPublishError));
 
       return {
         status: result.status,
@@ -296,7 +298,7 @@ async function rollbackBody(
 
   const liveValue = await fetchLiveConfig({ account, domain, registry: input.registry });
   // Promote skips the identical-live refusal: activating the already-live
-  // deployment is a legitimate idempotent no-op (the train's
+  // deployment is a legitimate idempotent no-op (the publish pipeline's
   // already-published path handles it gracefully).
   if (!input.promote && liveValue !== undefined && isSnapshotLive(target.value, liveValue)) {
     return {
@@ -372,7 +374,7 @@ async function rollbackBody(
 
 async function deployBody(
   publish: {
-    publish: (input: DeployTrainInput) => Effect.Effect<PublishTrainOk, PublishError>;
+    publish: (input: PublishInput) => Effect.Effect<PublishOk, PublishError>;
   },
   session: {
     config: BosConfig;
@@ -470,7 +472,7 @@ async function deployBody(
         registry: input.registry,
         fullUpload: input.fullUpload,
       })
-      .pipe(Effect.catchTag("PublishError", mapTrainError)),
+      .pipe(Effect.catchTag("PublishError", mapPublishError)),
   );
 
   if (result.status === "error") {
@@ -518,7 +520,7 @@ async function deployBody(
     deployResults: result.deployResults,
   } as const;
 
-  const legsOutcome = await runPostPublishLegs(
+  const postPublish = await runPostPublish(
     {
       sessionRoot: session.root,
       env: input.env,
@@ -537,31 +539,31 @@ async function deployBody(
         ? (session.rawConfig as unknown as Record<string, unknown>)
         : undefined,
       repository: nextSession.config?.repository,
-      release: result.releaseLeg,
+      release: result.isRelease,
       publishedFrameworkVersion: result.frameworkVersion,
       publishedPointerDigest: result.pointerDigest,
       diff: result.diff,
       forceRailway: input.forceRailway,
     },
-    realPostPublishLegsDeps(toPublishBridge(publish)),
+    realPostPublishDeps(toPublishBridge(publish)),
   );
 
-  if (legsOutcome.failure) {
+  if (postPublish.failure) {
     return {
       status: "published",
       ...configPublished,
-      image: legsOutcome.image,
-      service: legsOutcome.service,
-      legs: legsOutcome.legs,
-      error: legsOutcome.failure,
+      image: postPublish.image,
+      service: postPublish.service,
+      legs: postPublish.legs,
+      error: postPublish.failure,
     };
   }
 
   return {
     status: "deployed",
     ...configPublished,
-    image: legsOutcome.image,
-    service: legsOutcome.service,
-    legs: legsOutcome.legs,
+    image: postPublish.image,
+    service: postPublish.service,
+    legs: postPublish.legs,
   };
 }

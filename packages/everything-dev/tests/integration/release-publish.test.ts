@@ -23,8 +23,8 @@ vi.mock("../../src/services/auth/near-signer", async (importOriginal) => {
 });
 
 vi.mock("../../src/services/codegen/artifacts", () => ({ generateCodeArtifacts: vi.fn() }));
-vi.mock("../../src/services/workspace/build-train", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/workspace/build-train")>();
+vi.mock("../../src/services/workspace/build", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/services/workspace/build")>();
   return {
     ...actual,
     buildWorkspaceTargets: vi.fn().mockResolvedValue({
@@ -367,7 +367,7 @@ describe("release-train registry legs (#578) — the real train over a fake Fast
     const result = await runDeploy();
 
     expect(result.status).toBe("published");
-    expect(result.releaseLeg).toBe(false);
+    expect(result.isRelease).toBe(false);
     expect(writtenArgs).toHaveLength(1);
     const keys = Object.keys(writtenArgs[0]!);
     expect(keys.filter((key) => isManifestKey(key))).toEqual([]);
@@ -385,7 +385,7 @@ describe("release-train registry legs (#578) — the real train over a fake Fast
     const result = await runDeploy();
 
     expect(result.status).toBe("published");
-    expect(result.releaseLeg).toBe(true);
+    expect(result.isRelease).toBe(true);
     expect(result.frameworkVersion).toBe(LOCAL_VERSION);
     expect(writtenArgs).toHaveLength(1);
     const keys = Object.keys(writtenArgs[0]!);
@@ -458,7 +458,7 @@ describe("release-train registry legs (#578) — the real train over a fake Fast
     );
     const first = await runDeploy();
     expect(first.status).toBe("published");
-    expect(first.releaseLeg).toBe(true);
+    expect(first.isRelease).toBe(true);
     const v1Ui = (first.publishConfig as { app: { ui: Record<string, string> } }).app.ui;
 
     writeDist(dist, "v2", { react: "19.2.4" });
@@ -468,7 +468,7 @@ describe("release-train registry legs (#578) — the real train over a fake Fast
     );
     const second = await runDeploy();
     expect(second.status).toBe("published");
-    expect(second.releaseLeg).toBe(true);
+    expect(second.isRelease).toBe(true);
 
     const rollback = await rollbackToPreviousSnapshot(
       {
@@ -510,7 +510,7 @@ describe("release-train registry legs (#578) — the real train over a fake Fast
 
     const first = await runDeploy();
     expect(first.status).toBe("published");
-    expect(first.releaseLeg).toBe(true);
+    expect(first.isRelease).toBe(true);
     expect(registry.latest.get(POINTER_KEY)).toBeTruthy();
 
     const rollback = await rollbackToPreviousSnapshot(

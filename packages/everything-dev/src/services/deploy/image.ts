@@ -37,7 +37,7 @@ export function resolveImageRef(input: {
  * `image` alone otherwise. Never docker-run the bare ref in a deploy flow —
  * the implicit `:latest` is held to the last stable release during
  * prereleases (ADR 0021), which boots a different framework build than the
- * one this train pinned. */
+ * one this pipeline pinned. */
 export function imageRefWithDigest(image: string, digest?: string): string {
   return digest ? `${image}@${digest}` : image;
 }
@@ -89,7 +89,7 @@ export interface ImageTags {
   pushLatest: boolean;
   /** Human-readable reason when `latest` is held. */
   latestHoldReason?: string;
-  /** Push `:rc` after the pinned tags — the floating prerelease-train ref. */
+  /** Push `:rc` after the pinned tags — the floating prerelease ref. */
   pushRc: boolean;
 }
 
@@ -98,8 +98,8 @@ export interface ImageTags {
  * floating major tag (`v2`) on stable releases only. `latest` is held during
  * prereleases (npm's `rc` dist-tag analog) so existing deployments pinned to
  * `:latest` keep serving the last stable image — and `:rc` is the floating
- * ref for the prerelease train (npm's `rc` dist-tag mirror): it moves on
- * every prerelease deploy and freezes at the last rc-train build once the
+ * ref for the prerelease pipeline (npm's rc dist-tag mirror): it moves on
+ * every prerelease deploy and freezes at the last rc build once the
  * workspace releases a stable version.
  */
 export function computeImageTags(input: { shortSha: string; version?: string }): ImageTags {
@@ -267,7 +267,7 @@ export async function resolveRegistryDigest(input: {
 }
 
 /**
- * Decide the image leg's source: a digest handed over from a pre-pushed image
+ * Decide the image step's source: a digest handed over from a pre-pushed image
  * (the CI image job) wins; otherwise the local docker build runs when the
  * toolchain and Dockerfile are present (ADR 0021, as amended).
  */
@@ -296,14 +296,14 @@ export function resolveDeployImagePlan(input: {
 }
 
 /**
- * Image leg (ADR 0021, tags release-conditional per #571): build the runtime
+ * Image step (ADR 0021, tags release-conditional per #571): build the runtime
  * stage, tag it, push, capture the digest, then push the floating refs the
- * release leg owes (see `conditionImageTags`). Callers skip the leg with a
+ * release step owes (see `conditionImageTags`). Callers skip the step with a
  * notice when no image is configured (child repos get build+upload+publish
  * only).
  */
 /**
- * Release-conditional tags (#571): on the release leg the computed tags move
+ * Release-conditional tags (#571): on the release step the computed tags move
  * verbatim; a non-release deploy keeps only the sha tag and pushes no
  * floating ref — version tags stay append-only (the property pinned
  * children's digest derivation depends on).
@@ -327,7 +327,7 @@ export async function buildAndPushImage(input: {
   configDir: string;
   verbose?: boolean;
   /** Release-conditional tags (#571): version + floating tags only on the
-   * release leg — non-release (or unverifiable) deploys push `sha-<short>`
+   * release step — non-release (or unverifiable) deploys push `sha-<short>`
    * only, so version image tags are append-only (the property pinned
    * children's digest derivation depends on). */
   release?: boolean;
@@ -353,16 +353,16 @@ export async function buildAndPushImage(input: {
 
   const version = readFrameworkVersion(input.configDir);
   const computed = computeImageTags({ shortSha, version });
-  const releaseLeg = input.release === true;
-  const { tags: pushTags, pushLatest, pushRc } = conditionImageTags(computed, releaseLeg);
-  const latestHoldReason = releaseLeg
+  const isRelease = input.release === true;
+  const { tags: pushTags, pushLatest, pushRc } = conditionImageTags(computed, isRelease);
+  const latestHoldReason = isRelease
     ? computed.latestHoldReason
-    : "non-release deploy — version tags move on the release leg";
+    : "non-release deploy — version tags move on the release step";
   const refs = pushTags.map((tag) => `${input.image}:${tag}`);
   const latestRef = `${input.image}:latest`;
   const rcRef = `${input.image}:rc`;
-  const buildRefs = pushLatest && releaseLeg ? [...refs, latestRef] : [...refs];
-  if (pushRc && releaseLeg) buildRefs.push(rcRef);
+  const buildRefs = pushLatest && isRelease ? [...refs, latestRef] : [...refs];
+  if (pushRc && isRelease) buildRefs.push(rcRef);
 
   console.log(
     `  Building runtime image ${colors.cyan(buildRefs.join(", "))}${pushLatest ? "" : colors.yellow(" (latest held)")}`,
@@ -412,12 +412,12 @@ export async function buildAndPushImage(input: {
   };
 
   let latestPushed = false;
-  if (pushLatest && releaseLeg) {
+  if (pushLatest && isRelease) {
     latestPushed = await pushFloating(latestRef);
   } else {
     console.log(colors.yellow(`  latest held: ${latestHoldReason}`));
   }
-  const rcPushed = pushRc && releaseLeg ? await pushFloating(rcRef) : false;
+  const rcPushed = pushRc && isRelease ? await pushFloating(rcRef) : false;
 
   if (!digest) {
     console.log(colors.yellow("  Could not capture the image digest from push output"));
@@ -483,7 +483,7 @@ async function runRailwayStreaming(
  * redeploy but NOT this connect (the serviceConnect mutation requires
  * workspace scope) — a workspace-scoped RAILWAY_API_TOKEN with
  * RAILWAY_PROJECT_ID / RAILWAY_ENVIRONMENT_ID targeting authorizes both.
- * The ref pins by tag: the train's version/sha tags are append-only, and
+ * The ref pins by tag: the publish pipeline's version/sha tags are append-only, and
  * Railway's deployment history pins the exact digest each deployment pulled
  * (ADR 0021).
  */
@@ -504,11 +504,11 @@ export async function repointServiceSource(input: {
 }
 
 /**
- * Railway leg (ADR 0021, amended): image-backed deploy. The service's source
+ * Railway step (ADR 0021, amended): image-backed deploy. The service's source
  * is a Docker image ref (connected once in the dashboard — `:rc` during the
  * prerelease train — or repointed to the child's platform-manifest pin by
  * `repointServiceSource`), and `redeploy --from-source` pulls and deploys
- * whatever that ref points at. The image leg pushes `:rc` (and the
+ * whatever that ref points at. The image step pushes `:rc` (and the
  * `sha-<short>` / version tags) immediately before this step, so the pulled
  * bytes are exactly what this train validated. Railway skips the build
  * entirely for Docker-image sources — nothing is uploaded, nothing is built

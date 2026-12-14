@@ -1,18 +1,17 @@
 import { MISSING_MANIFEST } from "../../contract-strings";
-import type { TrainErrorKind } from "../../services/deploy/errors";
-import type { DeployLegs } from "../../services/deploy/legs";
+import type { PublishErrorKind } from "../../services/deploy/errors";
 import { nearblocksUrl } from "../../services/deploy/output";
+import type { PostPublishSteps } from "../../services/deploy/post-publish";
 import { colors, icons } from "../../utils/theme";
 
-const DEPLOY_LEG_NAMES = ["image", "registryVisibility", "smoke", "railway", "adoption"] as const;
+const DEPLOY_STEP_NAMES = ["image", "registryVisibility", "smoke", "railway", "adoption"] as const;
 
-/** The per-leg ✓/-/✗ table under a deploy result. */
-export function renderDeployLegs(legs: DeployLegs | undefined): void {
+/** The per-step ✓/-/✗ table under a deploy result. */
+export function renderDeploySteps(legs: PostPublishSteps | undefined): void {
   if (!legs) return;
-  const rows: Array<readonly [string, DeployLegs["image"]]> = DEPLOY_LEG_NAMES.map((name) => [
-    name,
-    legs[name],
-  ]);
+  const rows: Array<readonly [string, PostPublishSteps["image"]]> = DEPLOY_STEP_NAMES.map(
+    (name) => [name, legs[name]],
+  );
   console.log();
   for (const [name, leg] of rows) {
     if (!leg) continue;
@@ -27,12 +26,12 @@ export function renderDeployLegs(legs: DeployLegs | undefined): void {
 }
 
 /** Names of the failed deploy legs — the exit-code signal. */
-export function failedDeployLegs(legs: DeployLegs | undefined): string[] {
+export function failedDeploySteps(legs: PostPublishSteps | undefined): string[] {
   if (!legs) return [];
-  return DEPLOY_LEG_NAMES.filter((name) => legs[name]?.status === "failed");
+  return DEPLOY_STEP_NAMES.filter((name) => legs[name]?.status === "failed");
 }
 
-interface TrainFailureShape {
+interface PublishFailureShape {
   kind?: string;
   registryUrl?: string;
   error?: string;
@@ -42,16 +41,16 @@ interface TrainFailureShape {
   deployResults?: Array<{ key: string; success: boolean; error?: string }>;
 }
 
-/** Per-kind guidance for the failure block: where the train stopped, why it
+/** Per-kind guidance for the failure block: where the publish pipeline stopped, why it
  * matters (what state the site is in), what to do next. The raw error text
  * stays under "what happened" — this map frames it instead of replacing it. */
-const TRAIN_FAILURE_GUIDE: Record<
-  TrainErrorKind,
+const PUBLISH_FAILURE_GUIDE: Record<
+  PublishErrorKind,
   { where: string; matters: string; todo: string[] }
 > = {
   preflight: {
     where: "Preflight",
-    matters: "Nothing was built or published — the deploy stopped before the build train.",
+    matters: "Nothing was built or published — the deploy stopped before the build service.",
     todo: ["Fix the flagged credential or config value (details above)", "Re-run `bos deploy`"],
   },
   build: {
@@ -167,9 +166,9 @@ const TRAIN_FAILURE_GUIDE: Record<
 
 /** The structured deploy-failure block: what happened / why it matters /
  * what to do / context — replacing the old run-on error paragraph. */
-export function renderTrainFailure(result: TrainFailureShape): void {
+export function renderPublishFailure(result: PublishFailureShape): void {
   console.log();
-  const guide = result.kind ? TRAIN_FAILURE_GUIDE[result.kind as TrainErrorKind] : undefined;
+  const guide = result.kind ? PUBLISH_FAILURE_GUIDE[result.kind as PublishErrorKind] : undefined;
   console.log(colors.error(`${icons.err} Deploy failed${guide ? ` at ${guide.where}` : ""}`));
   if (result.error) {
     console.log();

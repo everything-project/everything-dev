@@ -111,7 +111,7 @@ const evaluateBootIdentity = (
           reason:
             "the same process that served before the redeploy is still serving (rotation did not happen)",
         }
-      : { verified: true, reason: "a fresh process is serving this train's pointer" };
+      : { verified: true, reason: "a fresh process is serving this deploy's pointer" };
   }
   if (after.startedAt === undefined || windowStart === undefined) {
     return {
@@ -124,7 +124,7 @@ const evaluateBootIdentity = (
   }
   return {
     verified: true,
-    reason: "a process started inside the promote window is serving this train's pointer",
+    reason: "a process started inside the promote window is serving this deploy's pointer",
   };
 };
 
@@ -147,14 +147,14 @@ const evaluateUptime = (
           "the same process that served before the redeploy is still serving (rotation did not happen)",
       };
     }
-    return { verified: true, reason: "fresh process serving this train's pointer" };
+    return { verified: true, reason: "fresh process serving this deploy's pointer" };
   }
   if (before && !before.reachable) {
     const floor = windowStart ?? before.sampledAt;
     if (after.processStartAt < floor - PROCESS_START_TOLERANCE_MS) {
       return { verified: false, reason: "the serving process predates the promote window" };
     }
-    return { verified: true, reason: "fresh process serving this train's pointer" };
+    return { verified: true, reason: "fresh process serving this deploy's pointer" };
   }
   return {
     verified: false,

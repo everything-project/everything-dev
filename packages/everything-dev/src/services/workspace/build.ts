@@ -181,7 +181,7 @@ export interface BuildTargetsResult {
  * the shape, MF_BUILD_VERSION stamps deploy bundles, the supervisor-owned
  * intent wires never ride, and BOS_DEV_SERVER is the dev-shape escape hatch.
  */
-export function trainBuildEnv(
+export function buildEnv(
   input: { configDir: string; deploy: boolean },
   ambient: Record<string, string | undefined>,
 ): Record<string, string> {
@@ -367,7 +367,7 @@ export async function buildWorkspaceTargets(
 
   // Prerequisite train (ADR 0018): local workspace deps get fresh dists
   // before targets build; fresh members no-op, failures are loud, one env.
-  const env = trainBuildEnv({ configDir: input.configDir, deploy: input.deploy }, process.env);
+  const env = buildEnv({ configDir: input.configDir, deploy: input.deploy }, process.env);
 
   // Freshness (#430, #1176): the content-hash oracle judges prerequisites on
   // every train; --force/BOS_FORCE_BUILD=1 keeps a never-judging build.
@@ -496,20 +496,20 @@ export class WorkspaceBuildRenderService extends Context.Service<
 
 /** The build train as a Context.Service (#424): groups and the prerequisite
  * train behind one tag; rendering stays in cli/render. */
-export class BuildTrainService extends Context.Service<
-  BuildTrainService,
+export class BuildService extends Context.Service<
+  BuildService,
   {
     buildTargets: (
       input: BuildTargetsInput,
       deps?: BuildTargetsDeps,
     ) => Promise<BuildTargetsResult>;
   }
->()("everything-dev/workspace/build-train") {
+>()("everything-dev/workspace/build") {
   static readonly Live = Layer.effect(
     this,
     Effect.gen(function* () {
       const renderOption = yield* Effect.serviceOption(WorkspaceBuildRenderService);
-      return BuildTrainService.of({
+      return BuildService.of({
         buildTargets: (input, deps) =>
           buildWorkspaceTargets(input, {
             ...deps,

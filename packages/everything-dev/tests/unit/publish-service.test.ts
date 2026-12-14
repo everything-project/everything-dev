@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { SignerService } from "../../src/services/auth/signer";
 import { BundleStorage, PreflightService, RegistryStore } from "../../src/services/deploy/deps";
 import { PublishError } from "../../src/services/deploy/errors";
-import { PublishService } from "../../src/services/deploy/train";
+import { PublishService } from "../../src/services/deploy/publish";
 import type { BosConfig } from "../../src/types";
 
 const openResolutionMock = vi.hoisted(() => vi.fn());
@@ -52,7 +52,7 @@ const baseInput = {
   packages: "all",
 };
 
-const trainLayers = PublishService.Live.pipe(
+const publishLayers = PublishService.Live.pipe(
   Layer.provide(
     Layer.mergeAll(
       BundleStorage.Live,
@@ -109,7 +109,7 @@ describe("PublishService", () => {
         configDir,
       });
     });
-    const failure = await Effect.runPromise(Effect.provide(program, trainLayers)).then(
+    const failure = await Effect.runPromise(Effect.provide(program, publishLayers)).then(
       () => null,
       (error: unknown) => error,
     );
@@ -130,7 +130,7 @@ describe("PublishService", () => {
         .publish({ ...baseInput, bosConfig: configWithoutDomain, configDir })
         .pipe(Effect.catchTag("PublishError", (e) => Effect.succeed(e.toResult())));
     });
-    const result = await Effect.runPromise(Effect.provide(program, trainLayers));
+    const result = await Effect.runPromise(Effect.provide(program, publishLayers));
 
     expect(result).toMatchObject({
       status: "error",
@@ -149,7 +149,7 @@ describe("PublishService", () => {
         dryRun: true,
       });
     });
-    const result = await Effect.runPromise(Effect.provide(program, trainLayers));
+    const result = await Effect.runPromise(Effect.provide(program, publishLayers));
 
     expect(result.status).toBe("dry-run");
     expect(result.registryUrl).toContain("v1.acct.near");

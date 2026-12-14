@@ -51,8 +51,8 @@ vi.mock("../../src/services/resolution/session", () => ({
   openResolution: openResolutionMock,
 }));
 
-vi.mock("../../src/services/workspace/build-train", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/workspace/build-train")>();
+vi.mock("../../src/services/workspace/build", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/services/workspace/build")>();
   return { ...actual, buildWorkspaceTargets: buildWorkspaceTargetsMock };
 });
 

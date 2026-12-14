@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatCapabilityLine, runCapabilityAdd } from "../../src/services/capability-recipes";
-import { PublishService } from "../../src/services/deploy/train";
+import { PublishService } from "../../src/services/deploy/publish";
 import { formatCompositionDelta } from "../../src/services/plugin-composition";
 import { PluginAdminService } from "../../src/services/plugins-admin";
 import * as initSource from "../../src/services/resolution/init-source";
