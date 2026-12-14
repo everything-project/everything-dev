@@ -1,9 +1,29 @@
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import type { GeneratedCompositionMap } from "../services/codegen/composition-map";
+import type {
+  ComposedRoute,
+  GeneratedCompositionMap,
+} from "../services/codegen/composition-map-schema";
 import type { ClientRuntimeConfig } from "../types";
 
-export type CompositionMapData = Partial<GeneratedCompositionMap>;
+type WidenPrimitive<T> = T extends string ? string : T;
+
+type ArtifactView<T> = {
+  [K in keyof T]: T[K] extends (infer element)[]
+    ? element extends object
+      ? ArtifactView<element>[]
+      : WidenPrimitive<element>[]
+    : WidenPrimitive<T[K]>;
+};
+
+type ArtifactRoute = Pick<
+  ArtifactView<ComposedRoute>,
+  "id" | "path" | "parentId" | "mount" | "owner" | "type"
+> & { segment?: string | null };
+
+export type CompositionMapData = Partial<
+  Omit<ArtifactView<GeneratedCompositionMap>, "routes"> & { routes?: ArtifactRoute[] }
+>;
 export type RuntimeWindowConfig = Partial<ClientRuntimeConfig>;
 
 export interface VersionPayload {
