@@ -1616,10 +1616,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "const",
-    "name": "JsonObjectSchema",
-  },
-  {
-    "kind": "const",
     "name": "JsonPairSchema",
   },
   {
@@ -1697,10 +1693,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "type",
     "name": "SharedDepConfig",
-  },
-  {
-    "kind": "const",
-    "name": "SharedDepMapSchema",
   },
   {
     "kind": "const",
