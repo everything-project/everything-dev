@@ -81,6 +81,7 @@ Execute in this order unless a plan's dependencies say otherwise.
 | [109](./109-slim-stack.md) | The slim stack — the current graph, the feedback loops, and the delta to the target invariants; the serving-plane gaps become tickets #1480/#1481/#1482 | P1 | — | TODO |
 | [109](./109-prompt-to-app-path.md) | The prompt→app path — agent-entry slimming (Intent pull model, one-page child contract, scratch-dir convention), custody-first headless publish, auto-funded custody design spike, and the entry-context A/B · #1452–#1456 | P1 | 088 (WS3), WS1+WS2 (WS5) | TODO |
 | [111](./111-one-verdict-one-wire.md) | One verdict, one wire — the serving-plane sensors reshaped ([ADR 0074](../adr/0074-one-verdict-one-wire.md)): verdict-as-a-service, the composition-events write half, the thin watchdog · #1481/#1482 | P1 | 109 P1 (#1480 landed, #1449 landed) | TODO |
+| [113](./113-schema-artifacts.md) | Schema artifacts — publish, compose and pin data types: closed documents in a `types/` family, `extends`-layered declarations, lockfile pins, build-time codegen (proposes candidate b for #1440's types-registry decision) | — | 110 (homes); #348 (L3) | BLOCKED — awaits #1440's types-registry decision (D1–D4) |
 
 Dependency notes:
 
