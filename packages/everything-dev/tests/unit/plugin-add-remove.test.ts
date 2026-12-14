@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateCodeArtifacts } from "../../src/services/codegen/artifacts";
-import { DeployTrainService } from "../../src/services/deploy/train";
+import { PublishService } from "../../src/services/deploy/train";
 import {
   formatCompositionDelta,
   resolvePluginEntryFromChain,
@@ -118,11 +118,11 @@ const makePluginDir = (dir: string, rel: string): void => {
   );
 };
 
-const fakeTrain = DeployTrainService.of({
+const fakePublish = PublishService.of({
   publish: () => Effect.succeed({ status: "published" as const, registryUrl: "" }),
 });
 const adminLive = PluginAdminService.Live.pipe(
-  Layer.provide(Layer.succeed(DeployTrainService, fakeTrain)),
+  Layer.provide(Layer.succeed(PublishService, fakePublish)),
 );
 
 const runAdd = (session: ResolutionSession, input: Record<string, unknown>) =>

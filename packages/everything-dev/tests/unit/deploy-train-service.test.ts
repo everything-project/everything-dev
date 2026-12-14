@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { SignerService } from "../../src/services/auth/signer";
 import { BundleStorage, PreflightService, RegistryStore } from "../../src/services/deploy/deps";
 import { PublishTrainError } from "../../src/services/deploy/errors";
-import { DeployTrainService } from "../../src/services/deploy/train";
+import { PublishService } from "../../src/services/deploy/train";
 import type { BosConfig } from "../../src/types";
 
 const openResolutionMock = vi.hoisted(() => vi.fn());
@@ -52,7 +52,7 @@ const baseInput = {
   packages: "all",
 };
 
-const trainLayers = DeployTrainService.Live.pipe(
+const trainLayers = PublishService.Live.pipe(
   Layer.provide(
     Layer.mergeAll(
       BundleStorage.Live,
@@ -99,10 +99,10 @@ afterAll(() => {
   rmSync(configDir, { recursive: true, force: true });
 });
 
-describe("DeployTrainService", () => {
+describe("PublishService", () => {
   it("fails the typed channel — a preflight guard surfaces as PublishTrainError with its leg kind", async () => {
     const program = Effect.gen(function* () {
-      const train = yield* DeployTrainService;
+      const train = yield* PublishService;
       return yield* train.publish({
         ...baseInput,
         bosConfig: configWithoutDomain,
@@ -123,7 +123,7 @@ describe("DeployTrainService", () => {
 
   it("handlers map the typed error to the wire shape mechanically via catchTag", async () => {
     const program = Effect.gen(function* () {
-      const train = yield* DeployTrainService;
+      const train = yield* PublishService;
       return yield* train
         .publish({ ...baseInput, bosConfig: configWithoutDomain, configDir })
         .pipe(Effect.catchTag("PublishTrainError", (e) => Effect.succeed(e.toResult())));
@@ -139,7 +139,7 @@ describe("DeployTrainService", () => {
 
   it("the dry-run short-circuit returns through the success channel", async () => {
     const program = Effect.gen(function* () {
-      const train = yield* DeployTrainService;
+      const train = yield* PublishService;
       return yield* train.publish({
         ...baseInput,
         bosConfig: configReady,
@@ -207,7 +207,7 @@ describe("DeployTrainService", () => {
     );
 
     const program = Effect.gen(function* () {
-      const train = yield* DeployTrainService;
+      const train = yield* PublishService;
       return yield* train.publish({
         ...baseInput,
         bosConfig: configReady,
@@ -218,7 +218,7 @@ describe("DeployTrainService", () => {
     const result = await Effect.runPromise(
       Effect.provide(
         program,
-        DeployTrainService.Live.pipe(
+        PublishService.Live.pipe(
           Layer.provide(
             Layer.mergeAll(BundleStorage.Live, fakeRegistry, fakeSigner, fakePreflight),
           ),

@@ -15,7 +15,7 @@ import {
  * The train's I/O surfaces as Context.Service tags (ticket #422): storage,
  * registry reads, and signing are injectable — tests provide fake layers,
  * the CLI composes the real ones in plugin.ts. The train core receives them
- * as a `TrainDeps` struct; `DeployTrainService.Live` resolves the tags.
+ * as a `TrainDeps` struct; `PublishService.Live` resolves the tags.
  */
 
 export class BundleStorage extends Context.Service<BundleStorage, StorageLegDeps>()(

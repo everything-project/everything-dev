@@ -7,7 +7,7 @@ import {
 import { getManifestKey, MANIFEST_TAG_REL_KEY } from "../registry/pointer";
 import { verifyBootPayload } from "../resolution/boot-check";
 import { buildRollbackPayload, verifyRollbackSnapshot } from "./rollback";
-import { type DeployTrainInput, publishToFastKv } from "./train";
+import type { DeployTrainInput, PublishBridge } from "./train";
 
 /**
  * The shared rollback flow (ticket #422): the post-publish smoke failure
@@ -80,6 +80,7 @@ export function isSnapshotLive(targetValue: unknown, liveValue: unknown): boolea
 export async function publishRollbackSnapshot(
   targetValue: unknown,
   input: RollbackSnapshotInput,
+  publish: PublishBridge,
   opts?: {
     skipVerify?: boolean;
     restorePlatformPointer?: { key: string; value: string | null };
@@ -129,7 +130,7 @@ export async function publishRollbackSnapshot(
   const payload = opts?.promote
     ? (targetValue as BosConfigInput)
     : buildRollbackPayload(targetValue as BosConfigInput, new Date().toISOString());
-  const result = await publishToFastKv({
+  const result = await publish({
     // Declared-vs-runtime split: the runtime payload is the raw snapshot, not
     // the parsed input type (train.ts exactPayload documents the same cast).
     bosConfig: payload as unknown as DeployTrainInput["bosConfig"],
@@ -204,7 +205,10 @@ export async function resolvePointerRestore(
  * config back to the previous snapshot — a red boot gate must never leave a
  * new config live against an old image. #573: the platform pointer rolls
  * back in the same atomic write. */
-export async function rollbackToPreviousSnapshot(input: RollbackSnapshotInput): Promise<{
+export async function rollbackToPreviousSnapshot(
+  input: RollbackSnapshotInput,
+  publish: PublishBridge,
+): Promise<{
   ok: boolean;
   txHash?: string;
   blockHeight?: string;
@@ -248,7 +252,7 @@ export async function rollbackToPreviousSnapshot(input: RollbackSnapshotInput): 
     { allowDelete: true },
   );
 
-  const result = await publishRollbackSnapshot(target.value, input, {
+  const result = await publishRollbackSnapshot(target.value, input, publish, {
     restorePlatformPointer,
   });
   if (result.ok) {

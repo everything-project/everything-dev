@@ -9,7 +9,7 @@ import type {
 } from "../contract";
 import type { PublishTrainError, PublishTrainOk } from "../services/deploy/errors";
 import { hasDocker, isValidImageDigest } from "../services/deploy/image";
-import { runPostPublishLegs } from "../services/deploy/legs";
+import { realPostPublishLegsDeps, runPostPublishLegs } from "../services/deploy/legs";
 import { summarizeRemoteDigests, verifyRollbackSnapshot } from "../services/deploy/rollback";
 import {
   fetchLiveConfig,
@@ -18,7 +18,12 @@ import {
   publishRollbackSnapshot,
   resolvePointerRestore,
 } from "../services/deploy/rollback-flow";
-import { type DeployTrainInput, DeployTrainService } from "../services/deploy/train";
+import {
+  type DeployTrainInput,
+  type PublishBridge,
+  PublishService,
+  toPublishBridge,
+} from "../services/deploy/train";
 import { fetchDeployManifests } from "../services/registry/fastkv";
 import { openResolution, ResolutionSessionService } from "../services/resolution/session";
 import type { BosConfig, BosConfigInput, RuntimeConfig } from "../types";
@@ -62,7 +67,7 @@ export function registerDeploy(builder: BosBuilder) {
   return {
     publish: builder.publish.effect(function* (_opts, input) {
       const session = yield* ResolutionSessionService;
-      const train = yield* DeployTrainService;
+      const publish = yield* PublishService;
       if (!session?.config) {
         return {
           status: "error" as const,
@@ -71,7 +76,7 @@ export function registerDeploy(builder: BosBuilder) {
         } satisfies PublishResult;
       }
 
-      const result: TrainResult = yield* train
+      const result: TrainResult = yield* publish
         .publish({
           bosConfig: session.config,
           runtimeConfig: session.runtime,
@@ -102,6 +107,7 @@ export function registerDeploy(builder: BosBuilder) {
 
     rollback: builder.rollback.effect(function* (_opts, input) {
       const session = yield* ResolutionSessionService;
+      const publish = yield* PublishService;
       if (!session) {
         return {
           status: "error" as const,
@@ -111,7 +117,7 @@ export function registerDeploy(builder: BosBuilder) {
       }
 
       return yield* Effect.tryPromise({
-        try: () => rollbackBody(session, input),
+        try: () => rollbackBody(toPublishBridge(publish), session, input),
         catch: (error) => ({
           status: "error" as const,
           registryUrl: "",
@@ -122,6 +128,7 @@ export function registerDeploy(builder: BosBuilder) {
 
     promote: builder.promote.effect(function* (_opts, input) {
       const session = yield* ResolutionSessionService;
+      const publish = yield* PublishService;
       if (!session) {
         return {
           status: "error" as const,
@@ -132,7 +139,7 @@ export function registerDeploy(builder: BosBuilder) {
 
       return yield* Effect.tryPromise({
         try: () =>
-          rollbackBody(session, {
+          rollbackBody(toPublishBridge(publish), session, {
             registry: input.registry,
             limit: 20,
             listOnly: false,
@@ -156,7 +163,7 @@ export function registerDeploy(builder: BosBuilder) {
 
     deploy: builder.deploy.effect(function* (_opts, input) {
       const session = yield* ResolutionSessionService;
-      const train = yield* DeployTrainService;
+      const publish = yield* PublishService;
       if (!session?.config) {
         return {
           status: "error" as const,
@@ -181,7 +188,7 @@ export function registerDeploy(builder: BosBuilder) {
       };
 
       return yield* Effect.tryPromise({
-        try: () => deployBody(train, deploySession, input),
+        try: () => deployBody(publish, deploySession, input),
         catch: (error) => ({
           status: "error" as const,
           registryUrl: "",
@@ -193,6 +200,7 @@ export function registerDeploy(builder: BosBuilder) {
 }
 
 async function rollbackBody(
+  publish: PublishBridge,
   session: { config: BosConfig | null; runtime: RuntimeConfig | null; root: string },
   input: {
     registry?: string;
@@ -337,6 +345,7 @@ async function rollbackBody(
       verbose: input.verbose,
       dryRun: input.dryRun,
     },
+    publish,
     {
       skipVerify: true,
       ...(input.promote ? { promote: true } : {}),
@@ -362,7 +371,7 @@ async function rollbackBody(
 }
 
 async function deployBody(
-  train: {
+  publish: {
     publish: (input: DeployTrainInput) => Effect.Effect<PublishTrainOk, PublishTrainError>;
   },
   session: {
@@ -446,7 +455,7 @@ async function deployBody(
   }
 
   const result = await Effect.runPromise(
-    train
+    publish
       .publish({
         bosConfig: session.config,
         runtimeConfig: session.runtime,
@@ -509,30 +518,33 @@ async function deployBody(
     deployResults: result.deployResults,
   } as const;
 
-  const legsOutcome = await runPostPublishLegs({
-    sessionRoot: session.root,
-    env: input.env,
-    smoke: input.smoke,
-    requireSmoke: input.requireSmoke,
-    imageDigestInput,
-    railwayService: input.service ?? nextSession.config?.ci?.railway?.service,
-    registry: input.registry,
-    network: input.network,
-    privateKey: input.privateKey,
-    verbose: input.verbose,
-    account: nextSession.config?.account,
-    domain: nextSession.config?.domain,
-    runtimeConfig: nextSession.runtime,
-    localConfig: session.rawConfig
-      ? (session.rawConfig as unknown as Record<string, unknown>)
-      : undefined,
-    repository: nextSession.config?.repository,
-    release: result.releaseLeg,
-    publishedFrameworkVersion: result.frameworkVersion,
-    publishedPointerDigest: result.pointerDigest,
-    diff: result.diff,
-    forceRailway: input.forceRailway,
-  });
+  const legsOutcome = await runPostPublishLegs(
+    {
+      sessionRoot: session.root,
+      env: input.env,
+      smoke: input.smoke,
+      requireSmoke: input.requireSmoke,
+      imageDigestInput,
+      railwayService: input.service ?? nextSession.config?.ci?.railway?.service,
+      registry: input.registry,
+      network: input.network,
+      privateKey: input.privateKey,
+      verbose: input.verbose,
+      account: nextSession.config?.account,
+      domain: nextSession.config?.domain,
+      runtimeConfig: nextSession.runtime,
+      localConfig: session.rawConfig
+        ? (session.rawConfig as unknown as Record<string, unknown>)
+        : undefined,
+      repository: nextSession.config?.repository,
+      release: result.releaseLeg,
+      publishedFrameworkVersion: result.frameworkVersion,
+      publishedPointerDigest: result.pointerDigest,
+      diff: result.diff,
+      forceRailway: input.forceRailway,
+    },
+    realPostPublishLegsDeps(toPublishBridge(publish)),
+  );
 
   if (legsOutcome.failure) {
     return {

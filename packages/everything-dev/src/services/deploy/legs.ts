@@ -31,6 +31,7 @@ import { type RailwayDeploymentWatch, waitForRailwayDeployment } from "./railway
 import { parseGhcrImageRef, probeAnonymousPull } from "./registry-visibility";
 import { rollbackToPreviousSnapshot } from "./rollback-flow";
 import { runSmoke } from "./smoke";
+import type { PublishBridge } from "./train";
 
 export type { DeployLegOutcome };
 export type DeployLegStatus = DeployLegOutcome["status"];
@@ -357,8 +358,9 @@ export interface PostPublishLegsOutcome {
   failure?: string;
 }
 
-/** The seams the legs need — injectable for tests, real modules by default. */
+/** The seams the legs need — injectable for tests; `publish` arrives resolved from `PublishService`. */
 export interface PostPublishLegsDeps {
+  publish: PublishBridge;
   buildAndPushImage: typeof buildAndPushImage;
   hasDocker: typeof hasDocker;
   runSmoke: typeof runSmoke;
@@ -373,7 +375,8 @@ export interface PostPublishLegsDeps {
   probeAnonymousPull: typeof probeAnonymousPull;
 }
 
-export const realPostPublishLegsDeps: PostPublishLegsDeps = {
+export const realPostPublishLegsDeps = (publish: PublishBridge): PostPublishLegsDeps => ({
+  publish,
   buildAndPushImage,
   hasDocker,
   runSmoke,
@@ -386,7 +389,7 @@ export const realPostPublishLegsDeps: PostPublishLegsDeps = {
   waitForAdoption,
   waitForRailwayDeployment,
   probeAnonymousPull,
-};
+});
 
 const watchRailwayDeployment = async (
   deps: PostPublishLegsDeps,
@@ -405,7 +408,7 @@ const watchRailwayDeployment = async (
 
 export async function runPostPublishLegs(
   input: PostPublishLegsInput,
-  deps: PostPublishLegsDeps = realPostPublishLegsDeps,
+  deps: PostPublishLegsDeps,
 ): Promise<PostPublishLegsOutcome> {
   const legs: DeployLegs = {};
   let image: string | undefined;
@@ -646,17 +649,20 @@ export async function runPostPublishLegs(
             };
           }
           console.log(colors.yellow("  Rolling the published config back…"));
-          const rollback = await deps.rollbackToPreviousSnapshot({
-            account: input.account,
-            domain: input.domain,
-            env: input.env,
-            runtimeConfig: input.runtimeConfig,
-            configDir: input.sessionRoot,
-            registry: input.registry,
-            network: input.network,
-            privateKey: input.privateKey,
-            verbose: input.verbose,
-          });
+          const rollback = await deps.rollbackToPreviousSnapshot(
+            {
+              account: input.account,
+              domain: input.domain,
+              env: input.env,
+              runtimeConfig: input.runtimeConfig,
+              configDir: input.sessionRoot,
+              registry: input.registry,
+              network: input.network,
+              privateKey: input.privateKey,
+              verbose: input.verbose,
+            },
+            deps.publish,
+          );
           const rollbackNote = rollback.ok
             ? `config rolled back to block ${rollback.blockHeight}`
             : `config NOT rolled back: ${rollback.error ?? "unknown"}`;

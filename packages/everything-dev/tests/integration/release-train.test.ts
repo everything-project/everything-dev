@@ -40,9 +40,9 @@ vi.mock("../../src/services/resolution/session", async (importOriginal) => {
 });
 
 import { rollbackToPreviousSnapshot } from "../../src/services/deploy/rollback-flow";
-import { publishToFastKv } from "../../src/services/deploy/train";
 import { openResolution } from "../../src/services/resolution/session";
 import { clearHttpCache } from "../../src/utils/http-client";
+import { runPublish } from "../helpers/publish";
 
 const sriOf = (content: Buffer | string) =>
   `sha384-${createHash("sha384").update(content).digest("base64")}`;
@@ -344,7 +344,7 @@ describe("release-train registry legs (#578) — the real train over a fake Fast
   });
 
   const runDeploy = () =>
-    publishToFastKv({
+    runPublish({
       bosConfig,
       runtimeConfig: null,
       configDir,
@@ -470,15 +470,18 @@ describe("release-train registry legs (#578) — the real train over a fake Fast
     expect(second.status).toBe("published");
     expect(second.releaseLeg).toBe(true);
 
-    const rollback = await rollbackToPreviousSnapshot({
-      account: ACCOUNT,
-      domain: GATEWAY,
-      env: "production",
-      runtimeConfig: null,
-      configDir,
-      network: "mainnet",
-      privateKey: "ed25519:test",
-    });
+    const rollback = await rollbackToPreviousSnapshot(
+      {
+        account: ACCOUNT,
+        domain: GATEWAY,
+        env: "production",
+        runtimeConfig: null,
+        configDir,
+        network: "mainnet",
+        privateKey: "ed25519:test",
+      },
+      async (input) => runPublish(input),
+    );
 
     expect(rollback.ok).toBe(true);
     expect(writtenArgs).toHaveLength(3);
@@ -510,15 +513,18 @@ describe("release-train registry legs (#578) — the real train over a fake Fast
     expect(first.releaseLeg).toBe(true);
     expect(registry.latest.get(POINTER_KEY)).toBeTruthy();
 
-    const rollback = await rollbackToPreviousSnapshot({
-      account: ACCOUNT,
-      domain: GATEWAY,
-      env: "production",
-      runtimeConfig: null,
-      configDir,
-      network: "mainnet",
-      privateKey: "ed25519:test",
-    });
+    const rollback = await rollbackToPreviousSnapshot(
+      {
+        account: ACCOUNT,
+        domain: GATEWAY,
+        env: "production",
+        runtimeConfig: null,
+        configDir,
+        network: "mainnet",
+        privateKey: "ed25519:test",
+      },
+      async (input) => runPublish(input),
+    );
 
     expect(rollback.ok).toBe(true);
     expect(writtenArgs).toHaveLength(2);

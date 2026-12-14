@@ -19,18 +19,9 @@ import { domainOf } from "../../types";
 import { run } from "../../utils/run";
 import { padRight } from "../../utils/string";
 import { colors, icons } from "../../utils/theme";
-import {
-  ensureCustodyBalance,
-  signManifestPayloadCustody,
-  submitRegistryWriteCustody,
-} from "../auth/custody-signer";
-import { ensureDelegateKey, submitRegistryWriteDelegated } from "../auth/delegate-signer";
-import {
-  classifyTransactionOutcome,
-  resolveSigningKey,
-  submitRegistryWrite,
-} from "../auth/near-signer";
-import { dispatchSubmit, SignerService, type SignerServiceShape } from "../auth/signer";
+import { signManifestPayloadCustody } from "../auth/custody-signer";
+import { classifyTransactionOutcome, resolveSigningKey } from "../auth/near-signer";
+import { SignerService, type SignerServiceShape } from "../auth/signer";
 import { generateCodeArtifacts } from "../codegen/artifacts";
 import {
   digestOfLockfile,
@@ -43,7 +34,7 @@ import { ManifestTagSchema } from "../platform/manifest-schema";
 import { type ConfirmLeg, confirmPublish, describeConfirmTimeout } from "../registry/confirm";
 import { DeployRecordSchema } from "../registry/deploy-record";
 import { pointerDigest, remoteDigests } from "../registry/digest";
-import { fetchBosConfigFromFastKv, fetchConfigHistory } from "../registry/fastkv";
+import { fetchBosConfigFromFastKv } from "../registry/fastkv";
 import { compositionRefOf, keyPathOf, parseCompositionRef } from "../registry/keys";
 import {
   deployAuditKeyOf,
@@ -98,20 +89,10 @@ import {
   type PlatformManifestPublishEntry,
   platformTruthViolations,
 } from "./platform-manifest";
-import {
-  defaultPreflightDeps,
-  type PreflightDeps,
-  type PublishPreflightPlan,
-  preflightPublish,
-} from "./preflight";
+import { type PreflightDeps, type PublishPreflightPlan, preflightPublish } from "./preflight";
 import { type DeployTrainRender, DeployTrainRenderService } from "./render";
 import { verifyRollbackSnapshot } from "./rollback";
-import {
-  realStorageLegDeps,
-  type StorageLegDeps,
-  sourceLegDirs,
-  uploadWorkspaceBundle,
-} from "./upload-leg";
+import { type StorageLegDeps, sourceLegDirs, uploadWorkspaceBundle } from "./upload-leg";
 import { createSlotLimiter } from "./upload-slots";
 
 /** Best-effort repo HEAD for the version manifest (`gitSha`): non-git
@@ -156,7 +137,7 @@ export interface UploadUnitDetail {
   notes: string[];
 }
 
-export interface TrainDeps {
+interface TrainDeps {
   storage: StorageLegDeps;
   registry: RegistryStoreShape;
   signer: SignerServiceShape;
@@ -213,10 +194,7 @@ export interface DeployTrainInput {
  * Terminal failures throw `PublishTrainError` (the typed channel, ticket
  * #422); callers behind the service map it to wire shapes mechanically.
  */
-export async function runPublishTrain(
-  input: DeployTrainInput,
-  deps: TrainDeps,
-): Promise<PublishTrainOk> {
+async function runPublishTrain(input: DeployTrainInput, deps: TrainDeps): Promise<PublishTrainOk> {
   const preflight = await preflightPublish(input, deps.preflight);
   if (preflight.kind === "error") {
     throw new PublishTrainError({
@@ -1457,56 +1435,39 @@ export async function runPublishTrain(
   }
 }
 
-/** Procedural entry point: the train behind a plain promise — legacy callers
- * and tests see the string-error result shape, the Effect service maps the
- * typed channel. `deps` defaults to the real train; tests inject fakes
- * through it (issue #783's preflight seam). */
-export async function publishToFastKv(
-  input: DeployTrainInput,
-  deps: TrainDeps = realTrainDeps,
-): Promise<PublishToFastKvResult> {
-  try {
-    const ok = await runPublishTrain(input, deps);
-    return ok;
-  } catch (error) {
-    if (error instanceof PublishTrainError) return error.toResult();
-    throw error;
-  }
-}
+/** The publish train as a plain promise for plain-async consumers (the
+ * rollback flow, the post-publish legs) — the typed channel maps to the
+ * string-error result at the bridge, never inside the pipeline. */
+export type PublishBridge = (input: DeployTrainInput) => Promise<PublishToFastKvResult>;
+
+export const toPublishBridge =
+  (publish: PublishService["Service"]): PublishBridge =>
+  (input) =>
+    Effect.runPromise(
+      publish
+        .publish(input)
+        .pipe(Effect.catchTag("PublishTrainError", (error) => Effect.succeed(error.toResult()))),
+    );
 
 const defaultBuildTrain = {
   buildTargets: (input: BuildTargetsInput, deps?: BuildTargetsDeps) =>
     buildWorkspaceTargets(input, deps),
 };
 
-export const realTrainDeps: TrainDeps = {
-  buildTrain: defaultBuildTrain,
-  storage: realStorageLegDeps,
-  registry: { fetchConfig: fetchBosConfigFromFastKv, fetchHistory: fetchConfigHistory },
-  preflight: defaultPreflightDeps,
-  signer: {
-    submitRegistryWrite,
-    submitRegistryWriteDelegated,
-    submitRegistryWriteCustody,
-    ensureDelegateKey,
-    ensureCustodyBalance,
-    submit: dispatchSubmit,
-  },
-};
-
 export type PublishToFastKvResult = PublishTrainOk | PublishTrainFailureResult;
 
 /**
- * The train as a Context.Service (ticket #422): `publish` fails with the
- * typed `PublishTrainError`; handlers yield the service and map failures
- * mechanically.
+ * The publish stage as a Context.Service (ticket #422, renamed per plan
+ * 112 L1 — "train" is the whole pipeline; this is its publish leg):
+ * `publish` fails with the typed `PublishTrainError`; handlers yield the
+ * service and map failures mechanically.
  */
-export class DeployTrainService extends Context.Service<
-  DeployTrainService,
+export class PublishService extends Context.Service<
+  PublishService,
   {
     publish: (input: DeployTrainInput) => Effect.Effect<PublishTrainOk, PublishTrainError>;
   }
->()("everything-dev/deploy/train") {
+>()("everything-dev/deploy/publish") {
   static readonly Live = Layer.effect(
     this,
     Effect.gen(function* () {
@@ -1516,7 +1477,7 @@ export class DeployTrainService extends Context.Service<
       const preflight = yield* PreflightService;
       const buildTrainOption = yield* Effect.serviceOption(BuildTrainService);
       const renderOption = yield* Effect.serviceOption(DeployTrainRenderService);
-      return DeployTrainService.of({
+      return PublishService.of({
         publish: (input: DeployTrainInput) =>
           Effect.tryPromise({
             try: () =>

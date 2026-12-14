@@ -13,7 +13,7 @@ import type { BosConfig, RuntimePluginConfig } from "../types";
 import { formatUnknownError } from "../utils/errors";
 import { saveBosConfig } from "../utils/save-config";
 import { generateCodeArtifacts } from "./codegen/artifacts";
-import { DeployTrainService } from "./deploy/train";
+import { PublishService } from "./deploy/train";
 import { freezeCompositionLock } from "./lockfile/freeze";
 import {
   entryMountsAndSecrets,
@@ -95,7 +95,7 @@ export class PluginAdminService extends Context.Service<
 >()("bos/PluginAdminService") {
   static Live = Layer.effect(
     PluginAdminService,
-    Effect.map(DeployTrainService, (train) =>
+    Effect.map(PublishService, (publish) =>
       PluginAdminService.of({
         add: (session, input) =>
           Effect.gen(function* () {
@@ -547,7 +547,7 @@ export class PluginAdminService extends Context.Service<
               };
             }
 
-            const result = yield* train
+            const result = yield* publish
               .publish({
                 bosConfig: session.config,
                 runtimeConfig: session.runtime,
