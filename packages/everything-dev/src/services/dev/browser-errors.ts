@@ -11,8 +11,29 @@ const DEFAULT_HEARTBEAT_MS = 30_000;
 export interface BrowserErrorReport {
   url: string;
   message: string;
+  stack?: string;
   count?: number;
 }
+
+const MAX_STACK_LINES = 8;
+const MAX_STACK_CHARS = 1024;
+const STACK_INDENT = "    ";
+
+const stackFrames = (stack: string, message: string): string[] => {
+  const lines = stack
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .filter((line, index) => index > 0 || !line.includes(message));
+  const frames: string[] = [];
+  let used = 0;
+  for (const line of lines) {
+    if (frames.length >= MAX_STACK_LINES || used + line.length > MAX_STACK_CHARS) break;
+    frames.push(line);
+    used += line.length + 1;
+  }
+  return frames;
+};
 
 export const formatBrowserErrorLine = (report: BrowserErrorReport): string => {
   let pathname = report.url;
@@ -20,7 +41,11 @@ export const formatBrowserErrorLine = (report: BrowserErrorReport): string => {
     pathname = new URL(report.url).pathname || "/";
   } catch {}
   const count = report.count && report.count > 1 ? ` (x${report.count})` : "";
-  return `[browser] ${pathname}: ${report.message}${count}`;
+  const firstLine = `[browser] ${pathname}: ${report.message}${count}`;
+  if (typeof report.stack !== "string" || report.stack.length === 0) return firstLine;
+  const frames = stackFrames(report.stack, report.message);
+  if (frames.length === 0) return firstLine;
+  return [firstLine, ...frames.map((line) => `${STACK_INDENT}${line}`)].join("\n");
 };
 
 export interface BrowserErrorFeed {

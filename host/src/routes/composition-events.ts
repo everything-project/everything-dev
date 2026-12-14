@@ -18,10 +18,11 @@ const replayAfterId = (header: string | undefined): number | undefined => {
 };
 
 const MAX_CLIENT_EVENT_BODY_BYTES = 2048;
+const MAX_STACK_CHARS = 1024;
 
 const parseClientEvent = async (
   c: Context,
-): Promise<{ type: ClientEventType; route: string; signature: string } | null> => {
+): Promise<{ type: ClientEventType; route: string; signature: string; stack?: string } | null> => {
   const raw = await c.req.arrayBuffer();
   if (raw.byteLength === 0 || raw.byteLength > MAX_CLIENT_EVENT_BODY_BYTES) return null;
   try {
@@ -29,8 +30,12 @@ const parseClientEvent = async (
     const type = typeof body.type === "string" ? body.type : "";
     const route = typeof body.route === "string" ? body.route : "";
     const signature = typeof body.signature === "string" ? body.signature : "";
+    const stack =
+      typeof body.stack === "string" && body.stack.length > 0
+        ? body.stack.slice(0, MAX_STACK_CHARS)
+        : undefined;
     if (!isClientEventType(type) || !route.startsWith("/") || signature.length === 0) return null;
-    return { type, route, signature };
+    return { type, route, signature, stack };
   } catch {
     return null;
   }
@@ -45,7 +50,12 @@ export function createCompositionEventsRoute(): Hono {
     recordClientEvent(event);
     if (process.env.NODE_ENV !== "production") {
       recordCompositionEvent("dev-error", event.route, event.signature, {
-        devError: { url: event.route, message: event.signature, source: "error" },
+        devError: {
+          url: event.route,
+          message: event.signature,
+          stack: parsed.stack,
+          source: "error",
+        },
       });
     }
     return c.body(null, 204);
