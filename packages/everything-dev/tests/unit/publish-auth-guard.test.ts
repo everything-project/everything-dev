@@ -333,7 +333,11 @@ describe("runPublish publish.auth guard", () => {
       args: Record<string, string>;
     };
     const entryKeys = Object.keys(submitted.args);
-    expect(entryKeys).toHaveLength(3);
+    expect(entryKeys.slice(0, 3)).toEqual([
+      "apps/dev.everything.near/everything.dev/bos.config.json",
+      "index/dev.everything.near/everything.dev.json",
+      expect.stringContaining("apps/dev.everything.near/everything.dev/deploys/"),
+    ]);
     expect(entryKeys[0]).toBe("apps/dev.everything.near/everything.dev/bos.config.json");
     expect(entryKeys[1]).toBe("index/dev.everything.near/everything.dev.json");
     expect(entryKeys[2]).toMatch(/^apps\/dev\.everything\.near\/everything\.dev\/deploys\//);

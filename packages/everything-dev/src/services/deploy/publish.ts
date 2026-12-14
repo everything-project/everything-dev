@@ -95,7 +95,12 @@ import {
   type PlatformManifestPublishEntry,
   platformTruthViolations,
 } from "./platform-manifest";
-import { type PreflightDeps, type PublishPreflightPlan, preflightPublish } from "./preflight";
+import {
+  type PreflightDeps,
+  type PublishPreflightPlan,
+  type PublishSigning,
+  preflightPublish,
+} from "./preflight";
 import { type DeployRender, DeployRenderService } from "./render";
 import { verifyRollbackSnapshot } from "./rollback";
 import {
@@ -208,6 +213,40 @@ export interface PublishInput {
  * Terminal failures throw `PublishError` (the typed channel, ticket
  * #422); callers behind the service map it to wire shapes mechanically.
  */
+export interface PublishContext {
+  readonly input: PublishInput;
+  readonly deps: PublishDeps;
+  readonly plan: PublishPreflightPlan;
+  readonly isStaging: boolean;
+  readonly account: string;
+  readonly gateway: string;
+  readonly network: "mainnet" | "testnet";
+  readonly registryUrl: string;
+  readonly registryNamespace: string;
+  readonly targets: readonly string[];
+  readonly signing: PublishSigning;
+  readonly registry?: string;
+  readonly configDir: string;
+  readonly render?: DeployRender;
+  /** The authored config — reassigned after the build's on-disk refresh. */
+  bosConfig: BosConfig;
+  readonly runtimeConfig: RuntimeConfig | null;
+  built?: string[];
+  skipped?: string[];
+  deployResults?: WorkspaceDeployResult[];
+  publishRawConfig: BosConfigInput;
+  publishPayload: BosConfigInput;
+  bootShape: ResolvedBootShape | null;
+  readonly platformEntries: DeployResultEntry[];
+  publishConfig?: BosConfigInput;
+  isRelease?: boolean;
+  frameworkVersion?: string;
+  pointerDigest?: string;
+  remoteDigests?: Record<string, string>;
+  txHash?: string;
+  txUrl?: string;
+}
+
 async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promise<PublishOk> {
   const preflight = await preflightPublish(input, deps.preflight);
   if (preflight.kind === "error") {
@@ -222,17 +261,36 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   const plan: PublishPreflightPlan = preflight.plan;
   const { isStaging, account, gateway, network, registryUrl, registryNamespace, targets, signing } =
     plan;
-  let built: string[] | undefined;
-  let skipped: string[] | undefined;
-  let deployResults: WorkspaceDeployResult[] | undefined;
-  // Every terminal throw reads progress from these locals — sites name only what the step knows.
+  const platformEntries: DeployResultEntry[] = [];
+  const ctx = {
+    input,
+    deps,
+    plan,
+    isStaging,
+    account,
+    gateway,
+    network,
+    registryUrl,
+    registryNamespace,
+    targets,
+    signing,
+    configDir: input.configDir,
+    render: deps.render,
+    runtimeConfig: input.runtimeConfig,
+    bosConfig: input.bosConfig,
+    platformEntries,
+    bootShape: null,
+    built: undefined,
+    skipped: undefined,
+    deployResults: undefined,
+  } as unknown as PublishContext;
   const fail = (reason: PublishReason, txHash?: string): PublishError =>
     new PublishError({
       reason,
       registryUrl,
       ...(txHash !== undefined ? { txHash } : {}),
-      ...(built !== undefined || skipped !== undefined || deployResults !== undefined
-        ? { progress: { built, skipped, deployResults } }
+      ...(ctx.built !== undefined || ctx.skipped !== undefined || ctx.deployResults !== undefined
+        ? { progress: { built: ctx.built, skipped: ctx.skipped, deployResults: ctx.deployResults } }
         : {}),
     });
   const storageOrigin = plan.storageOrigin;
@@ -259,12 +317,10 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
 
   const { configDir } = input;
   const render = deps.render;
-  let bosConfig = input.bosConfig;
   const runtimeConfig = input.runtimeConfig;
   const urlOrigin = plan.cdnOrigin ?? `https://${gateway}`;
-  const platformEntries: DeployResultEntry[] = [];
   const fullUpload = input.fullUpload === true || process.env.BOS_FULL_UPLOAD === "1";
-  const sourcePublish = bosConfig.publish?.sourcePublish === true;
+  const sourcePublish = ctx.bosConfig.publish?.sourcePublish === true;
   const gitSha = await resolveGitSha(configDir);
   // Manifest attribution (ADR 0056): when the authored config
   // demands it (publish.verification.publicKey), every pinned manifest is
@@ -274,7 +330,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   // before anything uploads (rotation is a config publish, never a silent
   // key swap).
   const verificationPublicKey = (() => {
-    const verification = bosConfig.publish?.verification;
+    const verification = ctx.bosConfig.publish?.verification;
     return typeof verification === "object" ? verification.publicKey : undefined;
   })();
   let signManifest: ((payload: string) => Promise<ManifestSignature>) | undefined;
@@ -335,13 +391,13 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   // a workspace build completes and the folder-form plugin-ui step reads the
   // authored config — the binding must be live by then, never first
   // initialized after the publish pipeline. The post-build refresh reassigns
-  // publishRawConfig for the publish payload.
+  // ctx.publishRawConfig for the publish payload.
   const openedRaw = await openResolution({ cwd: configDir });
   if (!openedRaw?.rawConfig) {
     throw fail({ _tag: "reload", error: "Failed to load the authored config for publish" });
   }
   const authoredRawConfig = openedRaw.rawConfig;
-  let publishRawConfig: BosConfigInput = authoredRawConfig;
+  ctx.publishRawConfig = authoredRawConfig;
 
   render?.cdnBanner?.(storageOrigin);
 
@@ -373,7 +429,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     shared: Record<string, Record<string, string>>;
   }> => {
     const startedAt = Date.now();
-    const ws = resolveWorkspaceTarget(key, bosConfig, runtimeConfig, configDir);
+    const ws = resolveWorkspaceTarget(key, ctx.bosConfig, runtimeConfig, configDir);
     if (!ws) return emptyUnitResult;
 
     const outcome = await uploadWorkspaceBundle({
@@ -512,7 +568,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   if (input.build) {
     render?.phase("Build");
     try {
-      await generateCodeArtifacts(configDir, bosConfig, {
+      await generateCodeArtifacts(configDir, ctx.bosConfig, {
         env: "production",
         runtimeConfig: runtimeConfig ?? undefined,
       });
@@ -526,7 +582,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     const result = await deps.buildService.buildTargets(
       {
         configDir,
-        bosConfig,
+        bosConfig: ctx.bosConfig,
         runtimeConfig,
         targets,
         deploy: true,
@@ -540,14 +596,14 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         },
       },
     );
-    built = result.built;
-    skipped = result.skipped;
-    deployResults = result.deployResults;
+    ctx.built = result.built;
+    ctx.skipped = result.skipped;
+    ctx.deployResults = result.deployResults;
 
-    if (deployResults) {
-      const failures = deployResults.filter((r) => !r.success);
+    if (ctx.deployResults) {
+      const failures = ctx.deployResults.filter((r) => !r.success);
       if (failures.length > 0) {
-        const total = deployResults.length;
+        const total = ctx.deployResults.length;
         render?.blank();
         render?.line(
           colors.error(
@@ -576,8 +632,8 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       throw fail({ _tag: "reload", error: "Failed to reload the config after build" });
     }
 
-    bosConfig = refreshed.config;
-    if (refreshed.rawConfig) publishRawConfig = refreshed.rawConfig;
+    ctx.bosConfig = refreshed.config;
+    if (refreshed.rawConfig) ctx.publishRawConfig = refreshed.rawConfig;
   }
 
   if (
@@ -599,21 +655,21 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     try {
       const wirings = await runContentSources({
         configDir,
-        rawConfig: publishRawConfig,
+        rawConfig: ctx.publishRawConfig,
         account,
         gateway,
         urlOrigin,
         storageOrigin,
         ...(storageApiKey ? { storageApiKey } : {}),
         localWorkspaceOf: (key) =>
-          resolveWorkspaceTarget(key, bosConfig, runtimeConfig, configDir)?.path ?? null,
+          resolveWorkspaceTarget(key, ctx.bosConfig, runtimeConfig, configDir)?.path ?? null,
         notes: contentNotes,
         deps: deps.content ?? realContentDeps,
       });
       for (const note of contentNotes) {
         render?.line(colors.dim(`  ${note}`));
       }
-      publishRawConfig = wireContentSources(publishRawConfig, wirings);
+      ctx.publishRawConfig = wireContentSources(ctx.publishRawConfig, wirings);
     } catch (error) {
       throw fail({
         _tag: "content",
@@ -622,7 +678,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     }
   }
 
-  let publishPayload: BosConfigInput =
+  ctx.publishPayload =
     input.exactPayload === true
       ? // The rollback payload rides `exactPayloadConfig` verbatim, no casts.
         (input.exactPayloadConfig ?? (input.bosConfig as unknown as BosConfigInput))
@@ -632,17 +688,17 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
           // URLs, integrity) carries over from the published config.
           mergeAuthoredOverPublished(
             (plan.publishedConfig ?? {}) as BosConfigInput,
-            publishRawConfig,
+            ctx.publishRawConfig,
           )
-        : publishRawConfig;
+        : ctx.publishRawConfig;
 
   // Everything the pipeline has not already started uploads now — same
   // bounded pool. With build:false there is nothing to upload (config-only).
-  for (const key of built ?? []) {
+  for (const key of ctx.built ?? []) {
     if (targets.includes(key)) startUpload(key);
   }
 
-  const deployTargets = (built ?? []).filter((key) => targets.includes(key));
+  const deployTargets = (ctx.built ?? []).filter((key) => targets.includes(key));
   const joinExit = (key: string): Promise<Exit.Exit<UploadUnitResult, unknown>> => {
     const fiber = fibers.get(key);
     if (!fiber) return Promise.resolve(Exit.succeed(emptyUnitResult));
@@ -695,7 +751,10 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   }
 
   if (platformEntries.length > 0) {
-    const merged = applyDeployResults(publishRawConfig as Record<string, unknown>, platformEntries);
+    const merged = applyDeployResults(
+      ctx.publishRawConfig as Record<string, unknown>,
+      platformEntries,
+    );
     if (!tsForm) {
       // Legacy JSON-form children keep their local write-back; TS-form keeps
       // pipeline state in FastKV only — a write-back would shadow the
@@ -709,10 +768,10 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         });
       }
     }
-    publishPayload = merged as BosConfigInput;
+    ctx.publishPayload = merged as BosConfigInput;
   }
   if (isStaging) {
-    publishPayload = { ...publishPayload, domain: domainOf(gateway) };
+    ctx.publishPayload = { ...ctx.publishPayload, domain: domainOf(gateway) };
   }
   // Publish canonicalization (#584): the published payload never carries
   // `local:` development targets — workspace-relative refs are meaningless
@@ -721,8 +780,8 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   // back to the remote's published URL. Rollback payloads are already
   // canonical — republished verbatim.
   if (input.exactPayload !== true) {
-    publishPayload = stripLocalDevelopmentTargets(publishPayload);
-    publishPayload = stripSeedConfig(publishPayload);
+    ctx.publishPayload = stripLocalDevelopmentTargets(ctx.publishPayload);
+    ctx.publishPayload = stripSeedConfig(ctx.publishPayload);
   }
 
   // KEEP: release-scoped extends inheritance (ADR 0034 amendment) — every
@@ -736,12 +795,12 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     try {
       resolvedRelease = await resolveReleaseManifestForDeploy({
         configDir,
-        authoredConfig: publishRawConfig as Record<string, unknown>,
+        authoredConfig: ctx.publishRawConfig as Record<string, unknown>,
       });
       if (resolvedRelease) {
         const stamped = stampRemotesFromRelease({
-          payload: publishPayload as Record<string, unknown>,
-          authoredConfig: publishRawConfig as Record<string, unknown>,
+          payload: ctx.publishPayload as Record<string, unknown>,
+          authoredConfig: ctx.publishRawConfig as Record<string, unknown>,
           manifest: resolvedRelease,
         });
         if (stamped.stamped.length > 0) {
@@ -765,20 +824,19 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   // (BosConfigSchema via resolvePublishedConfig) with the payload as the leaf,
   // so it shares one walk with the composition gate below via
   // verifyResolvedBootShape instead of re-walking.
-  let bootShape: ResolvedBootShape | null = null;
   try {
-    bootShape = await resolveBootShape(
-      publishPayload,
+    ctx.bootShape = await resolveBootShape(
+      ctx.publishPayload,
       { account, gateway },
       input.registry ? { registry: input.registry } : undefined,
     );
   } catch {
     // KEEP: re-walked by verifyBootPayload, which owns the chain-failure report
   }
-  const bootCheck = bootShape
-    ? verifyResolvedBootShape(publishPayload, bootShape)
+  const bootCheck = ctx.bootShape
+    ? verifyResolvedBootShape(ctx.publishPayload, ctx.bootShape)
     : await verifyBootPayload(
-        publishPayload,
+        ctx.publishPayload,
         { account, gateway },
         input.registry ? { registry: input.registry } : undefined,
       );
@@ -795,7 +853,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     });
   }
 
-  const pinVerification = await verifyRollbackSnapshot(publishPayload);
+  const pinVerification = await verifyRollbackSnapshot(ctx.publishPayload);
   if (pinVerification.verifiable && !pinVerification.ok) {
     const failures = pinVerification.remotes
       .filter((check) => !check.ok)
@@ -815,7 +873,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     // gate must never block the recovery path (its snapshot's inherited
     // remotes merge over the parent's moved-on pins; boot-check + pin
     // verification above already gate the bytes).
-    if (!bootShape) {
+    if (!ctx.bootShape) {
       throw fail({
         _tag: "composition",
         error: "the extends walk failed without a boot-check rejection",
@@ -826,8 +884,8 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       : undefined;
     const compositionGate = await runCompositionGate({
       configDir,
-      authoredConfig: publishRawConfig as Record<string, unknown>,
-      resolvedShape: bootShape.config as Record<string, unknown>,
+      authoredConfig: ctx.publishRawConfig as Record<string, unknown>,
+      resolvedShape: ctx.bootShape.config as Record<string, unknown>,
       resolvedRelease,
       ...(verifiedRemotes ? { verifiedRemotes } : {}),
     });
@@ -847,8 +905,8 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   });
   const publishedAt = new Date().toISOString();
   // version identity printed + returned for every deploy
-  const publishPointerDigest = pointerDigest(publishPayload as never);
-  const publishRemoteDigests = remoteDigests(publishPayload as never);
+  const publishPointerDigest = pointerDigest(ctx.publishPayload as never);
+  const publishRemoteDigests = remoteDigests(ctx.publishPayload as never);
   // The published-config diff (#826 follow-up): what changed vs the live
   // config decides the Railway step's ui-only skip — SnapshotWatch adopts the
   // ui surfaces without a restart, so a restart would break the soft-refresh
@@ -860,12 +918,12 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       `bos://${account}/${gateway}`,
       input.registry,
     );
-    diff = classifyPublishedDiff(liveConfig, publishPayload as BosConfigInput);
+    diff = classifyPublishedDiff(liveConfig, ctx.publishPayload as BosConfigInput);
   } catch {
     diff = undefined;
   }
   const registryEntries: Record<string, string | null> = {
-    [registryKey]: JSON.stringify(publishPayload),
+    [registryKey]: JSON.stringify(ctx.publishPayload),
   };
   const discoveryIndexKey = keyPathOf({
     kind: "discovery",
@@ -890,15 +948,15 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     lock = lockfileOf({
       account,
       gateway,
-      config: publishPayload as BosConfig,
-      release: (publishPayload as { release?: string }).release ?? null,
+      config: ctx.publishPayload as BosConfig,
+      release: (ctx.publishPayload as { release?: string }).release ?? null,
     });
     lockfileSerialized = serializeLockfile(lock);
     lockfileDigest = digestOfLockfile(lockfileSerialized);
   } catch (error) {
     render?.line(
       colors.dim(
-        `  lockfile step skipped: ${error instanceof Error ? error.message : String(error)}`,
+        `  lockfile step ctx.skipped: ${error instanceof Error ? error.message : String(error)}`,
       ),
     );
   }
@@ -957,7 +1015,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       gateway,
       previousFrameworkVersion: pointerVersion ?? undefined,
       gitSha,
-      publishPayload: publishPayload as Record<string, unknown>,
+      publishPayload: ctx.publishPayload as Record<string, unknown>,
     });
     // The truth gate (#546, extended by #573): runs on EVERY production
     // deploy against the composed release manifest — a workspace whose
@@ -1083,7 +1141,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   }
   {
     const extra = await deps.registryKeys({
-      bosConfig: publishPayload,
+      bosConfig: ctx.publishPayload,
       account,
       gateway,
       network,
@@ -1105,7 +1163,11 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   // config is confirmed published, so the pointer never claims undeployed state.
   const persistDeployState = () => {
     try {
-      const pins = digestsFromPublishedConfig(publishPayload as BosConfigInput, account, gateway);
+      const pins = digestsFromPublishedConfig(
+        ctx.publishPayload as BosConfigInput,
+        account,
+        gateway,
+      );
       if (Object.keys(pins).length > 0) {
         upsertDeployStatePins(configDir, account, gateway, pins);
       }
@@ -1151,7 +1213,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         bootSnapshotOf({
           account,
           gateway,
-          config: publishPayload as BosConfig,
+          config: ctx.publishPayload as BosConfig,
           manifestTag,
           lockfileDigest: lockfileDigest ?? undefined,
         }),
@@ -1181,7 +1243,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     const alreadyPublished = await isConfigAlreadyPublished({
       account,
       gateway,
-      publishConfig: publishPayload,
+      publishConfig: ctx.publishPayload,
       registry: input.registry,
       fetchConfig: deps.registry.fetchConfig,
     });
@@ -1193,10 +1255,10 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       return {
         status: "published",
         registryUrl,
-        built,
-        skipped,
-        deployResults,
-        publishConfig: publishPayload,
+        built: ctx.built,
+        skipped: ctx.skipped,
+        deployResults: ctx.deployResults,
+        publishConfig: ctx.publishPayload,
         pointerDigest: publishPointerDigest,
         remoteDigests: publishRemoteDigests,
       };
@@ -1253,7 +1315,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
             kind: "runtimeConfig",
             ref: compositionRefOf({ accountId: account, gatewayId: gateway }),
           },
-          expected: publishPayload,
+          expected: ctx.publishPayload,
         },
         // The release steps' writes verify like any other — the thin tag and
         // the immutable version record read back byte-equal through the
@@ -1347,10 +1409,10 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       ...(result.txHash ? { txUrl: nearblocksUrl(result.txHash, network) } : {}),
       pointerDigest: publishPointerDigest,
       remoteDigests: publishRemoteDigests,
-      built,
-      skipped,
-      deployResults,
-      publishConfig: publishPayload,
+      built: ctx.built,
+      skipped: ctx.skipped,
+      deployResults: ctx.deployResults,
+      publishConfig: ctx.publishPayload,
       isRelease: platformManifest !== null,
       ...(platformManifest ? { frameworkVersion: platformManifest.manifest.frameworkVersion } : {}),
       ...(diff ? { diff } : {}),
