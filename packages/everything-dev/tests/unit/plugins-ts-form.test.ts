@@ -5,7 +5,7 @@ import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerPlugins } from "../../src/handlers/plugins";
 import type { BosBuilder } from "../../src/handlers/shared";
-import { DeployTrainService } from "../../src/services/deploy/train";
+import { PublishService } from "../../src/services/deploy/publish";
 import { PluginAdminService } from "../../src/services/plugins-admin";
 import { ResolutionSession, ResolutionSessionService } from "../../src/services/resolution/session";
 import type { BosConfig, BosConfigInput, RuntimeConfig } from "../../src/types";
@@ -72,7 +72,7 @@ function tsSession(): ResolutionSession {
 
 function getHandler(name: string): (args: unknown) => Promise<any> {
   const records = new Map<string, unknown>();
-  const fakeTrain = DeployTrainService.of({
+  const fakePublish = PublishService.of({
     publish: () => Effect.succeed({ status: "published" as const, registryUrl: "" }),
   });
   const builder = new Proxy(
@@ -93,7 +93,7 @@ function getHandler(name: string): (args: unknown) => Promise<any> {
                 Effect.provideService(ResolutionSessionService, tsSession()),
                 Effect.provide(
                   PluginAdminService.Live.pipe(
-                    Layer.provide(Layer.succeed(DeployTrainService, fakeTrain)),
+                    Layer.provide(Layer.succeed(PublishService, fakePublish)),
                   ),
                 ),
               ) as Effect.Effect<unknown, unknown, never>,

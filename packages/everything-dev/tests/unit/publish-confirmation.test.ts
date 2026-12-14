@@ -12,9 +12,9 @@ vi.mock("../../src/services/registry/fastkv", async (importOriginal) => {
   };
 });
 
-import { isConfigAlreadyPublished } from "../../src/services/deploy/train";
+import { isConfigAlreadyPublished } from "../../src/services/deploy/publish";
 import {
-  type ConfirmLeg,
+  type ConfirmEntry,
   confirmPublish,
   describeConfirmTimeout,
   TX_UNKNOWN_GRACE_MS,
@@ -50,7 +50,7 @@ function fakeClock(start = 1_000_000) {
 }
 
 function harness(
-  legs: ConfirmLeg[],
+  legs: ConfirmEntry[],
   opts?: { txHash?: string; txStatus?: (txHash: string) => Promise<TxStatus> },
 ) {
   const clock = fakeClock();
@@ -99,21 +99,21 @@ describe("confirmPublish — the publish-confirmation state machine", () => {
     delete process.env.BOS_PUBLISH_CONFIRMATION_INTERVAL_MS;
   });
 
-  const configLeg = (value: unknown): ConfirmLeg => ({
+  const configEntry = (value: unknown): ConfirmEntry => ({
     kind: "runtimeConfig",
     key: CONFIG_KEY,
     expected: value,
   });
 
   it("verifies immediately when every leg serves the published payload", async () => {
-    const h = harness([configLeg({ domain: "everything.dev" })]);
+    const h = harness([configEntry({ domain: "everything.dev" })]);
     h.serve(CONFIG_KEY, { domain: "everything.dev" });
     await expect(h.outcome).resolves.toEqual({ ok: true, verified: ["runtimeConfig"] });
   });
 
   it("verifies all legs only when every leg reads back equal", async () => {
-    const legs: ConfirmLeg[] = [
-      configLeg({ domain: "everything.dev" }),
+    const legs: ConfirmEntry[] = [
+      configEntry({ domain: "everything.dev" }),
       { kind: "manifest", key: MANIFEST_KEY, expected: { version: "2.0.0-rc.31" } },
       { kind: "version", key: VERSION_KEY, expected: { frameworkVersion: "2.0.0-rc.31" } },
     ];
@@ -132,7 +132,7 @@ describe("confirmPublish — the publish-confirmation state machine", () => {
     const clock = fakeClock();
     let served = 0;
     const verdict = await confirmPublish({
-      legs: [configLeg({ v: 1 })],
+      legs: [configEntry({ v: 1 })],
       timeoutMs: 10_000,
       intervalMs: 10,
       read: async () => {
@@ -149,8 +149,8 @@ describe("confirmPublish — the publish-confirmation state machine", () => {
   });
 
   it("times out naming the unverified legs when they never serve", async () => {
-    const legs: ConfirmLeg[] = [
-      configLeg({ v: 1 }),
+    const legs: ConfirmEntry[] = [
+      configEntry({ v: 1 }),
       { kind: "manifest", key: MANIFEST_KEY, expected: { version: "1" } },
     ];
     const h = harness(legs, { txHash: "tx1" });
@@ -164,7 +164,7 @@ describe("confirmPublish — the publish-confirmation state machine", () => {
   });
 
   it("the tx probe is informative only — after two absent probes it falls back to content polling", async () => {
-    const h = harness([configLeg({ v: 1 })], { txHash: "tx1" });
+    const h = harness([configEntry({ v: 1 })], { txHash: "tx1" });
     h.serve(CONFIG_KEY, { v: 1 }); // content serves; history never shows the tx
     h.serveHistory(undefined);
     h.serveHistory(undefined);
@@ -173,21 +173,21 @@ describe("confirmPublish — the publish-confirmation state machine", () => {
   });
 
   it("a history probe failure falls back permanently to content polling", async () => {
-    const h = harness([configLeg({ v: 1 })], { txHash: "tx1" });
+    const h = harness([configEntry({ v: 1 })], { txHash: "tx1" });
     h.serve(CONFIG_KEY, { v: 1 });
     h.failHistory(new Error("history endpoint down"));
     await expect(h.outcome).resolves.toEqual({ ok: true, verified: ["runtimeConfig"] });
   });
 
   it("without a txHash it tracks content alone", async () => {
-    const h = harness([configLeg({ v: 1 })]);
+    const h = harness([configEntry({ v: 1 })]);
     h.serve(CONFIG_KEY, { v: 1 });
     await expect(h.outcome).resolves.toEqual({ ok: true, verified: ["runtimeConfig"] });
   });
 
   it("an invalid transaction ends the wait immediately with a terminal verdict", async () => {
     const txStatus = vi.fn<() => Promise<TxStatus>>().mockResolvedValue("invalid");
-    const h = harness([configLeg({ v: 1 })], { txHash: "tx1", txStatus });
+    const h = harness([configEntry({ v: 1 })], { txHash: "tx1", txStatus });
     const verdict = await h.outcome;
     expect(verdict).toMatchObject({
       ok: false,
@@ -205,7 +205,7 @@ describe("confirmPublish — the publish-confirmation state machine", () => {
 
   it("the probe never preempts a verify — content wins even when txStatus says invalid", async () => {
     const txStatus = vi.fn<() => Promise<TxStatus>>().mockResolvedValue("invalid");
-    const h = harness([configLeg({ v: 1 })], { txHash: "tx1", txStatus });
+    const h = harness([configEntry({ v: 1 })], { txHash: "tx1", txStatus });
     h.serve(CONFIG_KEY, { v: 1 });
     await expect(h.outcome).resolves.toEqual({ ok: true, verified: ["runtimeConfig"] });
     expect(txStatus).not.toHaveBeenCalled();
@@ -214,7 +214,7 @@ describe("confirmPublish — the publish-confirmation state machine", () => {
   it("a transaction unknown past the grace window is terminal — dropped at broadcast", async () => {
     const clock = fakeClock();
     const verdict = await confirmPublish({
-      legs: [configLeg({ v: 1 })],
+      legs: [configEntry({ v: 1 })],
       txHash: "tx1",
       txStatus: async () => "unknown",
       timeoutMs: 60_000,
@@ -239,7 +239,7 @@ describe("confirmPublish — the publish-confirmation state machine", () => {
     const txStatus = vi.fn(async () =>
       calls++ < 5 ? ("unknown" as TxStatus) : ("included" as TxStatus),
     );
-    const h = harness([configLeg({ v: 1 })], { txHash: "tx1", txStatus });
+    const h = harness([configEntry({ v: 1 })], { txHash: "tx1", txStatus });
     const verdict = await h.outcome;
     expect(verdict).toMatchObject({ ok: false, unverified: ["runtimeConfig"] });
     expect("terminalTx" in verdict).toBe(false);
@@ -248,13 +248,13 @@ describe("confirmPublish — the publish-confirmation state machine", () => {
 
   it("a status probe failure is informative only — content polling still verifies", async () => {
     const txStatus = vi.fn<() => Promise<TxStatus>>().mockRejectedValue(new Error("rpc down"));
-    const h = harness([configLeg({ v: 1 })], { txHash: "tx1", txStatus });
+    const h = harness([configEntry({ v: 1 })], { txHash: "tx1", txStatus });
     h.serve(CONFIG_KEY, { v: 1 });
     await expect(h.outcome).resolves.toEqual({ ok: true, verified: ["runtimeConfig"] });
   });
 
   it("without a txStatus seam the machine behaves exactly as before", async () => {
-    const h = harness([configLeg({ v: 1 })], { txHash: "tx1" });
+    const h = harness([configEntry({ v: 1 })], { txHash: "tx1" });
     h.serve(CONFIG_KEY, { v: 1 });
     const verdict = await h.outcome;
     expect(verdict).toEqual({ ok: true, verified: ["runtimeConfig"] });
@@ -262,7 +262,7 @@ describe("confirmPublish — the publish-confirmation state machine", () => {
   });
 
   it("a leg read failure (unreachable) retries, then times out naming the leg", async () => {
-    const legs: ConfirmLeg[] = [configLeg({ v: 1 })];
+    const legs: ConfirmEntry[] = [configEntry({ v: 1 })];
     const clock = fakeClock();
     const verdict = await confirmPublish({
       legs,
@@ -360,7 +360,7 @@ describe("confirmPublish — the manifest-tag leg (the release thin-tag flip)", 
   };
   const tag = { schemaVersion: 1, version: "2.0.0-rc.36", digest: "aaa" };
 
-  const legs = (): ConfirmLeg[] => [
+  const legs = (): ConfirmEntry[] => [
     { kind: "runtimeConfig", key: CONFIG_KEY, expected: { domain: "everything.dev" } },
     {
       kind: "manifest",

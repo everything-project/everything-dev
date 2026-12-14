@@ -13,7 +13,7 @@ import { collectRemoteDescriptors } from "./rollback";
 import { resolveRemoteVersion } from "./version-manifest";
 
 /**
- * The deploy train's composition plane (ADR 0034 amendment — release-scoped
+ * The deploy pipeline's composition plane (ADR 0034 amendment — release-scoped
  * extends inheritance): every remote remote the leaf does not author is a
  * base-runtime remote, and its bytes must come from the child's pinned release
  * instead of drifting with the parent's live config pointer.
@@ -23,7 +23,7 @@ import { resolveRemoteVersion } from "./version-manifest";
  * host's shared-singleton guard (#546) refuses the composition at boot and
  * the child's health degrades after its next redeploy. Two layers close it:
  * the release manifest records its own remote-pin map (the `remotes` field,
- * composed on the release leg), and the deploy train stamps those pins onto
+ * composed on the release step), and the deploy pipeline stamps those pins onto
  * the inherited remotes of the child's publish payload — child-wins over the
  * parent's live pointer at every consumer boot.
  */
@@ -93,10 +93,10 @@ export interface CompositionGateInput {
   resolvedShape: Record<string, unknown>;
   resolvedRelease: Manifest | null;
   /**
-   * The remote names the leaf-payload verification leg proved servable;
+   * The remote names the leaf-payload verification step proved servable;
    * an unresolvable merged-shape remote outside this set is reported as a
    * violation instead of skipped-silently (inherited stamps are not covered
-   * by that leg).
+   * by that step).
    */
   verifiedRemotes?: ReadonlySet<string>;
   /** test seam — threaded to the version-manifest fetch */
@@ -127,7 +127,7 @@ export async function runCompositionGate(
 
 /**
  * Cross-compare each pinned UI remote's embedded shared-singleton versions. An
- * unresolvable pin the pin/SRI verification leg already proved servable is
+ * unresolvable pin the pin/SRI verification step already proved servable is
  * skipped (transient fetch failure); any unresolvable pin outside that set is
  * reported — the boot's version-manifest derivation would refuse it anyway.
  */

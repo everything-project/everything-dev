@@ -1,6 +1,6 @@
 import chalk from "chalk";
 import { beforeAll, describe, expect, it } from "vitest";
-import { cliDeployTrainRender, renderBuildWarnings } from "../../src/cli/render/deploy-train";
+import { cliDeployRender, renderBuildWarnings } from "../../src/cli/render/publish";
 
 const quietConsole = () => {
   const printed: string[] = [];
@@ -11,7 +11,7 @@ const quietConsole = () => {
   return { printed, restore: () => (console.log = log) };
 };
 
-describe("cliDeployTrainRender (output snapshots)", () => {
+describe("cliDeployRender (output snapshots)", () => {
   beforeAll(() => {
     // Snapshots pin text and layout, not ANSI escapes.
     chalk.level = 0;
@@ -20,7 +20,7 @@ describe("cliDeployTrainRender (output snapshots)", () => {
   it("upload outcome: one line per workspace, aligned name column, dim detail behind verbose", () => {
     const { printed, restore } = quietConsole();
     try {
-      cliDeployTrainRender.uploadOutcome?.({
+      cliDeployRender.uploadOutcome?.({
         key: "ui",
         ok: true,
         base: "https://cdn.test/bundles/a/g/ui/",
@@ -28,7 +28,7 @@ describe("cliDeployTrainRender (output snapshots)", () => {
         skipped: 12,
         durationMs: 1234,
       });
-      cliDeployTrainRender.uploadOutcome?.({
+      cliDeployRender.uploadOutcome?.({
         key: "votes",
         ok: true,
         base: "https://cdn.test/bundles/a/g/votes/",
@@ -41,7 +41,7 @@ describe("cliDeployTrainRender (output snapshots)", () => {
           "version manifest versions/v2.json (SRI pinned)",
         ],
       });
-      cliDeployTrainRender.uploadOutcome?.({ key: "api", ok: false });
+      cliDeployRender.uploadOutcome?.({ key: "api", ok: false });
 
       expect(printed).toMatchInlineSnapshot(`
         [
@@ -60,7 +60,7 @@ describe("cliDeployTrainRender (output snapshots)", () => {
   it("publish section: registry URL, pointer digest, ordered remote pins, audit manifest", () => {
     const { printed, restore } = quietConsole();
     try {
-      cliDeployTrainRender.publish?.({
+      cliDeployRender.publish?.({
         registryUrl: "https://kv.example/v0/latest/a/g/apps%2Fa%2Fg%2Fbos.config.json",
         pointerDigest: "e3b0c44298fc1c14",
         remoteDigests: [
@@ -124,7 +124,7 @@ describe("cliDeployTrainRender (output snapshots)", () => {
   it("cdn banner opens the Upload section", () => {
     const { printed, restore } = quietConsole();
     try {
-      cliDeployTrainRender.cdnBanner?.("https://storage.test");
+      cliDeployRender.cdnBanner?.("https://storage.test");
       expect(printed).toMatchInlineSnapshot(`
         [
           "",

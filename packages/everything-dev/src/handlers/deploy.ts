@@ -1,4 +1,3 @@
-import process from "node:process";
 import { Effect } from "effect";
 import { MISSING_CONFIG_MESSAGE } from "../config";
 import type {
@@ -7,9 +6,9 @@ import type {
   RollbackResult,
   WorkspaceDeployResult,
 } from "../contract";
-import type { PublishTrainError, PublishTrainOk } from "../services/deploy/errors";
-import { hasDocker, isValidImageDigest } from "../services/deploy/image";
-import { runPostPublishLegs } from "../services/deploy/legs";
+import { DeployService } from "../services/deploy/deploy";
+import type { PublishError, PublishOk } from "../services/deploy/errors";
+import { type PublishBridge, PublishService, toPublishBridge } from "../services/deploy/publish";
 import { summarizeRemoteDigests, verifyRollbackSnapshot } from "../services/deploy/rollback";
 import {
   fetchLiveConfig,
@@ -18,13 +17,12 @@ import {
   publishRollbackSnapshot,
   resolvePointerRestore,
 } from "../services/deploy/rollback-flow";
-import { type DeployTrainInput, DeployTrainService } from "../services/deploy/train";
 import { fetchDeployManifests } from "../services/registry/fastkv";
-import { openResolution, ResolutionSessionService } from "../services/resolution/session";
+import { ResolutionSessionService } from "../services/resolution/session";
 import type { BosConfig, BosConfigInput, RuntimeConfig } from "../types";
 import type { BosBuilder } from "./shared";
 
-type TrainErrorResult = {
+type PublishErrorResult = {
   status: "error";
   registryUrl: string;
   error: string;
@@ -36,11 +34,13 @@ type TrainErrorResult = {
   deployResults?: WorkspaceDeployResult[];
 };
 
-type TrainOk = PublishTrainOk & { status: "published" | "dry-run" };
-type TrainResult = TrainOk | TrainErrorResult;
+type PublishTrainOutcome = PublishOk | PublishErrorResult;
 
-const mapTrainError = (error: PublishTrainError) =>
-  Effect.succeed({ ...error.toResult(), status: "error" as const }) as Effect.Effect<TrainResult>;
+const mapPublishError = (error: PublishError) =>
+  Effect.succeed({
+    ...error.toResult(),
+    status: "error" as const,
+  }) as Effect.Effect<PublishTrainOutcome>;
 
 function unknownAuthoredKeysError(keys: readonly string[]): string {
   if (keys.includes("platform")) {
@@ -62,7 +62,7 @@ export function registerDeploy(builder: BosBuilder) {
   return {
     publish: builder.publish.effect(function* (_opts, input) {
       const session = yield* ResolutionSessionService;
-      const train = yield* DeployTrainService;
+      const publish = yield* PublishService;
       if (!session?.config) {
         return {
           status: "error" as const,
@@ -71,7 +71,7 @@ export function registerDeploy(builder: BosBuilder) {
         } satisfies PublishResult;
       }
 
-      const result: TrainResult = yield* train
+      const result: PublishTrainOutcome = yield* publish
         .publish({
           bosConfig: session.config,
           runtimeConfig: session.runtime,
@@ -85,7 +85,7 @@ export function registerDeploy(builder: BosBuilder) {
           privateKey: input.privateKey,
           registry: input.registry,
         })
-        .pipe(Effect.catchTag("PublishTrainError", mapTrainError));
+        .pipe(Effect.catchTag("PublishError", mapPublishError));
 
       return {
         status: result.status,
@@ -102,6 +102,7 @@ export function registerDeploy(builder: BosBuilder) {
 
     rollback: builder.rollback.effect(function* (_opts, input) {
       const session = yield* ResolutionSessionService;
+      const publish = yield* PublishService;
       if (!session) {
         return {
           status: "error" as const,
@@ -111,7 +112,7 @@ export function registerDeploy(builder: BosBuilder) {
       }
 
       return yield* Effect.tryPromise({
-        try: () => rollbackBody(session, input),
+        try: () => rollbackBody(toPublishBridge(publish), session, input),
         catch: (error) => ({
           status: "error" as const,
           registryUrl: "",
@@ -122,6 +123,7 @@ export function registerDeploy(builder: BosBuilder) {
 
     promote: builder.promote.effect(function* (_opts, input) {
       const session = yield* ResolutionSessionService;
+      const publish = yield* PublishService;
       if (!session) {
         return {
           status: "error" as const,
@@ -132,7 +134,7 @@ export function registerDeploy(builder: BosBuilder) {
 
       return yield* Effect.tryPromise({
         try: () =>
-          rollbackBody(session, {
+          rollbackBody(toPublishBridge(publish), session, {
             registry: input.registry,
             limit: 20,
             listOnly: false,
@@ -156,7 +158,7 @@ export function registerDeploy(builder: BosBuilder) {
 
     deploy: builder.deploy.effect(function* (_opts, input) {
       const session = yield* ResolutionSessionService;
-      const train = yield* DeployTrainService;
+      const deploy = yield* DeployService;
       if (!session?.config) {
         return {
           status: "error" as const,
@@ -180,19 +182,49 @@ export function registerDeploy(builder: BosBuilder) {
         rawConfig: session.rawConfig,
       };
 
-      return yield* Effect.tryPromise({
-        try: () => deployBody(train, deploySession, input),
-        catch: (error) => ({
-          status: "error" as const,
+      if (input.statusList) {
+        const { account, domain } = session.config;
+        if (!account || !domain) {
+          return {
+            status: "error" as const,
+            registryUrl: "",
+            error: "authored config must define account and domain to list deploy manifests",
+          } satisfies DeployResult;
+        }
+        const manifests = yield* Effect.tryPromise({
+          try: () =>
+            fetchDeployManifests({
+              accountId: account,
+              gatewayId: domain,
+              registry: input.registry,
+            }),
+          catch: (error) =>
+            `Failed to list deploy manifests: ${error instanceof Error ? error.message : String(error)}`,
+        });
+        return {
+          status: "list" as const,
           registryUrl: "",
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      });
+          history: manifests.map((entry) => ({
+            key: entry.key,
+            blockHeight: entry.blockHeight,
+            blockTimestamp: new Date(Number(entry.blockTimestampNs.slice(0, 13))).toISOString(),
+            ...((entry.value as { txHash?: string } | undefined)?.txHash
+              ? { txHash: (entry.value as { txHash?: string }).txHash }
+              : {}),
+            ...((entry.value as { publishedAt?: string } | undefined)?.publishedAt
+              ? { publishedAt: (entry.value as { publishedAt?: string }).publishedAt }
+              : {}),
+          })),
+        } satisfies DeployResult;
+      }
+
+      return yield* deploy.deploy(deploySession, input);
     }),
   };
 }
 
 async function rollbackBody(
+  publish: PublishBridge,
   session: { config: BosConfig | null; runtime: RuntimeConfig | null; root: string },
   input: {
     registry?: string;
@@ -288,7 +320,7 @@ async function rollbackBody(
 
   const liveValue = await fetchLiveConfig({ account, domain, registry: input.registry });
   // Promote skips the identical-live refusal: activating the already-live
-  // deployment is a legitimate idempotent no-op (the train's
+  // deployment is a legitimate idempotent no-op (the publish pipeline's
   // already-published path handles it gracefully).
   if (!input.promote && liveValue !== undefined && isSnapshotLive(target.value, liveValue)) {
     return {
@@ -337,6 +369,7 @@ async function rollbackBody(
       verbose: input.verbose,
       dryRun: input.dryRun,
     },
+    publish,
     {
       skipVerify: true,
       ...(input.promote ? { promote: true } : {}),
@@ -358,198 +391,5 @@ async function rollbackBody(
     txHash: rollback.txHash,
     history: historyEntries,
     ...(remoteChecks.length > 0 ? { verification: remoteChecks } : {}),
-  };
-}
-
-async function deployBody(
-  train: {
-    publish: (input: DeployTrainInput) => Effect.Effect<PublishTrainOk, PublishTrainError>;
-  },
-  session: {
-    config: BosConfig;
-    runtime: RuntimeConfig | null;
-    root: string;
-    rawConfig: BosConfigInput | null;
-  },
-  input: {
-    registry?: string;
-    statusList: boolean;
-    env: "production" | "staging";
-    build: boolean;
-    dryRun: boolean;
-    verbose: boolean;
-    packages: string;
-    network?: "mainnet" | "testnet";
-    privateKey?: string;
-    service?: string;
-    imageDigest?: string;
-    fullUpload: boolean;
-    smoke: boolean;
-    requireSmoke: boolean;
-    forceRailway: boolean;
-  },
-): Promise<DeployResult> {
-  if (input.statusList) {
-    if (!session.config?.account || !session.config.domain) {
-      return {
-        status: "error",
-        registryUrl: "",
-        error: "authored config must define account and domain to list deploy manifests",
-      };
-    }
-    try {
-      const manifests = await fetchDeployManifests({
-        accountId: session.config.account,
-        gatewayId: session.config.domain,
-        registry: input.registry,
-      });
-      return {
-        status: "list",
-        registryUrl: "",
-        history: manifests.map((entry) => ({
-          key: entry.key,
-          blockHeight: entry.blockHeight,
-          blockTimestamp: new Date(Number(entry.blockTimestampNs.slice(0, 13))).toISOString(),
-          ...((entry.value as { txHash?: string } | undefined)?.txHash
-            ? { txHash: (entry.value as { txHash?: string }).txHash }
-            : {}),
-          ...((entry.value as { publishedAt?: string } | undefined)?.publishedAt
-            ? { publishedAt: (entry.value as { publishedAt?: string }).publishedAt }
-            : {}),
-        })),
-      };
-    } catch (error) {
-      return {
-        status: "error",
-        registryUrl: "",
-        error: `Failed to list deploy manifests: ${error instanceof Error ? error.message : String(error)}`,
-      };
-    }
-  }
-
-  const imageDigestInput = input.imageDigest ?? process.env.BOS_IMAGE_DIGEST;
-  if (imageDigestInput && !isValidImageDigest(imageDigestInput)) {
-    return {
-      status: "error",
-      registryUrl: "",
-      error: `Invalid image digest "${imageDigestInput}" — expected sha256:<64 hex characters> (--image-digest / BOS_IMAGE_DIGEST)`,
-    };
-  }
-
-  if (input.requireSmoke && !(await hasDocker())) {
-    return {
-      status: "error",
-      registryUrl: "",
-      error:
-        "smoke gate required (--require-smoke) but it cannot run on this host: docker is not available",
-    };
-  }
-
-  const result = await Effect.runPromise(
-    train
-      .publish({
-        bosConfig: session.config,
-        runtimeConfig: session.runtime,
-        configDir: session.root,
-        env: input.env,
-        build: input.build,
-        dryRun: input.dryRun,
-        verbose: input.verbose,
-        packages: input.packages,
-        network: input.network,
-        privateKey: input.privateKey,
-        registry: input.registry,
-        fullUpload: input.fullUpload,
-      })
-      .pipe(Effect.catchTag("PublishTrainError", mapTrainError)),
-  );
-
-  if (result.status === "error") {
-    return {
-      status: "error",
-      registryUrl: result.registryUrl,
-      txHash: result.txHash,
-      kind: result.kind,
-      built: result.built,
-      skipped: result.skipped,
-      error: result.error,
-      deployResults: result.deployResults,
-    };
-  }
-
-  if (result.status === "dry-run") {
-    return {
-      status: "dry-run",
-      registryUrl: result.registryUrl,
-      built: result.built,
-      skipped: result.skipped,
-    };
-  }
-
-  let nextSession: { config: BosConfig | null; runtime: RuntimeConfig | null; root: string } = {
-    config: session.config,
-    runtime: session.runtime,
-    root: session.root,
-  };
-  if (result.publishConfig) {
-    const opened = await openResolution({ cwd: session.root });
-    if (opened) {
-      nextSession = { config: opened.config, runtime: opened.runtime, root: opened.root };
-    }
-  }
-
-  const configPublished = {
-    registryUrl: result.registryUrl,
-    txHash: result.txHash,
-    ...(result.txUrl ? { txUrl: result.txUrl } : {}),
-    pointerDigest: result.pointerDigest,
-    remoteDigests: result.remoteDigests,
-    built: result.built,
-    skipped: result.skipped,
-    deployResults: result.deployResults,
-  } as const;
-
-  const legsOutcome = await runPostPublishLegs({
-    sessionRoot: session.root,
-    env: input.env,
-    smoke: input.smoke,
-    requireSmoke: input.requireSmoke,
-    imageDigestInput,
-    railwayService: input.service ?? nextSession.config?.ci?.railway?.service,
-    registry: input.registry,
-    network: input.network,
-    privateKey: input.privateKey,
-    verbose: input.verbose,
-    account: nextSession.config?.account,
-    domain: nextSession.config?.domain,
-    runtimeConfig: nextSession.runtime,
-    localConfig: session.rawConfig
-      ? (session.rawConfig as unknown as Record<string, unknown>)
-      : undefined,
-    repository: nextSession.config?.repository,
-    release: result.releaseLeg,
-    publishedFrameworkVersion: result.frameworkVersion,
-    publishedPointerDigest: result.pointerDigest,
-    diff: result.diff,
-    forceRailway: input.forceRailway,
-  });
-
-  if (legsOutcome.failure) {
-    return {
-      status: "published",
-      ...configPublished,
-      image: legsOutcome.image,
-      service: legsOutcome.service,
-      legs: legsOutcome.legs,
-      error: legsOutcome.failure,
-    };
-  }
-
-  return {
-    status: "deployed",
-    ...configPublished,
-    image: legsOutcome.image,
-    service: legsOutcome.service,
-    legs: legsOutcome.legs,
   };
 }

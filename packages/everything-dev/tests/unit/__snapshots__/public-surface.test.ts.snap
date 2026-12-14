@@ -1047,15 +1047,15 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "reexport-type",
-    "name": "ConfigConfirmLeg",
+    "name": "ConfigConfirmEntry",
   },
   {
     "kind": "reexport-type",
-    "name": "ConfirmLeg",
+    "name": "ConfirmEntry",
   },
   {
     "kind": "reexport-type",
-    "name": "ConfirmLegKind",
+    "name": "ConfirmEntryKind",
   },
   {
     "kind": "reexport-type",

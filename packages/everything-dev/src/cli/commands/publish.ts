@@ -3,8 +3,8 @@ import { formatCapabilityLine } from "../../services/capability-recipes";
 import { formatCompositionDelta } from "../../services/plugin-composition";
 import { colors, frames, gradients, icons } from "../../utils/theme";
 import { exitCodeFor } from "../exit-codes";
-import { failedDeployLegs, renderDeployLegs, renderTrainFailure } from "../render/deploy";
-import { renderBuildWarnings } from "../render/deploy-train";
+import { failedDeploySteps, renderDeploySteps, renderPublishFailure } from "../render/deploy";
+import { renderBuildWarnings } from "../render/publish";
 import type { CommandContext, ResultRenderer } from "./context";
 
 export const rollbackPreCall = async (ctx: CommandContext): Promise<void> => {
@@ -191,7 +191,7 @@ export const publishRenderers: Record<string, ResultRenderer> = {
     }
 
     if (exitCodeFor(result) === 1) {
-      renderTrainFailure(result);
+      renderPublishFailure(result);
       process.exit(1);
     }
 
@@ -327,7 +327,7 @@ export const publishRenderers: Record<string, ResultRenderer> = {
     }
 
     if (deployResult.status === "error") {
-      renderTrainFailure(deployResult);
+      renderPublishFailure(deployResult);
       process.exit(1);
     }
 
@@ -357,13 +357,13 @@ export const publishRenderers: Record<string, ResultRenderer> = {
           deployResult.deployResults as Array<{ key: string; warnings?: string[] }>,
         );
       }
-      renderDeployLegs(deployResult.legs);
+      renderDeploySteps(deployResult.legs);
       console.log();
       return;
     }
 
     if (deployResult.status === "published") {
-      const failedLegs = failedDeployLegs(deployResult.legs);
+      const failedLegs = failedDeploySteps(deployResult.legs);
       console.log();
       console.log(
         colors.yellow(
@@ -379,7 +379,7 @@ export const publishRenderers: Record<string, ResultRenderer> = {
       if (deployResult.error) {
         console.log(`  ${colors.dim("Error:")} ${deployResult.error}`);
       }
-      renderDeployLegs(deployResult.legs);
+      renderDeploySteps(deployResult.legs);
       console.log();
       process.exit(1);
     }

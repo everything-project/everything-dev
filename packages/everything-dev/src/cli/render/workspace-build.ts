@@ -1,9 +1,9 @@
-import type { WorkspaceBuildRender } from "../../services/workspace/build-train";
+import type { WorkspaceBuildRender } from "../../services/workspace/build";
 import { padRight } from "../../utils/string";
 import { colors, icons } from "../../utils/theme";
 import { formatDuration } from "../../utils/timing";
 
-/** The deploy build train's ✓/✗ table — exact presentation moved out of the
+/** The build service's ✓/✗ table — exact presentation moved out of the
  * service by #424. */
 export const cliWorkspaceBuildRender: WorkspaceBuildRender = {
   banner: (total) => {

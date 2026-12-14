@@ -18,15 +18,15 @@ export interface ContentWiring {
   sources: ContentSourceEntry[];
 }
 
-export interface ContentLegDeps extends RepositoryCorpusDeps {
+export interface ContentDeps extends RepositoryCorpusDeps {
   uploadBundle: typeof uploadBundle;
 }
 
-export const realContentLegDeps: ContentLegDeps = {
+export const realContentDeps: ContentDeps = {
   uploadBundle,
 };
 
-export interface ContentLegInput {
+export interface ContentInput {
   configDir: string;
   rawConfig: BosConfigInput;
   account: string;
@@ -36,7 +36,7 @@ export interface ContentLegInput {
   storageApiKey?: string;
   localWorkspaceOf: (key: string) => string | null;
   notes: string[];
-  deps?: ContentLegDeps;
+  deps?: ContentDeps;
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -68,8 +68,8 @@ export function contentSourcesTargets(rawConfig: BosConfigInput): string[] {
     .map(([key]) => key);
 }
 
-export async function runContentSourcesLeg(input: ContentLegInput): Promise<ContentWiring[]> {
-  const deps = input.deps ?? realContentLegDeps;
+export async function runContentSources(input: ContentInput): Promise<ContentWiring[]> {
+  const deps = input.deps ?? realContentDeps;
   const targets = contentSourcesTargets(input.rawConfig);
   const wirings: ContentWiring[] = [];
   for (const key of targets) {
@@ -77,13 +77,13 @@ export async function runContentSourcesLeg(input: ContentLegInput): Promise<Cont
     if (!isPlainObject(entry)) continue;
     if (input.localWorkspaceOf(key)) {
       input.notes.push(
-        `${key}: local workspace — the plugin build owns content, sources leg skipped`,
+        `${key}: local workspace — the plugin build owns content, sources step skipped`,
       );
       continue;
     }
     const authored = authoredSourcesOf(entry);
     if (authored.length > 0) {
-      input.notes.push(`${key}: authored variables.sources win — sources leg skipped`);
+      input.notes.push(`${key}: authored variables.sources win — sources step skipped`);
       continue;
     }
     if (!hasRepositoryContent(input.configDir)) {

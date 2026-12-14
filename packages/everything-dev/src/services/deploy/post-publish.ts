@@ -18,7 +18,6 @@ import {
   resolveImageRef,
   resolveRegistryDigest,
 } from "./image";
-import { phase, stepFail, stepOk } from "./output";
 import { deriveImageRefFromPlatformManifest } from "./platform-manifest";
 import {
   PROMOTE_PROBE_BUDGET_MS,
@@ -27,15 +26,17 @@ import {
   sampleRuntimeState,
   waitForPromotion,
 } from "./promote-probe";
+import type { PublishBridge } from "./publish";
 import { type RailwayDeploymentWatch, waitForRailwayDeployment } from "./railway-deployment";
 import { parseGhcrImageRef, probeAnonymousPull } from "./registry-visibility";
+import type { DeployRender } from "./render";
 import { rollbackToPreviousSnapshot } from "./rollback-flow";
 import { runSmoke } from "./smoke";
 
 export type { DeployLegOutcome };
 export type DeployLegStatus = DeployLegOutcome["status"];
 
-export interface DeployLegs {
+export interface PostPublishSteps {
   image?: DeployLegOutcome;
   registryVisibility?: DeployLegOutcome;
   smoke?: DeployLegOutcome;
@@ -46,7 +47,7 @@ export interface DeployLegs {
 /**
  * Runtime tier (ADR 0020/0021): a "root" train owns its runtime image —
  * `BOS_IMAGE` names one (with a pre-pushed digest) or a Dockerfile exists at
- * the config root, so the train can produce a digest and pin Railway to
+ * the config root, so the publish pipeline can produce a digest and pin Railway to
  * exactly the bytes it validated. A "child" runtime inherits the platform's
  * universal image (identity-driven boot); it has no image bytes to build,
  * pin, or boot — its image ref derives from the platform release manifest
@@ -98,13 +99,13 @@ export async function resolveChildImagePin(input: {
 
 /**
  * The post-publish decision table (ADR 0020/0021/0034) — pure data, one
- * place. Precedence for the image leg: an explicit digest handover
+ * place. Precedence for the image step: an explicit digest handover
  * (`BOS_IMAGE_DIGEST`, any tier) wins; a child pins the platform manifest's
  * ref or skips with the inheritance reason; a root runs the
  * build/prebuilt/skip chain. Smoke boots only known-digest refs, only under docker (#1286).
  * Every step is executable without further decisions; the railway step is
  * decided separately (`resolveRailwayStep`) because it legitimately depends
- * on the image leg's execution outcome (the captured digest).
+ * on the image step's execution outcome (the captured digest).
  */
 
 export type ImageStep =
@@ -152,7 +153,7 @@ export function resolveDeployPlan(input: {
       : {
           action: "skip",
           reason:
-            "child runtime inherits the root's universal image (ADR 0020) — no image leg in this train",
+            "child runtime inherits the root's universal image (ADR 0020) — no image step in this train",
         };
   } else if (!input.imageRef) {
     image = {
@@ -200,7 +201,7 @@ export type RailwayStep =
   | { action: "skip"; detail: string };
 
 /**
- * The railway step, decided after the image leg ran: a root runtime must
+ * The railway step, decided after the image step ran: a root runtime must
  * have pinned bytes (`pinnedDigest` — handover, pin, or build capture);
  * without them the "pulled bytes are what this train validated" guarantee
  * (ADR 0021) is unmeetable, and that is a failure, not a skip. Children are
@@ -300,21 +301,22 @@ export function resolveRailwayStep(input: {
         notice:
           "service source not repointed to the digest — set a workspace-scoped RAILWAY_API_TOKEN so each" +
           " deploy pins the source to the exact image this train smoked; today the source follows the floating" +
-          " dashboard ref, which Railway may redeploy outside the train on an image tag update.",
+          " dashboard ref, which Railway may redeploy outside the publish pipeline on an image tag update.",
       }
     : { action: "redeploy" as const, service: input.service };
 }
 
 /**
- * The post-publish legs (ticket #422): image → smoke boot gate → Railway,
+ * The post-publish steps (ticket #422): image → smoke boot gate → Railway,
  * executing the pure decision table (`resolveDeployPlan` +
  * `resolveRailwayStep`). The deploy handler hands over the published-config
- * context; leg outcomes derive from leg results — a red boot gate rolls the
+ * context; step outcomes derive from step results — a red boot gate rolls the
  * config back here, and the handler maps the returned outcome onto the wire
  * result mechanically.
  */
 
-export interface PostPublishLegsInput {
+export interface PostPublishInput {
+  render?: DeployRender;
   sessionRoot: string;
   env: "production" | "staging";
   smoke: boolean;
@@ -333,14 +335,14 @@ export interface PostPublishLegsInput {
    * image pin resolves from (ADR 0034). */
   localConfig?: Record<string, unknown>;
   repository?: string;
-  /** The train's release decision (#571/#573): version + floating image
+  /** The publish pipeline's release decision (#571/#573): version + floating image
    * tags move on the release deploy only. */
   release?: boolean;
-  /** The framework version the release leg just published (release trains
-   * only) — the smoke's manifest leg verifies the pointer serves it. */
+  /** The framework version the release step just published (release trains
+   * only) — the smoke's manifest step verifies the pointer serves it. */
   publishedFrameworkVersion?: string;
   /** The published-config diff vs the previously live config (#826
-   * follow-up) — feeds the Railway leg's ui-only skip. */
+   * follow-up) — feeds the Railway step's ui-only skip. */
   diff?: PublishedDiff;
   /** Override the ui-only Railway skip. */
   forceRailway?: boolean;
@@ -348,17 +350,18 @@ export interface PostPublishLegsInput {
   probeBaseUrl?: string;
 }
 
-export interface PostPublishLegsOutcome {
+export interface PostPublishOutcome {
   image?: string;
   imageDigest?: string;
   service?: string;
-  legs: DeployLegs;
+  legs: PostPublishSteps;
   /** terminal failure after a published config — the config stays published */
   failure?: string;
 }
 
-/** The seams the legs need — injectable for tests, real modules by default. */
-export interface PostPublishLegsDeps {
+/** The seams the steps need — injectable for tests; `publish` arrives resolved from `PublishService`. */
+export interface PostPublishDeps {
+  publish: PublishBridge;
   buildAndPushImage: typeof buildAndPushImage;
   hasDocker: typeof hasDocker;
   runSmoke: typeof runSmoke;
@@ -373,7 +376,8 @@ export interface PostPublishLegsDeps {
   probeAnonymousPull: typeof probeAnonymousPull;
 }
 
-export const realPostPublishLegsDeps: PostPublishLegsDeps = {
+export const realPostPublishDeps = (publish: PublishBridge): PostPublishDeps => ({
+  publish,
   buildAndPushImage,
   hasDocker,
   runSmoke,
@@ -386,10 +390,10 @@ export const realPostPublishLegsDeps: PostPublishLegsDeps = {
   waitForAdoption,
   waitForRailwayDeployment,
   probeAnonymousPull,
-};
+});
 
 const watchRailwayDeployment = async (
-  deps: PostPublishLegsDeps,
+  deps: PostPublishDeps,
   input: { service: string; configDir: string; notBefore: number },
 ): Promise<RailwayDeploymentWatch | undefined> => {
   if (!deps.waitForRailwayDeployment) return undefined;
@@ -403,11 +407,12 @@ const watchRailwayDeployment = async (
   }
 };
 
-export async function runPostPublishLegs(
-  input: PostPublishLegsInput,
-  deps: PostPublishLegsDeps = realPostPublishLegsDeps,
-): Promise<PostPublishLegsOutcome> {
-  const legs: DeployLegs = {};
+export async function runPostPublish(
+  input: PostPublishInput,
+  deps: PostPublishDeps,
+): Promise<PostPublishOutcome> {
+  const render = input.render;
+  const legs: PostPublishSteps = {};
   let image: string | undefined;
   let imageDigest: string | undefined;
   let service: string | undefined;
@@ -429,7 +434,7 @@ export async function runPostPublishLegs(
       const message = error instanceof Error ? error.message : String(error);
       const detail = `Image pin failed: ${message}`;
       legs.image = { status: "failed", detail };
-      console.log(colors.yellow(`  ${detail}`));
+      render?.line(colors.yellow(`  ${detail}`));
       return { legs, failure: `Config published but ${detail}` };
     }
   }
@@ -450,8 +455,8 @@ export async function runPostPublishLegs(
   switch (plan.image.action) {
     case "skip": {
       legs.image = { status: "skipped", detail: plan.image.reason };
-      console.log();
-      console.log(colors.yellow(`  Image skipped: ${plan.image.reason}`));
+      render?.blank();
+      render?.line(colors.yellow(`  Image skipped: ${plan.image.reason}`));
       break;
     }
     case "pinned": {
@@ -461,8 +466,8 @@ export async function runPostPublishLegs(
         status: "ok",
         detail: `pinned ${plan.image.image}:${plan.image.tag} @ ${plan.image.digest.slice(0, 19)}…`,
       };
-      console.log();
-      console.log(
+      render?.blank();
+      render?.line(
         colors.green(
           `  ${icons.ok} Pinned ${plan.image.image}:${plan.image.tag} @ ${plan.image.digest.slice(0, 19)}… (platform manifest)`,
         ),
@@ -476,8 +481,8 @@ export async function runPostPublishLegs(
         status: "ok",
         detail: `pre-pushed ${plan.image.image}@${plan.image.digest.slice(0, 19)}…`,
       };
-      console.log();
-      console.log(
+      render?.blank();
+      render?.line(
         colors.green(
           `  ${icons.ok} Using pre-pushed image ${plan.image.image}@${plan.image.digest.slice(0, 19)}…`,
         ),
@@ -485,10 +490,10 @@ export async function runPostPublishLegs(
       break;
     }
     case "build": {
-      console.log();
+      render?.blank();
       try {
         // Release-conditional image tags (#571/#573): the release decision is
-        // made once in the train (the single pointer read) and threaded here
+        // made once in the publish pipeline (the single pointer read) and threaded here
         // — root tier only; children never release. Unverifiable reads as
         // non-release: version tags must never move on a maybe.
         const imageResult = await deps.buildAndPushImage({
@@ -503,7 +508,7 @@ export async function runPostPublishLegs(
           status: "ok",
           detail: `built and pushed ${imageResult.image}:${imageResult.tag}`,
         };
-        console.log(
+        render?.line(
           colors.green(
             `  ${icons.ok} Image pushed ${imageResult.image}:${imageResult.tag}${imageResult.digest ? ` (${imageResult.digest.slice(0, 19)}…)` : ""}`,
           ),
@@ -515,7 +520,7 @@ export async function runPostPublishLegs(
             ? "Docker not found — install Docker to build the runtime image"
             : `Image build/push failed: ${message}`;
         legs.image = { status: "failed", detail: imageError };
-        console.log(colors.yellow(`  ${imageError}`));
+        render?.line(colors.yellow(`  ${imageError}`));
         return {
           legs,
           failure: `Config published but ${imageError}`,
@@ -530,14 +535,14 @@ export async function runPostPublishLegs(
     if (!parseGhcrImageRef(pullRef)) {
       legs.registryVisibility = { status: "skipped", detail: `not a ghcr.io ref: ${pullRef}` };
     } else {
-      phase("Verify — registry visibility");
+      render?.phase("Verify — registry visibility");
       const visibility = await deps.probeAnonymousPull(pullRef);
       if (visibility.kind === "pullable") {
         legs.registryVisibility = { status: "ok", detail: `anonymous pull ok — ${pullRef}` };
-        stepOk("the pinned digest is anonymously pullable — Railway can fetch it");
+        render?.stepOk("the pinned digest is anonymously pullable — Railway can fetch it");
       } else if (visibility.kind === "unverifiable") {
         legs.registryVisibility = { status: "skipped", detail: visibility.detail };
-        console.log(
+        render?.line(
           colors.yellow(
             `  ! Registry visibility unverifiable (${visibility.detail}) — continuing, not blocking the deploy`,
           ),
@@ -548,9 +553,9 @@ export async function runPostPublishLegs(
             ? `the image is not anonymously pullable (${visibility.detail}) — Railway pulls without credentials (ADR 0021)`
             : `the pinned digest does not serve anonymously (${visibility.detail})`;
         legs.registryVisibility = { status: "failed", detail };
-        console.log();
-        stepFail(detail);
-        console.log(
+        render?.blank();
+        render?.stepFail(detail);
+        render?.line(
           colors.yellow(
             "  Fix: flip the GHCR package public (GitHub → org → Packages → package → " +
               "Package settings → Danger Zone → Change visibility → Public), then re-run this deploy.",
@@ -569,8 +574,8 @@ export async function runPostPublishLegs(
   if (plan.smoke) {
     if (plan.smoke.action === "skip") {
       legs.smoke = { status: "skipped", detail: plan.smoke.reason };
-      console.log();
-      console.log(colors.yellow(`  Post-publish smoke skipped: ${plan.smoke.reason}`));
+      render?.blank();
+      render?.line(colors.yellow(`  Post-publish smoke skipped: ${plan.smoke.reason}`));
     } else {
       const ref =
         plan.smoke.ref ??
@@ -578,11 +583,11 @@ export async function runPostPublishLegs(
       if (!ref || !imageDigest) {
         const smokeSkip = "no runtime image digest — pass BOS_IMAGE_DIGEST for a pre-pushed image";
         legs.smoke = { status: "skipped", detail: smokeSkip };
-        console.log();
-        console.log(colors.yellow(`  Post-publish smoke skipped: ${smokeSkip}`));
+        render?.blank();
+        render?.line(colors.yellow(`  Post-publish smoke skipped: ${smokeSkip}`));
       } else {
-        phase("Verify — boot gate");
-        // The manifest leg (sprint registry-primitive 05): on a release
+        render?.phase("Verify — boot gate");
+        // The manifest step (sprint registry-primitive 05): on a release
         // train the pointer must already serve the version this train just
         // published — one registry read-back before the boot gate. A
         // mismatch fails the smoke exactly as a red boot gate does: the
@@ -609,7 +614,9 @@ export async function runPostPublishLegs(
                   `release pointer serves ${decoded.data.version}, ` +
                   `expected ${input.publishedFrameworkVersion}`;
               } else {
-                stepOk(`release pointer verified — manifest.json serves ${decoded.data.version}`);
+                render?.stepOk(
+                  `release pointer verified — manifest.json serves ${decoded.data.version}`,
+                );
               }
             }
           } catch (error) {
@@ -628,39 +635,42 @@ export async function runPostPublishLegs(
             diagnosis = smokeResult.diagnosis;
           } else {
             legs.smoke = { status: "ok", detail: smokeResult.summary };
-            stepOk(`boot gate passed — ${smokeResult.summary ?? ""}`);
+            render?.stepOk(`boot gate passed — ${smokeResult.summary ?? ""}`);
           }
         }
         if (cause) {
-          console.log();
-          stepFail(`boot gate failed — ${cause}`);
+          render?.blank();
+          render?.stepFail(`boot gate failed — ${cause}`);
           if (diagnosis) {
-            console.log(colors.yellow(`  ${diagnosis}`));
+            render?.line(colors.yellow(`  ${diagnosis}`));
           }
           legs.smoke = { status: "failed", detail: cause };
           if (!input.account || !input.domain) {
-            console.log(colors.yellow("  Rollback skipped: no registry identity in the session"));
+            render?.line(colors.yellow("  Rollback skipped: no registry identity in the session"));
             return {
               legs,
               failure: `Post-publish smoke failed (${cause}) — config NOT rolled back: no registry identity`,
             };
           }
-          console.log(colors.yellow("  Rolling the published config back…"));
-          const rollback = await deps.rollbackToPreviousSnapshot({
-            account: input.account,
-            domain: input.domain,
-            env: input.env,
-            runtimeConfig: input.runtimeConfig,
-            configDir: input.sessionRoot,
-            registry: input.registry,
-            network: input.network,
-            privateKey: input.privateKey,
-            verbose: input.verbose,
-          });
+          render?.line(colors.yellow("  Rolling the published config back…"));
+          const rollback = await deps.rollbackToPreviousSnapshot(
+            {
+              account: input.account,
+              domain: input.domain,
+              env: input.env,
+              runtimeConfig: input.runtimeConfig,
+              configDir: input.sessionRoot,
+              registry: input.registry,
+              network: input.network,
+              privateKey: input.privateKey,
+              verbose: input.verbose,
+            },
+            deps.publish,
+          );
           const rollbackNote = rollback.ok
             ? `config rolled back to block ${rollback.blockHeight}`
             : `config NOT rolled back: ${rollback.error ?? "unknown"}`;
-          console.log(colors.yellow(`  ${rollbackNote}`));
+          render?.line(colors.yellow(`  ${rollbackNote}`));
           return {
             legs,
             failure: `Post-publish smoke failed (${cause}) — ${rollbackNote}`,
@@ -672,11 +682,11 @@ export async function runPostPublishLegs(
 
   // Workspace-token precedence (Railway token scopes): the CLI resolves
   // RAILWAY_TOKEN first and a project-scoped token cannot repoint a service
-  // source — when a workspace-scoped token is present it owns the whole leg.
+  // source — when a workspace-scoped token is present it owns the whole step.
   // GitHub Actions exports set-but-empty env vars for absent secrets, so the
   // project token var is deleted even when empty: the railway CLI reads
   // Some("") as a set token and keeps failing the connect.
-  phase("Promote — Railway");
+  render?.phase("Promote — Railway");
   const probeBaseUrl =
     input.probeBaseUrl ??
     (input.runtimeConfig?.domain ? `https://${input.runtimeConfig.domain}` : undefined);
@@ -685,7 +695,7 @@ export async function runPostPublishLegs(
   if (workspaceToken) {
     const projectToken = process.env.RAILWAY_TOKEN;
     if (projectToken) {
-      console.log(
+      render?.line(
         colors.yellow(
           "  RAILWAY_API_TOKEN set — dropping RAILWAY_TOKEN (project tokens cannot repoint a service source)",
         ),
@@ -709,12 +719,12 @@ export async function runPostPublishLegs(
 
   if (railwayStep.action === "skip") {
     legs.railway = { status: "skipped", detail: railwayStep.detail };
-    console.log();
-    console.log(colors.yellow(`  Railway deploy skipped: ${railwayStep.detail}`));
+    render?.blank();
+    render?.line(colors.yellow(`  Railway deploy skipped: ${railwayStep.detail}`));
   } else if (railwayStep.action === "fail") {
     legs.railway = { status: "failed", detail: railwayStep.detail };
-    console.log();
-    console.log(colors.yellow(`  Railway deploy failed: ${railwayStep.detail}`));
+    render?.blank();
+    render?.line(colors.yellow(`  Railway deploy failed: ${railwayStep.detail}`));
     return {
       legs,
       failure: `Config published but ${railwayStep.detail}`,
@@ -722,7 +732,7 @@ export async function runPostPublishLegs(
   } else {
     service = railwayStep.service;
     if (railwayStep.action === "redeploy" && railwayStep.notice) {
-      console.log(colors.yellow(`  ${railwayStep.notice}`));
+      render?.line(colors.yellow(`  ${railwayStep.notice}`));
     }
     try {
       // A pinned child's service source follows the platform manifest pin
@@ -762,17 +772,17 @@ export async function runPostPublishLegs(
             `the previous deployment keeps serving. Read the deployment log in the Railway dashboard ` +
             `for service "${railwayStep.service}".`;
           legs.railway = { status: "failed", detail };
-          console.log(colors.yellow(`  ${detail}`));
+          render?.line(colors.yellow(`  ${detail}`));
           return { legs, image, imageDigest, service, failure: `Config published but ${detail}` };
         }
         if (deployment?.status === "success") {
-          console.log(
+          render?.line(
             colors.green(
               `  Railway deployment ${deployment.deployment.id} is live — confirming the serving runtime`,
             ),
           );
         } else if (deployment?.status === "unknown") {
-          console.log(
+          render?.line(
             colors.dim(
               `  Railway deployment status unavailable (${deployment.detail}) — confirming from the serving runtime`,
             ),
@@ -800,7 +810,7 @@ export async function runPostPublishLegs(
             `did a replacement crash (the previous deployment keeps serving), and does ` +
             `RAILWAY_ENVIRONMENT_ID target the environment the ${input.runtimeConfig?.domain ?? "domain"} is attached to?`;
           legs.railway = { status: "failed", detail };
-          console.log(colors.yellow(`  ${detail}`));
+          render?.line(colors.yellow(`  ${detail}`));
           return {
             legs,
             image,
@@ -809,7 +819,7 @@ export async function runPostPublishLegs(
             failure: `Config published but ${detail}`,
           };
         }
-        console.log(
+        render?.line(
           colors.green(`  ${icons.ok} Promote verified — ${poll.reason} (${poll.samples} samples)`),
         );
       }
@@ -827,7 +837,7 @@ export async function runPostPublishLegs(
           ? "Railway CLI not found. Install it: npm i -g @railway/cli"
           : `Railway deploy failed: ${message}`;
       legs.railway = { status: "failed", detail: railError };
-      console.log(colors.yellow(`  ${railError}`));
+      render?.line(colors.yellow(`  ${railError}`));
       return {
         legs,
         image,
@@ -852,12 +862,13 @@ export async function runPostPublishLegs(
   return { image, imageDigest, service, legs };
 }
 
-/** The adoption leg (#1465) — published is not deployed until a host adopts it. */
+/** The adoption step (#1465) — published is not deployed until a host adopts it. */
 const runAdoptionLeg = async (
-  input: PostPublishLegsInput,
-  deps: PostPublishLegsDeps,
+  input: PostPublishInput,
+  deps: PostPublishDeps,
   context: { probeBaseUrl?: string; promotionVerified: boolean },
 ): Promise<DeployLegOutcome> => {
+  const render = input.render;
   if (context.promotionVerified) {
     return {
       status: "skipped",
@@ -889,8 +900,8 @@ const runAdoptionLeg = async (
     return { status: "ok", detail: `${poll.reason} (${poll.samples} samples)` };
   }
   if (poll.neverReachable) {
-    console.log();
-    console.log(
+    render?.blank();
+    render?.line(
       colors.yellow(
         `  Adoption unverifiable: no serving runtime answered ${context.probeBaseUrl} — ` +
           "nothing is serving the domain, so no adoption could be observed",
@@ -907,7 +918,7 @@ const runAdoptionLeg = async (
     `stays live while the host serves the previous generation — a mixed generation. ` +
     `Read watch.lastOutcome and the host log; restart the service to re-adopt the boot generation, ` +
     `or roll back with bos rollback.`;
-  console.log();
-  console.log(colors.yellow(`  ${detail}`));
+  render?.blank();
+  render?.line(colors.yellow(`  ${detail}`));
   return { status: "failed", detail };
 };

@@ -1,6 +1,7 @@
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { Effect, Redacted } from "effect";
+import { callOnlyInterceptor } from "every-plugin/client";
 import type { RuntimePluginConfig } from "everything-dev/types";
 
 /**
@@ -87,6 +88,7 @@ export const createRpcPluginClient = Effect.fn("createRpcPluginClient")(function
         if (apiKey) merged.set("x-api-key", Redacted.value(apiKey));
         return fetchImpl(fetchUrl, { ...init, headers: merged });
       },
+      interceptors: [callOnlyInterceptor({ origin: target, key })],
     }),
   );
 

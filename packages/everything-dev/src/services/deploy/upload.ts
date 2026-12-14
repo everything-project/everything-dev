@@ -23,9 +23,9 @@ import {
 } from "./version-manifest";
 
 /**
- * The ONE workspace upload leg (ticket #422): dist collection → diff upload
+ * The ONE workspace upload step (ticket #422): dist collection → diff upload
  * → version-manifest pin → memory-backend guard. Every workspace bundle in
- * the train — the workspace itself and a folder-form plugin's `-ui` sub-bundle —
+ * the publish pipeline — the workspace itself and a folder-form plugin's `-ui` sub-bundle —
  * goes through this single implementation; the previous near line-for-line ui
  * copy is gone.
  */
@@ -38,7 +38,7 @@ export interface VersionManifestPin {
 
 /** The storage surface the upload leg needs — injectable for tests, provided
  * by the real modules in production (BundleStorage service in T3). */
-export interface StorageLegDeps {
+export interface StorageDeps {
   collectDistFiles: typeof collectDistFiles;
   uploadWorkspaceDist: typeof uploadWorkspaceDist;
   uploadBundle: typeof uploadBundle;
@@ -48,7 +48,7 @@ export interface StorageLegDeps {
   buildSourceArchive: typeof buildSourceArchive;
 }
 
-export const realStorageLegDeps: StorageLegDeps = {
+export const realStorageDeps: StorageDeps = {
   collectDistFiles,
   uploadWorkspaceDist,
   uploadBundle,
@@ -78,7 +78,7 @@ interface DiffUploadOutcome {
 /** One workspace's upload with skip-unchanged diffing; any failure to resolve
  * the previous manifest's file map degrades to a full upload. */
 async function diffUploadWorkspace(
-  deps: StorageLegDeps,
+  deps: StorageDeps,
   input: {
     origin: string;
     apiKey?: string;
@@ -142,12 +142,12 @@ async function diffUploadWorkspace(
 /** Compose + upload the workspace's version manifest — server-computed SRI of
  * the just-finished upload, uploaded additively at `versions/<version>.json`.
  * Returns undefined when the dist predates hashed entry names. The manifest's
- * `shared` record rides back for the publish train's truth gate (#546). When
+ * `shared` record rides back for the publish stage's truth gate (#546). When
  * `sign` is present (the runtime demands attribution — `publish.verification`),
- * the train's publish identity signs the canonical payload (ADR 0056),
+ * the publish pipeline's publish identity signs the canonical payload (ADR 0056),
  * and the signature rides in the document. */
 async function pinWorkspaceVersionManifest(
-  deps: StorageLegDeps,
+  deps: StorageDeps,
   input: {
     origin: string;
     apiKey?: string;
@@ -215,7 +215,7 @@ async function pinWorkspaceVersionManifest(
  * subtree, dedupe against the previous pin by archive SRI, otherwise upload
  * and take the server-computed SRI. The temp dir is cleaned on every path. */
 async function resolveSourceReference(
-  deps: StorageLegDeps,
+  deps: StorageDeps,
   input: {
     origin: string;
     apiKey?: string;
@@ -289,23 +289,23 @@ export interface UploadWorkspaceBundleInput {
   /** enable the source-archive leg (publish.sourcePublish) — main workspaces only */
   source?: { repoRoot: string; workspaceDir: string };
   gitSha?: string;
-  /** the train's publish-identity signer — present when the config demands
+  /** the publish pipeline's publish-identity signer — present when the config demands
    * manifest attribution (publish.verification, ADR 0056) */
   sign?: (payload: string) => Promise<ManifestSignature>;
-  deps?: StorageLegDeps;
+  deps?: StorageDeps;
 }
 
 export type WorkspaceBundleUpload =
   | {
       kind: "ok";
       pin: VersionManifestPin;
-      /** the serving backend of the diff upload — memory aborts the train */
+      /** the serving backend of the diff upload — memory aborts the publish pipeline */
       storage?: "s3" | "memory";
       /** entry SRI keyed by the build report's hashed name */
       entryIntegrity?: string;
       ssrEntryIntegrity?: string;
       /** Shared-singleton `name → version` the pinned build embedded (#546) —
-       * the publish train's truth gate cross-checks it against the platform
+       * the publish stage's truth gate cross-checks it against the platform
        * release manifest before FastKV. */
       shared?: Record<string, string>;
       uploaded: number;
@@ -320,14 +320,14 @@ export type WorkspaceBundleUpload =
       };
     }
   | { kind: "memory" }
-  /** the dist predates hashed entry names — the train aborts */
+  /** the dist predates hashed entry names — the publish pipeline aborts */
   | { kind: typeof MISSING_MANIFEST }
   | { kind: "error"; message: string };
 
 export async function uploadWorkspaceBundle(
   input: UploadWorkspaceBundleInput,
 ): Promise<WorkspaceBundleUpload> {
-  const deps = input.deps ?? realStorageLegDeps;
+  const deps = input.deps ?? realStorageDeps;
   const base = `${input.urlOrigin}/bundles/${input.account}/${input.gateway}/${input.workspaceKey}/`;
   const startedAt = Date.now();
   let phase: "upload" | "source" = "upload";

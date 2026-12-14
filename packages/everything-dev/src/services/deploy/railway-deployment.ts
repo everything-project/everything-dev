@@ -1,4 +1,6 @@
+import { Duration, Effect, Option } from "effect";
 import { run } from "../../utils/run";
+import { waitFor } from "./wait-for";
 
 export interface RailwayDeployment {
   id: string;
@@ -74,46 +76,57 @@ export async function waitForRailwayDeployment(input: {
   now?: () => number;
   runRailway?: typeof run;
 }): Promise<RailwayDeploymentWatch> {
-  const budgetMs = input.budgetMs ?? 8 * 60_000;
-  const intervalMs = input.intervalMs ?? RAILWAY_DEPLOYMENT_INTERVAL_MS;
-  const sleep =
-    input.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const now = input.now ?? Date.now;
-  const runRailway = input.runRailway ?? run;
-  const deadline = now() + budgetMs;
-  let attempts = 0;
-  let readFailures = 0;
-
-  while (now() < deadline) {
-    attempts += 1;
-    const result = await runRailway(
-      "railway",
-      ["deployment", "list", "--service", input.service, "--limit", "5", "--json"],
-      { cwd: input.configDir, capture: true },
-    );
-    const rows =
-      result && result.exitCode === 0 ? parseRailwayDeployments(result.stdout) : undefined;
-    if (!rows) {
-      readFailures += 1;
-      if (readFailures >= RAILWAY_DEPLOYMENT_MAX_READ_FAILURES) {
-        return {
-          status: "unknown",
-          detail: "railway deployment list failed or printed an unreadable shape",
-          attempts,
-        };
-      }
-    } else {
-      readFailures = 0;
-      const verdict = verdictFor(selectTriggeredDeployment(rows, input.notBefore));
-      if (verdict.status !== "pending") return { ...verdict, attempts };
-    }
-    const remaining = deadline - now();
-    if (remaining <= 0) break;
-    await sleep(Math.min(intervalMs, remaining));
-  }
-  return {
-    status: "unknown",
-    detail: `no terminal deployment within ${Math.round(budgetMs / 60_000)}m of the redeploy`,
-    attempts,
-  };
+  return Effect.runPromise(waitForRailwayDeploymentEffect(input));
 }
+
+export const waitForRailwayDeploymentEffect = (input: {
+  service: string;
+  configDir: string;
+  notBefore: number;
+  budgetMs?: number;
+  intervalMs?: number;
+  runRailway?: typeof run;
+}): Effect.Effect<RailwayDeploymentWatch, never> => {
+  const runRailway = input.runRailway ?? run;
+  const budgetMs = input.budgetMs ?? 8 * 60_000;
+  return waitFor({
+    budget: Duration.millis(budgetMs),
+    sample: Effect.tryPromise({
+      try: async () => {
+        const result = await runRailway(
+          "railway",
+          ["deployment", "list", "--service", input.service, "--limit", "5", "--json"],
+          { cwd: input.configDir, capture: true },
+        );
+        const rows =
+          result && result.exitCode === 0 ? parseRailwayDeployments(result.stdout) : undefined;
+        if (!rows) throw new Error("railway deployment list failed or printed an unreadable shape");
+        return rows;
+      },
+      catch: (error: unknown) => error,
+    }),
+    decide: (rows, attempt) => {
+      const verdict = verdictFor(selectTriggeredDeployment(rows, input.notBefore));
+      return verdict.status !== "pending"
+        ? Option.some({ ...verdict, attempts: attempt } satisfies RailwayDeploymentWatch)
+        : Option.none();
+    },
+    delay: () => Duration.millis(input.intervalMs ?? RAILWAY_DEPLOYMENT_INTERVAL_MS),
+    maxConsecutiveFailures: RAILWAY_DEPLOYMENT_MAX_READ_FAILURES,
+  }).pipe(
+    Effect.catchTag("WaitForAbandoned", (abandoned) =>
+      Effect.succeed({
+        status: "unknown" as const,
+        detail: "railway deployment list failed or printed an unreadable shape",
+        attempts: abandoned.attempts,
+      }),
+    ),
+    Effect.catchTag("WaitForExpired", (expired) =>
+      Effect.succeed({
+        status: "unknown" as const,
+        detail: `no terminal deployment within ${Math.round(budgetMs / 60_000)}m of the redeploy`,
+        attempts: expired.attempts,
+      }),
+    ),
+  );
+};

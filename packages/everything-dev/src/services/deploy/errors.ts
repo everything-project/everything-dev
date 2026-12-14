@@ -5,14 +5,11 @@ import type { BosConfigInput } from "../../types";
 import type { PublishedDiff } from "./changed-slots";
 
 /**
- * The publish train's typed error channel (ticket #422): every terminal
- * failure is a tagged instance carrying its leg identity — handlers map it to
- * the wire result shape mechanically via `toResult()` instead of matching
- * string errors. `kind` discriminates the failed leg; `error` is the
- * human-facing message (unchanged wording from the string-error era).
+ * The publish stage's typed error channel (ticket #422): `reason` names the
+ * failed step — its tag is the wire `kind`; `toResult()` maps to the wire.
  */
 
-export type TrainErrorKind =
+export type PublishErrorKind =
   | "preflight"
   | "build"
   | "reload"
@@ -31,11 +28,27 @@ export type TrainErrorKind =
   | "submit"
   | "confirm";
 
-export interface PublishTrainOk {
+/** Why the stage failed — the tag is the wire `kind`; variants carry the context their step has. */
+export type PublishReason =
+  | { readonly _tag: "upload"; readonly workspace: string; readonly error: string }
+  | { readonly _tag: typeof MISSING_MANIFEST; readonly workspace: string; readonly error: string }
+  | {
+      readonly _tag: Exclude<PublishErrorKind, "upload" | typeof MISSING_MANIFEST>;
+      readonly error: string;
+    };
+
+/** How far the stage got — snapshotted at the failure boundary for the wire result. */
+export interface PublishProgress {
+  built?: string[];
+  skipped?: string[];
+  deployResults?: WorkspaceDeployResult[];
+}
+
+export interface PublishOk {
   status: "published" | "dry-run";
   registryUrl: string;
   txHash?: string;
-  /** The txHash as a nearblocks explorer link, resolved against the train's
+  /** The txHash as a nearblocks explorer link, resolved against the publish pipeline's
    * network — the summary prints the link, never the bare hash. */
   txUrl?: string;
   built?: string[];
@@ -45,53 +58,56 @@ export interface PublishTrainOk {
   pointerDigest?: string;
   remoteDigests?: Record<string, string>;
   /** The release classifier's decision (#571/#573) — threads to the image
-   * leg so version tags move on the release deploy only. */
-  releaseLeg?: boolean;
-  /** The framework version the release leg published (release trains only)
-   * — the post-publish smoke's manifest leg verifies the pointer serves it. */
+   * step so version tags move on the release deploy only. */
+  isRelease?: boolean;
+  /** The framework version the release step published (release trains only)
+   * — the post-publish smoke's manifest step verifies the pointer serves it. */
   frameworkVersion?: string;
   /** The published-config diff vs the previously live config (#826 follow-up)
-   * — the Railway leg's ui-only skip decision. Undefined when the live
+   * — the Railway step's ui-only skip decision. Undefined when the live
    * config was unreadable (first publish, registry offline): the legs then
    * read cold and redeploy. */
   diff?: PublishedDiff;
 }
 
-/** The wire shape the train's caller sees on terminal failure. */
-export interface PublishTrainFailureResult {
+/** The wire shape the publish pipeline's caller sees on terminal failure. */
+export interface PublishFailureResult {
   status: "error";
   registryUrl: string;
   error: string;
-  /** The failed leg's identity — the CLI's failure block keys its
+  /** The failed step's identity — the CLI's failure block keys its
    * why-it-matters / what-to-do guidance off this. */
-  kind?: TrainErrorKind;
+  kind?: PublishErrorKind;
   txHash?: string;
   built?: string[];
   skipped?: string[];
   deployResults?: WorkspaceDeployResult[];
 }
 
-export class PublishTrainError extends Data.TaggedError("PublishTrainError")<{
-  readonly kind: TrainErrorKind;
+export class PublishError extends Data.TaggedError("PublishError")<{
+  readonly reason: PublishReason;
   readonly registryUrl: string;
-  readonly error: string;
-  /** The broadcast hash, when the train died after submitting (confirm) —
-   * the failure block links it on nearblocks. */
+  /** The broadcast hash, when the stage died after submitting (confirm). */
   readonly txHash?: string;
-  readonly built?: string[];
-  readonly skipped?: string[];
-  readonly deployResults?: WorkspaceDeployResult[];
+  readonly progress?: PublishProgress;
 }> {
-  toResult(): PublishTrainFailureResult {
+  /** The wire discriminator — the reason tag verbatim, keying the CLI's failure guidance. */
+  get kind(): PublishErrorKind {
+    return this.reason._tag;
+  }
+
+  toResult(): PublishFailureResult {
     return {
       status: "error",
       registryUrl: this.registryUrl,
-      error: this.error,
-      kind: this.kind,
+      error: this.reason.error,
+      kind: this.reason._tag,
       ...(this.txHash !== undefined ? { txHash: this.txHash } : {}),
-      ...(this.built !== undefined ? { built: this.built } : {}),
-      ...(this.skipped !== undefined ? { skipped: this.skipped } : {}),
-      ...(this.deployResults !== undefined ? { deployResults: this.deployResults } : {}),
+      ...(this.progress?.built !== undefined ? { built: this.progress.built } : {}),
+      ...(this.progress?.skipped !== undefined ? { skipped: this.progress.skipped } : {}),
+      ...(this.progress?.deployResults !== undefined
+        ? { deployResults: this.progress.deployResults }
+        : {}),
     };
   }
 }

@@ -5,8 +5,8 @@ import { Effect, Layer } from "effect";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignerService } from "../../src/services/auth/signer";
 import { BundleStorage, PreflightService, RegistryStore } from "../../src/services/deploy/deps";
-import { PublishTrainError } from "../../src/services/deploy/errors";
-import { DeployTrainService } from "../../src/services/deploy/train";
+import { PublishError } from "../../src/services/deploy/errors";
+import { PublishService } from "../../src/services/deploy/publish";
 import type { BosConfig } from "../../src/types";
 
 const openResolutionMock = vi.hoisted(() => vi.fn());
@@ -52,7 +52,7 @@ const baseInput = {
   packages: "all",
 };
 
-const trainLayers = DeployTrainService.Live.pipe(
+const publishLayers = PublishService.Live.pipe(
   Layer.provide(
     Layer.mergeAll(
       BundleStorage.Live,
@@ -99,36 +99,38 @@ afterAll(() => {
   rmSync(configDir, { recursive: true, force: true });
 });
 
-describe("DeployTrainService", () => {
-  it("fails the typed channel — a preflight guard surfaces as PublishTrainError with its leg kind", async () => {
+describe("PublishService", () => {
+  it("fails the typed channel — a preflight guard surfaces as PublishError with its leg kind", async () => {
     const program = Effect.gen(function* () {
-      const train = yield* DeployTrainService;
+      const train = yield* PublishService;
       return yield* train.publish({
         ...baseInput,
         bosConfig: configWithoutDomain,
         configDir,
       });
     });
-    const failure = await Effect.runPromise(Effect.provide(program, trainLayers)).then(
+    const failure = await Effect.runPromise(Effect.provide(program, publishLayers)).then(
       () => null,
       (error: unknown) => error,
     );
 
-    expect(failure).toBeInstanceOf(PublishTrainError);
+    expect(failure).toBeInstanceOf(PublishError);
     expect(failure).toMatchObject({
-      kind: "preflight",
-      error: "authored config must define domain to publish",
+      reason: {
+        _tag: "preflight",
+        error: "authored config must define domain to publish",
+      },
     });
   });
 
   it("handlers map the typed error to the wire shape mechanically via catchTag", async () => {
     const program = Effect.gen(function* () {
-      const train = yield* DeployTrainService;
+      const train = yield* PublishService;
       return yield* train
         .publish({ ...baseInput, bosConfig: configWithoutDomain, configDir })
-        .pipe(Effect.catchTag("PublishTrainError", (e) => Effect.succeed(e.toResult())));
+        .pipe(Effect.catchTag("PublishError", (e) => Effect.succeed(e.toResult())));
     });
-    const result = await Effect.runPromise(Effect.provide(program, trainLayers));
+    const result = await Effect.runPromise(Effect.provide(program, publishLayers));
 
     expect(result).toMatchObject({
       status: "error",
@@ -139,7 +141,7 @@ describe("DeployTrainService", () => {
 
   it("the dry-run short-circuit returns through the success channel", async () => {
     const program = Effect.gen(function* () {
-      const train = yield* DeployTrainService;
+      const train = yield* PublishService;
       return yield* train.publish({
         ...baseInput,
         bosConfig: configReady,
@@ -147,7 +149,7 @@ describe("DeployTrainService", () => {
         dryRun: true,
       });
     });
-    const result = await Effect.runPromise(Effect.provide(program, trainLayers));
+    const result = await Effect.runPromise(Effect.provide(program, publishLayers));
 
     expect(result.status).toBe("dry-run");
     expect(result.registryUrl).toContain("v1.acct.near");
@@ -207,7 +209,7 @@ describe("DeployTrainService", () => {
     );
 
     const program = Effect.gen(function* () {
-      const train = yield* DeployTrainService;
+      const train = yield* PublishService;
       return yield* train.publish({
         ...baseInput,
         bosConfig: configReady,
@@ -218,7 +220,7 @@ describe("DeployTrainService", () => {
     const result = await Effect.runPromise(
       Effect.provide(
         program,
-        DeployTrainService.Live.pipe(
+        PublishService.Live.pipe(
           Layer.provide(
             Layer.mergeAll(BundleStorage.Live, fakeRegistry, fakeSigner, fakePreflight),
           ),

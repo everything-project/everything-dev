@@ -54,7 +54,7 @@ export interface SubmitOutcome {
   txHash?: string;
 }
 
-/** The strategy dispatch, exported for the train's procedural deps. */
+/** The strategy dispatch, exported for the publish stage's procedural deps. */
 export const dispatchSubmit = (input: SubmitMode): Promise<SubmitOutcome> =>
   input.mode === "custody"
     ? (async () => {

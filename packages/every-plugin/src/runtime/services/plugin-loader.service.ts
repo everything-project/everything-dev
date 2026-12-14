@@ -102,6 +102,7 @@ export const RegistryServiceDefault = Layer.effect(
             constructor: null,
             metadata: {
               remoteUrl: entry.remote,
+              entryIntegrity: entry.entryIntegrity,
               version: entry.version,
               description: entry.description,
             } as PluginMetadata,
@@ -173,14 +174,16 @@ export const PluginLoaderServiceDefault = Layer.effect(
           const loadFrom = Effect.fn("loadFrom")(function* (candidate: string) {
             const isLast = candidate === candidates[candidates.length - 1];
             const logFailure = isLast ? Effect.logError : Effect.logWarning;
-            yield* moduleFederationService.registerRemote(pluginId, candidate).pipe(
-              Effect.tapError((error) =>
-                logFailure(`Plugin ${pluginId} failed during register-remote: ${String(error)}`),
-              ),
-              Effect.mapError((error) =>
-                toPluginRuntimeError(error, pluginId, undefined, "register-remote"),
-              ),
-            );
+            yield* moduleFederationService
+              .registerRemote(pluginId, candidate, entry.metadata.entryIntegrity)
+              .pipe(
+                Effect.tapError((error) =>
+                  logFailure(`Plugin ${pluginId} failed during register-remote: ${String(error)}`),
+                ),
+                Effect.mapError((error) =>
+                  toPluginRuntimeError(error, pluginId, undefined, "register-remote"),
+                ),
+              );
 
             yield* Effect.logDebug("Loading plugin from remote", { pluginId, url: candidate });
 

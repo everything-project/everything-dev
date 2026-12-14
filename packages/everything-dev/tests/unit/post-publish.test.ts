@@ -8,8 +8,8 @@ import {
   resolveDeployPlan,
   resolveRailwayStep,
   resolveRuntimeTier,
-  runPostPublishLegs,
-} from "../../src/services/deploy/legs";
+  runPostPublish,
+} from "../../src/services/deploy/post-publish";
 import { PROMOTE_PROBE_CONFIRM_BUDGET_MS } from "../../src/services/deploy/promote-probe";
 import { digestOfManifest } from "../../src/services/platform/manifest-schema";
 
@@ -519,7 +519,7 @@ describe("resolveChildImagePin", () => {
   });
 });
 
-describe("runPostPublishLegs", () => {
+describe("runPostPublish", () => {
   let sessionRoot: string | undefined;
 
   afterEach(() => {
@@ -562,7 +562,7 @@ describe("runPostPublishLegs", () => {
     vi.stubEnv("BOS_IMAGE", "");
     const deps = { ...baseDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -619,7 +619,7 @@ describe("runPostPublishLegs", () => {
       return { verified: true, reason: "fresh process serving this train's pointer", samples: 3 };
     });
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -658,7 +658,7 @@ describe("runPostPublishLegs", () => {
       samples: 48,
     });
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -687,7 +687,7 @@ describe("runPostPublishLegs", () => {
     readManifestTagMock.mockResolvedValue(thinTag("2.0.0-rc.14"));
     const deps = { ...baseDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -719,7 +719,7 @@ describe("runPostPublishLegs", () => {
       rollbackToPreviousSnapshot: vi.fn().mockResolvedValue({ ok: true, blockHeight: 42 }),
     };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -752,7 +752,7 @@ describe("runPostPublishLegs", () => {
       rollbackToPreviousSnapshot: vi.fn().mockResolvedValue({ ok: true, blockHeight: 42 }),
     };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -786,7 +786,7 @@ describe("runPostPublishLegs", () => {
       rollbackToPreviousSnapshot: vi.fn().mockResolvedValue({ ok: true, blockHeight: 42 }),
     };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -817,7 +817,7 @@ describe("runPostPublishLegs", () => {
       rollbackToPreviousSnapshot: vi.fn().mockResolvedValue({ ok: true, blockHeight: 42 }),
     };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -844,7 +844,7 @@ describe("runPostPublishLegs", () => {
     readManifestTagMock.mockRejectedValue(new Error("must not be read on a non-release train"));
     const deps = { ...baseDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -872,7 +872,7 @@ describe("runPostPublishLegs", () => {
       resolveChildImagePin: vi.fn().mockRejectedValue(new Error("the registry has no manifest")),
     };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       { sessionRoot, env: "production", smoke: true, railwayService: "app", runtimeConfig: null },
       deps,
     );
@@ -889,7 +889,7 @@ describe("runPostPublishLegs", () => {
     vi.stubEnv("BOS_IMAGE", "");
     const deps = baseDeps();
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -921,7 +921,7 @@ describe("runPostPublishLegs", () => {
       rollbackToPreviousSnapshot: vi.fn(),
     };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -957,7 +957,7 @@ describe("runPostPublishLegs", () => {
     vi.stubEnv("BOS_IMAGE", "");
     const deps = baseDeps();
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -990,7 +990,7 @@ describe("runPostPublishLegs", () => {
     vi.stubEnv("BOS_IMAGE", "");
     const deps = baseDeps();
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -1035,7 +1035,7 @@ describe("runPostPublishLegs", () => {
       rollbackToPreviousSnapshot: vi.fn().mockResolvedValue({ ok: true, blockHeight: 221569616 }),
     };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -1064,7 +1064,7 @@ describe("runPostPublishLegs", () => {
     vi.stubEnv("BOS_IMAGE", "");
     const deps = { ...baseDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -1092,7 +1092,7 @@ describe("runPostPublishLegs", () => {
     vi.stubEnv("BOS_IMAGE", "");
     const deps = { ...baseDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -1116,7 +1116,7 @@ describe("runPostPublishLegs", () => {
     vi.stubEnv("BOS_IMAGE", "");
     const deps = { ...baseDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -1172,7 +1172,7 @@ describe("runPostPublishLegs", () => {
       }),
     };
 
-    const outcome = await runPostPublishLegs(probeInput(sessionRoot), deps);
+    const outcome = await runPostPublish(probeInput(sessionRoot), deps);
 
     expect(outcome.failure).toContain("Railway deployment d-new ended CRASHED");
     expect(outcome.legs.railway?.status).toBe("failed");
@@ -1201,7 +1201,7 @@ describe("runPostPublishLegs", () => {
       }),
     };
 
-    const outcome = await runPostPublishLegs(probeInput(sessionRoot), deps);
+    const outcome = await runPostPublish(probeInput(sessionRoot), deps);
 
     expect(outcome.failure).toBeUndefined();
     expect(outcome.legs.railway?.status).toBe("ok");
@@ -1227,7 +1227,7 @@ describe("runPostPublishLegs", () => {
       }),
     };
 
-    const outcome = await runPostPublishLegs(probeInput(sessionRoot), deps);
+    const outcome = await runPostPublish(probeInput(sessionRoot), deps);
 
     expect(outcome.failure).toBeUndefined();
     const poll = deps.waitForPromotion.mock.calls[0]?.[0] as { budgetMs: number };
@@ -1246,7 +1246,7 @@ describe("runPostPublishLegs", () => {
         .mockResolvedValue({ kind: "private", detail: "the manifest read was denied (HTTP 403)" }),
     };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -1279,7 +1279,7 @@ describe("runPostPublishLegs", () => {
         .mockResolvedValue({ kind: "unverifiable", detail: "registry unreachable" }),
     };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -1300,7 +1300,7 @@ describe("runPostPublishLegs", () => {
   });
 });
 
-describe("runPostPublishLegs — the adoption leg (#1465)", () => {
+describe("runPostPublish — the adoption leg (#1465)", () => {
   let sessionRoot: string | undefined;
 
   afterEach(() => {
@@ -1352,7 +1352,7 @@ describe("runPostPublishLegs — the adoption leg (#1465)", () => {
     sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-adopt-ui-only-"));
     const deps = { ...adoptionDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
 
-    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot, "svc"), deps);
+    const outcome = await runPostPublish(uiOnlyChildInput(sessionRoot, "svc"), deps);
 
     expect(outcome.failure).toBeUndefined();
     expect(outcome.legs.railway?.status).toBe("skipped");
@@ -1377,7 +1377,7 @@ describe("runPostPublishLegs — the adoption leg (#1465)", () => {
       neverReachable: false,
     });
 
-    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot, "svc"), deps);
+    const outcome = await runPostPublish(uiOnlyChildInput(sessionRoot, "svc"), deps);
 
     expect(outcome.failure).toContain("adoption failed");
     expect(outcome.failure).toContain("swap-failed");
@@ -1394,7 +1394,7 @@ describe("runPostPublishLegs — the adoption leg (#1465)", () => {
       neverReachable: true,
     });
 
-    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot, "svc"), deps);
+    const outcome = await runPostPublish(uiOnlyChildInput(sessionRoot, "svc"), deps);
 
     expect(outcome.failure).toBeUndefined();
     expect(outcome.legs.adoption?.status).toBe("skipped");
@@ -1405,7 +1405,7 @@ describe("runPostPublishLegs — the adoption leg (#1465)", () => {
     sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-adopt-nodomain-"));
     const deps = { ...adoptionDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       { ...uiOnlyChildInput(sessionRoot), probeBaseUrl: undefined, runtimeConfig: null },
       deps,
     );
@@ -1421,7 +1421,7 @@ describe("runPostPublishLegs — the adoption leg (#1465)", () => {
     vi.stubEnv("RAILWAY_TOKEN", "project-token");
     const deps = { ...adoptionDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
 
-    const outcome = await runPostPublishLegs(
+    const outcome = await runPostPublish(
       {
         sessionRoot,
         env: "production",
@@ -1447,7 +1447,7 @@ describe("runPostPublishLegs — the adoption leg (#1465)", () => {
     sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-adopt-tenant-"));
     const deps = { ...adoptionDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
 
-    const outcome = await runPostPublishLegs(uiOnlyChildInput(sessionRoot), deps);
+    const outcome = await runPostPublish(uiOnlyChildInput(sessionRoot), deps);
 
     expect(outcome.failure).toBeUndefined();
     expect(outcome.legs.adoption?.status).toBe("skipped");

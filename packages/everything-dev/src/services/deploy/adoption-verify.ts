@@ -1,4 +1,6 @@
+import { Duration, Effect, Option } from "effect";
 import { isUnhealthyWatchOutcome, type RuntimeStateSample } from "./promote-probe";
+import { waitFor } from "./wait-for";
 
 export const ADOPTION_VERIFY_BUDGET_MS = 10 * 60_000;
 export const ADOPTION_VERIFY_INTERVAL_MS = 15_000;
@@ -58,8 +60,6 @@ export interface AdoptionPollResult {
 
 export interface AdoptionPollDeps {
   sample?: (baseUrl: string) => Promise<RuntimeStateSample>;
-  sleep?: (ms: number) => Promise<void>;
-  now?: () => number;
 }
 
 export async function waitForAdoption(input: {
@@ -69,44 +69,74 @@ export async function waitForAdoption(input: {
   intervalMs?: number;
   deps?: AdoptionPollDeps;
 }): Promise<AdoptionPollResult> {
-  const budgetMs = input.budgetMs ?? ADOPTION_VERIFY_BUDGET_MS;
-  const intervalMs = input.intervalMs ?? ADOPTION_VERIFY_INTERVAL_MS;
-  const sleep = input.deps?.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const now = input.deps?.now ?? Date.now;
+  return Effect.runPromise(waitForAdoptionEffect(input));
+}
+
+export const waitForAdoptionEffect = (input: {
+  baseUrl: string;
+  expectedPointerDigest: string;
+  budgetMs?: number;
+  intervalMs?: number;
+  deps?: AdoptionPollDeps;
+}): Effect.Effect<AdoptionPollResult, never> => {
   const sample = input.deps?.sample;
   if (!sample) {
     throw new Error("waitForAdoption requires a sample function");
   }
-  const deadline = now() + budgetMs;
-  let samples = 0;
-  let reached = false;
-  let lastReason = "the adoption window expired before any sample was taken";
-  let lastUnhealthyOutcome: string | undefined;
-  while (now() < deadline) {
-    const observed = await sample(input.baseUrl);
-    samples += 1;
-    if (observed.reachable) reached = true;
-    const verdict = evaluateAdoptionSample({
-      sample: observed,
-      expectedPointerDigest: input.expectedPointerDigest,
-    });
-    if (verdict.state === "adopted") {
-      return { adopted: true, reason: verdict.reason, samples, neverReachable: false };
-    }
-    lastReason = verdict.reason;
-    const outcome = isUnhealthyWatchOutcome(observed.watchLastOutcome)
-      ? observed.watchLastOutcome
-      : undefined;
-    if (outcome) lastUnhealthyOutcome = outcome;
-    const remaining = deadline - now();
-    if (remaining <= 0) break;
-    await sleep(Math.min(intervalMs, remaining));
-  }
-  return {
-    adopted: false,
-    reason: lastReason,
-    samples,
-    ...(lastUnhealthyOutcome ? { lastUnhealthyOutcome } : {}),
-    neverReachable: !reached,
-  };
-}
+  return Effect.gen(function* () {
+    let samples = 0;
+    let reached = false;
+    let lastReason = "the adoption window expired before any sample was taken";
+    let lastUnhealthyOutcome: string | undefined;
+    return yield* waitFor({
+      budget: Duration.millis(input.budgetMs ?? ADOPTION_VERIFY_BUDGET_MS),
+      sample: Effect.tryPromise({
+        try: () => sample(input.baseUrl),
+        catch: (error: unknown) => error,
+      }),
+      decide: (observed) => {
+        samples += 1;
+        if (observed.reachable) reached = true;
+        const verdict = evaluateAdoptionSample({
+          sample: observed,
+          expectedPointerDigest: input.expectedPointerDigest,
+        });
+        if (verdict.state === "adopted") {
+          return Option.some({
+            adopted: true,
+            reason: verdict.reason,
+            samples,
+            neverReachable: false,
+          } satisfies AdoptionPollResult);
+        }
+        lastReason = verdict.reason;
+        const outcome = isUnhealthyWatchOutcome(observed.watchLastOutcome)
+          ? observed.watchLastOutcome
+          : undefined;
+        if (outcome) lastUnhealthyOutcome = outcome;
+        return Option.none();
+      },
+      delay: () => Duration.millis(input.intervalMs ?? ADOPTION_VERIFY_INTERVAL_MS),
+    }).pipe(
+      Effect.catchTag("WaitForAbandoned", (abandoned) =>
+        Effect.succeed({
+          adopted: false,
+          reason: abandoned.reason,
+          samples,
+          ...(lastUnhealthyOutcome ? { lastUnhealthyOutcome } : {}),
+          neverReachable: !reached,
+        } satisfies AdoptionPollResult),
+      ),
+      Effect.catchTag("WaitForExpired", () =>
+        Effect.succeed({
+          adopted: false,
+          reason:
+            samples === 0 ? "the adoption window expired before any sample was taken" : lastReason,
+          samples,
+          ...(lastUnhealthyOutcome ? { lastUnhealthyOutcome } : {}),
+          neverReachable: !reached,
+        } satisfies AdoptionPollResult),
+      ),
+    );
+  });
+};

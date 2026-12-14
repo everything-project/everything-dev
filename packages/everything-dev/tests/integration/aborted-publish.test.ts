@@ -28,8 +28,8 @@ vi.mock("../../src/services/auth/near-signer", async (importOriginal) => {
 });
 
 vi.mock("../../src/services/codegen/artifacts", () => ({ generateCodeArtifacts: vi.fn() }));
-vi.mock("../../src/services/workspace/build-train", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/workspace/build-train")>();
+vi.mock("../../src/services/workspace/build", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/services/workspace/build")>();
   return {
     ...actual,
     buildWorkspaceTargets: vi.fn().mockResolvedValue({
@@ -44,14 +44,9 @@ vi.mock("../../src/services/resolution/session", async (importOriginal) => {
   return { ...actual, openResolution: vi.fn() };
 });
 
-import { publishToFastKv, realTrainDeps, type TrainDeps } from "../../src/services/deploy/train";
 import { openResolution } from "../../src/services/resolution/session";
-import { buildWorkspaceTargets } from "../../src/services/workspace/build-train";
-
-const hermeticTrainDeps: TrainDeps = {
-  ...realTrainDeps,
-  preflight: { checkPublishKeyHealth: async () => ({ ok: true }) },
-};
+import { buildWorkspaceTargets } from "../../src/services/workspace/build";
+import { runPublish } from "../helpers/publish";
 
 const sriOf = (content: Buffer | string) =>
   `sha384-${createHash("sha384").update(content).digest("base64")}`;
@@ -277,21 +272,18 @@ describe("an aborted deploy train is a no-op (ticket 05)", () => {
   });
 
   const runDeploy = () =>
-    publishToFastKv(
-      {
-        bosConfig,
-        runtimeConfig: null,
-        configDir,
-        env: "production",
-        build: true,
-        dryRun: false,
-        verbose: false,
-        packages: "all",
-        network: "mainnet",
-        privateKey: "ed25519:test",
-      },
-      hermeticTrainDeps,
-    );
+    runPublish({
+      bosConfig,
+      runtimeConfig: null,
+      configDir,
+      env: "production",
+      build: true,
+      dryRun: false,
+      verbose: false,
+      packages: "all",
+      network: "mainnet",
+      privateKey: "ed25519:test",
+    });
 
   it("v1 deploys, pins its version manifest, and stores its bytes", async () => {
     const dist = join(configDir, "ui", "dist");
@@ -648,21 +640,18 @@ describe("a pipelined folder-form plugin ui upload started mid-build", () => {
       };
     });
 
-    const result = await publishToFastKv(
-      {
-        bosConfig: pluginConfig,
-        runtimeConfig: null,
-        configDir,
-        env: "production",
-        build: true,
-        dryRun: false,
-        verbose: false,
-        packages: "all",
-        network: "mainnet",
-        privateKey: "ed25519:test",
-      },
-      hermeticTrainDeps,
-    );
+    const result = await runPublish({
+      bosConfig: pluginConfig,
+      runtimeConfig: null,
+      configDir,
+      env: "production",
+      build: true,
+      dryRun: false,
+      verbose: false,
+      packages: "all",
+      network: "mainnet",
+      privateKey: "ed25519:test",
+    });
 
     expect(result.status).toBe("published");
     expect(publishedPayloads).toHaveLength(1);

@@ -4,17 +4,17 @@ import { generateCodeArtifacts } from "../services/codegen/artifacts";
 import type { BosEnv } from "../services/resolution/merge";
 import { ResolutionSessionService } from "../services/resolution/session";
 import {
+  BuildService,
   type BuildTargetsInput,
-  BuildTrainService,
   selectWorkspaceTargets,
-} from "../services/workspace/build-train";
+} from "../services/workspace/build";
 import type { BosBuilder } from "./shared";
 
 export function registerBuild(builder: BosBuilder) {
   return {
     build: builder.build.effect(function* (_opts, input) {
       const session = yield* ResolutionSessionService;
-      const train = yield* BuildTrainService;
+      const train = yield* BuildService;
       if (!session?.config) {
         return {
           status: "error" as const,

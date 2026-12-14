@@ -2,6 +2,7 @@ import { createInstance, getInstance } from "@module-federation/enhanced/runtime
 import { setGlobalFederationInstance } from "@module-federation/runtime-core";
 import { Context, Effect, Layer } from "effect";
 import { DEV_ENTRY_FILENAME } from "../../build/artifact-names";
+import { asDigest, PinnedFetch } from "../../integrity";
 import { purgeRemoteEntryCache } from "../../remote-entry";
 import type { AnyPlugin } from "../../types";
 import { isManifestDocumentUrl } from "../../ui/manifest/contract";
@@ -73,6 +74,35 @@ function buildSharedConfig(): Record<
   );
 }
 
+const entryPins = new Map<string, { readonly pin: string; readonly holders: Set<symbol> }>();
+const loadedEntries = new Map<string, string>();
+const verifiedPins = new Map<string, string>();
+
+const entryIntegrityPlugin = {
+  name: "every-plugin:entry-integrity",
+  loadEntry: async ({ remoteInfo }: { remoteInfo: { name: string; entry: string } }) => {
+    const expected = entryPins.get(remoteInfo.name)?.pin;
+    if (expected) {
+      const checked = await Effect.runPromise(
+        PinnedFetch.use((pinned) =>
+          pinned.fetchVerified(remoteInfo.entry, asDigest(expected)),
+        ).pipe(Effect.provide(PinnedFetch.layer()), Effect.result),
+      );
+      if (checked._tag === "Failure") {
+        throw new Error(
+          `remote entry ${remoteInfo.entry} failed its entryIntegrity pin (${checked.failure._tag})`,
+          { cause: checked.failure },
+        );
+      }
+      verifiedPins.set(remoteInfo.entry, expected);
+    } else {
+      verifiedPins.delete(remoteInfo.entry);
+    }
+    loadedEntries.set(remoteInfo.name, remoteInfo.entry);
+    return undefined;
+  },
+};
+
 const createModuleFederationInstance = Effect.cached(
   Effect.sync(() => {
     try {
@@ -84,11 +114,13 @@ const createModuleFederationInstance = Effect.cached(
           name: "host",
           remotes: [],
           shared,
+          plugins: [entryIntegrityPlugin],
         });
 
         setGlobalFederationInstance(instance);
       } else {
         instance.registerShared(shared);
+        instance.registerPlugins([entryIntegrityPlugin]);
       }
 
       return instance;
@@ -126,7 +158,11 @@ const resolveRemoteSelfName = (pluginId: string, url: string) =>
   });
 
 export interface ModuleFederationServiceShape {
-  registerRemote: (pluginId: string, url: string) => Effect.Effect<void, ModuleFederationError>;
+  registerRemote: (
+    pluginId: string,
+    url: string,
+    entryIntegrity?: string,
+  ) => Effect.Effect<void, ModuleFederationError>;
   /**
    * Drop one remote's loaded state so its next load re-fetches fresh bytes —
    * the dev reload's purge step (issue #942). The runtime's remote handler
@@ -153,6 +189,15 @@ export const ModuleFederationServiceDefault = Layer.effect(
   ModuleFederationService,
   Effect.gen(function* () {
     const mf = yield* Effect.flatten(createModuleFederationInstance);
+    const holder = Symbol("plugin-runtime");
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        for (const [name, held] of entryPins) {
+          held.holders.delete(holder);
+          if (held.holders.size === 0) entryPins.delete(name);
+        }
+      }),
+    );
     const expectedIdentity = expectedSharedIdentity();
 
     const buildSharedIdentityError = async (
@@ -179,9 +224,40 @@ export const ModuleFederationServiceDefault = Layer.effect(
     };
 
     return {
-      registerRemote: (pluginId: string, url: string) =>
+      registerRemote: (pluginId: string, url: string, entryIntegrity?: string) =>
         Effect.gen(function* () {
           const remoteName = yield* resolveRemoteSelfName(pluginId, url);
+          const held = entryPins.get(remoteName);
+          if (entryIntegrity) {
+            if (held && held.pin !== entryIntegrity) {
+              return yield* Effect.fail(
+                new ModuleFederationError({
+                  pluginId,
+                  remoteUrl: url,
+                  cause: new Error(
+                    `remote "${remoteName}" is pinned differently by a live runtime in this process (${held.pin})`,
+                  ),
+                }),
+              );
+            }
+            const loaded = loadedEntries.get(remoteName);
+            if (loaded && verifiedPins.get(loaded) !== entryIntegrity) {
+              return yield* Effect.fail(
+                new ModuleFederationError({
+                  pluginId,
+                  remoteUrl: url,
+                  cause: new Error(
+                    `remote "${remoteName}" already runs ${loaded} in this process, not verified under this pin`,
+                  ),
+                }),
+              );
+            }
+            if (held) held.holders.add(holder);
+            else entryPins.set(remoteName, { pin: entryIntegrity, holders: new Set([holder]) });
+          } else if (held) {
+            held.holders.delete(holder);
+            if (held.holders.size === 0) entryPins.delete(remoteName);
+          }
           yield* Effect.logDebug(`[MF][${pluginId}] Registering as "${remoteName}"`);
 
           const type = isManifestDocumentUrl(url)
