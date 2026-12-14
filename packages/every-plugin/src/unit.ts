@@ -1,5 +1,5 @@
 import type { AnyContractRouter, AnySchema, InferSchemaOutput } from "@orpc/contract";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, type Scope } from "effect";
 import {
   createPlugin,
   type LoadedPluginWithBinding,
@@ -26,7 +26,9 @@ export interface PluginConstructorOptions<
 export function Plugin<V extends AnySchema, S extends AnySchema, C extends AnyContractRouter>(
   id: string,
   options: PluginConstructorOptions<V, S, C>,
-  program: (config: PluginInitializeInput<V, S>) => Effect.Effect<UnitExports, unknown, never>,
+  program: (
+    config: PluginInitializeInput<V, S>,
+  ) => Effect.Effect<UnitExports, unknown, Scope.Scope>,
 ): LoadedPluginWithBinding<C, V, S, undefined> {
   let exportsRef: UnitExports | undefined;
 

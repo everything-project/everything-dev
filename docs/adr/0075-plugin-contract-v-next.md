@@ -76,25 +76,69 @@ export default Everything.App({
 ### The unit shape (this PR, the shim)
 
 ```ts
-export default Plugin("deployments", { variables, secrets, contract },
-  (config) =>
-    Effect.succeed({
-      rpc: router,                                                   // implemented procedures
-      layer: StageOrchestratorLive({ substrate: ..., region: ... }), // the unit's services
-    }),
+export default Plugin("deployments", { variables, secrets, contract }, (config) =>
+  Effect.gen(function* () {
+    // standard Effect: build the unit's services against the plugin's scope —
+    // they live until shutdown — and close over them in the handlers
+    const orchestrator = Context.get(
+      yield* Layer.build(
+        StageOrchestratorLive({ substrate: config.variables.substrate, region: ... }),
+      ),
+      StageOrchestrator,
+    );
+
+    return {
+      rpc: {
+        deploy: builder.deploy.effect(function* ({ input }) {
+          const deployed = yield* Effect.result(orchestrator.deploy(input));
+          /* ... */
+        }),
+      },
+    };
+  }),
 );
 ```
 
 - **Config arrives as the constructor's resolved argument** — typed from the
   schemas, no casts, no config tag.
-- **The program returns what the unit contributes**: its `rpc` (implemented
-  procedures — module-level `implement(contract).$context(...)` builders) and,
-  when it has services, its layer.
-- **Handlers keep today's idioms verbatim**: `yield* Tag` / `Context.get(effect/context)`
-  — the constructor compiles to the same plugin object today's loader consumes
-  (`initialize` + `createRouter` + contract + config schema), so the host, the
-  registry, and `createPlugin` are untouched. `createPlugin` remains the
-  migration shim for one rc window.
+- **Handlers close over services** — no `effect/context` indirection, no
+  `Context.get` in handler bodies, no optional sibling lookup. The program
+  runs inside `initialize`, which the loader provides with the plugin's scope,
+  so `Layer.build` acquisitions live until the plugin shuts down (the
+  program's R carries `Scope.Scope`; the constructor's plumbing satisfies it).
+- **Handlers keep today's request-context idioms** where a handler needs the
+  caller (`context.userId`, api keys) — unchanged.
+- **The constructor compiles to the same plugin object today's loader
+  consumes** (`initialize` + `createRouter` + contract + config schema), so
+  the host, the registry, and `createPlugin` are untouched. `createPlugin`
+  remains the migration shim for one rc window.
+
+### The program boot (for `Service` placement) is framework machinery
+
+A unit placed as its own runtime mains three lines against
+`every-plugin/program`'s `run()` — server, health route, log/usage sinks,
+mount-prefix dispatch, and graceful SIGTERM shutdown are framework-owned,
+written once:
+
+```ts
+import { run } from "every-plugin/program";
+import unit from "./index";
+
+void run(unit, configFromEnv);
+```
+
+The manifest-driven boot (the program section in `every-remote`) removes even
+those lines later. The prototype's hand-rolled `program.ts` files are the
+before-picture of exactly this helper.
+
+**An effect-version finding recorded for the follow-ups:** Alchemy's
+`yield* SomeLayer(...)` idiom is **not** core Effect — verified against
+effect 4.2.1's vendored source (`Layer` is `Pipeable` only; no yield
+protocol). Their ergonomics come from their own resource wrappers. This repo
+stays on `effect@4.1.4` (bump evaluated and declined — no consumed feature;
+the lockstep upgrade remains its own deliberate decision), using
+`Layer.build` + `Context.get`, which is the standard 4.x idiom and collapses
+to `yield*` only if core ever adds the protocol.
 
 ### Requirements in R (the L3 half — lands with plan 110's inversion)
 
