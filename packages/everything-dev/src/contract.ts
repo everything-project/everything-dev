@@ -698,6 +698,7 @@ export const DeployResultSchema = Schema.Struct({
   legs: Schema.optional(
     Schema.Struct({
       image: Schema.optional(DeployLegOutcomeSchema),
+      registryVisibility: Schema.optional(DeployLegOutcomeSchema),
       smoke: Schema.optional(DeployLegOutcomeSchema),
       railway: Schema.optional(DeployLegOutcomeSchema),
       adoption: Schema.optional(DeployLegOutcomeSchema),

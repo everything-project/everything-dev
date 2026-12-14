@@ -22,6 +22,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { probeAnonymousPull } from "../packages/everything-dev/src/services/deploy/registry-visibility";
 import {
   digestOfManifest,
   type Manifest,
@@ -173,6 +174,26 @@ for (const node of ancestors) {
     `the extends chain terminates at ${`bos://${node.account}/${node.gateway}`} — no manifest legs and the last write ` +
       `${lastWriteIso} is outside the ${STALENESS_BUDGET_DAYS}-day staleness budget (the gateway-incident shape)`,
   );
+}
+
+const releaseImageRef = manifest?.image.ref;
+const releaseImageTag = manifest?.image.tags[0];
+if (releaseImageRef && releaseImageTag) {
+  const visibility = await probeAnonymousPull(`${releaseImageRef}:${releaseImageTag}`);
+  evidence("image anonymous pull", `${releaseImageRef}:${releaseImageTag} → ${visibility.kind}`);
+  if (visibility.kind === "private") {
+    check(
+      false,
+      `the release image is not anonymously pullable (${visibility.detail}) — flip the GHCR ` +
+        `package public (Railway pulls it without credentials, ADR 0021)`,
+    );
+  } else if (visibility.kind === "absent") {
+    check(
+      false,
+      `the release image does not serve at ${releaseImageRef}:${releaseImageTag} — the image leg ` +
+        `never pushed it (or the manifest names the wrong ref)`,
+    );
+  }
 }
 
 const tagHistory = await fetchConfigHistory({
