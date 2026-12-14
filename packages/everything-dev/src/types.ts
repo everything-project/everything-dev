@@ -1,6 +1,5 @@
 import { Schema } from "effect";
 import { ComposePayloadSchema } from "every-plugin/ui/manifest";
-import * as z from "zod";
 
 type JsonPrimitive = string | number | boolean | null;
 export interface JsonObject {
@@ -8,37 +7,16 @@ export interface JsonObject {
 }
 export type JsonValue = JsonPrimitive | JsonObject | JsonValue[];
 
-const JsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-    z.array(JsonValueSchema),
-    z.record(z.string(), JsonValueSchema),
-  ]),
-);
-export const JsonObjectSchema = z.record(z.string(), JsonValueSchema);
-
 export type Extends = DeepMutable<(typeof extendsFieldSchema)["Type"]>;
 export type ExtendsConfig = Extract<Extends, Record<string, string | undefined>>;
 
-export const SourceModeSchema = z.enum(["local", "remote"]);
-export type SourceMode = z.infer<typeof SourceModeSchema>;
+export const SourceModeSchema = Schema.Literals(["local", "remote"]);
+export type SourceMode = (typeof SourceModeSchema)["Type"];
 
 export type DevModeConfig = DeepMutable<(typeof devModeSchema)["Type"]>;
 
-const SharedConfigSchema = z.object({
-  version: z.string(),
-  requiredVersion: z.string().optional(),
-  singleton: z.boolean().optional(),
-  eager: z.boolean().optional(),
-  strictVersion: z.boolean().optional(),
-  shareScope: z.string().optional(),
-});
-export type SharedConfig = z.infer<typeof SharedConfigSchema>;
+export type SharedConfig = DeepMutable<(typeof sharedDepSchema)["Type"]>;
 export type SharedDepConfig = SharedConfig;
-export const SharedDepMapSchema = z.record(z.string(), SharedConfigSchema);
 
 /**
  * Remote digest: an explicit pointer to the remote's
@@ -74,6 +52,22 @@ const digestSchema = Schema.Struct({
   integrity: Schema.String.check(Schema.isMinLength(1)),
 });
 export const RemoteDigestPairSchema = digestSchema;
+
+/** A composition's public hostname — the authored `domain` field and the host
+ * normalizer's derivation both construct through `domainOf`. Minimal by
+ * design: scheme'd values are historical and tolerated (`toProtocolUrl`
+ * handles them); the binding resolver lowercases at its own site. */
+export const DomainSchema = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isPattern(/^[^\s]*[^\s/]$/, {
+    message: "domain must not contain whitespace or a trailing slash",
+  }),
+).pipe(Schema.brand("Domain"));
+export type Domain = (typeof DomainSchema)["Type"];
+
+export function domainOf(value: string): Domain {
+  return Schema.decodeUnknownSync(DomainSchema)(value);
+}
 
 /** Effect types decoded values readonly; the values are plain mutable JS. */
 export type DeepMutable<T> = T extends string | number | boolean | bigint | symbol
@@ -135,7 +129,7 @@ const extendsFieldSchema = Schema.Union([
 ]);
 
 const stagingSchema = Schema.Struct({
-  domain: Schema.String,
+  domain: DomainSchema,
   account: Schema.optional(Schema.String),
 });
 
@@ -381,6 +375,7 @@ const runtimePluginConfigFields = {
   /** Call-only attachment: traffic endpoint is `url` (authored `proxy`),
    * types locator is `contractUrl` — the contract ref's stamped production. */
   contractUrl: Schema.optional(Schema.String),
+  targetKey: Schema.optional(Schema.String),
   dev: Schema.optional(devModeSchema),
 };
 const RuntimePluginConfigStruct = Schema.Struct(runtimePluginConfigFields);
@@ -432,7 +427,7 @@ export type ClientCompositionInfo = DeepMutable<(typeof ClientCompositionInfoStr
 const runtimeConfigFields = {
   env: Schema.Literals(["development", "production", "staging"]),
   account: Schema.String,
-  domain: Schema.optional(Schema.String),
+  domain: Schema.optional(DomainSchema),
   networkId: Schema.Literals(["mainnet", "testnet"]),
   /** the serving-generation digest of the snapshot this config came from
    * — rides the client config for the soft-refresh signal */
@@ -512,7 +507,7 @@ const nullOr = <S extends Schema.Constraint>(schema: S) => Schema.optional(Schem
 export const BosConfigInputSchema = Schema.Struct({
   extends: nullOr(extendsFieldSchema),
   account: nullOr(Schema.String),
-  domain: nullOr(Schema.String),
+  domain: nullOr(DomainSchema),
   repository: nullOr(Schema.String),
   status: nullOr(Schema.Literals(["active", "suspended", "pending_deletion"])),
   testnet: nullOr(Schema.String),
@@ -561,9 +556,8 @@ export const BosConfigInputSchema = Schema.Struct({
   cdn: nullOr(cdnConfigSchema),
 });
 
-export type StarterLevel = "simple" | "advanced";
-
-export const StarterLevelSchema = z.enum(["simple", "advanced"]);
+export const StarterLevelSchema = Schema.Literals(["simple", "advanced"]);
+export type StarterLevel = (typeof StarterLevelSchema)["Type"];
 
 interface StarterLevelConfig {
   include?: string[];
@@ -579,7 +573,7 @@ export interface ParentStarterConfig {
 export interface BosConfigInput {
   extends?: string | ExtendsConfig;
   account?: string;
-  domain?: string;
+  domain?: Domain;
   repository?: string;
   status?: "active" | "suspended" | "pending_deletion";
   title?: string;
@@ -643,7 +637,7 @@ export type SeedConfig = DeepMutable<(typeof seedConfigSchema)["Type"]>;
 export const BosConfigSchema = Schema.Struct({
   account: Schema.String,
   extends: Schema.optional(extendsFieldSchema),
-  domain: Schema.optional(Schema.String),
+  domain: Schema.optional(DomainSchema),
   title: Schema.optional(Schema.String),
   description: Schema.optional(Schema.String),
   testnet: Schema.optional(Schema.String),
@@ -673,81 +667,64 @@ export const BosConfigSchema = Schema.Struct({
 });
 export type BosConfig = DeepMutable<(typeof BosConfigSchema)["Type"]>;
 
-const ClientCompositionInfoZodSchema = z.object({
-  accountId: z.string(),
-  gatewayId: z.string(),
-  compositionBasePath: z.string(),
-  title: z.string().nullable(),
-  description: z.string().nullable(),
-  hostUrl: z.string().nullable(),
-});
+const clientRuntimeSlotFields = {
+  name: Schema.String,
+  url: Schema.String,
+  entry: Schema.String,
+  integrity: Schema.optional(Schema.String),
+};
 
-export const ClientRuntimeConfigSchema = z.object({
-  env: z.enum(["development", "production", "staging"]),
-  account: z.string(),
-  networkId: z.enum(["mainnet", "testnet"]),
-  /** the serving-generation digest this document was rendered from (soft refresh) */
-  deploymentDigest: z.string().optional(),
-  hostUrl: z.string().optional(),
-  assetsUrl: z.string(),
-  apiBase: z.string(),
-  rpcBase: z.templateLiteral([z.literal("/"), z.string()]),
-  repository: z.string().optional(),
-  authAvailable: z.boolean().optional(),
-  composition: ClientCompositionInfoZodSchema.optional(),
-  ui: z
-    .object({
-      name: z.string(),
-      url: z.string(),
-      entry: z.string(),
-      integrity: z.string().optional(),
-      /** the content-hashed container entry URL when the slot pins a version manifest */
-      entryUrl: z.string().optional(),
-      /** composition payload — the server sets it; the client reconstructs the same tree from it before hydrate */
-      compose: ComposePayloadSchema.optional(),
-    })
-    .optional(),
-  api: z
-    .object({
-      name: z.string(),
-      url: z.string(),
-      entry: z.string(),
-      integrity: z.string().optional(),
-      variables: JsonObjectSchema.optional(),
-    })
-    .optional(),
-  auth: z
-    .object({
-      name: z.string(),
-      url: z.string(),
-      entry: z.string(),
-      integrity: z.string().optional(),
-      variables: JsonObjectSchema.optional(),
-    })
-    .optional(),
-  plugins: z
-    .record(
-      z.string(),
-      z.object({
-        name: z.string(),
-        url: z.string(),
-        entry: z.string(),
-        integrity: z.string().optional(),
-        variables: JsonObjectSchema.optional(),
-        ui: z
-          .object({
-            name: z.string(),
-            url: z.string(),
-            entry: z.string(),
+export const ClientRuntimeConfigSchema = Schema.Struct({
+  env: Schema.Literals(["development", "production", "staging"]),
+  account: Schema.String,
+  networkId: Schema.Literals(["mainnet", "testnet"]),
+  deploymentDigest: Schema.optional(Schema.String),
+  hostUrl: Schema.optional(Schema.String),
+  assetsUrl: Schema.String,
+  apiBase: Schema.String,
+  rpcBase: Schema.TemplateLiteral(["/", Schema.String]),
+  repository: Schema.optional(Schema.String),
+  authAvailable: Schema.optional(Schema.Boolean),
+  composition: Schema.optional(ClientCompositionInfoSchema),
+  ui: Schema.optional(
+    Schema.Struct({
+      ...clientRuntimeSlotFields,
+      entryUrl: Schema.optional(Schema.String),
+      compose: Schema.optional(ComposePayloadSchema),
+    }),
+  ),
+  api: Schema.optional(
+    Schema.Struct({
+      ...clientRuntimeSlotFields,
+      variables: Schema.optional(JsonPairSchema),
+    }),
+  ),
+  auth: Schema.optional(
+    Schema.Struct({
+      ...clientRuntimeSlotFields,
+      variables: Schema.optional(JsonPairSchema),
+    }),
+  ),
+  plugins: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        ...clientRuntimeSlotFields,
+        variables: Schema.optional(JsonPairSchema),
+        ui: Schema.optional(
+          Schema.Struct({
+            name: Schema.String,
+            url: Schema.String,
+            entry: Schema.String,
             source: SourceModeSchema,
-            integrity: z.string().optional(),
-            ssrUrl: z.string().optional(),
-            ssrIntegrity: z.string().optional(),
-            entryUrl: z.string().optional(),
-          })
-          .optional(),
+            integrity: Schema.optional(Schema.String),
+            ssrUrl: Schema.optional(Schema.String),
+            ssrIntegrity: Schema.optional(Schema.String),
+            entryUrl: Schema.optional(Schema.String),
+          }),
+        ),
       }),
-    )
-    .optional(),
+    ),
+  ),
 });
-export type ClientRuntimeConfig = z.infer<typeof ClientRuntimeConfigSchema>;
+export type ClientRuntimeConfig = DeepMutable<(typeof ClientRuntimeConfigSchema)["Type"]>;

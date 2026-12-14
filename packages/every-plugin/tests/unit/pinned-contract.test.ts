@@ -1,9 +1,8 @@
 import { Effect } from "effect";
-import { API_PLUGIN_MANIFEST_FILE } from "every-plugin/api-plugin-manifest";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadPinnedContract } from "../../src/services/codegen/pinned-contract";
-import { clearVerifiedCache, computeSri as sri, Verifier } from "../../src/services/verify/engine";
-import { versionManifestFetcher } from "../helpers/version-manifests";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { API_PLUGIN_MANIFEST_FILE } from "../../src/api-plugin-manifest";
+import { PinnedFetch, computeSri as sri } from "../../src/integrity";
+import { loadPinnedContract } from "../../src/pinned-contract";
 
 const base = "https://cdn.example/bundles/alice.near/app.example/nostr";
 const dir = "versions/0123456789abcdef";
@@ -36,7 +35,6 @@ const serve = (served: Record<string, string>, outages: Record<string, number> =
   const routes = Object.fromEntries(
     Object.entries(served).map(([path, body]) => [`${base}/${dir}/${path}`, body]),
   );
-  const serveRoute = versionManifestFetcher(routes);
   const remaining = { ...outages };
   const fetchMock = vi.fn(async (input: string) => {
     const path = input.slice(`${base}/${dir}/`.length);
@@ -44,18 +42,18 @@ const serve = (served: Record<string, string>, outages: Record<string, number> =
       remaining[path] = (remaining[path] ?? 0) - 1;
       return new Response("unavailable", { status: 503 });
     }
-    return serveRoute(input);
+    const body = routes[input];
+    return new Response(body ?? "", { status: body === undefined ? 404 : 200 });
   });
   vi.stubGlobal("fetch", fetchMock);
   return () => fetchMock.mock.calls.map(([url]) => url);
 };
 
 const run = (files: Record<string, string>) =>
-  loadPinnedContract({ base, dir, files }).pipe(Effect.provide(Verifier.layer));
+  loadPinnedContract({ base, dir, files }).pipe(Effect.provide(PinnedFetch.layer()));
 const load = (files: Record<string, string>) => Effect.runPromise(run(files));
 const loadError = (files: Record<string, string>) => Effect.runPromise(Effect.flip(run(files)));
 
-beforeEach(() => clearVerifiedCache());
 afterEach(() => {
   vi.unstubAllGlobals();
 });

@@ -1,3 +1,4 @@
+import { StandardJsonSchemaConverter } from "@orpc/json-schema";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { OpenAPIReferenceHandlerPlugin } from "@orpc/openapi/plugins";
@@ -18,6 +19,7 @@ import { buildPluginContext, type createSessionMiddleware } from "../services/au
 import type { RuntimeConfig } from "../services/config";
 import { mountMcpRoute } from "../services/mcp";
 import type { PluginResult } from "../services/plugins";
+import type { RpcPluginProxy } from "../services/rpc-plugin";
 import { logger } from "../utils/logger";
 import {
   getHealthStatus,
@@ -112,7 +114,7 @@ export class PluginRpcServing {
   buildApiCell(apiRouter: unknown, config: RuntimeConfig, effectContext: unknown): ApiSlotCell {
     const rpcHandler = this.buildHandler(apiRouter);
     const openApiGenerator = new OpenAPIGenerator({
-      converters: [new ZodToJsonSchemaConverter()],
+      converters: [new StandardJsonSchemaConverter(), new ZodToJsonSchemaConverter()],
     });
     const apiHandler = new OpenAPIHandler(apiRouter as any, {
       errorStatusMap: PLUGIN_ERROR_STATUS_MAP,
@@ -179,18 +181,18 @@ function registerPublicRpcRouter(
 
 /**
  * The proxy adapter for an rpc-mode attachment: forward `/api/rpc/{key}/*`
- * to `{target}/api/rpc/*`, injecting the attachment's credential. The
+ * to `{target}{rpcPath}/*`, injecting the attachment's credential. The
  * response passes through raw (no cookie rewriting — the remote is not the
  * auth origin).
  */
 function registerRpcProxyRoute(
   rpcRoutes: Map<string, RpcRouteServe>,
   prefix: string,
-  proxy: { target: string; apiKey?: Redacted.Redacted<string> },
+  proxy: RpcPluginProxy,
 ) {
   rpcRoutes.set(prefix, async (c) => {
     const url = new URL(c.req.url);
-    const targetUrl = `${proxy.target}/api/rpc${url.pathname.slice(prefix.length)}${url.search}`;
+    const targetUrl = `${proxy.target}${proxy.rpcPath}${url.pathname.slice(prefix.length)}${url.search}`;
     const headers = new Headers(c.req.raw.headers);
     headers.delete("host");
     headers.set("accept-encoding", "identity");

@@ -28,6 +28,7 @@ import {
   waitForPromotion,
 } from "./promote-probe";
 import { type RailwayDeploymentWatch, waitForRailwayDeployment } from "./railway-deployment";
+import { parseGhcrImageRef, probeAnonymousPull } from "./registry-visibility";
 import { rollbackToPreviousSnapshot } from "./rollback-flow";
 import { runSmoke } from "./smoke";
 
@@ -36,6 +37,7 @@ export type DeployLegStatus = DeployLegOutcome["status"];
 
 export interface DeployLegs {
   image?: DeployLegOutcome;
+  registryVisibility?: DeployLegOutcome;
   smoke?: DeployLegOutcome;
   railway?: DeployLegOutcome;
   adoption?: DeployLegOutcome;
@@ -368,6 +370,7 @@ export interface PostPublishLegsDeps {
   waitForPromotion: typeof waitForPromotion;
   waitForAdoption: typeof waitForAdoption;
   waitForRailwayDeployment?: typeof waitForRailwayDeployment;
+  probeAnonymousPull: typeof probeAnonymousPull;
 }
 
 export const realPostPublishLegsDeps: PostPublishLegsDeps = {
@@ -382,6 +385,7 @@ export const realPostPublishLegsDeps: PostPublishLegsDeps = {
   waitForPromotion,
   waitForAdoption,
   waitForRailwayDeployment,
+  probeAnonymousPull,
 };
 
 const watchRailwayDeployment = async (
@@ -518,6 +522,42 @@ export async function runPostPublishLegs(
         };
       }
       break;
+    }
+  }
+
+  if (image && imageDigest) {
+    const pullRef = imageRefWithDigest(image, imageDigest);
+    if (!parseGhcrImageRef(pullRef)) {
+      legs.registryVisibility = { status: "skipped", detail: `not a ghcr.io ref: ${pullRef}` };
+    } else {
+      phase("Verify — registry visibility");
+      const visibility = await deps.probeAnonymousPull(pullRef);
+      if (visibility.kind === "pullable") {
+        legs.registryVisibility = { status: "ok", detail: `anonymous pull ok — ${pullRef}` };
+        stepOk("the pinned digest is anonymously pullable — Railway can fetch it");
+      } else if (visibility.kind === "unverifiable") {
+        legs.registryVisibility = { status: "skipped", detail: visibility.detail };
+        console.log(
+          colors.yellow(
+            `  ! Registry visibility unverifiable (${visibility.detail}) — continuing, not blocking the deploy`,
+          ),
+        );
+      } else {
+        const detail =
+          visibility.kind === "private"
+            ? `the image is not anonymously pullable (${visibility.detail}) — Railway pulls without credentials (ADR 0021)`
+            : `the pinned digest does not serve anonymously (${visibility.detail})`;
+        legs.registryVisibility = { status: "failed", detail };
+        console.log();
+        stepFail(detail);
+        console.log(
+          colors.yellow(
+            "  Fix: flip the GHCR package public (GitHub → org → Packages → package → " +
+              "Package settings → Danger Zone → Change visibility → Public), then re-run this deploy.",
+          ),
+        );
+        return { legs, failure: `Config published but ${detail}` };
+      }
     }
   }
 

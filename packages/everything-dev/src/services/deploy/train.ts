@@ -15,6 +15,7 @@ import {
 } from "../../services/resolution/boot-check";
 import { openResolution } from "../../services/resolution/session";
 import type { BosConfig, BosConfigInput, RuntimeConfig } from "../../types";
+import { domainOf } from "../../types";
 import { run } from "../../utils/run";
 import { padRight } from "../../utils/string";
 import { colors, icons } from "../../utils/theme";
@@ -764,7 +765,7 @@ export async function runPublishTrain(
     publishPayload = merged as BosConfigInput;
   }
   if (isStaging) {
-    publishPayload = { ...publishPayload, domain: gateway };
+    publishPayload = { ...publishPayload, domain: domainOf(gateway) };
   }
   // Publish canonicalization (#584): the published payload never carries
   // `local:` development targets — workspace-relative refs are meaningless

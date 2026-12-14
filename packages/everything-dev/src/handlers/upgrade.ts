@@ -170,7 +170,7 @@ const v1Train = Effect.fn("upgrade.v1Train")(function* (
     const outcome = yield* v1Leg(() => auditV1Tree(projectDir));
     const auditResult = {
       tier: outcome.tier,
-      findings: outcome.findings,
+      findings: [...outcome.findings],
       manifest: outcome.manifest,
     };
     return outcome.gateBlocked
@@ -178,7 +178,7 @@ const v1Train = Effect.fn("upgrade.v1Train")(function* (
           status: "gate-blocked",
           packages: [],
           audit: auditResult,
-          blockers: outcome.findings.filter((f) => f.severity === "blocker"),
+          blockers: [...outcome.findings].filter((f) => f.severity === "blocker"),
         } satisfies UpgradeResult)
       : ({ status: "audit", packages: [], audit: auditResult } satisfies UpgradeResult);
   }
@@ -189,7 +189,7 @@ const v1Train = Effect.fn("upgrade.v1Train")(function* (
     return {
       status: "gate-blocked",
       packages: [],
-      blockers: outcome.blockers,
+      blockers: [...outcome.blockers],
     } satisfies UpgradeResult;
   }
   return {

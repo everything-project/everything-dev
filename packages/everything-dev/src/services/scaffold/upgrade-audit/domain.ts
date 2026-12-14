@@ -1,4 +1,6 @@
 import { Data } from "effect";
+import type { UpgradeAuditManifestSchema } from "../../../contract";
+import type { DeepMutable } from "../../../types";
 import { formatUnknownError } from "../../../utils/errors";
 
 export type CheckId =
@@ -54,35 +56,21 @@ export class AuditStepError extends Data.TaggedError("AuditStepError")<{
 }
 
 export interface ImportRewrite {
-  readonly from: string;
-  readonly to: string;
-  readonly files: readonly string[];
+  from: string;
+  to: string;
+  files: string[];
 }
 
 export interface PluginInventory {
-  readonly name: string;
-  readonly hasBackend: boolean;
-  readonly hasWeb: boolean;
-  readonly extendsParent: boolean;
-  readonly variables: readonly string[];
-  readonly secrets: readonly string[];
+  name: string;
+  hasBackend: boolean;
+  hasWeb: boolean;
+  extendsParent: boolean;
+  variables: string[];
+  secrets: string[];
 }
 
-export interface UpgradeManifest {
-  readonly tier: "A" | "B";
-  readonly blockerCount: number;
-  readonly warnCount: number;
-  readonly deleteFiles: readonly string[];
-  readonly importRewrites: readonly ImportRewrite[];
-  readonly configKeys: readonly string[];
-  readonly routerSeam: RouterSeam;
-  readonly authoredConfigTarget: "bos.app.ts";
-  readonly plugins: readonly PluginInventory[];
-  readonly db: {
-    readonly schemaFile: string | null;
-    readonly migrationsDir: string | null;
-  };
-}
+export type UpgradeManifest = DeepMutable<(typeof UpgradeAuditManifestSchema)["Type"]>;
 
 export interface AuditReport {
   readonly tier: "A" | "B";

@@ -21,6 +21,8 @@ export const entries: EntrySpec[] = [
   { entry: "src/build/artifact-names.ts", export: "./build/artifact-names" },
   { entry: "src/api-plugin-manifest.ts", export: "./api-plugin-manifest" },
   { entry: "src/version-manifest.ts", export: "./version-manifest" },
+  { entry: "src/integrity.ts", export: "./integrity" },
+  { entry: "src/pinned-contract.ts", export: "./pinned-contract" },
   { entry: "src/ui/manifest/index.ts", export: "./ui/manifest" },
   { entry: "src/ui/manifest/generator.ts", export: "./ui/manifest-generator" },
   { entry: "src/ui/manifest/contract.ts", export: "./ui/manifest/contract" },

@@ -32,7 +32,7 @@ import { toProtocolUrl } from "../utils/normalize";
 import { originMatches } from "../utils/origin-match";
 import { ConfigService, readCorsOrigins } from "./config";
 import { PluginError } from "./errors";
-import { createRpcPluginClient } from "./rpc-plugin";
+import { createRpcPluginClient, type RpcPluginProxy } from "./rpc-plugin";
 
 export class PluginBootstrapError extends Data.TaggedError("PluginBootstrapError")<{
   pluginKey: string;
@@ -104,7 +104,7 @@ export interface HostPluginEntry {
   /** call-only attachment (`proxy` + `contract`) — the routes layer forwards
    * `/api/rpc/{key}/*` to this target; composed plugins leave it unset. The
    * credential is redacted — unredact at the header-set site. */
-  proxy?: { target: string; apiKey?: Redacted.Redacted<string> };
+  proxy?: RpcPluginProxy;
   /** The exact usePlugin args this instance loaded with — the dev adopt's
    * reload re-uses them so the eviction's cache key and the fresh
    * initialization see byte-identical inputs (issue #942). */

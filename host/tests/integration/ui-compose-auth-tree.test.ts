@@ -51,7 +51,7 @@ const AUTH_MANIFEST: PluginManifest = {
 };
 
 function routeConfigOf(
-  routes: Array<{ id: string }>,
+  routes: readonly { id: string }[],
   options: Record<string, RouteOptionsBundle>,
 ): RouteConfigModule {
   return {

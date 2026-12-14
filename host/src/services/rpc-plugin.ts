@@ -19,6 +19,12 @@ import type { RuntimePluginConfig } from "everything-dev/types";
  * unreachable target or missing secret surfaces at request time, never at
  * boot.
  */
+export interface RpcPluginProxy {
+  target: string;
+  rpcPath: `/${string}`;
+  apiKey?: Redacted.Redacted<string>;
+}
+
 export interface RpcPluginClient {
   key: string;
   name: string;
@@ -27,7 +33,7 @@ export interface RpcPluginClient {
   metadata: { remoteUrl: string; version?: string };
   /** routes-layer forward target for `/api/rpc/{key}/*`; the credential is
    * redacted — unredact at the header-set site */
-  proxy: { target: string; apiKey?: Redacted.Redacted<string> };
+  proxy: RpcPluginProxy;
   warnings: [];
 }
 
@@ -68,10 +74,14 @@ export const createRpcPluginClient = Effect.fn("createRpcPluginClient")(function
     );
   }
 
+  const rpcPath: RpcPluginProxy["rpcPath"] = entry.targetKey
+    ? `/api/rpc/${entry.targetKey}`
+    : "/api/rpc";
+
   const client = createORPCClient(
     new RPCLink({
       origin: target,
-      url: "/api/rpc",
+      url: rpcPath,
       fetch: (fetchUrl, init) => {
         const merged = new Headers(init?.headers);
         if (apiKey) merged.set("x-api-key", Redacted.value(apiKey));
@@ -86,7 +96,7 @@ export const createRpcPluginClient = Effect.fn("createRpcPluginClient")(function
     createClient: () => client,
     router: undefined,
     metadata: { remoteUrl: target },
-    proxy: { target, ...(apiKey ? { apiKey } : {}) },
+    proxy: { target, rpcPath, ...(apiKey ? { apiKey } : {}) },
     warnings: [],
   };
 });

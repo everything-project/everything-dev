@@ -551,6 +551,7 @@ describe("runPostPublishLegs", () => {
         release: false,
         detail: { unpublished: [], pointerExists: false },
       }),
+      probeAnonymousPull: vi.fn().mockResolvedValue({ kind: "pullable" }),
     };
   }
 
@@ -1232,6 +1233,71 @@ describe("runPostPublishLegs", () => {
     const poll = deps.waitForPromotion.mock.calls[0]?.[0] as { budgetMs: number };
     expect(poll.budgetMs).toBeGreaterThan(PROMOTE_PROBE_CONFIRM_BUDGET_MS);
   });
+
+  it("the registry-visibility gate: a private image fails before the smoke and Railway", async () => {
+    sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-private-image-"));
+    vi.stubEnv("BOS_IMAGE", "");
+    vi.stubEnv("RAILWAY_TOKEN", "project-token");
+    const deps = {
+      ...baseDeps(),
+      resolveChildImagePin: vi.fn().mockResolvedValue(pin),
+      probeAnonymousPull: vi
+        .fn()
+        .mockResolvedValue({ kind: "private", detail: "the manifest read was denied (HTTP 403)" }),
+    };
+
+    const outcome = await runPostPublishLegs(
+      {
+        sessionRoot,
+        env: "production",
+        smoke: true,
+        runtimeConfig: null,
+        account: "acct",
+        domain: "gw",
+        localConfig: { extends: "bos://acct/gateway" },
+      },
+      deps,
+    );
+
+    expect(outcome.failure).toBe(
+      "Config published but the image is not anonymously pullable (the manifest read was denied (HTTP 403)) — Railway pulls without credentials (ADR 0021)",
+    );
+    expect(outcome.legs.registryVisibility?.status).toBe("failed");
+    expect(deps.runSmoke).not.toHaveBeenCalled();
+    expect(deps.deployImageToRailway).not.toHaveBeenCalled();
+  });
+
+  it("the registry-visibility gate: unverifiable continues and non-ghcr refs skip", async () => {
+    sessionRoot = mkdtempSync(join(tmpdir(), "bos-legs-visibility-skip-"));
+    vi.stubEnv("BOS_IMAGE", "");
+    vi.stubEnv("RAILWAY_TOKEN", "project-token");
+    const deps = {
+      ...baseDeps(),
+      resolveChildImagePin: vi.fn().mockResolvedValue(pin),
+      probeAnonymousPull: vi
+        .fn()
+        .mockResolvedValue({ kind: "unverifiable", detail: "registry unreachable" }),
+    };
+
+    const outcome = await runPostPublishLegs(
+      {
+        sessionRoot,
+        env: "production",
+        smoke: true,
+        railwayService: "app",
+        runtimeConfig: null,
+        account: "acct",
+        domain: "gw",
+        localConfig: { extends: "bos://acct/gateway" },
+      },
+      deps,
+    );
+
+    expect(outcome.failure).toBeUndefined();
+    expect(outcome.legs.registryVisibility?.status).toBe("skipped");
+    expect(deps.runSmoke).toHaveBeenCalled();
+    expect(outcome.legs.railway?.status).toBe("ok");
+  });
 });
 
 describe("runPostPublishLegs — the adoption leg (#1465)", () => {
@@ -1260,6 +1326,7 @@ describe("runPostPublishLegs — the adoption leg (#1465)", () => {
         samples: 1,
         neverReachable: false,
       }),
+      probeAnonymousPull: vi.fn().mockResolvedValue({ kind: "pullable" }),
     };
   }
 

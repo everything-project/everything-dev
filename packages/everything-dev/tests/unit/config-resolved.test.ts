@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Schema } from "effect";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   findConfigPath,
@@ -12,7 +13,7 @@ import {
   resolveBosConfigPath,
   writeResolvedConfig,
 } from "../../src/config";
-import { bosConfigInputZodView } from "../../src/services/resolution/parse";
+import { bosConfigInputView } from "../../src/services/resolution/parse";
 import { openResolution } from "../../src/services/resolution/session";
 
 vi.mock("../../src/services/deploy/version-manifest", () => ({
@@ -60,7 +61,7 @@ vi.mock("../../src/utils/http-client", async (importOriginal) => {
 
 describe("authored staging configuration", () => {
   it("preserves the staging account used by the key publication prompt", () => {
-    const parsed = bosConfigInputZodView.parse({
+    const parsed = Schema.decodeUnknownSync(bosConfigInputView)({
       account: "production.near",
       staging: { domain: "staging.example.test", account: "staging.near" },
     });
