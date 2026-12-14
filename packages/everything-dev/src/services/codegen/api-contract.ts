@@ -9,7 +9,8 @@ import {
   ApiPluginManifestSchema,
 } from "every-plugin/api-plugin-manifest";
 import { loadPinnedContract, type PinnedContract, PinnedFetch } from "every-plugin/integrity";
-import type { RemoteDigest, RuntimeConfig, RuntimePluginConfig } from "../../types";
+import type { RemotePin, RuntimeConfig, RuntimePluginConfig } from "../../types";
+import { remotePinOf } from "../../types";
 import { fetchJsonOrNull, fetchResponse } from "../../utils/http-client";
 import { resolveRemoteVersion } from "../deploy/version-manifest";
 import { isAuthMirrorPluginEntry } from "../dev/service-descriptor";
@@ -70,32 +71,12 @@ export type ApiContractError =
   | ContractTypesImportError
   | ContractPinError;
 
-export interface RemotePin {
-  base: string;
-  digest: RemoteDigest;
-}
-
 export interface RemoteSource {
   baseUrl: string;
   pin?: RemotePin;
 }
 
 const isAuthExportPath = (path: string): boolean => path.includes("auth-export");
-
-export function remotePinOf(
-  source:
-    | { url?: string; digest?: RemoteDigest; contractUrl?: string; contractDigest?: RemoteDigest }
-    | null
-    | undefined,
-): RemotePin | undefined {
-  if (source?.contractUrl) {
-    return source.contractDigest
-      ? { base: source.contractUrl, digest: source.contractDigest }
-      : undefined;
-  }
-  if (!source?.url || !source.digest) return undefined;
-  return { base: source.url, digest: source.digest };
-}
 
 export class ApiContractResolver extends Context.Service<
   ApiContractResolver,
