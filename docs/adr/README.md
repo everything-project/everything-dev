@@ -87,6 +87,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0072](./0072-building-blocks-three-packages.md) | Building blocks — `every-remote`, `every-plugin`, `everything-dev`, and one runtime | Accepted (direction, sequenced) |
 | [0073](./0073-agent-surface-positioning.md) | Agent-surface positioning — the platform is the substrate; the harness owns the loop | Accepted |
 | [0074](./0074-one-verdict-one-wire.md) | One verdict, one wire — the serving plane tells the truth | Accepted |
+| [0075](./0075-plugin-contract-v-next.md) | The plugin contract v-next — the Effectful Constructor, requirements in R, oRPC stays | Proposed |
 
 ## Gaps and renumberings
 

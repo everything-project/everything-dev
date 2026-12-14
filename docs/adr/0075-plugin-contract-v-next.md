@@ -1,0 +1,173 @@
+# 0075 — The plugin contract v-next: the Effectful Constructor, requirements in R, oRPC stays
+
+Date: 2026-12-14
+Status: Proposed (plan [112](../plans/112-managed-effect-units.md)'s GO verdict; this PR — not merged, review artifact)
+
+Depends on: [ADR 0072](./0072-building-blocks-three-packages.md) (one runtime above the plugins — the inversion this rides), [plan 110](../plans/110-building-blocks-split.md) (the L3 window — the `createPluginRuntime` break this lands in), [plan 112](../plans/112-managed-effect-units.md) (the design-first spike: prototype, measurements, outputs comparison), ADR 0008 (the host owns the route graph), [docs/agents/effect-patterns.md](../agents/effect-patterns.md) (the conventions this makes universal).
+
+## Context
+
+A plugin's own code is already Effect-shaped: services are `Context.Service`
+tags, layers are built in the plugin's lifecycle scope, handlers are
+`.effect` generators with `yield* Tag` ([effect-patterns](../agents/effect-patterns.md)).
+Two edges never joined that world:
+
+1. **The sibling edge is a service locator.** The api shell's real call site
+   (`api/src/index.ts`, the `hosting.stages.deploy` handler):
+
+   ```ts
+   const orchestration = plugins.deployments?.client();      // may be undefined
+   if (!orchestration) {
+     return yield* Effect.fail(errors.BAD_REQUEST({
+       message: "The deployments plugin is not composed — add it to the runtime config",
+     }));
+   }
+   const deployed = yield* Effect.tryPromise({
+     try: () => orchestration.deploy(descriptor),            // error type: unknown
+     catch: (cause) => new Error(String(cause)),
+   });
+   ```
+
+   A missing composition is discovered **per request**, as a runtime
+   `BAD_REQUEST`. The dependency is invisible to the type system, and the test
+   harness must hand-assemble a `Record<string, unknown>`.
+
+2. **The wrapper is not the constructor shape.** `createPlugin({...})` is an
+   options record — `initialize` returning a layer, `createRouter` receiving a
+   builder — where Alchemy's Effectful Constructor (the shape this repo's
+   patterns already imitate) declares: the export is a program, the program
+   yields what it needs, and it returns what it exposes.
+
+Plan 112 spiked the fix and returned GO with measurements (prototype:
+[prototypes/effect-native-units](../plans/prototypes/effect-native-units/README.md)):
+a vault unit ran as a plain Effect service both in-process and as its own
+process with call sites unchanged; wire calls cost 0.3–0.6ms vs ~0.00ms
+in-process; typed errors and `eventIterator` streaming crossed the wire; a
+crashed unit was recovered by its supervisor in ~1.5s while the consumer saw a
+typed degradation. The operator review then settled the vocabulary and scope:
+**Plugin stays Plugin**, `Service` is the second runtime-named constructor,
+"unit"/"carrier" are struck, `bos.app.ts` stays declarative, and metering is
+deferred (plan 112's Review decisions).
+
+## Decision
+
+**The plugin contract gains an Effectful Constructor — `Plugin(...)`, with
+`Service(...)` as the second runtime — while the oRPC contract layer stays
+exactly as it is.**
+
+### The authoring surface
+
+`everything-dev/app` exports the `Everything.*` namespace — a namespace-import
+change over the existing named exports (`App`, `Plugin`, `UI`, `API` already
+are the names; additive, existing `bos.app.ts` files keep working):
+
+```ts
+import * as Everything from "everything-dev/app";
+
+export default Everything.App({
+  name: "everything.dev",
+  units: {
+    docs:       Everything.Plugin({ path: "plugins/docs" }),   // in the app runtime (today)
+    deployments: Everything.Service({ path: "plugins/deployments" }), // its own runtime
+  },
+});
+```
+
+### The unit shape (this PR, the shim)
+
+```ts
+export default Plugin("deployments", { variables, secrets, contract },
+  (config) =>
+    Effect.succeed({
+      rpc: router,                                                   // implemented procedures
+      layer: StageOrchestratorLive({ substrate: ..., region: ... }), // the unit's services
+    }),
+);
+```
+
+- **Config arrives as the constructor's resolved argument** — typed from the
+  schemas, no casts, no config tag.
+- **The program returns what the unit contributes**: its `rpc` (implemented
+  procedures — module-level `implement(contract).$context(...)` builders) and,
+  when it has services, its layer.
+- **Handlers keep today's idioms verbatim**: `yield* Tag` / `Context.get(effect/context)`
+  — the constructor compiles to the same plugin object today's loader consumes
+  (`initialize` + `createRouter` + contract + config schema), so the host, the
+  registry, and `createPlugin` are untouched. `createPlugin` remains the
+  migration shim for one rc window.
+
+### Requirements in R (the L3 half — lands with plan 110's inversion)
+
+Sibling dependencies are `Context.Service` tags typed straight from the
+sibling's contract, exposed in the program's R channel and declared with a
+one-line map the runtime owner satisfies from the descriptor:
+
+```ts
+export const requires = { deployments: Deployments };   // typed from the sibling's contract
+
+export const Live = Layer.effect(Bank, Effect.gen(function* () {
+  const deployments = yield* Deployments;               // required — compile-checked
+  return Bank.of({ /* ... */ });
+}));
+```
+
+A missing composition becomes a **compile error in the handler and a degraded
+boot** — never a request-time optional. The generic contract→Effect lift
+(`Effectify` / `contractServiceLayer`, validated in the prototype's bridge)
+moves into `every-plugin`; the per-sibling adapter and any `buildLayer` are
+deleted (the operator rejected parameterized builders — the correction is
+recorded in plan 112's Findings).
+
+### `Service` — the second runtime
+
+`Service(...)` is the same declaration under a runtime-named constructor: the
+build emits both entries from one build (MF expose + program main, the manifest
+gains a program section in `every-remote`), the descriptor's placement field
+puts it on a stage through the existing hosting adapters, and the host proxies
+its RPC instead of importing it. Consumers cannot tell. **This half lands after
+the constructor** — it is sequenced, not merged here.
+
+## What this explicitly rejects
+
+- **The sibling locator** — `plugins.x?.client()` is deleted at call sites as
+  units migrate; the degraded-entry story covers absence at boot.
+- **Descriptor-as-program** — `bos.app.ts` stays a declarative, statically
+  diffable file; the train materializes it. Infrastructure composes through
+  Alchemy's provider namespaces as `bind:` resources (the recorded seam), not
+  through executable authored code.
+- **The "Runtime"/"Unit"/"carrier" renames** — Plugin stays Plugin; the
+  constructor names the runtime (`Plugin` in-app, `Service` own-process),
+  mirroring Alchemy's one-constructor-per-runtime pattern without colliding
+  with the universal runtime image, `PluginRuntime`, or `ManagedRuntime`.
+- **Any performance promise** — in-process behavior is identical; wire
+  placement is a placement discipline with measured costs (0.3–0.6ms/call), a
+  lever for isolation and scaling, not a speedup.
+
+## Consequences
+
+- Plugin authorship reads as plain Effect: the export is a program, services
+  are tags, tests provide test Layers instead of hand-built locator records.
+- The api shell's deployments call site loses its `BAD_REQUEST` guard clause;
+  the failure moves to boot (degraded entry) and the error channel becomes
+  typed.
+- `createPlugin` survives unchanged as the shim; per-plugin migration is
+  opt-in and lands one plugin at a time (`deployments` is the proof, in this
+  PR).
+- The shared-singleton skew surface and the adopt machinery shrink as service
+  placement lands — but only then; this PR changes no runtime behavior.
+- Metering (`CurrentFeature`) is deferred to the economy line — the prototype
+  keeps the mechanism, the contract does not depend on it.
+- First migration proof in this PR: `plugins/deployments` on the new
+  constructor + 4 constructor unit tests; all 306 every-plugin tests green.
+
+## Sequencing
+
+1. This PR — the ADR + the shim surface + the `deployments` migration proof.
+2. Plan 110 L3 — the runtime inversion; requirements-in-R satisfied by the
+   runtime owner from the descriptor.
+3. `every-remote` — the manifest's program section; dual-entry builds.
+4. `Everything.Service` — descriptor placement, the hosting adapters, proxy
+   mounts, dev-loop numbers (plan 105's bar).
+5. The resources/bindings materializer — `bind:` with Alchemy providers
+   (recorded in the target state), placeholder/local semantics, per-stage
+   branching.
