@@ -2,6 +2,7 @@ import { Result, Schema } from "effect";
 import {
   type DeepMutable,
   DevModePairSchema,
+  DomainSchema,
   JsonPairSchema,
   RemoteDigestPairSchema,
   SeedPairSchema,
@@ -135,7 +136,7 @@ const appDescriptorFields = {
     Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.Unknown)]),
   ),
   account: Schema.optional(Schema.String),
-  domain: Schema.optional(Schema.String),
+  domain: Schema.optional(DomainSchema),
   title: Schema.optional(Schema.String),
   description: Schema.optional(Schema.String),
   repository: Schema.optional(Schema.String),
@@ -149,7 +150,7 @@ const appDescriptorFields = {
   platform: Schema.optional(Schema.String),
   staging: Schema.optional(
     strictNode(["staging"], {
-      domain: Schema.String,
+      domain: DomainSchema,
       account: Schema.optional(Schema.String),
     }),
   ),

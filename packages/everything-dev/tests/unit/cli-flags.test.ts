@@ -1,27 +1,32 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import type { CommandDescriptor } from "../../src/cli/catalog";
 import { commandCatalog, findCommandDescriptor } from "../../src/cli/catalog";
-import { describeOf, flagHelpLines } from "../../src/cli/flags";
+import { flagFieldView } from "../../src/cli/flag-schema";
+import { flagHelpLines } from "../../src/cli/flags";
 import { bosContract, cliCommandMeta, commandOptionSchemas } from "../../src/contract";
 import { cliCommandMeta as facadeMeta } from "../../src/contract.meta";
+import { defaulted, described } from "../../src/utils/standard-schema";
 
 function descriptorFor(key: keyof typeof bosContract): CommandDescriptor {
   return commandCatalog.find((d) => d.key === key) as CommandDescriptor;
 }
 
-describe("describeOf", () => {
+describe("flagFieldView", () => {
   it("reads the description through optional/default wrappers", () => {
-    const { z } = require("zod") as { z: typeof import("zod").z };
-    const wrapped = z
-      .enum(["history-reset", "recreate"])
-      .default("history-reset")
-      .describe("Repair mode: history-reset (default) or recreate (not yet supported)");
-    expect(describeOf(wrapped)).toContain("history-reset");
+    const wrapped = defaulted(
+      described(
+        Schema.Literals(["history-reset", "recreate"]),
+        "Repair mode: history-reset (default) or recreate (not yet supported)",
+      ),
+      "history-reset",
+    );
+    expect(flagFieldView(wrapped).description).toContain("history-reset");
 
-    const optional = z.string().optional().describe("Parent to extend from");
-    expect(describeOf(optional)).toContain("Parent to extend from");
+    const optional = Schema.optional(described(Schema.String, "Parent to extend from"));
+    expect(flagFieldView(optional).description).toContain("Parent to extend from");
 
-    expect(describeOf(z.string())).toBeUndefined();
+    expect(flagFieldView(Schema.String).description).toBeUndefined();
   });
 });
 

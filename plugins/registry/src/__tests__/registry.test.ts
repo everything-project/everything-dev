@@ -8,6 +8,7 @@ import {
   type RegistryListResult,
   registryNamespaceForNetwork,
 } from "everything-dev/registry";
+import { domainOf } from "everything-dev/types";
 import { encodeSignedDelegateAction } from "near-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import RegistryPlugin, { relayRefusalToContractError } from "../index";
@@ -63,7 +64,7 @@ describe("resolvePublishedRuntime", () => {
       "pingpay.io",
       {
         account: "pingpayio.near",
-        domain: "pingpay.io",
+        domain: domainOf("pingpay.io"),
       },
       registryConfig,
       client,
@@ -84,7 +85,7 @@ describe("resolvePublishedRuntime", () => {
         if (key.ref === "bos://pingpayio.near/pingpay.io") {
           return {
             account: "pingpayio.near",
-            domain: "pingpay.io",
+            domain: domainOf("pingpay.io"),
             title: "PingPay",
             description: "Parent runtime",
             app: {
@@ -105,7 +106,7 @@ describe("resolvePublishedRuntime", () => {
           production: "bos://pingpayio.near/pingpay.io",
         },
         account: "pizza.pingpayio.near",
-        domain: "pizza.com",
+        domain: domainOf("pizza.com"),
         title: "Pizza",
       },
       registryConfig,
@@ -130,11 +131,11 @@ describe("resolvePublishedRuntime", () => {
       "bos://pizza.pingpayio.near/pizza.com": {
         extends: "bos://pingpayio.near/pingpay.io",
         account: "pizza.pingpayio.near",
-        domain: "pizza.com",
+        domain: domainOf("pizza.com"),
       },
       "bos://pingpayio.near/pingpay.io": {
         account: "pingpayio.near",
-        domain: "pingpay.io",
+        domain: domainOf("pingpay.io"),
       },
     };
     const client = fakeClient({
@@ -151,7 +152,7 @@ describe("resolvePublishedRuntime", () => {
       {
         extends: "bos://pizza.pingpayio.near/pizza.com",
         account: "chicago.pizza.pingpayio.near",
-        domain: "pizza.com",
+        domain: domainOf("pizza.com"),
       },
       registryConfig,
       client,
@@ -177,7 +178,7 @@ describe("listRegistryApps", () => {
         key: "apps/pingpayio.near/pingpay.io/bos.config.json",
         value: {
           account: "pingpayio.near",
-          domain: "pingpay.io",
+          domain: domainOf("pingpay.io"),
           app: {
             host: { production: "https://host.example.com" },
             ui: { production: "https://cdn.example.com/root-ui" },
@@ -190,7 +191,7 @@ describe("listRegistryApps", () => {
         value: {
           extends: "bos://pingpayio.near/pingpay.io",
           account: "pizza.pingpayio.near",
-          domain: "pizza.com",
+          domain: domainOf("pizza.com"),
           app: {
             host: { production: "https://pizza.example.com/host" },
             ui: { production: "https://cdn.example.com/pizza-ui" },
@@ -203,7 +204,7 @@ describe("listRegistryApps", () => {
         value: {
           extends: "bos://pizza.pingpayio.near/pizza.com",
           account: "chicago.pizza.pingpayio.near",
-          domain: "pizza.com",
+          domain: domainOf("pizza.com"),
           app: {
             host: { production: "https://chicago.example.com/host" },
             ui: { production: "https://cdn.example.com/chicago-ui" },
@@ -215,7 +216,7 @@ describe("listRegistryApps", () => {
     const configs: Record<string, unknown> = {
       "bos://pingpayio.near/pingpay.io": {
         account: "pingpayio.near",
-        domain: "pingpay.io",
+        domain: domainOf("pingpay.io"),
         app: {
           host: { production: "https://host.example.com" },
           ui: { production: "https://cdn.example.com/root-ui" },
@@ -225,7 +226,7 @@ describe("listRegistryApps", () => {
       "bos://pizza.pingpayio.near/pizza.com": {
         extends: "bos://pingpayio.near/pingpay.io",
         account: "pizza.pingpayio.near",
-        domain: "pizza.com",
+        domain: domainOf("pizza.com"),
         app: {
           host: { production: "https://pizza.example.com/host" },
           ui: { production: "https://cdn.example.com/pizza-ui" },
@@ -653,7 +654,7 @@ describe("prepareRegistryConfigWrite", () => {
     const service = createRegistryMethods(registryConfig, fakeClient());
     const config = {
       account: "pingpayio.near",
-      domain: "pingpay.io",
+      domain: domainOf("pingpay.io"),
       app: {
         host: { production: "https://host.example.com" },
         ui: { production: "https://cdn.example.com/ui" },

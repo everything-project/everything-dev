@@ -23,8 +23,8 @@ export const JsonObjectSchema = z.record(z.string(), JsonValueSchema);
 export type Extends = DeepMutable<(typeof extendsFieldSchema)["Type"]>;
 export type ExtendsConfig = Extract<Extends, Record<string, string | undefined>>;
 
-export const SourceModeSchema = z.enum(["local", "remote"]);
-export type SourceMode = z.infer<typeof SourceModeSchema>;
+export const SourceModeSchema = Schema.Literals(["local", "remote"]);
+export type SourceMode = (typeof SourceModeSchema)["Type"];
 
 export type DevModeConfig = DeepMutable<(typeof devModeSchema)["Type"]>;
 
@@ -74,6 +74,22 @@ const digestSchema = Schema.Struct({
   integrity: Schema.String.check(Schema.isMinLength(1)),
 });
 export const RemoteDigestPairSchema = digestSchema;
+
+/** A composition's public hostname — the authored `domain` field and the host
+ * normalizer's derivation both construct through `domainOf`. Minimal by
+ * design: scheme'd values are historical and tolerated (`toProtocolUrl`
+ * handles them); the binding resolver lowercases at its own site. */
+export const DomainSchema = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isPattern(/^[^\s]*[^\s/]$/, {
+    message: "domain must not contain whitespace or a trailing slash",
+  }),
+).pipe(Schema.brand("Domain"));
+export type Domain = (typeof DomainSchema)["Type"];
+
+export function domainOf(value: string): Domain {
+  return Schema.decodeUnknownSync(DomainSchema)(value);
+}
 
 /** Effect types decoded values readonly; the values are plain mutable JS. */
 export type DeepMutable<T> = T extends string | number | boolean | bigint | symbol
@@ -135,7 +151,7 @@ const extendsFieldSchema = Schema.Union([
 ]);
 
 const stagingSchema = Schema.Struct({
-  domain: Schema.String,
+  domain: DomainSchema,
   account: Schema.optional(Schema.String),
 });
 
@@ -432,7 +448,7 @@ export type ClientCompositionInfo = DeepMutable<(typeof ClientCompositionInfoStr
 const runtimeConfigFields = {
   env: Schema.Literals(["development", "production", "staging"]),
   account: Schema.String,
-  domain: Schema.optional(Schema.String),
+  domain: Schema.optional(DomainSchema),
   networkId: Schema.Literals(["mainnet", "testnet"]),
   /** the serving-generation digest of the snapshot this config came from
    * — rides the client config for the soft-refresh signal */
@@ -512,7 +528,7 @@ const nullOr = <S extends Schema.Constraint>(schema: S) => Schema.optional(Schem
 export const BosConfigInputSchema = Schema.Struct({
   extends: nullOr(extendsFieldSchema),
   account: nullOr(Schema.String),
-  domain: nullOr(Schema.String),
+  domain: nullOr(DomainSchema),
   repository: nullOr(Schema.String),
   status: nullOr(Schema.Literals(["active", "suspended", "pending_deletion"])),
   testnet: nullOr(Schema.String),
@@ -561,9 +577,8 @@ export const BosConfigInputSchema = Schema.Struct({
   cdn: nullOr(cdnConfigSchema),
 });
 
-export type StarterLevel = "simple" | "advanced";
-
-export const StarterLevelSchema = z.enum(["simple", "advanced"]);
+export const StarterLevelSchema = Schema.Literals(["simple", "advanced"]);
+export type StarterLevel = (typeof StarterLevelSchema)["Type"];
 
 interface StarterLevelConfig {
   include?: string[];
@@ -579,7 +594,7 @@ export interface ParentStarterConfig {
 export interface BosConfigInput {
   extends?: string | ExtendsConfig;
   account?: string;
-  domain?: string;
+  domain?: Domain;
   repository?: string;
   status?: "active" | "suspended" | "pending_deletion";
   title?: string;
@@ -643,7 +658,7 @@ export type SeedConfig = DeepMutable<(typeof seedConfigSchema)["Type"]>;
 export const BosConfigSchema = Schema.Struct({
   account: Schema.String,
   extends: Schema.optional(extendsFieldSchema),
-  domain: Schema.optional(Schema.String),
+  domain: Schema.optional(DomainSchema),
   title: Schema.optional(Schema.String),
   description: Schema.optional(Schema.String),
   testnet: Schema.optional(Schema.String),
@@ -739,7 +754,7 @@ export const ClientRuntimeConfigSchema = z.object({
             name: z.string(),
             url: z.string(),
             entry: z.string(),
-            source: SourceModeSchema,
+            source: z.enum(["local", "remote"]),
             integrity: z.string().optional(),
             ssrUrl: z.string().optional(),
             ssrIntegrity: z.string().optional(),

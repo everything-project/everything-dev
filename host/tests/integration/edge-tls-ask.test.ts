@@ -1,3 +1,4 @@
+import { domainOf } from "everything-dev/types";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountTlsAskRoute, TLS_ASK_PATH, tlsAskVerdict } from "../../src/routes/edge";
@@ -11,7 +12,7 @@ import type { RuntimeConfig } from "../../src/services/config";
 const config: RuntimeConfig = {
   env: "production",
   account: "dev.everything.near",
-  domain: "everything.dev",
+  domain: domainOf("everything.dev"),
   networkId: "mainnet",
   host: {
     name: "host",

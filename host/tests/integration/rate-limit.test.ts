@@ -1,6 +1,7 @@
 import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createServer as createProbeServer } from "node:net";
+import { domainOf } from "everything-dev/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The security module reads its env at import time — pin a small burst
@@ -38,7 +39,7 @@ describe("host rate limiting", () => {
     const config: RuntimeConfig = {
       env: "production",
       account: "rate-limit.testnet",
-      domain: "rate-limit.test",
+      domain: domainOf("rate-limit.test"),
       networkId: "testnet",
       host: { name: "host", url: origin, entry: `${origin}/mf-manifest.json`, source: "local" },
       ui: {

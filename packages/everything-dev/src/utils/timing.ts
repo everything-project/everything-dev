@@ -1,11 +1,11 @@
-import * as z from "zod";
+import { Schema } from "effect";
 
-export const PhaseTimingSchema = z.object({
-  name: z.string(),
-  durationMs: z.number(),
+export const PhaseTimingSchema = Schema.Struct({
+  name: Schema.String,
+  durationMs: Schema.Finite,
 });
 
-export type PhaseTiming = z.infer<typeof PhaseTimingSchema>;
+export type PhaseTiming = (typeof PhaseTimingSchema)["Type"];
 
 export function formatDuration(durationMs: number): string {
   if (durationMs < 1000) {

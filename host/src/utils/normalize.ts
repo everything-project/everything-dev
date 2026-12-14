@@ -1,3 +1,6 @@
+import { Schema } from "effect";
+import { type Domain, DomainSchema } from "everything-dev/types";
+
 export function normalizeUrl(url?: string | null): string | null {
   if (!url) {
     return null;
@@ -10,20 +13,19 @@ export function normalizeUrl(url?: string | null): string | null {
   }
 }
 
-export function resolveDomain(domain: string | undefined, fallbackHostUrl: string): string {
+export function resolveDomain(domain: string | undefined, fallbackHostUrl: string): Domain {
   if (domain && domain.length > 0) {
-    return domain;
+    return Schema.decodeSync(DomainSchema)(domain);
   }
 
   try {
-    return new URL(fallbackHostUrl).hostname;
+    return Schema.decodeSync(DomainSchema)(new URL(fallbackHostUrl).hostname);
   } catch {
-    return (
-      fallbackHostUrl
-        .replace(/^https?:\/\//, "")
-        .replace(/\/$/, "")
-        .split(":")[0] ?? ""
-    );
+    const stripped = fallbackHostUrl
+      .replace(/^https?:\/\//, "")
+      .replace(/\/$/, "")
+      .split(":")[0];
+    return Schema.decodeSync(DomainSchema)(stripped ?? "");
   }
 }
 
