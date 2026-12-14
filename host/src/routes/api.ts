@@ -180,7 +180,7 @@ function registerPublicRpcRouter(
 }
 
 /**
- * The proxy adapter for an rpc-mode attachment: forward `/api/rpc/{key}/*`
+ * The proxy adapter for a call-only attachment: forward `/api/rpc/{key}/*`
  * to `{target}{rpcPath}/*`, injecting the attachment's credential. The
  * response passes through raw (no cookie rewriting — the remote is not the
  * auth origin).

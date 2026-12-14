@@ -2,7 +2,7 @@
 
 Written 2026-12-14 against `9b05bfc7`. **BLOCKED** on the types-registry decision
 [#1440](https://github.com/everything-project/everything-dev/issues/1440) left open
-(ADR 0072: "do not build until the pattern is chosen"). This is the framework half
+([ADR 0072](../adr/0072-building-blocks-three-packages.md): "do not build until the pattern is chosen"). This is the framework half
 of **candidate (b), types as first-class registry documents**, which
 everything-market settled on
 ([57995045](https://github.com/everything-project/everything-market/commit/57995045fe02a869644e38cda5fc425367cb62db);
@@ -38,7 +38,7 @@ export const Profile = Schema.Struct({
 Each type is stored as its own record, with `Link` left as a `Reference` to its ID,
 not copied in. `bos types gen` reassembles the pinned records and emits a `Profile`
 type and validator; `link` resolves through its own pin. Homes follow #1440's
-mapping and ADR 0072 §5's format/source split:
+mapping and [ADR 0072](../adr/0072-building-blocks-three-packages.md) §5's format/source split:
 
 | concern | home | until `every-remote` exists |
 |---|---|---|
@@ -61,17 +61,17 @@ mapping and ADR 0072 §5's format/source split:
 - **D2 — who owns a type ID.** Recommended: the composition that publishes it,
   written `<gateway>/<name>@<major>` as the white paper does
   (`everything.market/used-guitar@1`). A gateway doesn't name a signer
-  (`nearbuilders.org` has three claimants; ADR 0001), so pins carry the account: the
+  (`nearbuilders.org` has three claimants; [ADR 0001](../adr/0001-fastkv-registry-namespace-signer.md)), so pins carry the account: the
   declaring composition's gateway maps to its own account, an `extends` gateway to
   the account its `bos://` ref names, and any other type is written in full,
   `<account>/<gateway>/<name>@<major>`. Alternative: account-owned
   `<account>/<name>@<major>`, with no mapping but a canonical set under one account.
 - **D3 — key layout.** Recommended: a top-level `types/` family beside `index/`
-  (ADR 0066's reasoning: listing the prefix returns only types), with ADR 0040's tag
+  ([ADR 0066](../adr/0066-registry-discovery-index.md)'s reasoning: listing the prefix returns only types), with [ADR 0040](../adr/0040-registry-wire-cutover.md)'s tag
   over immutable records: `types/<account>/<gateway>/<name>/<major>.<minor>.json`
   and a `<major>.json` tag naming the latest minor and its digest.
 - **D4 — adoption signal for search.** Count declarations from published configs
-  (no new wire surface, slower), or add a field to the `index/` record (an ADR 0066
+  (no new wire surface, slower), or add a field to the `index/` record (an [ADR 0066](../adr/0066-registry-discovery-index.md)
   amendment). "Which compositions declare type T" is
   [#1501](https://github.com/everything-project/everything-dev/issues/1501)'s query
   asked of types and should share its route; ranking by adoption is this plan's
@@ -104,14 +104,14 @@ L1–L3 are the usable slice: a composition compiles its own and its inherited t
    decision](https://github.com/everything-project/everything-dev/pull/1444#issuecomment-7633065881)).
 3. **Enforced at read.** FastKV accepts any write from the signer, so resolution
    re-runs the additive check against the caller's pinned minor (or the previous one
-   without a pin) and refuses a record that fails it, as the ADR 0046 spine does.
+   without a pin) and refuses a record that fails it, as the [ADR 0046](../adr/0046-verification-spine.md) spine does.
 
 **L3 — declare, layer, pin, compile.**
 
 1. `types` becomes a top-level `BosConfigSchema` field (and a `BOS_CONFIG_ORDER`
    entry, on the Effect Schema #1475 landed), keyed by type ID so declarations layer
    per key down `extends` and leave room for per-type options. A child omits an
-   inherited type with `null` (ADR 0057 rule 2); chain order never resurrects it.
+   inherited type with `null` ([ADR 0057](../adr/0057-plugin-composition-policy.md) rule 2); chain order never resurrects it.
    defu skips `null`, so `merge.ts` handles `types` explicitly, as it does `plugins`
    and `app.auth`. Unlike `plugins`, types inherit: they're vocabulary.
 2. The lockfile gains `types: { [id]: { account, minor, integrity, blockHeight } }`
@@ -151,7 +151,7 @@ adoption (D4) with canonical prefixes first, and `supersededBy` on a record, whi
 - Any concrete type or catalog, or who governs a canonical prefix (everything.market
   for commerce).
 - Runtime type description or reflection.
-- Changing how plugin oRPC contracts are typed (ADR 0060): artifacts are data,
+- Changing how plugin oRPC contracts are typed ([ADR 0060](../adr/0060-standard-schema-contracts.md)): artifacts are data,
   contracts are code.
 
 ## Gates
