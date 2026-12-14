@@ -113,6 +113,48 @@ export default Plugin("deployments", { variables, secrets, contract }, (config) 
   the host, the registry, and `createPlugin` are untouched. `createPlugin`
   remains the migration shim for one rc window.
 
+### Databases: declared by the unit, provided by the runtime
+
+The `/db` boilerplate (tag + wrapper + secret plumbing, repeated per plugin) is
+deleted. The unit declares its data ownership; the runtime provides the
+database:
+
+```ts
+// plugins/proposals/src/db/database.ts — the whole seam now
+export const database = defineDatabase({ schema, migrations });
+export const DatabaseTag = database.Database;   // alias — services stay untouched
+```
+
+```ts
+export default Plugin("proposals", { variables, secrets, contract, database },
+  (config) =>
+    Effect.gen(function* () {
+      const proposals = Context.get(
+        yield* Layer.build(
+          ProposalServiceLive.pipe(Layer.provide(Layer.succeed(DatabaseTag, yield* database.Database))),
+        ),
+        ProposalService,
+      );
+      return { rpc: { /* handlers closing over proposals */ } };
+    }),
+);
+```
+
+Mechanics: `defineDatabase` (in `everything-dev/db` today; the declaration half
+moves to `every-plugin` at L3 — `every-plugin` may never import
+`everything-dev`) creates a per-unit tag typed to the unit's schema; the
+constructor builds the database against the plugin's scope (pool + migrate-on-
+boot at initialize, released at shutdown), resolves the URL by the existing
+convention (`<UNIT>_DATABASE_URL` from the schema-parsed secrets, falling back
+to the per-unit PGlite dir), and provides the tag into the program. Services
+keep requiring `DatabaseTag` — their import path changes, nothing else. The
+descriptor's future `bind:` resources (Neon branches, Postgres) resolve the
+same convention — the URL's origin moves to composition, the program never
+changes. Sweep migrated: `template`, `proposals`, `votes`, `agent-connect`
+(`auth` deferred — better-auth consumes the db handle outside handlers; same
+pattern applies). Redis and other infrastructure are the same pattern's next
+customers via the recorded resource seam — none exist in the tree today.
+
 ### The program boot (for `Service` placement) is framework machinery
 
 A unit placed as its own runtime mains three lines against

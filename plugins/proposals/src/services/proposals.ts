@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, count, desc, eq, ilike, inArray, lte, notInArray, or } from "drizzle-orm";
 import { Clock, Context, DateTime, Effect, Layer } from "effect";
-import { DatabaseTag } from "../db/layer";
+import { DatabaseTag } from "../db/database";
 import { proposalAuditLog, proposalSubmissions, proposals } from "../db/schema";
 
 type ReviewStatus = "pending" | "approved" | "rejected" | "removed";
