@@ -66,7 +66,7 @@ function writeReadyFixture(name: string): void {
       { stdio: "pipe" },
     );
   } catch {
-    // the fixture container is not up yet; the next tick retries
+    return;
   }
 }
 
