@@ -83,7 +83,7 @@ const imageOf = (
   };
 };
 
-const watchWireOf = (version: VersionWire | null): WatchWire | null =>
+export const watchWireOf = (version: VersionWire | null): WatchWire | null =>
   version?.watch && typeof version.watch === "object" && !Array.isArray(version.watch)
     ? (version.watch as WatchWire)
     : null;
@@ -91,7 +91,7 @@ const watchWireOf = (version: VersionWire | null): WatchWire | null =>
 const numberOf = (value: unknown): number | null =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
 
-const clientEventsOf = (version: VersionWire | null): InfoResult["clientEvents"] => {
+export const clientEventsOf = (version: VersionWire | null): InfoResult["clientEvents"] => {
   const raw = version?.clientEvents;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const record = raw as Record<string, unknown>;
