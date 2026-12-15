@@ -351,6 +351,18 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "kind": "reexport",
     "name": "convergenceVerdictFromVersion",
   },
+  {
+    "kind": "reexport",
+    "name": "healthWireOf",
+  },
+  {
+    "kind": "reexport",
+    "name": "hostHealthDegradedOf",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "HostHealthSummary",
+  },
 ]
 `;
 

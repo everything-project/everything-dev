@@ -4,6 +4,8 @@ export {
   type ConvergenceInputs,
   type ConvergenceVerdict,
   convergenceVerdict,
+  type HostHealthSummary,
+  hostHealthDegradedOf,
 } from "./verdict";
 // wire decode — the /.well-known/version payload → verdict constructor
-export { convergenceVerdictFromVersion } from "./version-wire";
+export { convergenceVerdictFromVersion, healthWireOf } from "./version-wire";

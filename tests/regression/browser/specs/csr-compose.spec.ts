@@ -49,9 +49,6 @@ test.describe("CSR compose", () => {
       (compose!.manifests ?? []).some((manifest) => manifest.name === remote.key),
     );
     expect(pluginRemote, "auth ui remote must be in the payload").toBeTruthy();
-    // The core ui remote itself — its absence is the 2026-11 mixed-generation
-    // incident shape (#1460): the client compose broke because `remotes`
-    // lacked the `ui` entry while the manifests still named it.
     const coreRemote = compose!.remotes?.find((remote) => remote.key === "ui");
     expect(
       coreRemote,

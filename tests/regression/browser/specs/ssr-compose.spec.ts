@@ -49,9 +49,6 @@ test.describe("SSR compose", () => {
       [...manifestNames].some((name) => name.includes("docs")),
       "payload must embed the docs plugin-ui manifest",
     ).toBe(true);
-    // The core ui remote itself — its absence is the 2026-11 mixed-generation
-    // incident shape (#1460): SSR kept rendering while the client compose
-    // broke because `remotes` lacked the `ui` entry.
     const coreRemote = config.ui?.compose?.remotes?.find((remote) => remote.key === "ui");
     expect(
       coreRemote,
