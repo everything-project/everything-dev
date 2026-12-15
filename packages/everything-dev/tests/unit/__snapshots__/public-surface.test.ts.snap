@@ -503,6 +503,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "collectRemoteDescriptors",
   },
   {
+    "kind": "function",
+    "name": "formatPinFailures",
+  },
+  {
     "kind": "interface",
     "name": "RollbackRemoteCheck",
   },

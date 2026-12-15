@@ -7,12 +7,6 @@ import type { ManifestSignature } from "every-plugin/version-manifest";
 import { findConfigPath, isAppDescriptorPath, resolveUiRuntimeName } from "../../config";
 import type { WorkspaceDeployResult } from "../../contract";
 import { MISSING_MANIFEST } from "../../contract-strings";
-import {
-  type ResolvedBootShape,
-  resolveBootShape,
-  verifyBootPayload,
-  verifyResolvedBootShape,
-} from "../../services/resolution/boot-check";
 import { openResolution } from "../../services/resolution/session";
 import type { BosConfig, BosConfigInput, RuntimeConfig } from "../../types";
 import { domainOf } from "../../types";
@@ -43,6 +37,7 @@ import {
   readVersionRecord,
 } from "../registry/pointer";
 import { collectRegistryKeyEntries, type RegistryKeyEntriesInput } from "../registry/remote-keys";
+import { formatBootIssues, verifyPublishedBoot } from "../resolution/boot-check";
 import {
   mergeAuthoredOverPublished,
   stripLocalDevelopmentTargets,
@@ -102,7 +97,7 @@ import {
   preflightPublish,
 } from "./preflight";
 import { type DeployRender, DeployRenderService } from "./render";
-import { verifyRollbackSnapshot } from "./rollback";
+import { formatPinFailures, verifyRollbackSnapshot } from "./rollback";
 import {
   type StorageDeps,
   sourceLegDirs,
@@ -236,7 +231,7 @@ export interface PublishContext {
   deployResults?: WorkspaceDeployResult[];
   publishRawConfig: BosConfigInput;
   publishPayload: BosConfigInput;
-  bootShape: ResolvedBootShape | null;
+  bootShape: import("../../services/resolution/boot-check").ResolvedBootShape | null;
   readonly platformEntries: DeployResultEntry[];
   publishConfig?: BosConfigInput;
   isRelease?: boolean;
@@ -820,45 +815,19 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     }
   }
 
-  // KEEP: this check re-runs the consumer boot's own walk-merge-parse
-  // (BosConfigSchema via resolvePublishedConfig) with the payload as the leaf,
-  // so it shares one walk with the composition gate below via
-  // verifyResolvedBootShape instead of re-walking.
-  try {
-    ctx.bootShape = await resolveBootShape(
-      ctx.publishPayload,
-      { account, gateway },
-      input.registry ? { registry: input.registry } : undefined,
-    );
-  } catch {
-    // KEEP: re-walked by verifyBootPayload, which owns the chain-failure report
-  }
-  const bootCheck = ctx.bootShape
-    ? verifyResolvedBootShape(ctx.publishPayload, ctx.bootShape)
-    : await verifyBootPayload(
-        ctx.publishPayload,
-        { account, gateway },
-        input.registry ? { registry: input.registry } : undefined,
-      );
-  if (!bootCheck.ok) {
-    const detail = bootCheck.issues
-      .slice(0, 5)
-      .map((issue) => `    ${issue.path ? `${issue.path}: ` : ""}${issue.message}`)
-      .join("\n");
-    const chainNote =
-      bootCheck.chain.length > 0 ? ` (extends chain: ${bootCheck.chain.join(" -> ")})` : "";
-    throw fail({
-      _tag: "preflight",
-      error: `Canonicalized publish payload fails a consumer boot${chainNote} — booting it would fail everywhere:\n${detail}`,
-    });
+  const boot = await verifyPublishedBoot(
+    ctx.publishPayload,
+    { account, gateway },
+    input.registry ? { registry: input.registry } : undefined,
+  );
+  ctx.bootShape = boot.shape;
+  if (!boot.check.ok) {
+    throw fail({ _tag: "preflight", error: formatBootIssues(boot.check) });
   }
 
   const pinVerification = await verifyRollbackSnapshot(ctx.publishPayload);
   if (pinVerification.verifiable && !pinVerification.ok) {
-    const failures = pinVerification.remotes
-      .filter((check) => !check.ok)
-      .map((check) => `    ${check.remote}: ${check.reason}`)
-      .join("\n");
+    const failures = formatPinFailures(pinVerification);
     render?.errorLine(
       `  ${colors.error(icons.err)} Publish blocked — a pinned remote's bytes do not serve at its production URL:\n${failures}`,
     );

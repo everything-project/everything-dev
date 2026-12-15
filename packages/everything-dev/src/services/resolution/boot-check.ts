@@ -122,9 +122,7 @@ export async function resolveBootShape(
   return { chain: walked.chain.slice(1), config: structuredClone(walked.config) };
 }
 
-/** Verify a payload against a shape the caller already walked with
- * `resolveBootShape` for this exact payload — the pure half of
- * `verifyBootPayload`, so a shared walk cannot drift from its verification. */
+/** Verify a payload against a shape the caller already walked — the pure half of `verifyBootPayload`. */
 export function verifyResolvedBootShape(
   payload: unknown,
   shape: ResolvedBootShape,
@@ -174,10 +172,9 @@ export async function verifyBootPayload(
   }
 }
 
-/** Decode a shape through the parse door and map the outcome onto a report —
- *  the merged shape in the child path, the payload itself in the root path.
- *  Origin attribution (child path only): a failing dotted path that exists
- *  in the leaf payload is the leaf's; anything else came from the chain. */
+/** Decode a shape through the parse door and map the outcome onto a report — the merged
+ *  shape in the child path, the payload itself in the root path; a failing dotted path that
+ *  exists in the leaf payload is the leaf's, anything else came from the chain. */
 function parseShape(
   payload: object,
   shape: unknown,
@@ -219,4 +216,33 @@ function chainFailureMessage(error: Error): string {
   if (error instanceof ConfigExtendsError)
     return `the extends chain could not be resolved: ${error.message}`;
   return `the extends chain could not be resolved: ${error.message}`;
+}
+
+/** The publish-side boot gate — returns the report + the shape the composition gate shares. */
+export async function verifyPublishedBoot(
+  payload: unknown,
+  identity: { account: string; gateway: string },
+  options?: BootCheckOptions,
+): Promise<{ check: BootCheckReport; shape: ResolvedBootShape | null }> {
+  let shape: ResolvedBootShape | null = null;
+  try {
+    shape = await resolveBootShape(payload, identity, options);
+  } catch {
+    // the fallback re-walk owns the chain-failure report
+  }
+  const check = shape
+    ? verifyResolvedBootShape(payload, shape)
+    : await verifyBootPayload(payload, identity, options);
+  return { check, shape };
+}
+
+/** The refusal line for a failed boot check. */
+export function formatBootIssues(bootCheck: BootCheckReport): string {
+  const detail = bootCheck.issues
+    .slice(0, 5)
+    .map((issue) => `    ${issue.path ? `${issue.path}: ` : ""}${issue.message}`)
+    .join("\n");
+  const chainNote =
+    bootCheck.chain.length > 0 ? ` (extends chain: ${bootCheck.chain.join(" -> ")})` : "";
+  return `Canonicalized publish payload fails a consumer boot${chainNote} — booting it would fail everywhere:\n${detail}`;
 }
