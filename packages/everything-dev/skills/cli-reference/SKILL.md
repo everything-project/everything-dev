@@ -2,7 +2,7 @@
 name: cli-reference
 description: Quick reference for all bos CLI commands — flags, options, environment settings, and links to detailed guidance in related skills. Use when any bos command comes up or the user needs a CLI overview.
 metadata:
-  sources: "packages/everything-dev/src/contract.ts,packages/everything-dev/src/contract.meta.ts,packages/everything-dev/src/cli.ts,packages/everything-dev/src/cli/flags.ts"
+  sources: "packages/everything-dev/src/contract.ts,packages/everything-dev/src/contract.meta.ts,packages/everything-dev/src/cli.ts,packages/everything-dev/src/cli/flags.ts,packages/everything-dev/src/services/hosting/fly.ts"
 ---
 
 > **Config form:** the authored config is `bos.app.ts` (canonical, preferred when both exist). A legacy `bos.config.json` is still supported for older children. Where this doc says `bos.config.json` for the *local authored file*, read "the authored config". The published artifact on FastKV keeps the key name `bos.config.json`.
@@ -292,6 +292,32 @@ bos secrets remove AI_API_KEY   # confirmation prompt (skip with --yes)
 ```
 
 The vault is per-deployment: rows go to whichever deployment answers at the credential's site, keyed by the authored config's composition identity. Reserved names: `BOS_*` and `PORT` (the platform composes them into instance env). → plan 055 for the delivery model (reconciler assembles resolved values into `identityEnv`; ticket 13 swaps the KEK source).
+
+## Stages — share links
+
+Boot this composition on a hosted machine and get a shareable URL — the tier agents ship through before promoting to production.
+
+**Environment:** `FLY_API_TOKEN` (Fly Machines API) for the fly substrate · `NEON_API_KEY` when `--data neon`.
+
+```bash
+bos stage deploy preview --account me.testnet --gateway my-app --image ghcr.io/repo@sha256:...
+bos stage status preview
+bos stage list
+bos stage stop preview
+bos stage destroy preview          # non-interactive runs require --yes
+```
+
+### `bos stage deploy`
+
+Converge a runtime instance to a descriptor (idempotent — an unchanged descriptor is a no-op), then health-gate before returning the URL. The fly substrate boots one Fly app + machine; the docker substrate runs a local container (dev/CI only).
+
+**Flags:** `<stage>` (positional) `--account` `--gateway` `--image` (required) `--substrate <docker|fly>` `--region <fly-region>` (default `FLY_REGION`, else `iad`) `--domain <domain>` (custom domain: publishes DNS + cert + BASE_URL; default `*.fly.dev`) `--data <pglite|neon>` (pglite in-machine, or a Neon project with Api/Auth branches) `--env K=V,...` (extra identity env; `BOS_*` and `PORT` are reserved) `--secret <val>` (BETTER_AUTH_SECRET; generated and printed once when absent)
+
+The URL is `https://bos-<stage>-<hash>.fly.dev`. A failed deploy names its `kind` and the next action — a failed attempt can leave the Fly app/IP/cert allocated; `bos stage destroy <stage>` frees them. Health gates read the `/health` body (`status: "ready"`), not the status code.
+
+### `bos stage status` / `list` / `stop` / `destroy`
+
+`status` observes without mutating (running/stopped + URL + image); `list` needs a CLI credential (`bos login`) and reads the deployments of the logged-in runtime; `stop` stops the machine; `destroy` releases the app's machines, app, and DNS/cert — interactive runs confirm, non-interactive runs require `--yes`.
 
 ## Plugins
 

@@ -73,7 +73,7 @@ function LandingPage() {
   const { runtimeConfig } = Route.useLoaderData();
   const repository = runtimeConfig?.repository;
   const origin = useRuntimeOrigin(runtimeConfig);
-  const prompt = agentConnectorPrompt(origin);
+  const prompt = agentConnectorPrompt(origin, runtimeConfig);
   const [copied, setCopied] = useState(false);
 
   const copyPrompt = async () => {

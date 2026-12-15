@@ -1,6 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { buildAgentPrompt, resolveMcpOrigin } from "./agent-handoff";
 import type {
   CompositionMapData,
   RuntimeWindowConfig,
@@ -25,12 +26,16 @@ const STATUS_TEXT: Record<WindowStatus, string> = {
 const MENU_ITEM_CLASS =
   "flex w-full flex-col items-start rounded-sm px-2 py-1.5 text-left transition-colors hover:bg-muted";
 
-function pageHandoffPrompt(origin: string, pathname: string): string {
-  return [
-    `Read ${origin}/llms.txt and connect to ${origin}/api/mcp.`,
-    `The current page is ${origin}${pathname}. Help me understand and customize it.`,
-    "Use bos login when needed; ask before publishing or spending.",
-  ].join("\n");
+function pageHandoffPrompt(
+  runtimeConfig: RuntimeWindowConfig | undefined,
+  pathname: string,
+): string {
+  const origin = originOf(runtimeConfig);
+  return buildAgentPrompt({
+    origin,
+    mcpEndpoint: `${resolveMcpOrigin(runtimeConfig) || origin}/api/mcp`,
+    page: `${origin}${pathname}`,
+  });
 }
 
 function originOf(runtimeConfig?: RuntimeWindowConfig): string {
@@ -114,7 +119,7 @@ export function HostSurface({ children, runtimeConfig, compositionMap }: HostSur
   }, [menuOpen, introOpen]);
 
   const copyHandoff = useCallback(async () => {
-    const text = pageHandoffPrompt(originOf(runtimeConfig), pathname);
+    const text = pageHandoffPrompt(runtimeConfig, pathname);
     try {
       await navigator.clipboard.writeText(text);
       setCopiedHandoff(true);

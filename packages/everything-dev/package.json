@@ -236,6 +236,15 @@
       "import": "./dist/types.mjs",
       "require": "./dist/types.cjs"
     },
+    "./ui/agent-handoff": {
+      "development": {
+        "types": "./src/ui/agent-handoff.ts",
+        "import": "./src/ui/agent-handoff.ts"
+      },
+      "types": "./dist/ui/agent-handoff.d.mts",
+      "import": "./dist/ui/agent-handoff.mjs",
+      "require": "./dist/ui/agent-handoff.cjs"
+    },
     "./ui/api": {
       "development": {
         "types": "./src/ui/api.ts",

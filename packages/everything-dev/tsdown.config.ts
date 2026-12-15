@@ -145,6 +145,7 @@ export default defineConfig({
     "src/ui/types.ts",
     "src/ui/runtime.ts",
     "src/ui/head.ts",
+    "src/ui/agent-handoff.ts",
     "src/ui/host-surface.tsx",
     "src/ui/inspect.tsx",
     "src/ui/i18n.tsx",
