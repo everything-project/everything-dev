@@ -37,7 +37,7 @@ bos dev                   # full local (all services)
 bos dev --api remote      # UI-only mode, use remote API
 bos dev --ui remote       # API-only mode, use remote UI
 bos dev --proxy           # local host proxies to remote API/UI
-bos dev --remote-plugins auth,registry  # force specific plugins remote
+bos dev --remote-plugins auth --remote-plugins registry  # force specific plugins remote (repeatable flag)
 ```
 
 A ui-local session renders through SSR without a flag (web + node build; +0.59s median per keystroke, measured — plan 078). `--no-ssr` opts out to a web-only build + CSR shell; `--ssr` is a compat no-op. Remote ui sessions keep the CSR shell — production renders unpinned remotes client-side too.
@@ -120,7 +120,7 @@ Scaffold a new project from a deployed app or template. Interactive by default.
 bos init                                       # interactive wizard
 bos init mysite.everything.dev                 # quick scaffold (the positional is the domain)
 bos init --extends bos://account/gateway       # from a specific parent
-bos init --overrides ui,api,host,plugins       # customise local sections
+bos init --overrides ui --overrides api --overrides host --overrides plugins  # customise local sections
 bos init --source ./my-app --no-interactive    # from local source, skip prompts
 bos init --level simple --compose docs         # declare the composed plugin set (ADR 0057)
 bos init --directory ./my-app --no-interactive --json   # machine-readable result + phase timings
@@ -355,7 +355,7 @@ Generate and fetch type definitions from configured API and plugin contracts. Ru
 bos types gen                     # development mode (local + remote sources)
 bos types gen --env production    # production mode (remote sources only)
 bos types gen --dry-run           # preview without writing files
-bos types gen --remote-plugins auth,registry   # fetch contract types remotely
+bos types gen --remote-plugins auth --remote-plugins registry  # fetch contract types remotely
 ```
 
 Generated files: `api-types.gen.ts`, `auth-types.gen.ts` (ui, api, host), `plugins-types.gen.ts`, plus the **composition map** — `.bos/generated/composition-map.json` + `ui/src/lib/composition-map.gen.ts` (the composition inventory: ui sources, backends incl. host/api/auth/plugins — remote ones carry the composed plugin version + contract hash — mounts, owned routes, shadowed claims). Route/service ownership questions ("who owns /settings?", "which auth-plugin version is composing?") are answered from the composition map — see `docs/agents/composition-map.md`; never by grepping `node_modules`. Uses `local:` sources in dev and production URLs in production mode.

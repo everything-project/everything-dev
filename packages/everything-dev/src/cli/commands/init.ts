@@ -1,11 +1,10 @@
-import * as p from "@clack/prompts";
 import type { InitOptions, InitResult, OverrideSection } from "../../contract";
 import { fetchInitParent } from "../../handlers/init";
 import { type ProgressEvent, pluginEvents } from "../../services/dev/progress";
 import { colors } from "../../utils/theme";
 import { phaseLabel, phaseSpinner } from "../../utils/timing";
 import { exitCodeFor } from "../exit-codes";
-import { promptInitBasic, promptInitOverrides } from "../prompts";
+import { promptConfirm, promptInitBasic, promptInitOverrides } from "../prompts";
 import { printComposition } from "../render/composition";
 import { printTimingSummary } from "../render/dev";
 import type { CommandContext } from "./context";
@@ -20,7 +19,12 @@ export const runInit = async (ctx: CommandContext): Promise<void> => {
   }
 
   if (!initInput.noInteractive) {
-    const basic = await promptInitBasic({
+    const promptEnvironment = ctx.promptEnvironment;
+    if (!promptEnvironment) {
+      console.error("[CLI] Interactive init requires a terminal — pass --no-interactive");
+      process.exit(1);
+    }
+    const basic = await promptInitBasic(promptEnvironment, {
       extends: initInput.extends,
       account: initInput.account,
       domain: initInput.domain,
@@ -53,17 +57,18 @@ export const runInit = async (ctx: CommandContext): Promise<void> => {
       typeof parentConfig?.description === "string" &&
       parentConfig.description.trim()
     ) {
-      const shouldContinue = await p.confirm({
-        message: `You will be extending ${parentConfig.title} - ${parentConfig.description}. Continue?`,
-        initialValue: true,
-      });
+      const shouldContinue = await promptConfirm(
+        promptEnvironment,
+        `You will be extending ${parentConfig.title} - ${parentConfig.description}. Continue?`,
+        true,
+      );
 
-      if (p.isCancel(shouldContinue) || !shouldContinue) {
+      if (!shouldContinue) {
         process.exit(0);
       }
     }
 
-    const overrides = await promptInitOverrides({
+    const overrides = await promptInitOverrides(promptEnvironment, {
       parentPluginKeys,
       plugins: initInput.plugins,
       compose: initInput.compose,

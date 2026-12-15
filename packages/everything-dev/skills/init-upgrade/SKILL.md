@@ -16,7 +16,7 @@ Creates a new project from a published template:
 ```bash
 bos init                                                  # Interactive
 bos init -a my.near --domain my.dev --noInteractive       # Skip prompts
-bos init --overrides ui,api,host                          # Include host locally
+bos init --overrides ui --overrides api --overrides host   # Include host locally
 bos init --level simple --compose docs                    # Declare the composed set
 ```
 
@@ -46,7 +46,7 @@ Every `bos init` produces one of two shapes; the flags choose:
   brand, and SSR all follow the parent runtime it extends. Pick this when the
   app should look and behave like the platform it extends. Tune the composed
   plugin set with `--level simple|advanced` and `--compose`.
-- **Own ui/api/host (standalone shell).** `--overrides ui,api,host` (any subset)
+- **Own ui/api/host (standalone shell).** `--overrides ui --overrides api --overrides host` (any subset)
   scaffolds those workspaces locally: a ui-override child owns its own routes
   and shell; an api-override child gets the slim generic shell, never the
   parent's domain API. Pick this when the app must look or behave independently
@@ -99,7 +99,7 @@ extend the app in three places:
 - **A new plugin** — create `plugins/<key>/` (copy `plugins/_template/`) and
   register it in the authored config's `plugins` map.
 - **Owned workspaces** — only sections overridden at init
-  (`--overrides ui,api,host`): route files under `ui/src/routes/`, contract
+  (`--overrides ui --overrides api --overrides host`): route files under `ui/src/routes/`, contract
   routes in `api/src/contract.ts`, and so on. Sections the child does not own
   live upstream; extend them through a plugin, not by adding files.
 - **CI** — `.github/workflows/ci-child.yml` is the blessed child-owned
@@ -124,7 +124,7 @@ Use this pattern when you want one deployed host runtime and separate descendant
 Create the app that owns the shared host, auth, API, and base plugin list:
 
 ```bash
-bos init --overrides ui,api,host
+bos init --overrides ui --overrides api --overrides host
 ```
 
 This base runtime is the app the host boots from.
@@ -442,4 +442,4 @@ Unknown keys go after known keys. See `everything-dev#extends-config` for full o
 | my file is never touched by upgrade | app-owned files are never touched; framework-owned files only reconcile at a framework version change (ADR 0032) |
 | import exits 1 listing files | unresolvable conflicts (or a held migration chain) — read `.bos/import-report.md`, then re-run with `--yes` to apply upstream (local copies land in `.bos/import-backup/`), or port local changes manually first |
 | `Circular extends detected while resolving upgrade source` | the upgrade source's extends chain loops — resolve from a non-cyclic parent |
-| init copies fewer files than expected | `buildInitPatterns` filters to the selected plugins + their routes; pass `--overrides ui,api,host` to widen the scaffold |
+| init copies fewer files than expected | `buildInitPatterns` filters to the selected plugins + their routes; pass `--overrides ui --overrides api --overrides host` to widen the scaffold |

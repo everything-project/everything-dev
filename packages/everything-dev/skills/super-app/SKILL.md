@@ -49,7 +49,7 @@ Not part of this mode:
 The base runtime owns the shared host and API surface:
 
 ```bash
-bos init --overrides ui,api,host
+bos init --overrides ui --overrides api --overrides host
 ```
 
 This app is the one you deploy as the shared host.
@@ -171,7 +171,7 @@ After publishing config changes that affect the base host runtime, restart the h
 
 ## The tasks you will actually be given
 
-**"Set up a shared-host tenant."** Base: `bos init --overrides ui,api,host` then `bos publish --deploy`. Child: authored config with `extends` + its own `account`/`domain`, override `app.ui` only, publish it; register the tenant row with the right allow flags in the DB.
+**"Set up a shared-host tenant."** Base: `bos init --overrides ui --overrides api --overrides host` then `bos publish --deploy`. Child: authored config with `extends` + its own `account`/`domain`, override `app.ui` only, publish it; register the tenant row with the right allow flags in the DB.
 
 **"Tenant overrides are not applying."** Walk the checklist in order: config exists in FastKV → extends the base runtime → tenant record allow flags set → host logs (`cat .bos/logs/host.log`) → integrity hashes on the tenant remotes valid.
 

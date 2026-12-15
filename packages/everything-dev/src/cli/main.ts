@@ -1,195 +1,81 @@
-import { dirname } from "node:path";
+#!/usr/bin/env node
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import process from "node:process";
-import { Data, Effect, Exit } from "effect";
-import { createPluginRuntime } from "every-plugin";
-import { findConfigPath } from "../config";
-import { secretsRenderers } from "../handlers/secrets";
-import bosPlugin from "../plugin";
-import { printBanner } from "../utils/banner";
+import { fileURLToPath } from "node:url";
+import * as NodeChildProcessSpawner from "@effect/platform-node/NodeChildProcessSpawner";
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import * as NodePath from "@effect/platform-node/NodePath";
+import * as NodeStdio from "@effect/platform-node/NodeStdio";
+import * as NodeTerminal from "@effect/platform-node/NodeTerminal";
+import { type Cause, Effect, Exit, Layer, Terminal } from "effect";
+import { Command } from "effect/cli";
 import { formatUnknownError } from "../utils/errors";
-import { findCommandDescriptor } from "./catalog";
-import { checkRenderers } from "./commands/check";
-import { cleanRenderers } from "./commands/clean";
-import { composeRenderers } from "./commands/compose";
-import type { CommandContext } from "./commands/context";
-import { dbRenderers } from "./commands/db";
-import { runDev, runStart } from "./commands/dev";
-import { infoRenderers } from "./commands/info";
-import { runInit } from "./commands/init";
-import { inspectRenderers, typecheckPreCall } from "./commands/inspect";
-import { installRenderers } from "./commands/install";
-import { lifecycleRenderers } from "./commands/lifecycle";
-import { lockRenderers } from "./commands/lock";
-import { publishRenderers, rollbackPreCall } from "./commands/publish";
-import { scaffoldRenderers } from "./commands/scaffold";
-import { seedPreCall, seedRenderers } from "./commands/seed";
-import { stageRenderers } from "./commands/stage";
-import { resolveFrameworkPackage } from "./framework-version";
-import { printCommandHelp, printHelp } from "./help";
-import { parseCommandInput } from "./parse";
-import { warnIfOutdated } from "./status";
+import { bosCommands } from "./commands";
 
-export class CliError extends Data.TaggedError("CliError")<{ message: string }> {}
-
-const customRunners: Record<string, (ctx: CommandContext) => Promise<void>> = {
-  dev: runDev,
-  start: runStart,
-  init: runInit,
-};
-
-const preCalls: Record<string, (ctx: CommandContext) => Promise<void>> = {
-  rollback: rollbackPreCall,
-  seed: seedPreCall,
-  typecheck: typecheckPreCall,
-};
-
-const renderers = {
-  ...checkRenderers,
-  ...cleanRenderers,
-  ...composeRenderers,
-  ...dbRenderers,
-  ...inspectRenderers,
-  ...infoRenderers,
-  ...installRenderers,
-  ...lifecycleRenderers,
-  ...lockRenderers,
-  ...publishRenderers,
-  ...scaffoldRenderers,
-  ...seedRenderers,
-  ...stageRenderers,
-  ...secretsRenderers,
-};
-
-const printError = (message: string): void => {
-  console.error(message);
-};
-
-const envOf = (name: string): string | undefined => process.env[name];
-
-const cliProgram: Effect.Effect<void, CliError> = Effect.tryPromise({
-  try: async (): Promise<void> => {
-    const args = process.argv.slice(2);
-
-    const helpIndex = args.indexOf("--help") !== -1 ? args.indexOf("--help") : args.indexOf("-h");
-    if (helpIndex !== -1) {
-      const helpTarget = findCommandDescriptor(args.slice(0, helpIndex));
-      if (helpTarget) {
-        printCommandHelp(helpTarget.descriptor);
-        return;
+const packageVersion = (): string => {
+  try {
+    let dir = dirname(fileURLToPath(import.meta.url));
+    for (let depth = 0; depth < 4; depth += 1) {
+      const manifest = join(dir, "package.json");
+      if (existsSync(manifest)) {
+        return (
+          (JSON.parse(readFileSync(manifest, "utf8")) as { version?: string }).version ?? "0.0.0"
+        );
       }
-      printHelp();
-      return;
+      dir = dirname(dir);
     }
+  } catch {
+    return "0.0.0";
+  }
+  return "0.0.0";
+};
 
-    const invocationArgs = args.length > 0 ? args : ["dev"];
-    const command = invocationArgs[0] ?? "dev";
+const root = Command.make("bos", {}, () => Effect.void).pipe(
+  Command.withDescription(
+    "everything.dev — five commands run the loop: init → plugin add → dev → check → deploy. 'everything-dev' and 'bos' are the same CLI.",
+  ),
+  Command.withSubcommands(bosCommands()),
+);
 
-    const commandMatch = findCommandDescriptor(invocationArgs);
-    if (!commandMatch) {
-      printError(
-        `Unknown command: ${command} — 'bos --help' lists the five loop commands (init, plugin add, dev, check, deploy) and the advanced set`,
-      );
-      process.exit(1);
-    }
+export const cliRoot = root;
 
-    const { descriptor, consumed } = commandMatch;
-    const commandArgs = invocationArgs.slice(consumed);
+const CliLive = Layer.mergeAll(
+  NodeStdio.layer,
+  NodeTerminal.layer,
+  NodeChildProcessSpawner.layer,
+  NodeFileSystem.layer,
+  NodePath.layer,
+);
 
-    // Parse before the plugin boot: `start --config-path` steers the whole CLI,
-    // not just the stack — the plugin initialize resolves and pin-validates the
-    // boot config, so it must be the config the command will actually run.
-    let parsedInput: unknown;
-    try {
-      parsedInput = parseCommandInput(descriptor, commandArgs);
-    } catch (error) {
-      throw new CliError({ message: formatUnknownError(error) });
-    }
-    const bootInput = parsedInput as { configPath?: string };
+const isQuitError = (error: unknown): boolean => Terminal.isQuitError(error as object);
 
-    const cwdConfigPath = findConfigPath();
-    const configPath = bootInput.configPath ?? cwdConfigPath;
-
-    const projectDir = cwdConfigPath ? dirname(cwdConfigPath) : undefined;
-    const edResolved = projectDir
-      ? resolveFrameworkPackage(projectDir, "everything-dev")
-      : undefined;
-    const displayVersion = edResolved?.installedVersion
-      ? `${edResolved.installedVersion}${edResolved.isLinked ? " (linked)" : ""}`
-      : undefined;
-    // --json promises machine-parseable stdout — the banner would corrupt it.
-    const jsonOutput = (parsedInput as { json?: unknown }).json === true;
-    if (!jsonOutput && !envOf("BOS_NO_BANNER")) {
-      printBanner("everything-dev", displayVersion);
-    }
-
-    const runtime = createPluginRuntime({
-      registry: {
-        bos: { module: bosPlugin },
-      },
-      secrets: {},
-    });
-
-    const pluginRuntime: any = runtime;
-    const loadPlugin = pluginRuntime.usePlugin.bind(pluginRuntime);
-    const plugin = await loadPlugin("bos", {
-      variables: {
-        configPath: configPath ?? undefined,
-        configDir: cwdConfigPath ? dirname(cwdConfigPath) : undefined,
-      },
-      secrets: {},
-    });
-
-    const client = plugin.createClient();
-
-    const outdatedWarning = warnIfOutdated(client, command);
-
-    try {
-      const input = parsedInput;
-      const ctx: CommandContext = {
-        client,
-        input,
-        descriptor,
-        projectDir,
-        configPath,
-        outdatedWarning,
-      };
-
-      await preCalls[descriptor.key]?.(ctx);
-
-      const custom = customRunners[descriptor.key];
-      if (custom) {
-        await custom(ctx);
-        return;
-      }
-
-      const result = await client[descriptor.key](input);
-
-      if (
-        result?.status === "error" &&
-        descriptor.key !== "publish" &&
-        descriptor.key !== "deploy"
-      ) {
-        printError(`[CLI] ${formatUnknownError(result.error)}`);
-        process.exit(1);
-      }
-
-      await renderers[descriptor.key]?.(result, ctx);
-    } catch (error) {
-      throw new CliError({ message: formatUnknownError(error) });
-    }
-  },
-  catch: (error) => new CliError({ message: formatUnknownError(error) }),
-});
+const isShowHelp = (error: unknown): boolean => (error as { _tag?: string })?._tag === "ShowHelp";
 
 export const runCli = async (): Promise<void> => {
-  const exit = await Effect.runPromiseExit(cliProgram);
-  if (Exit.isFailure(exit)) {
-    const reasons = exit.cause.reasons ?? [];
-    for (const reason of reasons) {
-      if (reason?._tag !== "Fail") continue;
-      const failure = (reason as { error?: unknown }).error;
-      printError(`[CLI] ${formatUnknownError(failure)}`);
-    }
-    process.exit(1);
+  const exit = await Effect.runPromiseExit(
+    Command.run(root, { version: packageVersion(), renderErrors: false }).pipe(
+      Effect.provide(CliLive),
+      Effect.provide(NodeFileSystem.layer),
+      Effect.provide(NodePath.layer),
+    ),
+  );
+
+  if (Exit.isSuccess(exit)) return;
+
+  const reasons: ReadonlyArray<Cause.Reason<unknown>> =
+    (exit.cause as Cause.Cause<unknown>).reasons ?? [];
+  const errors = reasons
+    .filter((reason) => reason?._tag === "Fail" || reason?._tag === "Die")
+    .map(
+      (reason) => (reason as { error?: unknown }).error ?? (reason as { defect?: unknown }).defect,
+    );
+
+  if (errors.some((error) => isQuitError(error))) process.exit(0);
+
+  for (const error of errors) {
+    if (isShowHelp(error)) continue;
+    console.error(`[CLI] ${formatUnknownError(error)}`);
   }
+  process.exit(1);
 };

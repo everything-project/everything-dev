@@ -1,0 +1,5 @@
+---
+"everything-dev": patch
+---
+
+The `bos` CLI is rebuilt on core `effect/cli` — the hand-rolled framework (catalog dispatch, argv parser, help renderer, flag view) is deleted, and parsing, help, shell completions (`bos --completions`), wizard mode, and interactive prompts come from `effect/cli` 4.1.4. Every command is a `Command` spec whose flags compile from the contract schemas (still the one flag source); help generates from the specs; `bos --version` appears. Exit codes are unchanged (`bos info` still exits 1 only on adopt-failing; parse errors and unknown commands exit 1 with usage). `--json` banner suppression is preserved. Interactive prompts (`bos init`, `bos upgrade` plan, rollback selection, production-seed confirm) move from `@clack/prompts` to `effect/cli`'s `Prompt`. Breaking flag-semantics change: array flags are repeatable-only — `bos dev --remote-plugins auth --remote-plugins registry`, with comma-joined values now refused with a clear message (the `bos build --packages` string accepts CSV server-side as before) (#1470).

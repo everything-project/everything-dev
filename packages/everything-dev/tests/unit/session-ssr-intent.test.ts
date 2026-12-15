@@ -2,8 +2,6 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { commandCatalog } from "../../src/cli/catalog";
-import { parseCommandInput } from "../../src/cli/parse";
 import {
   remoteUiCsrNotice,
   sessionSsrEnabled,
@@ -109,25 +107,6 @@ describe("descriptor intent wiring", () => {
 
     const csr = buildServiceDescriptorMap(withPluginUi, { ssr: false });
     expect(csr.get("plugin-ui:votes")?.env).toEqual({ BOS_UI_SSR_BUILD: "0" });
-  });
-});
-
-describe("the ssr flag wiring (--ssr / --no-ssr)", () => {
-  const devDescriptor = commandCatalog.find((command) => command.key === "dev");
-
-  it("--no-ssr parses to an explicit false — distinguishable from an absent flag", () => {
-    const input = parseCommandInput(devDescriptor!, ["--no-ssr"]) as { ssr?: boolean };
-    expect(input.ssr).toBe(false);
-  });
-
-  it("--ssr parses to true — a compat no-op the intent computation ignores", () => {
-    const input = parseCommandInput(devDescriptor!, ["--ssr"]) as { ssr?: boolean };
-    expect(input.ssr).toBe(true);
-  });
-
-  it("no flag leaves ssr undefined — the default intent applies", () => {
-    const input = parseCommandInput(devDescriptor!, ["--port", "3100"]) as { ssr?: boolean };
-    expect(input.ssr).toBeUndefined();
   });
 });
 
