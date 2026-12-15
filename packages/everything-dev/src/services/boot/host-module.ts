@@ -171,7 +171,10 @@ export class HostReleaseSkew extends Data.TaggedError("HostReleaseSkew")<{
       `  pin:   ${this.manifestUrl}\n` +
       `  fix:   complete the deploy train — move the service image to ${this.bundleBuildVersion} ` +
       `(bos deploy repoints it), then restart; config-only publishes skip the smoke gate ` +
-      `that keeps these coupled`
+      `that keeps these coupled\n` +
+      `         if ${this.bundleBuildVersion} matches no published release (a private or ` +
+      `frozen package version), the bundle was built without the MF_BUILD_VERSION deploy ` +
+      `stamp — rebuild the host dist against this release`
     );
   }
 }
