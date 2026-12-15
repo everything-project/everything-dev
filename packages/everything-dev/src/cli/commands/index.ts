@@ -4,11 +4,11 @@ import { type BosCommandWiring, bosCommand } from "../command";
 import { checkRenderers } from "./check";
 import { cleanRenderers } from "./clean";
 import { composeRenderers } from "./compose";
+import { configRenderers } from "./config";
 import { dbRenderers } from "./db";
 import { runDev, runStart } from "./dev";
 import { infoRenderers } from "./info";
 import { runInit } from "./init";
-import { inspectRenderers, typecheckPreCall } from "./inspect";
 import { installRenderers } from "./install";
 import { lifecycleRenderers } from "./lifecycle";
 import { lockRenderers } from "./lock";
@@ -17,6 +17,9 @@ import { scaffoldRenderers } from "./scaffold";
 import { secretsRenderers } from "./secrets";
 import { seedPreCall, seedRenderers } from "./seed";
 import { stageRenderers } from "./stage";
+import { statusRenderers } from "./status";
+import { typecheckPreCall, typesRenderers } from "./types";
+import { verifyRenderers } from "./verify";
 
 export const frontDoorOrder = ["init", "pluginAdd", "dev", "check", "deploy"] as const;
 
@@ -36,7 +39,10 @@ const rendererFor = (key: string) =>
   cleanRenderers[key] ??
   composeRenderers[key] ??
   dbRenderers[key] ??
-  inspectRenderers[key] ??
+  configRenderers[key] ??
+  statusRenderers[key] ??
+  typesRenderers[key] ??
+  verifyRenderers[key] ??
   infoRenderers[key] ??
   installRenderers[key] ??
   lifecycleRenderers[key] ??
