@@ -96,7 +96,7 @@ describe("GET /.well-known/version build identity (#537)", () => {
     });
   });
 
-  it("a quiet boot reports a healthy verdict with the client-event counters (#1592-grade wire)", async () => {
+  it("a quiet boot reports the health summary with the client-event counters at zero", async () => {
     await withUpstream(async (upstreamUrl) => {
       host = runServer({ config: config(upstreamUrl) });
       await host.ready;
@@ -105,11 +105,19 @@ describe("GET /.well-known/version build identity (#537)", () => {
       expect(res.status).toBe(200);
       const body = (await res.json()) as {
         verdict?: { status?: string };
+        health?: Record<string, unknown>;
         clientEvents?: Record<string, unknown>;
         restartRequired?: unknown;
         pendingRestart?: unknown;
       };
-      expect(body.verdict?.status, "a quiet boot must read healthy").toBe("healthy");
+      expect(body.verdict?.status).toBe("host-degraded");
+      expect(body.health).toEqual({
+        api: "ready",
+        auth: "unavailable",
+        ssr: "disabled",
+        pluginFailures: 0,
+        pluginWarnings: 0,
+      });
       const events = body.clientEvents;
       expect(events, "clientEvents must be present").toBeTruthy();
       for (const field of [
