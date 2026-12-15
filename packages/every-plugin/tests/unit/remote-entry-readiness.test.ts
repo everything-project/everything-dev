@@ -194,6 +194,18 @@ describe("waitForRemoteEntryReady", () => {
       "never became ready",
     );
   });
+
+  it("names the polled URL and the last answer when it gives up", async () => {
+    const fetchMock = fetchRouted({
+      [MARKER_URL]: missingMarker,
+      [ENTRY_URL]: absentEntry,
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(waitForRemoteEntryReady("demo", ENTRY_URL, 50)).rejects.toThrow(
+      `${ENTRY_URL} after 0s (last attempt: HTTP 404)`,
+    );
+  });
 });
 
 describe("loadRemoteWithRetry (marker integration)", () => {

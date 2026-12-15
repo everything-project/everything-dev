@@ -1998,6 +1998,52 @@ export const StageListResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
+const StageCredentialProviderSchema = Schema.Literals(["fly", "neon", "cloudflare"]);
+
+export const StageCredentialsOptionsSchema = Schema.Struct({
+  mint: defaulted(
+    described(
+      Schema.Boolean,
+      "Mint the missing fly and neon credentials through their CLIs (flyctl, neon) — cloudflare is always printed as a manual alchemy command",
+    ),
+    false,
+  ),
+  name: defaulted(
+    described(Schema.String, "Token name recorded at the provider (fly token name, neon key name)"),
+    "bos-stages",
+  ),
+  org: Schema.optional(
+    described(
+      Schema.String,
+      "Fly organization slug for the minted org token (default: FLY_ORG, else flyctl's picker)",
+    ),
+  ),
+});
+
+export const StageCredentialsResultSchema = Schema.Struct({
+  status: Schema.Literals(["assembled", "error"]),
+  checks: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        provider: StageCredentialProviderSchema,
+        ok: Schema.Boolean,
+        detail: Schema.optional(Schema.String),
+      }),
+    ),
+  ),
+  env: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        key: Schema.String,
+        value: Schema.optional(Schema.String),
+        source: Schema.Literals(["environment", "minted"]),
+      }),
+    ),
+  ),
+  manual: Schema.optional(Schema.Array(Schema.String)),
+  error: Schema.optional(Schema.String),
+});
+
 export const commandOptionSchemas = {
   dev: DevOptionsSchema,
   start: StartOptionsSchema,
@@ -2046,6 +2092,7 @@ export const commandOptionSchemas = {
   stageList: StageListResultSchema,
   stageStop: StageStopOptionsSchema,
   stageDestroy: StageDestroyOptionsSchema,
+  stageCredentials: StageCredentialsOptionsSchema,
 } satisfies Partial<Record<keyof typeof bosContract, Schema.ConstraintDecoder<unknown>>>;
 
 export const bosContract = oc.router({
@@ -2193,6 +2240,10 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/stage/destroy" })
     .input(standardSchema(StageDestroyOptionsSchema))
     .output(standardSchema(StageDestroyResultSchema)),
+  stageCredentials: oc
+    .route({ method: "POST", path: "/stage/credentials" })
+    .input(standardSchema(StageCredentialsOptionsSchema))
+    .output(standardSchema(StageCredentialsResultSchema)),
   typecheck: oc
     .route({ method: "POST", path: "/typecheck" })
     .input(standardSchema(TypecheckOptionsSchema))
@@ -2332,6 +2383,8 @@ export type StageStopOptions = DeepMutable<(typeof StageStopOptionsSchema)["Type
 export type StageStopResult = DeepMutable<(typeof StageStopResultSchema)["Type"]>;
 export type StageDestroyOptions = DeepMutable<(typeof StageDestroyOptionsSchema)["Type"]>;
 export type StageDestroyResult = DeepMutable<(typeof StageDestroyResultSchema)["Type"]>;
+export type StageCredentialsOptions = DeepMutable<(typeof StageCredentialsOptionsSchema)["Type"]>;
+export type StageCredentialsResult = DeepMutable<(typeof StageCredentialsResultSchema)["Type"]>;
 export type TypecheckOptions = DeepMutable<(typeof TypecheckOptionsSchema)["Type"]>;
 export type TypecheckResult = DeepMutable<(typeof TypecheckResultSchema)["Type"]>;
 export type TypecheckWorkspaceResult = DeepMutable<(typeof TypecheckWorkspaceResultSchema)["Type"]>;
@@ -2697,5 +2750,11 @@ export const cliCommandMeta = {
     fields: {
       stage: { positional: true },
     },
+  },
+  stageCredentials: {
+    commandPath: ["stage", "credentials"],
+    summary:
+      "Assemble the hosting credentials the stage orchestrator deploys with (FLY_API_TOKEN, NEON_API_KEY, Cloudflare) — probes the provider CLIs, --mint mints fly/neon tokens, prints a paste-ready env block",
+    interactive: false,
   },
 } as const satisfies Record<string, CliCommandMeta>;

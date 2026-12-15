@@ -220,6 +220,15 @@ describe("no-watch static slots (regression/CI shape)", () => {
     ]);
     expect(map.has("ui-static:plugin:widget")).toBe(false);
   });
+
+  it("ui builders are stamped as dev children — the fixed dev entry names the compose polls", () => {
+    const watchMap = buildMapWithPlan(tmpRoot);
+    expect(watchMap.get("builder-ui:plugin:widget")!.env?.BOS_DEV_SERVER).toBe("1");
+
+    process.env.BOS_NO_WATCH = "1";
+    const noWatchMap = buildMapWithPlan(tmpRoot);
+    expect(noWatchMap.get("builder-ui:plugin:widget")!.env?.BOS_DEV_SERVER).toBe("1");
+  });
 });
 
 describe("the static-slot plan is the single source for both consumers", () => {

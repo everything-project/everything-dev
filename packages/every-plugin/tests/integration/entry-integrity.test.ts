@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { fileURLToPath } from "node:url";
 import { computeSri } from "every-plugin/integrity";
 import { createPluginRuntime } from "every-plugin/runtime";
 import sirv from "sirv";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { snapshotFixtureDist } from "../setup/fixture-snapshot";
 
 const causeTags = (error: unknown): string[] =>
   error && typeof error === "object"
@@ -15,7 +15,7 @@ const causeTags = (error: unknown): string[] =>
       ]
     : [];
 
-const DIST = fileURLToPath(new URL("../fixtures/test-plugin/dist", import.meta.url));
+const DIST = snapshotFixtureDist();
 
 describe("entryIntegrity", () => {
   let server: ReturnType<typeof createServer>;
