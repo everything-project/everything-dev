@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   composePlatformManifest,
   type Manifest,
@@ -14,9 +17,13 @@ import {
 
 let tmpRoot: string;
 
+beforeEach(() => {
+  tmpRoot = mkdtempSync(join(tmpdir(), "registry-wire-"));
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
-  if (tmpRoot) rmSync(tmpRoot, { recursive: true, force: true });
+  rmSync(tmpRoot, { recursive: true, force: true });
 });
 
 function makeManifest(frameworkVersion: string): Manifest {

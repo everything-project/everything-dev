@@ -231,7 +231,7 @@ describe("RegistryClient — read semantics", () => {
     let seen: string | undefined;
     await registryClientShape.read(manifestKey, {
       fetchImpl: async (input) => {
-        seen = String(input);
+        seen = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         return jsonResponse({ entries: [{ value: { ok: true } }] });
       },
     });

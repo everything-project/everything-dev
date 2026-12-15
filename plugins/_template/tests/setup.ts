@@ -70,7 +70,7 @@ export async function getPluginClient(context?: { userId?: string; sessionId?: s
       server?.listen(0, "127.0.0.1", () => resolve());
       server?.on("error", reject);
     });
-    port = (server?.address() as { port: number }).port;
+    port = (server!.address() as { port: number }).port;
     baseUrl = `http://localhost:${port}`;
   }
 

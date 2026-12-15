@@ -103,7 +103,7 @@ function stubFetch(handler: (url: string) => unknown): void {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
-      const url = typeof input === "string" ? input : input.toString();
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const payload = handler(url);
       if (payload instanceof Error) return Promise.reject(payload);
       return Promise.resolve({ ok: true, json: async () => payload });

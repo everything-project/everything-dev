@@ -87,7 +87,7 @@ export async function resolveLatestReleaseForUpgrade(input: {
   options?: ExtendedRootSourceOptions;
 }): Promise<ResolvedPlatformManifest> {
   const seams: Partial<ResolutionSeams> = {
-    ...(input.options?.seams ?? {}),
+    ...input.options?.seams,
     cacheRead: () => neverCached,
   };
   const common = {

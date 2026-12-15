@@ -332,7 +332,7 @@ export function rewriteConfigForLocalBytes(
     if (!origin || !digest) continue;
 
     if (slot.kind === "app") {
-      const section = { ...(app[slot.key] ?? {}) };
+      const section = { ...app[slot.key] };
       section.production = origin;
       section.digest = digest;
       if (slot.ui === "workspace") {

@@ -27,6 +27,7 @@ export function pinFor(
  * otherwise. Route keys are full URLs including any remote base prefix. */
 export const versionManifestFetcher: (routes: Record<string, string>) => typeof fetch = (routes) =>
   (async (input: Parameters<typeof fetch>[0]) => {
-    const text = routes[String(input)];
+    const key = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const text = routes[key];
     return new Response(text ?? "", { status: text === undefined ? 404 : 200 });
   }) as typeof fetch;

@@ -30,8 +30,8 @@ const servedEntry = () => ({ ok: true, text: async () => "var remoteEntry = 1;" 
 const absentEntry = () => ({ ok: false, status: 404, text: async () => "Not Found" });
 
 const fetchRouted = (routes: Record<string, () => unknown>) =>
-  vi.fn(async (url: string | URL | Request) => {
-    const href = typeof url === "string" ? url : url.toString();
+  vi.fn(async (url: string) => {
+    const href = url;
     const route = routes[href];
     if (!route) throw new Error(`unexpected fetch: ${href}`);
     return route();
@@ -145,7 +145,7 @@ describe("waitForRemoteEntryReady", () => {
 
   it("keeps polling the marker through network failures — no permanent degrade to entry polling", async () => {
     let markerPolls = 0;
-    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+    const fetchMock = vi.fn(async (url: string) => {
       const href = String(url);
       if (href === MARKER_URL) {
         markerPolls += 1;

@@ -190,7 +190,7 @@ async function deployedVersionStatus(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return computeDeployedVersionStatus({
-      servedError: /^No config found for/.test(message)
+      servedError: message.startsWith("No config found for")
         ? "nothing published yet"
         : `published config unreachable — ${message}`,
     });

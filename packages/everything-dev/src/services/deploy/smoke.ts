@@ -81,7 +81,7 @@ async function fetchStatusOk(url: string): Promise<Response> {
   return response;
 }
 
-async function pollUntil<T>(
+async function pollUntil<T extends string>(
   name: string,
   check: () => Promise<T>,
   deadlineMs = BOOT_DEADLINE_MS,
