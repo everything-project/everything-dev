@@ -1,6 +1,5 @@
 import { Command } from "effect/cli";
 import { cliCommandMeta } from "../../contract.meta";
-import { secretsRenderers } from "../../handlers/secrets";
 import { type BosCommandWiring, bosCommand } from "../command";
 import { checkRenderers } from "./check";
 import { cleanRenderers } from "./clean";
@@ -15,6 +14,7 @@ import { lifecycleRenderers } from "./lifecycle";
 import { lockRenderers } from "./lock";
 import { publishRenderers, rollbackPreCall } from "./publish";
 import { scaffoldRenderers } from "./scaffold";
+import { secretsRenderers } from "./secrets";
 import { seedPreCall, seedRenderers } from "./seed";
 import { stageRenderers } from "./stage";
 

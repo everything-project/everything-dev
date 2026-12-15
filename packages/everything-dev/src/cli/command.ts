@@ -4,8 +4,7 @@ import { Command } from "effect/cli";
 import { formatUnknownError } from "../utils/errors";
 import type { CommandContext } from "./commands/context";
 import { compileCommandParams } from "./flags";
-import { bootCliRuntime, printCliBanner } from "./runtime";
-import { warnIfOutdated } from "./status";
+import { bootCliRuntime, printCliBanner, warnIfOutdated } from "./runtime";
 
 export interface BosCommandWiring {
   key: string;

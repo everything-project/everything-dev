@@ -15,13 +15,13 @@ import {
   formatStalenessFinding,
   isBlockingStaleness,
 } from "../../infra/staleness";
+import { compareSemver } from "../../services/status";
 import { findWorkspaceRoot } from "../../services/workspace/workspace";
 import { colors, frames, gradients, icons } from "../../utils/theme";
 import { exitCodeFor } from "../exit-codes";
 import { printConfigView } from "../render/config";
 import { formatTimeAgo } from "../render/logs";
 import { renderPs } from "../render/processes";
-import { compareSemver } from "../status";
 import type { CommandContext, ResultRenderer } from "./context";
 
 export const inspectRenderers: Record<string, ResultRenderer> = {

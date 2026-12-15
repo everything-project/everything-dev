@@ -228,3 +228,11 @@ export const promptConfirm = (
   message: string,
   initial: boolean,
 ): Promise<boolean> => runPrompt(environment, Prompt.Confirm({ message, initial }));
+
+export const promptSelect = <A>(
+  environment: PromptEnvironment,
+  options: {
+    message: string;
+    choices: ReadonlyArray<{ title: string; value: A; description?: string }>;
+  },
+): Promise<A> => runPrompt(environment, Prompt.Select<A>(options));
