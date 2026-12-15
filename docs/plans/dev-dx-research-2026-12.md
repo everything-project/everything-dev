@@ -554,6 +554,32 @@ Recommendations only; nothing here is implemented.
    Ctrl-C (clear the footer, show the cursor, then signal). `force()` (`session.ts:289`)
    restores the view and flushes but skips the drain.
 
+## Tickets
+
+Filed 2026-12-14, labelled `needs-triage`. Each ticket is one independently shippable
+unit and cites the recommendation it executes; `Blocked by` lines live in the ticket
+bodies. Suggested order within a cluster is top to bottom; the clusters are independent
+except where a blocker crosses them.
+
+| # | Ticket | Executes | Blocked by |
+|---|---|---|---|
+| [#1576](https://github.com/everything-project/everything-dev/issues/1576) | A `Logger` layer at the roots — `Effect.log*` joins the pipeline | B.3 | — |
+| [#1577](https://github.com/everything-project/everything-dev/issues/1577) | One log wire — `LogEvent` as NDJSON, formatted on read | B.1, B.2, B.9 | — |
+| [#1582](https://github.com/everything-project/everything-dev/issues/1582) | Bootstrap stops interleaving; handlers return notices | C.1, B.5 | #1576 |
+| [#1578](https://github.com/everything-project/everything-dev/issues/1578) | Browser errors tagged `browser` — the wire's remaining gaps | B.6 | — |
+| [#1583](https://github.com/everything-project/everything-dev/issues/1583) | Level accuracy — thresholds, severity, generic collapsing | B.4, B.7, B.8 | #1576, #1577 |
+| [#1579](https://github.com/everything-project/everything-dev/issues/1579) | `ServiceDescriptor` carries `kind` and `owner` | A.1 | — |
+| [#1580](https://github.com/everything-project/everything-dev/issues/1580) | Restart policy as data; reconcile ADR 0048's jitter | A.3 | — |
+| [#1584](https://github.com/everything-project/everything-dev/issues/1584) | Builders show build state — readiness per kind | A.2 | #1579 |
+| [#1585](https://github.com/everything-project/everything-dev/issues/1585) | Two selection axes — what runs, what is shown | A.4 | #1579 |
+| [#1587](https://github.com/everything-project/everything-dev/issues/1587) | A machine-readable unit plan | A.5 | #1579, #1585 |
+| [#1586](https://github.com/everything-project/everything-dev/issues/1586) | Rows for what the operator named — builders fold in | C.3 | #1579 |
+| [#1581](https://github.com/everything-project/everything-dev/issues/1581) | Exit hygiene — unmount, flush, drain, exit | C.5, B.10 | — |
+| [#1588](https://github.com/everything-project/everything-dev/issues/1588) | Append-only session view by default | C.2, C.4 | #1582 |
+
+Recommendation A.6 ("keep the supervisor in-house") is a decision, not a ticket.
+#1578 excludes the stack payload — that is #1515's scope.
+
 ## What NOT to adopt
 
 | Not this | Because |
