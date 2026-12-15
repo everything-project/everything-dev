@@ -1,0 +1,5 @@
+---
+"everything-dev": minor
+---
+
+Ship the Fly hosting substrate's dependencies as production dependencies of `everything-dev`: `alchemy`, `@alchemy.run/fly`, `@alchemy.run/cloudflare`, `@alchemy.run/neon`, and `@distilled.cloud/fly-io` move from devDependencies to dependencies (the optional peer declarations stay and are now self-satisfied). The runtime image's node_modules prune keeps only the production-dependency closure — peers are never keep-edges — so the deployments plugin's `everything-dev/hosting/fly` could never resolve its imports in a deployed runtime, and `substrate: "fly"` failed plugin load exactly as the default docker substrate does (the `@alchemy.run/docker` module-not-found class). The parent platform's authored config switches the deployments plugin to `substrate: "fly"`: Railway does not run docker, and Fly stage machines are the production substrate. `@alchemy.run/docker` stays dev-only — the docker substrate remains a dev/CI surface (the regression fixture carries dev deps for it).

@@ -476,8 +476,12 @@
     "test:full": "CI=true vitest run tests/integration/init.full.test.ts --testTimeout=120000"
   },
   "dependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
+    "@alchemy.run/fly": "catalog:",
+    "@alchemy.run/neon": "catalog:",
     "@ast-grep/napi": "catalog:",
     "@clack/prompts": "^0.10.1",
+    "@distilled.cloud/fly-io": "catalog:",
     "@effect/platform-node": "4.1.4",
     "@effect/platform-node-shared": "4.1.4",
     "@module-federation/enhanced": "catalog:",
@@ -487,6 +491,7 @@
     "@simplewebauthn/browser": "catalog:",
     "@standard-schema/spec": "catalog:",
     "@tanstack/devtools-event-client": "catalog:",
+    "alchemy": "catalog:",
     "better-near-auth": "workspace:^",
     "chalk": "^5.6.2",
     "defu": "^6.1.7",
@@ -588,7 +593,6 @@
   },
   "devDependencies": {
     "@alchemy.run/docker": "catalog:",
-    "@alchemy.run/fly": "catalog:",
     "@better-auth/api-key": "catalog:",
     "@better-auth/passkey": "catalog:",
     "@everything-dev/upload-app": "workspace:^",
@@ -609,7 +613,6 @@
     "@types/node": "catalog:",
     "@types/semver": "^7.8.0",
     "@types/tar": "^7.0.0",
-    "alchemy": "catalog:",
     "better-auth": "catalog:",
     "fast-check": "^4.10.3",
     "jsdom": "^30.0.1",
@@ -619,10 +622,7 @@
     "typescript": "^7.0.2",
     "vite-tsconfig-paths": "^5.1.4",
     "vitest": "catalog:",
-    "@distilled.cloud/fly-io": "catalog:",
-    "@alchemy.run/neon": "catalog:",
     "@alchemy.run/acme": "catalog:",
-    "@alchemy.run/cloudflare": "catalog:",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.0"
   }
