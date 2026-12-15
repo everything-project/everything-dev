@@ -1937,6 +1937,15 @@ export const StageDeployOptionsSchema = Schema.Struct({
   ),
 });
 
+export const StageFailureKindSchema = Schema.Literals([
+  "deploy-failed",
+  "health-timeout",
+  "hosting-error",
+  "instance-not-found",
+]);
+
+export type StageFailureKind = (typeof StageFailureKindSchema)["Type"];
+
 export const StageDeployResultSchema = Schema.Struct({
   status: Schema.Literals(["deployed", "error"]),
   stage: Schema.optional(Schema.String),
@@ -1945,6 +1954,8 @@ export const StageDeployResultSchema = Schema.Struct({
   generatedSecret: Schema.optional(Schema.String),
   warning: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  kind: Schema.optional(StageFailureKindSchema),
+  hint: Schema.optional(Schema.String),
 });
 
 export const StageStatusOptionsSchema = StageRefSchema;
@@ -1955,6 +1966,8 @@ export const StageStatusResultSchema = Schema.Struct({
   url: Schema.optional(Schema.String),
   image: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  kind: Schema.optional(StageFailureKindSchema),
+  hint: Schema.optional(Schema.String),
 });
 
 export const StageStopOptionsSchema = StageRefSchema;
@@ -1963,6 +1976,8 @@ export const StageStopResultSchema = Schema.Struct({
   status: Schema.Literals(["stopped", "error"]),
   stage: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  kind: Schema.optional(StageFailureKindSchema),
+  hint: Schema.optional(Schema.String),
 });
 
 export const StageDestroyOptionsSchema = Schema.Struct({
@@ -1975,6 +1990,8 @@ export const StageDestroyResultSchema = Schema.Struct({
   stage: Schema.optional(Schema.String),
   warning: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  kind: Schema.optional(StageFailureKindSchema),
+  hint: Schema.optional(Schema.String),
 });
 
 export const StageListResultSchema = Schema.Struct({

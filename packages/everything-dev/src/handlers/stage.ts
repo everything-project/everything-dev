@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import process from "node:process";
 import * as p from "@clack/prompts";
 import { Effect, Result } from "effect";
-import type { StageListResult } from "../contract";
+import type { StageFailureKind, StageListResult } from "../contract";
 import { SessionStore } from "../services/auth/session-store";
 import { parseSiteErrorDetail, SiteClient } from "../services/auth/site-client";
 import { HostingAdapter, StageTeardown } from "../services/hosting/adapter";
@@ -17,6 +17,59 @@ const describeError = (error: unknown): string => {
   if (typeof record?.reason === "string" && record.reason) return record.reason;
   return error instanceof Error ? error.message : String(error);
 };
+
+/**
+ * A failed stage operation names its kind (the same discriminator family the
+ * publish twin carries) and, where the failure leaves resources behind, the
+ * next action — a failed deploy silently leaks the Fly app / shared IPv4 /
+ * cert the attempt already created, and the reclaim path is
+ * `bos stage destroy`.
+ */
+export const stageFailureOf = (
+  error: unknown,
+): { error: string; kind?: StageFailureKind; hint?: string } => {
+  const message = describeError(error);
+  const tag = (error as { _tag?: unknown } | null)?._tag;
+  switch (tag) {
+    case "HealthTimeout": {
+      const lastError = (error as { lastError?: unknown }).lastError;
+      return {
+        error: message,
+        kind: "health-timeout",
+        hint: `the instance never reported ready${typeof lastError === "string" && lastError ? ` — last probe: ${lastError}` : ""}; \`bos stage status <stage>\` gives a live look, \`bos stage destroy <stage>\` reclaims anything the attempt allocated`,
+      };
+    }
+    case "DeployFailed":
+      return {
+        error: message,
+        kind: "deploy-failed",
+        hint: "the failed attempt may have left the Fly app/IP/cert allocated — `bos stage destroy <stage>` frees them",
+      };
+    case "HostingOperationFailed":
+      return { error: message, kind: "hosting-error" };
+    case "InstanceNotFound":
+      return {
+        error: message,
+        kind: "instance-not-found",
+        hint: "no instance for this stage — `bos stage deploy <name>` creates one",
+      };
+    default:
+      return { error: message };
+  }
+};
+
+/**
+ * The destroy consent gate: `--yes` proceeds, a TTY confirms interactively,
+ * and a non-TTY run (agents, CI) refuses — destroying machines + DNS with
+ * zero friction is not a default, it is an opt-in.
+ */
+export const destroyConfirmationAction = (
+  yes: boolean,
+  isTTY: boolean,
+): "confirm" | "refuse" | "proceed" => (yes ? "proceed" : isTTY ? "confirm" : "refuse");
+
+const destroyRefusal =
+  "bos stage destroy in non-interactive mode requires --yes — this destroys the stage's machines, app, and DNS/cert";
 
 const parseEnvEntries = (entries: readonly string[]) => {
   const parsed: Record<string, string> = {};
@@ -96,7 +149,7 @@ export function registerStage(builder: BosBuilder) {
         }),
       );
       if (Result.isFailure(deployed)) {
-        return { status: "error" as const, error: describeError(deployed.failure) };
+        return { status: "error" as const, ...stageFailureOf(deployed.failure) };
       }
       const app = deployed.success.url
         ? new URL(deployed.success.url).hostname.replace(/\.fly\.dev$/, "") || undefined
@@ -155,7 +208,7 @@ export function registerStage(builder: BosBuilder) {
       const adapter = yield* Effect.provide(HostingAdapter, layers.success);
       const snapshot = yield* Effect.result(adapter.current(input.stage));
       if (Result.isFailure(snapshot)) {
-        return { status: "error" as const, error: describeError(snapshot.failure) };
+        return { status: "error" as const, ...stageFailureOf(snapshot.failure) };
       }
       return {
         status: snapshot.success.running ? ("running" as const) : ("stopped" as const),
@@ -173,13 +226,17 @@ export function registerStage(builder: BosBuilder) {
       const adapter = yield* Effect.provide(HostingAdapter, layers.success);
       const stopped = yield* Effect.result(adapter.stop(input.stage));
       if (Result.isFailure(stopped)) {
-        return { status: "error" as const, error: describeError(stopped.failure) };
+        return { status: "error" as const, ...stageFailureOf(stopped.failure) };
       }
       return { status: "stopped" as const, stage: input.stage };
     }),
 
     stageDestroy: builder.stageDestroy.effect(function* (_opts, input) {
-      if (!input.yes && process.stdin.isTTY) {
+      const consent = destroyConfirmationAction(input.yes, process.stdin.isTTY);
+      if (consent === "refuse") {
+        return { status: "error" as const, error: destroyRefusal };
+      }
+      if (consent === "confirm") {
         const confirmed = yield* confirmDestroy(input.stage);
         if (p.isCancel(confirmed) || !confirmed) {
           return { status: "error" as const, error: "Cancelled" };
@@ -195,7 +252,7 @@ export function registerStage(builder: BosBuilder) {
         if (destroyed.failure._tag === "InstanceNotFound") {
           return { status: "not-found" as const, stage: input.stage };
         }
-        return { status: "error" as const, error: describeError(destroyed.failure) };
+        return { status: "error" as const, ...stageFailureOf(destroyed.failure) };
       }
       return { status: "destroyed" as const, stage: input.stage };
     }),
