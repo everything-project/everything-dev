@@ -88,3 +88,32 @@ The scaffolded `deploy.yml` calls this repository's `consumer-deploy.yml` with `
 - `curl https://<your-domain>/.well-known/version` — its `pointerDigest` equals the deploy's.
 - `curl https://<your-domain>/health` — `"status":"ready"`.
 - `bos verify` — hashes every pinned bundle file against the bytes being served.
+
+## Stage deploys (the fly substrate)
+
+The deployments plugin converges named stages — one runtime deployment each — on a hosting substrate: `docker` locally (dev/CI), fly machines in production. Set it in the authored config:
+
+```ts
+deployments: Plugin("deployments").path("plugins/deployments", {
+  variables: { substrate: "fly" }, // Railway does not run docker
+}),
+```
+
+The orchestrator signs with credentials read from the runtime service's environment. `bos stage credentials` assembles them: it probes the provider CLIs, with `--mint` mints the fly and neon tokens through `flyctl`/`neon`, and prints a paste-ready env block (values are suppressed on non-interactive stdout).
+
+```bash
+# one-time: install + sign in to the provider CLIs
+brew install flyctl && flyctl auth login
+npm install -g neon  && neon auth
+
+bos stage credentials --mint   # mint FLY_API_TOKEN (org token) + NEON_API_KEY, print the env block
+```
+
+What each credential enables:
+
+- `FLY_API_TOKEN` — always required on the fly substrate: `fly tokens create org` (the whole `FlyV1 …` string, quoted — the prefix is part of the token).
+- `NEON_API_KEY` + `NEON_ORG_ID` — only with `variables.data: "neon"` (a Neon project with Api/Auth branches per stage); `neon api-keys create --name bos-stages --org-id <id>`.
+- `CLOUDFLARE_API_TOKEN` — only for stage domains under your own zone (alchemy publishes the DNS alias + certificate); mint a scoped token with `npx alchemy@latest provider cloudflare token --name bos-stages`.
+
+Set the block on the service (Railway → Variables) and redeploy. The plugin warns at boot when a credential its substrate needs is missing (`FLY_API_TOKEN` on fly, `NEON_API_KEY` on `data: "neon"`). Rotate with the provider CLIs — `fly tokens list`/`revoke`, `neon api-keys list`/`revoke` — then re-run `bos stage credentials --mint`.
+

@@ -1,16 +1,19 @@
 import { createServer } from "node:http";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import sirv from "sirv";
+import { snapshotFixtureDist } from "./fixture-snapshot";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const FIXTURES_DIR = join(__dirname, "../fixtures/test-plugin/dist");
+let FIXTURES_DIR: string;
 const TEST_PORT = 3999;
 
 let server: ReturnType<typeof createServer> | null = null;
 
 export async function setup() {
   console.log("Starting test plugin server for integration tests...");
+
+  FIXTURES_DIR = snapshotFixtureDist();
 
   const serve = sirv(FIXTURES_DIR, {
     dev: true,

@@ -48,7 +48,7 @@ A ui-local session renders through SSR without a flag (web + node build; +0.59s 
 
 Start the production host. Loads the authored config (`bos.app.ts`), wires MF remotes, serves SSR.
 
-**Flags:** `--env <production|staging>` `--port <n>` `--account <id>` `--domain <domain>` `--no-interactive`
+**Flags:** `--env <production|staging>` `--port <n>` `--account <id>` `--domain <domain>`
 
 ```bash
 bos start                          # production, auto-detects env
@@ -368,6 +368,23 @@ bos plugin publish my-plugin
 ```
 
 → [`plugin-development`](.) skill for build config (rspack.config.js), CLI lifecycle, and deploy workflow.
+
+## Stages
+
+The stage group (`bos stage deploy | status | list | stop | destroy`, see `bos stage --help`) converges named runtime stages on the hosting substrate — fly machines in production, docker locally (see `docs/self-deploy.md` → "Stage deploys").
+
+### `bos stage credentials`
+
+Assemble the hosting credentials the stage orchestrator signs with. Probes the provider CLIs (`flyctl`, `neon`), reports what is set on the environment, and prints a paste-ready env block for the runtime service; values are suppressed on non-interactive stdout (the `bos deploy` secret convention).
+
+**Flags:** `--mint` `--name <token-name>` `--org <fly-org>`
+
+```bash
+bos stage credentials          # probe + report; prints the manual mint commands
+bos stage credentials --mint   # also mint FLY_API_TOKEN (fly tokens create org) and NEON_API_KEY (neon api-keys create)
+```
+
+`--mint` drives the CLIs, which must be installed and signed in first (`flyctl auth login`, `neon auth`). Cloudflare is never minted automatically — the command prints `npx alchemy@latest provider cloudflare token` for you to run (it needs your Global API Key once and picks permission groups interactively). Set the assembled block on the service's environment; the deployments plugin warns at boot when a credential its substrate needs is missing.
 
 ## Types & DB
 

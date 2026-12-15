@@ -1,13 +1,13 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { fileURLToPath } from "node:url";
 import { createPluginRuntime } from "every-plugin/runtime";
 import sirv from "sirv";
 import { describe, expect, it } from "vitest";
+import { snapshotFixtureDist } from "../setup/fixture-snapshot";
 
 describe("bare remote URL", () => {
   it("loads a plugin from a bare bundle URL with real Module Federation", async () => {
-    const serve = sirv(fileURLToPath(new URL("../fixtures/test-plugin/dist", import.meta.url)), {
+    const serve = sirv(snapshotFixtureDist(), {
       dev: true,
     });
     const server = createServer((req, res) => serve(req, res));

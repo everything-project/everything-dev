@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { Clock, Effect } from "effect";
+import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
 import {
   type AuthRemoteShape,
   buildDescription,
@@ -424,6 +425,7 @@ export function planInfra(input: InfraInput): Effect.Effect<InfraPlan, InfraErro
     // (the browser + HMR load them directly).
     const hostPaths =
       input.bosConfig.env === "development" && process.env.BOS_DEV_HOST_PATHS === "1";
+    const slotEntry = (url: string): string => `${url.replace(/\/$/, "")}/${MF_MANIFEST_FILENAME}`;
     const assignedRuntimeConfig: RuntimeConfig = {
       ...input.bosConfig,
       host: resolvedPorts.host
@@ -431,6 +433,7 @@ export function planInfra(input: InfraInput): Effect.Effect<InfraPlan, InfraErro
             ...input.bosConfig.host,
             port: resolvedPorts.host,
             url: `http://localhost:${resolvedPorts.host}`,
+            entry: slotEntry(`http://localhost:${resolvedPorts.host}`),
             remoteUrl: !hostIsLocal
               ? (input.bosConfig.host.remoteUrl ?? input.bosConfig.host.url)
               : undefined,
@@ -444,6 +447,11 @@ export function planInfra(input: InfraInput): Effect.Effect<InfraPlan, InfraErro
               url: hostPaths
                 ? `http://localhost:${resolvedPorts.host}/__dev/slots/api`
                 : `http://localhost:${resolvedPorts.api}`,
+              entry: slotEntry(
+                hostPaths
+                  ? `http://localhost:${resolvedPorts.host}/__dev/slots/api`
+                  : `http://localhost:${resolvedPorts.api}`,
+              ),
             }
           : input.bosConfig.api,
       ui:
@@ -452,6 +460,7 @@ export function planInfra(input: InfraInput): Effect.Effect<InfraPlan, InfraErro
               ...input.bosConfig.ui,
               port: resolvedPorts.ui,
               url: `http://localhost:${resolvedPorts.ui}`,
+              entry: slotEntry(`http://localhost:${resolvedPorts.ui}`),
               ssrUrl: undefined,
               ssrBuildRequested,
             }
@@ -464,6 +473,11 @@ export function planInfra(input: InfraInput): Effect.Effect<InfraPlan, InfraErro
               url: hostPaths
                 ? `http://localhost:${resolvedPorts.host}/__dev/slots/auth`
                 : `http://localhost:${resolvedPorts.auth}`,
+              entry: slotEntry(
+                hostPaths
+                  ? `http://localhost:${resolvedPorts.host}/__dev/slots/auth`
+                  : `http://localhost:${resolvedPorts.auth}`,
+              ),
             }
           : input.bosConfig.auth,
       plugins: input.bosConfig.plugins
@@ -477,6 +491,7 @@ export function planInfra(input: InfraInput): Effect.Effect<InfraPlan, InfraErro
                   ...p.ui,
                   port: pluginPort.ui,
                   url: `http://localhost:${pluginPort.ui}`,
+                  entry: slotEntry(`http://localhost:${pluginPort.ui}`),
                   ssrUrl: undefined,
                   ssrBuildRequested,
                 };
@@ -485,14 +500,16 @@ export function planInfra(input: InfraInput): Effect.Effect<InfraPlan, InfraErro
                 return [id, { ...p, ui: patchedUi }];
               }
               if (p.source === "local" && pluginPort?.api) {
+                const pluginUrl = hostPaths
+                  ? `http://localhost:${resolvedPorts.host}/__dev/slots/${id}`
+                  : `http://localhost:${pluginPort.api}`;
                 return [
                   id,
                   {
                     ...p,
                     port: pluginPort.api,
-                    url: hostPaths
-                      ? `http://localhost:${resolvedPorts.host}/__dev/slots/${id}`
-                      : `http://localhost:${pluginPort.api}`,
+                    url: pluginUrl,
+                    entry: slotEntry(pluginUrl),
                     ui: patchedUi,
                   },
                 ];

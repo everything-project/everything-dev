@@ -1,4 +1,5 @@
 import type {
+  StageCredentialsResult,
   StageDeployResult,
   StageDestroyResult,
   StageListResult,
@@ -91,6 +92,41 @@ export const stageRenderers: Record<string, ResultRenderer> = {
       return;
     }
     console.log(colors.green(`${icons.ok} Destroyed ${result.stage}`));
+    console.log();
+    return;
+  },
+
+  stageCredentials: async (result: StageCredentialsResult, _ctx) => {
+    console.log();
+    if (result.status === "error") {
+      console.log(colors.error(`${icons.err} Credential assembly failed: ${result.error}`));
+      return;
+    }
+    for (const check of result.checks ?? []) {
+      const mark = check.ok ? colors.green(icons.ok) : colors.yellow("⚠");
+      console.log(`  ${mark} ${check.provider}: ${check.detail}`);
+    }
+    const showValues = process.stdout.isTTY === true;
+    const entries = result.env ?? [];
+    if (entries.length > 0) {
+      console.log();
+      console.log("  Set these on the runtime service's environment (Railway → Variables):");
+      console.log();
+      for (const entry of entries) {
+        const value =
+          showValues && entry.value !== undefined
+            ? entry.value
+            : "<value suppressed on non-interactive stdout — re-run on a TTY>";
+        console.log(`    ${entry.key}=${value}`);
+      }
+    }
+    if ((result.manual ?? []).length > 0) {
+      console.log();
+      console.log("  Still needed:");
+      for (const command of result.manual ?? []) {
+        console.log(`    ${colors.dim("·")} ${command}`);
+      }
+    }
     console.log();
     return;
   },
