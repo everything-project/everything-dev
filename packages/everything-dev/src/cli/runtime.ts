@@ -55,7 +55,6 @@ export const printCliBanner = (jsonOutput: boolean): void => {
   printBanner("everything-dev", displayVersion);
 };
 
-/** Outdated-framework warning, printed after the command's status probe. */
 export async function warnIfOutdated(client: any, command: string): Promise<void> {
   if (!["dev", "build", "start"].includes(command)) return;
 
@@ -109,7 +108,5 @@ export async function warnIfOutdated(client: any, command: string): Promise<void
       );
     }
     warn("");
-  } catch {
-    // silently ignore if status check fails
-  }
+  } catch {}
 }

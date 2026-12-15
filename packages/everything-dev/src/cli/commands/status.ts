@@ -149,7 +149,6 @@ export const statusRenderers: Record<string, ResultRenderer> = {
               }
             })
             .catch(() => {
-              // the followed file was rotated or deleted — stop following
               watcher.close();
             });
         });
