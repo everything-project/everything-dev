@@ -13,7 +13,7 @@ import type { BosConfig, RuntimePluginConfig } from "../types";
 import { formatUnknownError } from "../utils/errors";
 import { saveBosConfig } from "../utils/save-config";
 import { generateCodeArtifacts } from "./codegen/artifacts";
-import { PublishService } from "./deploy/publish";
+import { PublishService } from "./deploy/publish/pipeline";
 import { freezeCompositionLock } from "./lockfile/freeze";
 import {
   entryMountsAndSecrets,

@@ -12,7 +12,7 @@ vi.mock("../../src/services/registry/fastkv", async (importOriginal) => {
   };
 });
 
-import { isConfigAlreadyPublished } from "../../src/services/deploy/publish";
+import { isConfigAlreadyPublished } from "../../src/services/deploy/publish/pipeline";
 import {
   type ConfirmEntry,
   confirmPublish,

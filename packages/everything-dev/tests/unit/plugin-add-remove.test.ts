@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateCodeArtifacts } from "../../src/services/codegen/artifacts";
-import { PublishService } from "../../src/services/deploy/publish";
+import { PublishService } from "../../src/services/deploy/publish/pipeline";
 import {
   formatCompositionDelta,
   resolvePluginEntryFromChain,

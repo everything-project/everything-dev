@@ -5,7 +5,7 @@ import { openResolution } from "../resolution/session";
 import type { PublishError, PublishOk } from "./errors";
 import { hasDocker, isValidImageDigest } from "./image";
 import { realPostPublishDeps, runPostPublish } from "./post-publish";
-import { type PublishInput, PublishService, toPublishBridge } from "./publish";
+import { type PublishInput, PublishService, toPublishBridge } from "./publish/pipeline";
 import { type DeployRender, DeployRenderService } from "./render";
 
 export interface DeploySession {

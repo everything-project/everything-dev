@@ -26,7 +26,7 @@ import {
   sampleRuntimeState,
   waitForPromotion,
 } from "./promote-probe";
-import type { PublishBridge } from "./publish";
+import type { PublishBridge } from "./publish/pipeline";
 import { type RailwayDeploymentWatch, waitForRailwayDeployment } from "./railway-deployment";
 import { parseGhcrImageRef, probeAnonymousPull } from "./registry-visibility";
 import type { DeployRender } from "./render";

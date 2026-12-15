@@ -220,7 +220,7 @@ describe("rollback dedup guard", () => {
           }),
       ),
     );
-    const { isConfigAlreadyPublished } = await import("../../src/services/deploy/publish");
+    const { isConfigAlreadyPublished } = await import("../../src/services/deploy/publish/pipeline");
 
     const unstamped = await isConfigAlreadyPublished({
       account: "dev.everything.near",
