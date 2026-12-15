@@ -62,14 +62,10 @@ const git = (args) => {
 const cloneEffectRepo = (tag) => {
   const staging = join(root, `repos/effect.tmp-${process.pid}`);
   rmSync(staging, { recursive: true, force: true });
-  execFileSync(
-    "git",
-    ["clone", "--depth", "1", "--branch", tag, EFFECT_REPO_URL, staging],
-    {
-      cwd: root,
-      stdio: "inherit",
-    },
-  );
+  execFileSync("git", ["clone", "--depth", "1", "--branch", tag, EFFECT_REPO_URL, staging], {
+    cwd: root,
+    stdio: "inherit",
+  });
   try {
     renameSync(staging, effectRepo);
   } catch (error) {
@@ -159,7 +155,9 @@ const LOCAL_REMEDY = "pnpm install && pnpm run prepare";
 const effectPin = readEffectPin();
 if (withEffectRepo && effectPin === null) {
   fail(
-    ["pnpm-workspace.yaml has no top-level catalog.effect pin — the vendored clone tag is undeterminable"],
+    [
+      "pnpm-workspace.yaml has no top-level catalog.effect pin — the vendored clone tag is undeterminable",
+    ],
     LOCAL_REMEDY,
   );
 }
