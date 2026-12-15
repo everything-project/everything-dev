@@ -75,7 +75,9 @@ if (effectPin === null) {
 }
 
 if (!existsSync("repos/effect/.git")) {
-  console.log("vendored clone absent — prepare will create it");
+  console.log(
+    "vendored clone absent — optional reference material; fetch it with `pnpm run effect:repo`",
+  );
   process.exit(exitCode);
 }
 

@@ -1653,7 +1653,7 @@ parent composition via \`extends\`.
 ## Quick commands
 
 \`\`\`bash
-pnpm run setup    # Fresh clone: install + prepare + generated types + a fast verify
+bos install       # Fresh clone bootstrap: deps + generated types + drift check
 pnpm run dev      # UI :3003, API :3001 — creates .env on first run; local data persists in .bos/db (PGlite, no docker)
 bos ps            # Tracked dev processes (PID, role, ports, age)
 bos status        # Project health check

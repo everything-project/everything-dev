@@ -3,8 +3,8 @@
 // reaches "hooks pass, typecheck green, unit tests runnable" with no manual
 // ordering, and re-running on a healthy checkout is a fast no-op. Heavy steps
 // are gated by markers; the toolchain self-heal is delegated to
-// scripts/ensure-effect-toolchain.mjs (via `pnpm run prepare`) — this script
-// does not duplicate its repairs.
+// scripts/ensure-effect-toolchain.mjs (via `pnpm run prepare`) — repairs are
+// not duplicated here, and the Effect clone stays opt-in (`pnpm run effect:repo`).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -15,7 +15,6 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const lockfile = join(root, "pnpm-lock.yaml");
 const installMarker = join(root, ".bos/locks/setup-install");
 const genMarker = join(root, ".bos/generated/composition-map.json");
-const EFFECT_REPO_URL = "https://github.com/Effect-TS/effect.git";
 
 const step = (name, detail) => console.log(`setup: ${name}${detail ? ` — ${detail}` : ""}`);
 const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -87,7 +86,7 @@ run(
   "pnpm run prepare",
   "pnpm",
   ["run", "prepare"],
-  `the toolchain self-heal failed — unless the checkout is already healthy it needs network access to ${EFFECT_REPO_URL} (the vendored Effect clone); check connectivity and re-run \`pnpm run setup\``,
+  "the toolchain self-heal failed — it patches the local oxlint/tsc binaries and needs no network; re-run `pnpm run setup`, and if it keeps failing check the catalog.effect pin in pnpm-workspace.yaml",
 );
 
 const genInputs = [join(root, "bos.app.ts"), join(root, "api/src/contract.ts")];
