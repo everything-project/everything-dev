@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { Effect, ManagedRuntime } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  type DeployedInstance,
+  type DeployFailed,
+  type HealthTimeout,
   HostingAdapter,
   type HostingAdapterService,
   type RuntimeDescriptor,
@@ -40,6 +43,27 @@ function removeContainer(name: string): void {
   }
 }
 
+function execInContainer(name: string, script: string): boolean {
+  try {
+    execFileSync("docker", ["exec", name, "sh", "-c", script], { stdio: "pipe" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Write a fixture body into the running nginx container — retried until the
+ * container exists (the health gate starts polling the moment it boots). */
+async function writeFixtureFile(name: string, body: string, file: string): Promise<void> {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    if (execInContainer(name, `printf '%s' '${body}' > /usr/share/nginx/html/${file}`)) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`could not write ${file} into the fixture container ${name}`);
+}
+
 const stateDir = mkdtempSync(join(tmpdir(), "bos-hosting-adapter-"));
 
 describe.skipIf(!haveDocker)("DockerHostingAdapter", () => {
@@ -57,7 +81,7 @@ describe.skipIf(!haveDocker)("DockerHostingAdapter", () => {
     runtime = ManagedRuntime.make(
       dockerHostingAdapterLayer({
         containerPort: 80,
-        healthPath: "/",
+        healthPath: "/health.json",
         healthTimeout: "30 seconds",
         stateDir,
         stage: "test",
@@ -73,12 +97,26 @@ describe.skipIf(!haveDocker)("DockerHostingAdapter", () => {
   });
 
   it("deploys a scratch runtime, forwards identity env verbatim, and serves traffic on the returned URL", async () => {
-    const deployed = await runtime.runPromise(adapter.deploy(descriptor));
+    // The gate reads the body: nginx serves nothing at /health.json until the
+    // fixture writes it into the running container — the deploy goes ready
+    // only when the probe flips from 404 to a `{"status":"ready"}` body.
+    const healthTimer = setTimeout(() => {
+      void writeFixtureFile(CONTAINER, '{"status":"ready"}', "health.json");
+    }, 1_000);
+    let deployed: DeployedInstance;
+    try {
+      deployed = await runtime.runPromise(adapter.deploy(descriptor));
+    } finally {
+      clearTimeout(healthTimer);
+    }
     expect(deployed.stage).toBe(TEST_INSTANCE);
     expect(deployed.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
 
     const response = await fetch(`${deployed.url}/`);
     expect(response.status).toBe(200);
+
+    const health = await fetch(`${deployed.url}/health.json`);
+    expect(health.status).toBe(200);
 
     const env = dockerInspectField("{{json .Config.Env}}", CONTAINER);
     expect(env).toContain("BOS_ACCOUNT=adapter-test.near");
@@ -155,10 +193,51 @@ describe.skipIf(!haveDocker)("DockerHostingAdapter", () => {
         throw new Error(`expected HealthTimeout, got ${failure._tag}: ${failure.reason}`);
       }
       expect(failure.attempts).toBeGreaterThan(1);
+      expect(failure.lastError, "the timeout carries the last probe's cause").toContain(
+        "status 404",
+      );
       removeContainer(`bos-hosting-${TEST_INSTANCE}-timeout`);
     } finally {
       await timeoutRuntime.dispose();
       rmSync(timeoutStateDir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("a 200 body that never reports ready times out — the gate reads the body, not the status code", async () => {
+    const degradedStateDir = mkdtempSync(join(tmpdir(), "bos-hosting-adapter-degraded-"));
+    const degradedStage = `${TEST_INSTANCE}-degraded`;
+    const degradedContainer = `bos-hosting-${degradedStage}`;
+    const degradedRuntime = ManagedRuntime.make(
+      dockerHostingAdapterLayer({
+        containerPort: 80,
+        healthPath: "/degraded.json",
+        healthTimeout: "4 seconds",
+        healthInterval: "250 millis",
+        stateDir: degradedStateDir,
+        stage: "test",
+      }),
+    );
+    try {
+      const degradedAdapter = await degradedRuntime.runPromise(HostingAdapter);
+      const degradedTimer = setTimeout(() => {
+        void writeFixtureFile(degradedContainer, '{"status":"degraded"}', "degraded.json");
+      }, 1_000);
+      let failure: DeployFailed | HealthTimeout;
+      try {
+        failure = await degradedRuntime.runPromise(
+          degradedAdapter.deploy({ ...descriptor, stage: degradedStage }).pipe(Effect.flip),
+        );
+      } finally {
+        clearTimeout(degradedTimer);
+      }
+      if (failure._tag !== "HealthTimeout") {
+        throw new Error(`expected HealthTimeout, got ${failure._tag}: ${failure.reason}`);
+      }
+      expect(failure.lastError).toContain("status degraded");
+      removeContainer(degradedContainer);
+    } finally {
+      await degradedRuntime.dispose();
+      rmSync(degradedStateDir, { recursive: true, force: true });
     }
   }, 60_000);
 });
