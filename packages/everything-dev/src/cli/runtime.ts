@@ -1,12 +1,42 @@
 import { dirname } from "node:path";
 import process from "node:process";
+import { Context, Effect, Layer } from "effect";
 import { createPluginRuntime } from "every-plugin";
 import { findConfigPath } from "../config";
 import bosPlugin from "../plugin";
 import { resolveFrameworkPackage } from "../services/framework-version";
 import { compareSemver } from "../services/status";
 import { printBanner } from "../utils/banner";
+import { formatUnknownError } from "../utils/errors";
 import { colors } from "../utils/theme";
+
+export class CliBoot extends Context.Service<
+  CliBoot,
+  {
+    boot(configPathOverride?: string): Effect.Effect<CliRuntime>;
+  }
+>()("cli/CliBoot") {
+  static readonly layer = Layer.effect(
+    CliBoot,
+    Effect.sync(() => {
+      let booted: CliRuntime | undefined;
+      return CliBoot.of({
+        boot: (configPathOverride) =>
+          Effect.tryPromise({
+            try: async () => {
+              if (booted) return booted;
+              booted = await bootCliRuntime(configPathOverride);
+              return booted;
+            },
+            catch: (error) => {
+              console.error(`[CLI] ${formatUnknownError(error)}`);
+              process.exit(1);
+            },
+          }),
+      });
+    }),
+  );
+}
 
 export interface CliRuntime {
   client: any;

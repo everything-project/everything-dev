@@ -9,9 +9,10 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeStdio from "@effect/platform-node/NodeStdio";
 import * as NodeTerminal from "@effect/platform-node/NodeTerminal";
 import { type Cause, Effect, Exit, Layer, Terminal } from "effect";
-import { Command } from "effect/cli";
+import { CliError, Command } from "effect/cli";
 import { formatUnknownError } from "../utils/errors";
 import { bosCommands } from "./commands";
+import { CliBoot } from "./runtime";
 
 const packageVersion = (): string => {
   try {
@@ -41,6 +42,7 @@ const root = Command.make("bos", {}, () => Effect.void).pipe(
 export const cliRoot = root;
 
 const CliLive = Layer.mergeAll(
+  CliBoot.layer,
   NodeStdio.layer,
   NodeTerminal.layer,
   NodeChildProcessSpawner.layer,
@@ -75,7 +77,13 @@ export const runCli = async (): Promise<void> => {
 
   for (const error of errors) {
     if (isShowHelp(error)) continue;
-    console.error(`[CLI] ${formatUnknownError(error)}`);
+    console.error(
+      `[CLI] ${
+        (error as object) instanceof Object
+          ? (CliError.getUserMessage(error as object) ?? formatUnknownError(error))
+          : formatUnknownError(error)
+      }`,
+    );
   }
   process.exit(1);
 };
