@@ -36,7 +36,7 @@
     "intents:refresh": "pnpm dlx @tanstack/intent@latest install",
     "start": "node ./node_modules/everything-dev/dist/cli.mjs start",
     "changeset": "changeset",
-    "version": "changeset version && pnpm run sync-catalog && pnpm run sync-skill-versions",
+    "version": "changeset version && pnpm run sync-catalog && pnpm run sync-skill-versions && pnpm install --lockfile-only",
     "sync-catalog": "node --import tsx scripts/sync-catalog-versions.ts",
     "sync-skill-versions": "node --import tsx scripts/sync-skill-versions.ts",
     "release": "node --import tsx scripts/publish-release-packages.ts",
