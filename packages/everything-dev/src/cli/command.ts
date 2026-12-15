@@ -22,6 +22,12 @@ export const unwrapCliInput = (config: Record<string, unknown>): Record<string, 
     if (Array.isArray(resolved) && resolved.length === 0) continue;
     input[field] = resolved;
   }
+  for (const [field, value] of Object.entries(input)) {
+    if (!field.endsWith("Flag")) continue;
+    const name = field.slice(0, -"Flag".length);
+    if (!(name in input)) input[name] = value;
+    delete input[field];
+  }
   return input;
 };
 

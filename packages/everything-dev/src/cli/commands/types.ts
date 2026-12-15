@@ -97,7 +97,7 @@ export const typecheckPreCall = async (ctx: CommandContext): Promise<void> => {
   let warnings: string[];
   try {
     const root = findWorkspaceRoot(ctx.projectDir)?.dir ?? ctx.projectDir;
-    warnings = (await checkSiblingSessions(root)).map(formatStalenessFinding);
+    warnings = checkSiblingSessions(root).map(formatStalenessFinding);
   } catch {
     return;
   }

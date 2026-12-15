@@ -1,6 +1,6 @@
 import process from "node:process";
-import { Effect, FileSystem, Path, SchemaAST, Terminal } from "effect";
-import { Argument, Flag, Prompt } from "effect/cli";
+import { Effect, FileSystem, Path, Terminal } from "effect";
+import { Prompt } from "effect/cli";
 import type { OverrideSection } from "../contract";
 import { REGISTRY_NAMESPACE_MAINNET } from "../services/registry/client";
 import { starterPluginKeys } from "../services/scaffold/init";

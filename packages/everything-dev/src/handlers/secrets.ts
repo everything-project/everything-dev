@@ -1,17 +1,11 @@
 import process from "node:process";
 import * as p from "@clack/prompts";
 import { Effect } from "effect";
-import type {
-  SecretsListResult,
-  SecretsRemoveResult,
-  SecretsRotateResult,
-  SecretsSetResult,
-} from "../contract";
+import type { SecretsListResult, SecretsRemoveResult, SecretsSetResult } from "../contract";
 import { SessionStore } from "../services/auth/session-store";
 import { parseSiteErrorDetail, SiteClient } from "../services/auth/site-client";
 import { isReservedSecretName, isValidSecretName } from "../services/hosting/secrets";
 import { ResolutionSessionService } from "../services/resolution/session";
-import { colors, icons } from "../utils/theme";
 import type { BosBuilder } from "./shared";
 
 /**

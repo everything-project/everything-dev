@@ -74,8 +74,11 @@ const summaryOf = (key: string): { summary: string; short: string } => {
   return { summary, short };
 };
 
-const wiringOf = (key: string): BosCommandWiring =>
-  specialWiring[key] ?? { key, render: rendererFor(key) };
+const wiringOf = (key: string): BosCommandWiring => {
+  const base: BosCommandWiring = { key, render: rendererFor(key) };
+  const special = specialWiring[key];
+  return special ? { ...base, ...special } : base;
+};
 
 const commandOf = (key: string) => {
   const { summary, short } = summaryOf(key);

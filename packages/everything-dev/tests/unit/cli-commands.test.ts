@@ -74,6 +74,30 @@ describe("flag parsing through the real compiled specs", () => {
     expect(probe.captured).toMatchObject({ key: "auth", source: "local:plugins/auth" });
   });
 
+  it("positional fields keep their flag twin — init --domain parses like the bare argument", async () => {
+    const asFlag = await probeCommandInput("init", [
+      "init",
+      "--no-install",
+      "--domain",
+      "test.dev",
+    ]);
+    expect(asFlag.outcome).toBe("success");
+    expect(asFlag.captured).toMatchObject({ domain: "test.dev", noInstall: true });
+    expect(asFlag.captured).not.toHaveProperty("domainFlag");
+
+    const asPositional = await probeCommandInput("init", ["init", "--no-install", "test.dev"]);
+    expect(asPositional.captured).toMatchObject({ domain: "test.dev" });
+
+    const both = await probeCommandInput("init", [
+      "init",
+      "--no-install",
+      "--domain",
+      "flag.dev",
+      "positional.dev",
+    ]);
+    expect(both.captured).toMatchObject({ domain: "positional.dev" });
+  });
+
   it("the #505 regression: upgrade's boolean trio parses; a version string on --from is refused", async () => {
     const probe = await probeCommandInput("upgrade", [
       "upgrade",

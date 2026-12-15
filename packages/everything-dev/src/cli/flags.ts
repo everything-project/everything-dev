@@ -48,6 +48,8 @@ const elementAstOf = (ast: SchemaAST.AST): SchemaAST.AST | undefined => {
 export const kebabFlagName = (field: string): string =>
   field.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 
+const flagParamKey = (field: string): string => `${field}Flag`;
+
 type FieldShape =
   | { kind: "boolean" }
   | { kind: "number" }
@@ -164,8 +166,13 @@ export const compileCommandParams = (key: string): CompiledParams => {
   const positionals: string[] = [];
   for (const [fieldName, field] of Object.entries(fields)) {
     const plan = fieldPlanOf(key, fieldName, field);
-    params[fieldName] = plan.positional ? argumentOf(plan) : flagOf(plan);
-    if (plan.positional) positionals.push(fieldName);
+    if (plan.positional) {
+      params[fieldName] = argumentOf(plan);
+      params[flagParamKey(fieldName)] = flagOf(plan);
+      positionals.push(fieldName);
+      continue;
+    }
+    params[fieldName] = flagOf(plan);
   }
   return { params, positionals };
 };
