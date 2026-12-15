@@ -1,8 +1,9 @@
+import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import process from "node:process";
 import * as p from "@clack/prompts";
 import { Effect, Result } from "effect";
-import type { StageFailureKind, StageListResult } from "../contract";
+import type { StageCredentialsResult, StageFailureKind, StageListResult } from "../contract";
 import { SessionStore } from "../services/auth/session-store";
 import { parseSiteErrorDetail, SiteClient } from "../services/auth/site-client";
 import { HostingAdapter, StageTeardown } from "../services/hosting/adapter";
@@ -104,6 +105,54 @@ const confirmDestroy = (stage: string) =>
       initialValue: false,
     }),
   );
+
+type Captured = { ok: boolean; stdout: string; stderr: string; installed: boolean };
+
+const runCapture = (bin: string, args: readonly string[]): Captured => {
+  const child = spawnSync(bin, [...args], { encoding: "utf8" });
+  const installed = child.error === undefined;
+  return {
+    ok: child.status === 0,
+    stdout: (child.stdout ?? "").trim(),
+    stderr: (child.stderr ?? "").trim(),
+    installed,
+  };
+};
+
+const flyAuthDetail = (probe: Captured): string =>
+  probe.ok
+    ? "flyctl signed in"
+    : probe.installed
+      ? "not signed in — run `flyctl auth login`"
+      : "flyctl is not installed — https://fly.io/docs/flyctl/install/";
+
+const neonAuthDetail = (probe: Captured): string =>
+  probe.ok
+    ? "neon signed in"
+    : probe.installed
+      ? "not signed in — run `neon auth`"
+      : "the neon CLI is not installed — npm install -g neon";
+
+const flyOrgToken = (name: string, org: string | undefined): Captured => {
+  const args = ["tokens", "create", "org", "--name", name, "--json"];
+  if (org) args.push("--org", org);
+  return runCapture("flyctl", args);
+};
+
+const neonApiKey = (name: string): Captured => {
+  const args = ["api-keys", "create", "--name", name, "--output", "json"];
+  if (process.env.NEON_ORG_ID) args.push("--org-id", process.env.NEON_ORG_ID);
+  return runCapture("neon", args);
+};
+
+const parseJsonField = (stdout: string, field: string): string | undefined => {
+  try {
+    const parsed = JSON.parse(stdout) as Record<string, unknown>;
+    return typeof parsed[field] === "string" ? (parsed[field] as string) : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 export function registerStage(builder: BosBuilder) {
   return {
@@ -243,6 +292,106 @@ export function registerStage(builder: BosBuilder) {
         return { status: "error" as const, ...stageFailureOf(destroyed.failure) };
       }
       return { status: "destroyed" as const, stage: input.stage };
+    }),
+
+    stageCredentials: builder.stageCredentials.effect(function* (_opts, input) {
+      const checks: StageCredentialsResult["checks"] = [];
+      const env: NonNullable<StageCredentialsResult["env"]> = [];
+      const manual: string[] = [];
+
+      const flyProbe = runCapture("flyctl", ["auth", "whoami"]);
+      checks.push({ provider: "fly", ok: flyProbe.ok, detail: flyAuthDetail(flyProbe) });
+      if (flyProbe.ok && input.mint && !process.env.FLY_API_TOKEN) {
+        const minted = flyOrgToken(input.name, input.org);
+        const token = minted.ok ? parseJsonField(minted.stdout, "token") : undefined;
+        checks.push({
+          provider: "fly",
+          ok: Boolean(token),
+          detail: token
+            ? `minted org token "${input.name}"`
+            : minted.installed
+              ? `flyctl could not mint a token: ${minted.stderr || minted.stdout}`
+              : flyAuthDetail(minted),
+        });
+        if (token) {
+          env.push({ key: "FLY_API_TOKEN", value: token, source: "minted" });
+        }
+      }
+      if (!env.some((entry) => entry.key === "FLY_API_TOKEN")) {
+        if (process.env.FLY_API_TOKEN) {
+          env.push({
+            key: "FLY_API_TOKEN",
+            source: "environment",
+            value: process.env.FLY_API_TOKEN,
+          });
+        } else if (flyProbe.ok) {
+          manual.push(
+            input.mint
+              ? `flyctl tokens create org --name "${input.name}"${input.org ? ` --org ${input.org}` : ""} — then set FLY_API_TOKEN`
+              : "flyctl is signed in — re-run with --mint to mint the org token",
+          );
+        }
+      }
+
+      const neonProbe = runCapture("neon", ["api-keys", "list", "--output", "json"]);
+      checks.push({ provider: "neon", ok: neonProbe.ok, detail: neonAuthDetail(neonProbe) });
+      if (neonProbe.ok && input.mint && !process.env.NEON_API_KEY) {
+        const minted = neonApiKey(input.name);
+        const key = minted.ok ? parseJsonField(minted.stdout, "key") : undefined;
+        checks.push({
+          provider: "neon",
+          ok: Boolean(key),
+          detail: key
+            ? `minted API key "${input.name}"`
+            : minted.installed
+              ? `neon could not mint a key: ${minted.stderr || minted.stdout}`
+              : neonAuthDetail(minted),
+        });
+        if (key) {
+          env.push({ key: "NEON_API_KEY", value: key, source: "minted" });
+        }
+      }
+      if (!env.some((entry) => entry.key === "NEON_API_KEY")) {
+        if (process.env.NEON_API_KEY) {
+          env.push({ key: "NEON_API_KEY", source: "environment", value: process.env.NEON_API_KEY });
+        } else if (neonProbe.ok) {
+          manual.push(
+            input.mint
+              ? `neon api-keys create --name "${input.name}"${process.env.NEON_ORG_ID ? " --org-id $NEON_ORG_ID" : ""} — then set NEON_API_KEY`
+              : "neon is signed in — re-run with --mint to mint an API key (only needed for variables.data: neon)",
+          );
+        }
+      }
+      if (process.env.NEON_ORG_ID) {
+        env.push({ key: "NEON_ORG_ID", source: "environment", value: process.env.NEON_ORG_ID });
+      }
+
+      const cloudflareReady = Boolean(
+        process.env.CLOUDFLARE_API_TOKEN ||
+          (process.env.CLOUDFLARE_API_KEY && process.env.CLOUDFLARE_EMAIL),
+      );
+      checks.push({
+        provider: "cloudflare",
+        ok: cloudflareReady,
+        detail: process.env.CLOUDFLARE_API_TOKEN
+          ? "CLOUDFLARE_API_TOKEN set"
+          : cloudflareReady
+            ? "Global API Key + email set — alchemy can mint scoped tokens"
+            : "unset — only needed for stage domains under the own zone",
+      });
+      if (process.env.CLOUDFLARE_API_TOKEN) {
+        env.push({
+          key: "CLOUDFLARE_API_TOKEN",
+          source: "environment",
+          value: process.env.CLOUDFLARE_API_TOKEN,
+        });
+      } else {
+        manual.push(
+          `npx alchemy@latest provider cloudflare token --name "${input.name}" — then set CLOUDFLARE_API_TOKEN`,
+        );
+      }
+
+      return { status: "assembled" as const, checks, env, manual };
     }),
   };
 }

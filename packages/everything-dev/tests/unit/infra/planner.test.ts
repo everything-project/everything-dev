@@ -306,6 +306,42 @@ describe("planInfra", () => {
     expect(plan.claims[0]?.ports["plugin:auth"]).toBeUndefined();
   });
 
+  it("re-derives every local slot's manifest entry from the port it lands on", async () => {
+    const bosConfig = stubRuntimeConfig({
+      plugins: {
+        template: {
+          name: "template",
+          url: "",
+          entry: "",
+          source: "local",
+          localPath: "/tmp/template",
+        },
+      },
+    } as Partial<RuntimeConfig>);
+
+    const plan = await Effect.runPromise(
+      planInfra({
+        configDir: tempDir,
+        bosConfig,
+        cli: {
+          port: 25400,
+          apiPort: 25401,
+          authPort: 25402,
+          uiPort: 25403,
+          pluginPortStart: 25410,
+        },
+      }).pipe(Effect.provide(Layer.mergeAll(PortAllocatorLive))),
+    );
+
+    expect(plan.runtimeConfig.host.entry).toBe("http://localhost:25400/mf-manifest.json");
+    expect(plan.runtimeConfig.api?.entry).toBe("http://localhost:25401/mf-manifest.json");
+    expect(plan.runtimeConfig.auth?.entry).toBe("http://localhost:25402/mf-manifest.json");
+    expect(plan.runtimeConfig.ui?.entry).toBe("http://localhost:25403/mf-manifest.json");
+    expect(plan.runtimeConfig.plugins?.template?.entry).toBe(
+      "http://localhost:25410/mf-manifest.json",
+    );
+  });
+
   it("stamps ssrBuildRequested on every local ui slot from the session's compose-plane answer (#1345)", async () => {
     const planWith = (ssr: boolean | undefined, base: number) => {
       process.env.BO_PID_REGISTRY_PATH = join(tempDir, `pids-${base}.json`);

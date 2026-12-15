@@ -146,7 +146,7 @@ export default App({
     deployments: Plugin("deployments").path("plugins/deployments", {
       name: "@everything-dev/deployments-plugin",
       variables: {
-        substrate: "docker",
+        substrate: "fly",
       },
       ui: { name: "deployments-ui", path: "plugins/deployments/ui" },
     }),

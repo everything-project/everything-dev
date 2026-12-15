@@ -49,7 +49,7 @@ bos dev                 # Start development (host mode auto-detected)
 ## Production
 
 ```bash
-bos start --no-interactive   # All remotes, production URLs
+bos start                   # All remotes, production URLs
 ```
 
 To publish without the deploy legs, use `bos publish`.
@@ -100,7 +100,7 @@ Set `BOS_ACCOUNT` and `BOS_GATEWAY` to fetch the published config from FastKV in
 ```bash
 # BOS_ACCOUNT: the NEAR account that owns the published config on-chain
 # BOS_GATEWAY: the core domain this app is served on
-BOS_ACCOUNT=dev.everything.near BOS_GATEWAY=everything.dev bos start --no-interactive
+BOS_ACCOUNT=dev.everything.near BOS_GATEWAY=everything.dev bos start
 ```
 
 Example tenant behavior:

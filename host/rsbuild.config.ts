@@ -63,6 +63,14 @@ const plugins = [
     : []),
 ];
 
+let frameworkVersion: string | undefined;
+try {
+  frameworkVersion = (require("everything-dev/package.json") as { version?: string }).version;
+} catch {
+  frameworkVersion = undefined;
+}
+process.env.MF_BUILD_VERSION ??= frameworkVersion;
+
 export default defineConfig({
   plugins,
   source: {
