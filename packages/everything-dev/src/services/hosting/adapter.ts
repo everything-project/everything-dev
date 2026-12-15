@@ -51,13 +51,6 @@ export interface HealthBodyVerdict {
   readonly note: string | undefined;
 }
 
-/**
- * The health gate reads the body: the host deliberately serves 200 with
- * `status: "degraded"` unless composition fully failed (only a failed
- * composition yields 503), so a 2xx status code alone cannot mean healthy.
- * A body that is not JSON or carries no `status` counts as not ready — the
- * poll loop retries until the deadline either way.
- */
 export const healthFromBody = (status: number, body: string): HealthBodyVerdict => {
   if (status < 200 || status >= 300) {
     return { ready: false, note: `status ${status}` };

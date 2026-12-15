@@ -18,13 +18,6 @@ const describeError = (error: unknown): string => {
   return error instanceof Error ? error.message : String(error);
 };
 
-/**
- * A failed stage operation names its kind (the same discriminator family the
- * publish twin carries) and, where the failure leaves resources behind, the
- * next action — a failed deploy silently leaks the Fly app / shared IPv4 /
- * cert the attempt already created, and the reclaim path is
- * `bos stage destroy`.
- */
 export const stageFailureOf = (
   error: unknown,
 ): { error: string; kind?: StageFailureKind; hint?: string } => {
@@ -58,11 +51,6 @@ export const stageFailureOf = (
   }
 };
 
-/**
- * The destroy consent gate: `--yes` proceeds, a TTY confirms interactively,
- * and a non-TTY run (agents, CI) refuses — destroying machines + DNS with
- * zero friction is not a default, it is an opt-in.
- */
 export const destroyConfirmationAction = (
   yes: boolean,
   isTTY: boolean,

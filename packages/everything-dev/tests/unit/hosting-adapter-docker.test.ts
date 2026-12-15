@@ -52,8 +52,6 @@ function execInContainer(name: string, script: string): boolean {
   }
 }
 
-/** Write a fixture body into the running nginx container — retried until the
- * container exists (the health gate starts polling the moment it boots). */
 async function writeFixtureFile(name: string, body: string, file: string): Promise<void> {
   for (let attempt = 0; attempt < 40; attempt += 1) {
     if (execInContainer(name, `printf '%s' '${body}' > /usr/share/nginx/html/${file}`)) {
@@ -97,9 +95,6 @@ describe.skipIf(!haveDocker)("DockerHostingAdapter", () => {
   });
 
   it("deploys a scratch runtime, forwards identity env verbatim, and serves traffic on the returned URL", async () => {
-    // The gate reads the body: nginx serves nothing at /health.json until the
-    // fixture writes it into the running container — the deploy goes ready
-    // only when the probe flips from 404 to a `{"status":"ready"}` body.
     const healthTimer = setTimeout(() => {
       void writeFixtureFile(CONTAINER, '{"status":"ready"}', "health.json");
     }, 1_000);
