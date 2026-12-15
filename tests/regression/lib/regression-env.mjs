@@ -205,7 +205,6 @@ export function regressionStackOptions(config, mode, env = process.env) {
           ...tsFromSource,
           "packages/everything-dev/src/cli.ts",
           "dev",
-          "--no-interactive",
           "--host",
           "local",
           "--ui",
@@ -231,7 +230,6 @@ export function regressionStackOptions(config, mode, env = process.env) {
           ...tsFromSource,
           "packages/everything-dev/src/cli.ts",
           "dev",
-          "--no-interactive",
           // `dev:ssr` passes `--ssr` — a compat no-op; the computed intent
           // (ui-local → SSR) is what serves. `dev:csr` is the explicit
           // `--no-ssr` opt-out (web-only build, CSR shell) — load-bearing now.

@@ -163,9 +163,6 @@ func devInvocation(t *testing.T, basePort int, registryPath string, interactive 
 		filepath.Join(repoRoot, "packages", "everything-dev", "src", "cli.ts"),
 		"dev",
 	}
-	if !interactive {
-		args = append(args, "--no-interactive")
-	}
 	args = append(args,
 		"--port", strconv.Itoa(basePort),
 		"--api-port", strconv.Itoa(basePort+1),
@@ -202,8 +199,9 @@ func firstOrEmpty(values []string) string {
 
 // buildDevCommand assembles a real `bos dev` CLI invocation from source
 // (node --import tsx cli.ts — the parent's own dev-script form) on an explicit
-// port block, with the test env layered on top. interactive=false passes
-// --no-interactive (signal-driven teardown tests); interactive=true leaves
+// port block, with the test env layered on top. interactive=false spawns
+// without a pty, so the dev session computes non-interactive mode itself
+// (signal-driven teardown tests); interactive=true leaves
 // the TUI to mount under the caller's pty. configDir is the CLI's cwd
 // (empty → repo root; the death-contract fixture dir for confined stacks).
 //

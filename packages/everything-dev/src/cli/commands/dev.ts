@@ -1,4 +1,3 @@
-import type * as p from "@clack/prompts";
 import type { DevOptions, DevResult, StartOptions, StartResult } from "../../contract";
 import { bootRuntime } from "../../services/boot/boot";
 import type { BootMode } from "../../services/boot/types";
@@ -8,23 +7,6 @@ import { phaseSpinner } from "../../utils/timing";
 import { exitCodeFor } from "../exit-codes";
 import { clearSpinnerStopLine, printStartSummary, printTimingSummary } from "../render/dev";
 import type { CommandContext } from "./context";
-
-const _runWithProgress = async <T>(
-  spinner: ReturnType<typeof p.spinner>,
-  phaseLabels: Record<string, string>,
-  call: () => Promise<T>,
-): Promise<T> => {
-  const onProgress = (event: ProgressEvent) => {
-    const label = phaseLabels[event.phase] ?? event.phase;
-    if (event.status === "running") spinner.message(label);
-  };
-  pluginEvents.on("progress", onProgress);
-  try {
-    return await call();
-  } finally {
-    pluginEvents.off("progress", onProgress);
-  }
-};
 
 const mountSession = async (
   mode: BootMode,

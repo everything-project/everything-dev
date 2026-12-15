@@ -142,7 +142,6 @@ export default defineConfig({
     "src/services/verify/index.ts",
     "src/plugin.ts",
     "src/cli.ts",
-    "src/cli/init.ts",
     "src/ui/types.ts",
     "src/ui/runtime.ts",
     "src/ui/head.ts",

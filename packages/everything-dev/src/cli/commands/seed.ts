@@ -1,6 +1,6 @@
-import * as p from "@clack/prompts";
 import type { SeedResult } from "../../contract";
 import { colors, icons } from "../../utils/theme";
+import { promptConfirm } from "../prompts";
 import type { CommandContext, ResultRenderer } from "./context";
 
 /**
@@ -19,12 +19,17 @@ export const seedPreCall = async (ctx: CommandContext): Promise<void> => {
     );
     process.exit(1);
   }
+  if (!ctx.promptEnvironment) {
+    console.error("bos seed --env production requires a terminal to confirm — pass --yes instead");
+    process.exit(1);
+  }
   console.log();
-  const confirmed = await p.confirm({
-    message: "Seed the production databases? This writes data outside the deploy train.",
-    initialValue: false,
-  });
-  if (p.isCancel(confirmed) || confirmed !== true) {
+  const confirmed = await promptConfirm(
+    ctx.promptEnvironment,
+    "Seed the production databases? This writes data outside the deploy train.",
+    false,
+  );
+  if (!confirmed) {
     console.log(colors.dim("Aborted — nothing was written."));
     process.exit(1);
   }

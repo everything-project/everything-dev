@@ -11,9 +11,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadPortState, savePortState } from "../../src/cli/infra";
 import { makeProjectEnv } from "../../src/env/project-env";
 import { InfraMaterializer, InfraMaterializerLive } from "../../src/infra/materializer";
+import { loadPortState, savePortState } from "../../src/services/infra";
 import type { RuntimeConfig } from "../../src/types";
 
 const projectEnv = makeProjectEnv();

@@ -27,17 +27,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml } from "yaml";
-import {
-  buildInitPatterns,
-  copyFilteredFiles,
-  personalizeConfig,
-  writeInitSnapshot,
-} from "../../src/cli/init";
 import * as platformManifestModule from "../../src/services/platform/manifest";
 import * as initSourceModule from "../../src/services/resolution/init-source";
 import { loadInProcessDescriptor } from "../../src/services/resolution/load";
 import * as sessionModule from "../../src/services/resolution/session";
 import * as scaffoldInitModule from "../../src/services/scaffold/init";
+import {
+  buildInitPatterns,
+  copyFilteredFiles,
+  personalizeConfig,
+  writeInitSnapshot,
+} from "../../src/services/scaffold/init";
 import { readSnapshot } from "../../src/services/scaffold/snapshot";
 import { syncTemplate } from "../../src/services/scaffold/sync";
 import { loadParentConfigFixture, writeChildAppDescriptorFixture } from "../helpers/parent-config";

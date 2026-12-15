@@ -2,11 +2,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { convertChildConfigToAppForm } from "../../src/cli/init";
 import { loadAppDescriptorConfig, resetConfigPathCache } from "../../src/config";
 import { App } from "../../src/descriptor/constructors";
 import { configInputToDescriptor, toConfigInput } from "../../src/descriptor/resolve";
 import { openResolution } from "../../src/services/resolution/session";
+import { convertChildConfigToAppForm } from "../../src/services/scaffold/init";
 
 const fixtures = join(import.meta.dirname, "..", "fixtures", "bos-app-loader");
 

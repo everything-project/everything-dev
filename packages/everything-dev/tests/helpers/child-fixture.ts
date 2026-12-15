@@ -419,7 +419,6 @@ export const bootChild = (
     killStaleBootPorts(ports);
     const devArgs = [
       "dev",
-      "--no-interactive",
       "--port",
       String(ports.host),
       "--api-port",

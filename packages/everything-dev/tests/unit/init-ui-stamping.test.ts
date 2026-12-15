@@ -6,7 +6,7 @@ import {
   convertChildConfigToAppForm,
   personalizeConfig,
   scaffoldMinimalProject,
-} from "../../src/cli/init";
+} from "../../src/services/scaffold/init";
 
 const tempDirs: string[] = [];
 

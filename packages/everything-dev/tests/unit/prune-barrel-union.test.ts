@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { pruneUnusedUiFiles } from "../../src/cli/prune";
+import { pruneUnusedUiFiles } from "../../src/services/scaffold/prune";
 
 /**
  * The barrel's wanted names must accumulate across every importer. Routes are

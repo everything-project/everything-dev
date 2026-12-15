@@ -8,7 +8,7 @@ import {
   removeStrayLockfiles,
   scaffoldMinimalProject,
   writeChildWorkspaceYaml,
-} from "../../src/cli/init";
+} from "../../src/services/scaffold/init";
 
 vi.mock("../../src/utils/http-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/utils/http-client")>();

@@ -21,7 +21,7 @@ export const DevOptionsSchema = Schema.Struct({
   remotePlugins: Schema.optional(
     described(
       Schema.Array(Schema.String),
-      "Comma-separated plugin IDs to force remote (e.g. --remote-plugins auth,registry)",
+      "Repeatable: pass --remote-plugins <id> per plugin to force remote",
     ),
   ),
 
@@ -37,7 +37,6 @@ export const DevOptionsSchema = Schema.Struct({
   uiPort: Schema.optional(Schema.Finite),
   authPort: Schema.optional(Schema.Finite),
   pluginPortStart: Schema.optional(Schema.Finite),
-  interactive: Schema.optional(Schema.Boolean),
   verbose: defaulted(
     described(
       Schema.Boolean,
@@ -63,7 +62,6 @@ export const DevResultSchema = Schema.Struct({
 
 export const StartOptionsSchema = Schema.Struct({
   port: Schema.optional(Schema.Finite),
-  interactive: Schema.optional(Schema.Boolean),
   verbose: defaulted(
     described(
       Schema.Boolean,
@@ -890,19 +888,19 @@ export const InitOptionsSchema = Schema.Struct({
   plugins: Schema.optional(
     described(
       Schema.Array(Schema.String),
-      "Comma-separated plugin keys to include (requires --overrides=plugins)",
+      "Repeatable: pass --plugins <key> per plugin (requires --overrides plugins)",
     ),
   ),
   compose: Schema.optional(
     described(
       Schema.Array(Schema.String),
-      "Comma-separated plugin keys the child composes, written as the declared plugins map (ADR 0057); omit to use the level default (simple: none, advanced: the starter set)",
+      "Repeatable: pass --compose <key> per plugin the child composes, written as the declared plugins map (ADR 0057); omit to use the level default (simple: none, advanced: the starter set)",
     ),
   ),
   overrides: Schema.optional(
     described(
       Schema.Array(OverrideSectionSchema),
-      "Comma-separated sections to customize locally: ui,api,host,plugins",
+      "Repeatable: pass --overrides <section> per section (ui, api, host, plugins)",
     ),
   ),
   level: Schema.optional(
@@ -1292,7 +1290,7 @@ export const TypesGenOptionsSchema = Schema.Struct({
   remotePlugins: Schema.optional(
     described(
       Schema.Array(Schema.String),
-      "Comma-separated plugin IDs to fetch contract types remotely (e.g. --remote-plugins auth,registry)",
+      "Repeatable: pass --remote-plugins <id> per plugin to fetch contract types remotely",
     ),
   ),
 });

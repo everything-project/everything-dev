@@ -41,8 +41,8 @@ type InteractiveStack struct {
 	ready   chan struct{}
 }
 
-// StartInteractiveStack boots the same stack as StartStack but without
-// --no-interactive and under a pty, so the TUI is live. Pty output is teed
+// StartInteractiveStack boots the same stack as StartStack but under a
+// pty, so the TUI is live. Pty output is teed
 // into the framework-<port>.log the other tests read their tails from.
 // An optional configDir confines the stack to the death-contract fixture
 // (empty → repo root).

@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { pruneUnusedUiFiles } from "../../src/cli/prune";
+import { pruneUnusedUiFiles } from "../../src/services/scaffold/prune";
 
 describe("pruneUnusedUiFiles", () => {
   const tempDirs: string[] = [];
