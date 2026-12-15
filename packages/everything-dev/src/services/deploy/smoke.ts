@@ -265,13 +265,28 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
     const bootChecks = Promise.all([
       pollUntil("health", () =>
         fetchStatusOk(`${baseUrl}/health`).then(async (r) => {
-          const health = (await r.json()) as { snapshot?: { booted?: boolean } };
+          const health = (await r.json()) as {
+            status?: string;
+            snapshot?: { booted?: boolean };
+            error?: string;
+            failures?: string[];
+            warning?: string;
+          };
           if (health.snapshot?.booted) {
             throw new Error(
               "/health reports snapshot provenance on a registry-sourced boot — the degraded rung triggered on a healthy publish",
             );
           }
-          return `status ${r.status}`;
+          if (typeof health.status === "string" && health.status !== "ready") {
+            const detail =
+              [health.error, health.failures?.join("; "), health.warning]
+                .filter((entry) => typeof entry === "string" && entry.length > 0)
+                .join("; ") || "no failure detail served";
+            throw new Error(
+              `/health reports ${health.status} (HTTP ${r.status}) — the gate reads the body, not the status code: ${detail}`,
+            );
+          }
+          return `status ${r.status}${health.status ? ` (${health.status})` : ""}`;
         }),
       ),
       pollUntil("ssr page", async () => {
