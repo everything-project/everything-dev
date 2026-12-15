@@ -488,7 +488,7 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
     runtime.plugins = {
       ...runtime.plugins,
       votes: {
-        ...(runtime.plugins?.votes ?? {}),
+        ...runtime.plugins?.votes,
         requires: ["api", "ghost"],
       },
     } as typeof runtime.plugins;

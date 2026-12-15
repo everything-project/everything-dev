@@ -94,7 +94,7 @@ function useGeneration(base: string) {
 
 const loadExpose = async <T>(expose: string, unwrapDefault: boolean): Promise<T> => {
   if (!mf) throw new Error("federation instance not initialized");
-  await mf.initializeSharing("default");
+  void mf.initializeSharing("default");
   const mod = await (
     mf as never as { loadRemote: (id: string, o: object) => Promise<unknown> }
   ).loadRemote(`ui/${expose.replace(/^\.\//, "")}`, { from: "build" });

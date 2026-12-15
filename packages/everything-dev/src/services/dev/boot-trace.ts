@@ -9,7 +9,7 @@ export function bootConformTrace(): BootConformTrace {
   const path = getProcessEnv("BOS_CONFORM_BOOT_TRACE") ?? "";
   if (!path) return { emit() {} };
   return {
-    emit(action, params = [], state = undefined) {
+    emit(action, params = [], state) {
       const hasParams = params.length > 0;
       appendFileSync(
         path,

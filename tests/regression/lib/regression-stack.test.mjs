@@ -11,24 +11,24 @@ const baseInputs = {
   environment: JSON.stringify({ basePort: 4100, dbUrls: { one: "postgres://5434" } }),
 };
 
-describe("computeStamp", () => {
-  it("is deterministic for identical inputs", () => {
+void describe("computeStamp", () => {
+  void it("is deterministic for identical inputs", () => {
     const first = computeStamp(baseInputs);
     const second = computeStamp(baseInputs);
     assert.equal(first, second);
   });
 
-  it("emits 40 lowercase hex chars (sha1)", () => {
+  void it("emits 40 lowercase hex chars (sha1)", () => {
     const stamp = computeStamp(baseInputs);
     assert.match(stamp, /^[0-9a-f]{40}$/);
   });
 
-  it("changes when the uncommitted diff changes", () => {
+  void it("changes when the uncommitted diff changes", () => {
     const withDiff = computeStamp({ ...baseInputs, diff: "--Y--\n+z" });
     assert.notEqual(withDiff, computeStamp(baseInputs));
   });
 
-  it("changes when any identity input changes", () => {
+  void it("changes when any identity input changes", () => {
     for (const key of ["headSha", "dockerfile", "compose", "lockfile", "environment"]) {
       const shifted = computeStamp({
         ...baseInputs,
@@ -39,11 +39,11 @@ describe("computeStamp", () => {
   });
 });
 
-describe("reapPlan", () => {
+void describe("reapPlan", () => {
   const stamp = computeStamp(baseInputs);
   const current = stackName("ssr", stamp);
 
-  it("keeps a healthy current-stamp stack and reaps everything else", () => {
+  void it("keeps a healthy current-stamp stack and reaps everything else", () => {
     const plan = reapPlan("ssr", stamp, [
       { name: current, healthy: true },
       { name: "bos-regression-ssr-aaaaaaaa", healthy: true },
@@ -56,7 +56,7 @@ describe("reapPlan", () => {
     );
   });
 
-  it("reaps an unhealthy current-stamp container (rebuild wins)", () => {
+  void it("reaps an unhealthy current-stamp container (rebuild wins)", () => {
     const plan = reapPlan("ssr", stamp, [{ name: current, healthy: false }]);
     assert.deepEqual(plan.keep, []);
     assert.deepEqual(
@@ -65,7 +65,7 @@ describe("reapPlan", () => {
     );
   });
 
-  it("reaps every container when none matches the current stamp (fail loud, rebuild)", () => {
+  void it("reaps every container when none matches the current stamp (fail loud, rebuild)", () => {
     const plan = reapPlan("ssr", stamp, [
       { name: "bos-regression-ssr-aaaaaaaa", healthy: true },
       { name: "bos-regression-ssr-bbbbbbbb", healthy: true },
@@ -74,13 +74,13 @@ describe("reapPlan", () => {
     assert.equal(plan.reap.length, 2);
   });
 
-  it("plans nothing for an empty fleet", () => {
+  void it("plans nothing for an empty fleet", () => {
     const plan = reapPlan("ssr", stamp, []);
     assert.deepEqual(plan.keep, []);
     assert.deepEqual(plan.reap, []);
   });
 
-  it("never plans a keep for another variant's container", () => {
+  void it("never plans a keep for another variant's container", () => {
     const csrName = "bos-regression-csr-99999999";
     const plan = reapPlan("ssr", stamp, [{ name: csrName, healthy: true }]);
     assert.deepEqual(plan.reap, [{ name: csrName, healthy: true }]);

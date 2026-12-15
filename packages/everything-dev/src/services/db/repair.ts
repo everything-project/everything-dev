@@ -50,7 +50,7 @@ async function defaultOpenDatabase(
   journalLockKey: string,
 ): Promise<{ db: MigrationDatabase; close: () => Promise<void> }> {
   const driver = await createDatabaseDriver(url, {}, namespace, journalLockKey);
-  return { db: driver.db as unknown as MigrationDatabase, close: driver.close };
+  return { db: driver.db as unknown as MigrationDatabase, close: () => driver.close() };
 }
 
 /**

@@ -144,7 +144,7 @@ const okOutcome = (key: string) => ({
   detail: { base: `https://cdn.example.test/bundles/${key}`, manifestFile: undefined, notes: [] },
 });
 
-const outcomes = new Map<string, () => unknown>();
+const outcomes = new Map<string, () => Promise<unknown>>();
 let seenRegistryUrl: string | undefined;
 
 let configDir: string;

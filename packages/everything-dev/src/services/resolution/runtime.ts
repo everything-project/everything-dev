@@ -418,7 +418,7 @@ async function deriveVersionManifestFields(
     if (slotConfig?.production !== undefined) return slotConfig;
     const pin = published?.pins[key];
     if (!pin) return slotConfig;
-    return { ...(slotConfig ?? {}), production: pin.url, digest: pin.digest };
+    return { ...slotConfig, production: pin.url, digest: pin.digest };
   };
 
   const derive = async (

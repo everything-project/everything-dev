@@ -219,8 +219,8 @@ export const flyStageTeardownLayer = (
 ): Layer.Layer<StageTeardown> =>
   Layer.effect(
     StageTeardown,
-    Effect.gen(function* () {
-      return StageTeardown.of({
+    Effect.succeed(
+      StageTeardown.of({
         destroy: (stage) =>
           Destroy.destroy({
             stack: stageStack(stage, { stage, image: "", identityEnv: {} }, options),
@@ -238,8 +238,8 @@ export const flyStageTeardownLayer = (
                 }),
             ),
           ),
-      });
-    }),
+      }),
+    ),
   );
 
 export const flyHostingAdapterLayer = (options: FlyHostingOptions = {}) => {

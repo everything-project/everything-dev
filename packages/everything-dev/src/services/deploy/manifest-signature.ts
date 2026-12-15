@@ -47,7 +47,7 @@ export function verifyManifestSignature(
   if (signature.algorithm !== "ed25519") {
     throw new SignatureInvalid({
       url,
-      reason: `unsupported signature algorithm ${signature.algorithm}`,
+      reason: `unsupported signature algorithm ${String(signature.algorithm)}`,
     });
   }
   const expected = nearKeyString(expectedPublicKey);

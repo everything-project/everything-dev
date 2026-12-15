@@ -227,7 +227,7 @@ beforeAll(async () => {
     const { router, initialized } = (await runtime.usePlugin(id, {
       ...config,
       secrets: {
-        ...(config.secrets ?? {}),
+        ...config.secrets,
         API_DATABASE_URL: "pglite::memory:",
         BETTER_AUTH_SECRET: "matrix-test-secret-do-not-use-in-production",
       },

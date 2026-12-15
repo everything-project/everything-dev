@@ -62,11 +62,11 @@ export const callOnlyInterceptor =
     readonly origin: string;
     readonly key: string;
   }): StandardLinkInterceptor<Record<never, never>> =>
-  async ({ path, next }) => {
+  async (context) => {
     try {
-      return await next();
+      return await context.next();
     } catch (error) {
       if (passesThrough(error)) throw error;
-      throw toCallOnlyError(error, target, path.join("."));
+      throw toCallOnlyError(error, target, context.path.join("."));
     }
   };

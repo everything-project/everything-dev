@@ -38,7 +38,7 @@ export function recordCompositionEvent(
     subject,
     detail,
     at: new Date().toISOString(),
-    ...(extra ?? {}),
+    ...extra,
   };
   buffer.push(event);
   if (buffer.length > CAPACITY) buffer.splice(0, buffer.length - CAPACITY);
