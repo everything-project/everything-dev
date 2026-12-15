@@ -1,19 +1,45 @@
-import { Effect, Schedule } from "effect";
-import { fetchWithRetryEff } from "../../utils/http-client";
+import { Effect, Result, Schedule } from "effect";
+import {
+  type FetchError,
+  FetchHttpError,
+  FetchTimeoutError,
+  fetchWithRetryEff,
+} from "../../utils/http-client";
 
-const tryUrl = (url: string, method?: "GET" | "POST"): Effect.Effect<boolean> =>
-  fetchWithRetryEff(url, { timeout: "2 seconds", retries: 0, ...(method ? { method } : {}) }).pipe(
-    Effect.map((response) => response.ok),
-    Effect.orElseSucceed(() => false),
-  );
+export interface ReadinessProbe {
+  readonly ok: boolean;
+  readonly detail: string;
+}
 
-/** One readiness tick: try each probe URL in order; first 200 wins. */
-export const probeOk = (urls: readonly string[], method?: "GET" | "POST"): Effect.Effect<boolean> =>
+const describeFetchError = (error: FetchError): string => {
+  if (error instanceof FetchHttpError) return `HTTP ${error.status}`;
+  if (error instanceof FetchTimeoutError) return "timeout";
+  return error.cause instanceof Error ? error.cause.message : String(error.cause);
+};
+
+const probeOne = (url: string, method?: "GET" | "POST"): Effect.Effect<ReadinessProbe> =>
   Effect.gen(function* () {
+    const label = `${method ?? "GET"} ${url}`;
+    const result = yield* Effect.result(
+      fetchWithRetryEff(url, { timeout: "2 seconds", retries: 0, ...(method ? { method } : {}) }),
+    );
+    return Result.isSuccess(result)
+      ? { ok: result.success.ok, detail: `${label} → HTTP ${result.success.status}` }
+      : { ok: false, detail: `${label} → ${describeFetchError(result.failure)}` };
+  });
+
+/** One readiness tick: each probe URL in order, first 200 wins; a failing tick carries the last answer. */
+export const probe = (
+  urls: readonly string[],
+  method?: "GET" | "POST",
+): Effect.Effect<ReadinessProbe> =>
+  Effect.gen(function* () {
+    let last: ReadinessProbe = { ok: false, detail: "no probe URL" };
     for (const url of urls) {
-      if (yield* tryUrl(url, method)) return true;
+      last = yield* probeOne(url, method);
+      if (last.ok) return last;
     }
-    return false;
+    return last;
   });
 
 /** Local units get a fixed fast tick; remote probes get capped exponential

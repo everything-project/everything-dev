@@ -80,10 +80,11 @@ export const waitForRemoteEntryReady = async (
   const markerUrl = devGenerationUrlOf(url);
   const deadline = Date.now() + timeoutMs;
   let announced = false;
+  let lastObservation = "no response";
   const announce = (): void => {
     if (announced) return;
     announced = true;
-    console.log(`⏳ waiting for ${label} to compile (remote entry not ready)…`);
+    console.log(`⏳ waiting for ${label} to compile (remote entry not ready at ${url})…`);
   };
   let markerUnsupported = false;
   while (Date.now() < deadline) {
@@ -91,6 +92,10 @@ export const waitForRemoteEntryReady = async (
       const probe = await probeDevGeneration(markerUrl);
       if (probe.kind === "ready") return probe.generation.digest;
       if (probe.kind === "building" || probe.kind === "transient") {
+        lastObservation =
+          probe.kind === "building"
+            ? `dev generation building (${markerUrl})`
+            : "marker probe failed";
         announce();
         await sleep(POLL_INTERVAL_MS);
         continue;
@@ -99,10 +104,13 @@ export const waitForRemoteEntryReady = async (
     }
     const res = await fetch(url).catch(() => null);
     if (res?.ok) return null;
+    lastObservation = res ? `HTTP ${res.status}` : "connection refused";
     announce();
     await sleep(POLL_INTERVAL_MS);
   }
-  throw new Error(`${label} remote entry never became ready at ${url}`);
+  throw new Error(
+    `${label} remote entry never became ready at ${url} after ${Math.round(timeoutMs / 1000)}s (last attempt: ${lastObservation})`,
+  );
 };
 
 /**
