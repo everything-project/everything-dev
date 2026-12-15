@@ -6,7 +6,7 @@ import {
 } from "../registry/fastkv";
 import { getManifestKey, MANIFEST_TAG_REL_KEY } from "../registry/pointer";
 import { verifyBootPayload } from "../resolution/boot-check";
-import type { PublishBridge, PublishInput } from "./publish";
+import type { PublishBridge, PublishInput } from "./publish/pipeline";
 import { buildRollbackPayload, verifyRollbackSnapshot } from "./rollback";
 
 /**

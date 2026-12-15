@@ -6,7 +6,7 @@ import {
   type PublishInput,
   type PublishOutcome,
   PublishService,
-} from "../../src/services/deploy/publish";
+} from "../../src/services/deploy/publish/pipeline";
 import { type DeployRender, DeployRenderService } from "../../src/services/deploy/render";
 import type { StorageDeps } from "../../src/services/deploy/upload";
 

@@ -5,7 +5,7 @@ import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerPlugins } from "../../src/handlers/plugins";
 import type { BosBuilder } from "../../src/handlers/shared";
-import { PublishService } from "../../src/services/deploy/publish";
+import { PublishService } from "../../src/services/deploy/publish/pipeline";
 import { PluginAdminService } from "../../src/services/plugins-admin";
 import { ResolutionSession, ResolutionSessionService } from "../../src/services/resolution/session";
 import type { BosConfig, BosConfigInput, RuntimeConfig } from "../../src/types";

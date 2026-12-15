@@ -8,7 +8,11 @@ import type {
 } from "../contract";
 import { DeployService } from "../services/deploy/deploy";
 import type { PublishError, PublishOk } from "../services/deploy/errors";
-import { type PublishBridge, PublishService, toPublishBridge } from "../services/deploy/publish";
+import {
+  type PublishBridge,
+  PublishService,
+  toPublishBridge,
+} from "../services/deploy/publish/pipeline";
 import { summarizeRemoteDigests, verifyRollbackSnapshot } from "../services/deploy/rollback";
 import {
   fetchLiveConfig,

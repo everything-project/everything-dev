@@ -4,46 +4,49 @@ import process from "node:process";
 import { Cause, Context, Effect, Exit, Fiber, Layer, Option, Semaphore } from "effect";
 import { hasFolderFormUi } from "every-plugin/build/ui";
 import type { ManifestSignature } from "every-plugin/version-manifest";
-import { findConfigPath, isAppDescriptorPath, resolveUiRuntimeName } from "../../config";
-import type { WorkspaceDeployResult } from "../../contract";
-import { MISSING_MANIFEST } from "../../contract-strings";
-import { openResolution } from "../../services/resolution/session";
-import type { BosConfig, BosConfigInput, RuntimeConfig } from "../../types";
-import { domainOf } from "../../types";
-import { run } from "../../utils/run";
-import { padRight } from "../../utils/string";
-import { colors, icons } from "../../utils/theme";
-import { signManifestPayloadCustody } from "../auth/custody-signer";
-import { classifyTransactionOutcome, resolveSigningKey } from "../auth/near-signer";
-import { SignerService, type SignerServiceShape } from "../auth/signer";
-import { generateCodeArtifacts } from "../codegen/artifacts";
+import { findConfigPath, isAppDescriptorPath, resolveUiRuntimeName } from "../../../config";
+import type { WorkspaceDeployResult } from "../../../contract";
+import { MISSING_MANIFEST } from "../../../contract-strings";
+import { openResolution } from "../../../services/resolution/session";
+import type { BosConfig, BosConfigInput, RuntimeConfig } from "../../../types";
+import { domainOf } from "../../../types";
+import { run } from "../../../utils/run";
+import { padRight } from "../../../utils/string";
+import { colors, icons } from "../../../utils/theme";
+import { signManifestPayloadCustody } from "../../auth/custody-signer";
+import { classifyTransactionOutcome, resolveSigningKey } from "../../auth/near-signer";
+import { SignerService, type SignerServiceShape } from "../../auth/signer";
+import { generateCodeArtifacts } from "../../codegen/artifacts";
 import {
   digestOfLockfile,
   lockfileOf,
   serializeLockfile,
   writeLockfileSync,
-} from "../lockfile/schema";
-import type { Manifest } from "../platform/manifest";
-import { ManifestTagSchema } from "../platform/manifest-schema";
-import { type ConfirmEntry, confirmPublish, describeConfirmTimeout } from "../registry/confirm";
-import { DeployRecordSchema } from "../registry/deploy-record";
-import { pointerDigest, remoteDigests } from "../registry/digest";
-import { fetchBosConfigFromFastKv } from "../registry/fastkv";
-import { compositionRefOf, keyPathOf, parseCompositionRef } from "../registry/keys";
+} from "../../lockfile/schema";
+import type { Manifest } from "../../platform/manifest";
+import { ManifestTagSchema } from "../../platform/manifest-schema";
+import { type ConfirmEntry, confirmPublish, describeConfirmTimeout } from "../../registry/confirm";
+import { DeployRecordSchema } from "../../registry/deploy-record";
+import { pointerDigest, remoteDigests } from "../../registry/digest";
+import { fetchBosConfigFromFastKv } from "../../registry/fastkv";
+import { compositionRefOf, keyPathOf, parseCompositionRef } from "../../registry/keys";
 import {
   deployAuditKeyOf,
   getVersionKey,
   readManifestTag,
   readVersionRecord,
-} from "../registry/pointer";
-import { collectRegistryKeyEntries, type RegistryKeyEntriesInput } from "../registry/remote-keys";
-import { formatBootIssues, verifyPublishedBoot } from "../resolution/boot-check";
+} from "../../registry/pointer";
+import {
+  collectRegistryKeyEntries,
+  type RegistryKeyEntriesInput,
+} from "../../registry/remote-keys";
+import { formatBootIssues, verifyPublishedBoot } from "../../resolution/boot-check";
 import {
   mergeAuthoredOverPublished,
   stripLocalDevelopmentTargets,
   stripSeedConfig,
-} from "../resolution/merge";
-import { bootSnapshotOf, writeBootSnapshot } from "../snapshot/schema";
+} from "../../resolution/merge";
+import { bootSnapshotOf, writeBootSnapshot } from "../../snapshot/schema";
 import {
   BuildService,
   type BuildTargetsDeps,
@@ -51,59 +54,60 @@ import {
   type BuildTargetsResult,
   buildWorkspaceTargets,
   resolveWorkspaceTarget,
-} from "../workspace/build";
-import { classifyPublishedDiff, type PublishedDiff } from "./changed-slots";
+} from "../../workspace/build";
+import { classifyPublishedDiff, type PublishedDiff } from "../changed-slots";
 import {
   resolveReleaseManifestForDeploy,
   runCompositionGate,
   stampRemotesFromRelease,
-} from "./composition";
+} from "../composition";
 import {
   type ContentDeps,
   realContentDeps,
   runContentSources,
   wireContentSources,
-} from "./content";
-import { BundleStorage, PreflightService, RegistryStore, type RegistryStoreShape } from "./deps";
+} from "../content";
+import { BundleStorage, PreflightService, RegistryStore, type RegistryStoreShape } from "../deps";
 import {
   digestsFromPublishedConfig,
   type PreviousPin,
   pinsFromDeployState,
   upsertDeployStatePins,
-} from "./diff";
+} from "../diff";
 import {
   PublishError,
   type PublishFailureResult,
   type PublishOk,
   type PublishReason,
-} from "./errors";
-import { formatNearError } from "./format";
-import { readFrameworkVersion } from "./image";
-import { applyDeployResults, type DeployResultEntry } from "./integrity";
-import { assertSigningIdentityMatches, signManifestPayload } from "./manifest-signature";
-import { nearblocksUrl } from "./output";
-import { computeOwedWork } from "./owed";
-import { platformUrlDeployEntries, pluginUiUrlDeployEntries } from "./platform";
+} from "../errors";
+import { formatNearError } from "../format";
+import { readFrameworkVersion } from "../image";
+import { applyDeployResults, type DeployResultEntry } from "../integrity";
+import { assertSigningIdentityMatches, signManifestPayload } from "../manifest-signature";
+import { nearblocksUrl } from "../output";
+import { computeOwedWork } from "../owed";
+import { platformUrlDeployEntries, pluginUiUrlDeployEntries } from "../platform";
 import {
   compatWindowViolations,
   composePlatformManifestPublishEntry,
   type PlatformManifestPublishEntry,
   platformTruthViolations,
-} from "./platform-manifest";
+} from "../platform-manifest";
 import {
   type PreflightDeps,
   type PublishPreflightPlan,
   type PublishSigning,
   preflightPublish,
-} from "./preflight";
-import { type DeployRender, DeployRenderService } from "./render";
-import { formatPinFailures, verifyRollbackSnapshot } from "./rollback";
+} from "../preflight";
+import { type DeployRender, DeployRenderService } from "../render";
+import { formatPinFailures, verifyRollbackSnapshot } from "../rollback";
 import {
   type StorageDeps,
   sourceLegDirs,
   uploadWorkspaceBundle,
   type WorkspaceBundleUpload,
-} from "./upload";
+} from "../upload";
+import type { PublishContext, PublishDeps, PublishInput } from "./context";
 
 /** Best-effort repo HEAD for the version manifest (`gitSha`): non-git
  * contexts (child bundles built outside a repo) omit the field silently —
@@ -147,56 +151,6 @@ export interface UploadUnitDetail {
   notes: string[];
 }
 
-interface PublishDeps {
-  storage: StorageDeps;
-  registry: RegistryStoreShape;
-  signer: SignerServiceShape;
-  /** the preflight's outbound probe seam (issue #783) — real in production,
-   * faked in tests so publish suites stay hermetic */
-  preflight: PreflightDeps;
-  /** The registry-keys write seam (#1495): entries merged into the atomic write. */
-  registryKeys: (input: RegistryKeyEntriesInput) => Promise<Record<string, string | null>>;
-  content?: ContentDeps;
-  /** presentation seam (#431) — sections render; the publish pipeline never prints */
-  render?: DeployRender;
-  buildService: {
-    buildTargets: (
-      input: BuildTargetsInput,
-      deps?: BuildTargetsDeps,
-    ) => Promise<BuildTargetsResult>;
-  };
-}
-
-export interface PublishInput {
-  bosConfig: BosConfig;
-  runtimeConfig: RuntimeConfig | null;
-  configDir: string;
-  env: "production" | "staging";
-  build: boolean;
-  dryRun: boolean;
-  verbose: boolean;
-  packages: string;
-  network?: "mainnet" | "testnet";
-  privateKey?: string;
-  registry?: string;
-  /** Skip the diff upload and re-upload every dist file (escape hatch). */
-  fullUpload?: boolean;
-  /** Force every prerequisite rebuild even when the content-hash oracle judges
-   * them fresh (the pre-#430 behavior; escape hatch for the oracle). */
-  forceBuild?: boolean;
-  /** Publish `bosConfig` verbatim — no authored/published merge, no ts-form
-   * config-only guard. Rollbacks use this: the payload is the previous
-   * snapshot, already assembled. */
-  exactPayload?: boolean;
-  /** The previous snapshot in authored shape — rides the write verbatim. */
-  exactPayloadConfig?: BosConfigInput;
-  /** Rollback-only pointer restore (#573): a smoke-failed release rolls the
-   * config AND the platform pointer back in the same atomic write; `value:
-   * null` is the FastKV tombstone — a first-release rollback deletes the
-   * failed release's activation (#1031). Ignored unless exactPayload. */
-  restorePlatformPointer?: { key: string; value: string | null };
-}
-
 /**
  * The publish pipeline core (ADR 0020, as amended): preflight
  * (storage/CDN creds + signing) fails fast before the build, then build →
@@ -208,39 +162,6 @@ export interface PublishInput {
  * Terminal failures throw `PublishError` (the typed channel, ticket
  * #422); callers behind the service map it to wire shapes mechanically.
  */
-export interface PublishContext {
-  readonly input: PublishInput;
-  readonly deps: PublishDeps;
-  readonly plan: PublishPreflightPlan;
-  readonly isStaging: boolean;
-  readonly account: string;
-  readonly gateway: string;
-  readonly network: "mainnet" | "testnet";
-  readonly registryUrl: string;
-  readonly registryNamespace: string;
-  readonly targets: readonly string[];
-  readonly signing: PublishSigning;
-  readonly registry?: string;
-  readonly configDir: string;
-  readonly render?: DeployRender;
-  /** The authored config — reassigned after the build's on-disk refresh. */
-  bosConfig: BosConfig;
-  readonly runtimeConfig: RuntimeConfig | null;
-  built?: string[];
-  skipped?: string[];
-  deployResults?: WorkspaceDeployResult[];
-  publishRawConfig: BosConfigInput;
-  publishPayload: BosConfigInput;
-  bootShape: import("../../services/resolution/boot-check").ResolvedBootShape | null;
-  readonly platformEntries: DeployResultEntry[];
-  publishConfig?: BosConfigInput;
-  isRelease?: boolean;
-  frameworkVersion?: string;
-  pointerDigest?: string;
-  remoteDigests?: Record<string, string>;
-  txHash?: string;
-  txUrl?: string;
-}
 
 async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promise<PublishOk> {
   const preflight = await preflightPublish(input, deps.preflight);
@@ -1412,6 +1333,8 @@ const defaultBuildService = {
 };
 
 export type PublishOutcome = PublishOk | PublishFailureResult;
+
+export type { PublishInput } from "./context";
 
 /**
  * The publish stage as a Context.Service (ticket #422, plan 112 L1):

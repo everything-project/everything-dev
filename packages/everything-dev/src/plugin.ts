@@ -43,7 +43,7 @@ import { SiteClient } from "./services/auth/site-client";
 import { DbOpsService } from "./services/db/ops";
 import { DeployService } from "./services/deploy/deploy";
 import { BundleStorage, PreflightService, RegistryStore } from "./services/deploy/deps";
-import { PublishService } from "./services/deploy/publish";
+import { PublishService } from "./services/deploy/publish/pipeline";
 import { DeployRenderService } from "./services/deploy/render";
 import { DevFlowService } from "./services/dev/flow";
 import { OpsService } from "./services/ops";

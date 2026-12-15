@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { SignerService } from "../../src/services/auth/signer";
 import { BundleStorage, PreflightService, RegistryStore } from "../../src/services/deploy/deps";
 import { PublishError } from "../../src/services/deploy/errors";
-import { PublishService } from "../../src/services/deploy/publish";
+import { PublishService } from "../../src/services/deploy/publish/pipeline";
 import type { BosConfig } from "../../src/types";
 
 const openResolutionMock = vi.hoisted(() => vi.fn());
