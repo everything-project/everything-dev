@@ -83,7 +83,7 @@ Execute in this order unless a plan's dependencies say otherwise.
 | [111](./111-one-verdict-one-wire.md) | One verdict, one wire — the serving-plane sensors reshaped ([ADR 0074](../adr/0074-one-verdict-one-wire.md)): verdict-as-a-service, the composition-events write half, the thin watchdog · #1481/#1482 | P1 | 109 P1 (#1480 landed, #1449 landed) | TODO |
 | [110](./110-building-blocks-split.md) | The building-blocks split — `every-remote`, `every-plugin`, `everything-dev`, one runtime ([ADR 0072](../adr/0072-building-blocks-three-packages.md)) | P2 | 109 (P2) | TODO |
 | [113](./113-schema-artifacts.md) | Schema artifacts — publish, compose and pin data types: closed documents in a `types/` family, `extends`-layered declarations, lockfile pins, build-time codegen (candidate b, chosen on #1440) | P2 | 110 (homes); #348 (L3) | TODO — #1440 chose candidate b and decided D1–D4 |
-| [112](./112-train-legs-as-effect-services.md) | The deploy train as two deep modules — `PublishService` + `DeployService` (issue #1469): the declarative leg pipelines, the `TrainReason` error sum, one poll engine + TestClock, the render split, the #1495 leg seam · #1469 | P1 | — | IN PROGRESS (L1 in review) |
+| [112](./112-train-legs-as-effect-services.md) | The deploy train as two deep modules — `PublishService` + `DeployService` (issue #1469): the declarative leg pipelines, the `TrainReason` error sum, one poll engine + TestClock, the render split, the #1495 leg seam · #1469 | P1 | — | IN PROGRESS — L1/L2/L3.1/L3.2/L4/L5/L6.1 + the vocabulary sweep merged (#1541–#1556, #1572/#1573); #1495 implemented against the landed seam (#1562/#1567); remaining: L6.2 (preflight/smoke/delegate-signer + the data-driven formatters), the terminal-tx resubmit |
 
 Dependency notes:
 
