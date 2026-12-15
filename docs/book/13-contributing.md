@@ -59,7 +59,8 @@ The rules are short because each one closes a class of drift:
   are fixed in code, not suppressed.
 
 The vendored Effect source under `repos/effect` is the source of truth for Effect
-idioms — read it, never import from it.
+idioms — read it, never import from it. The clone is opt-in reference material:
+fetch it with `pnpm run effect:repo` when you need upstream source.
 
 ## When to write a test
 

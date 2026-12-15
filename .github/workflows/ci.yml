@@ -123,15 +123,6 @@ jobs:
       - name: Setup workspace (pnpm + Node + store cache + frozen install)
         uses: ./.github/actions/setup-workspace
 
-      - name: Cache Effect monorepo clone
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5 (Node 24)
-        with:
-          path: repos/effect
-          # `pnpm run prepare` shallow-clones the pinned effect tag into
-          # repos/effect; the tag lives in the prepare script (package.json),
-          # so a package.json change (effect bump or not) just re-clones once.
-          key: effect-${{ runner.os }}-${{ hashFiles('package.json') }}
-
       - name: Patch Effect TypeScript-Go (tsgo) and Oxlint
         run: pnpm run prepare
 
@@ -372,15 +363,6 @@ jobs:
 
       - name: Setup workspace (pnpm + Node + store cache + frozen install)
         uses: ./.github/actions/setup-workspace
-
-      - name: Cache Effect monorepo clone
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5 (Node 24)
-        with:
-          path: repos/effect
-          # `pnpm run prepare` shallow-clones the pinned effect tag into
-          # repos/effect; the tag lives in the prepare script (package.json),
-          # so a package.json change (effect bump or not) just re-clones once.
-          key: effect-${{ runner.os }}-${{ hashFiles('package.json') }}
 
       - name: Patch Effect TypeScript-Go (tsgo) and Oxlint
         run: pnpm run prepare

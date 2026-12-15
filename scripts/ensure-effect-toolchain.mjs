@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Effect toolchain gate (vendored clone + patched tsc/oxlint). Default
-// invocation (prepare, bootstrap): check, then repair — clone and patch are
-// allowed. --verify (hooks): check only, fail loud with the bootstrap remedy;
-// the repair path is unreachable in this mode.
+// Effect toolchain gate (patched tsc/oxlint from npm artifacts). Default
+// invocation (prepare): check, then repair the patch; --verify (hooks) checks
+// only and fails loud with the bootstrap remedy. The vendored Effect clone is
+// reference material and opt-in: pass --with-effect-repo to fetch/align it.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -48,18 +48,15 @@ const patchMarkersPresent = () =>
   dirContainsFileEnding(join(root, "node_modules/@oxlint"), "binding-", ".node.original") &&
   dirContainsFileEnding(join(root, "node_modules/@oxlint-tsgolint"), "", "tsgolint.original");
 
-const problems = () => {
-  const found = [];
-  if (!existsSync(join(root, "node_modules/.bin/oxlint"))) {
-    found.push("dependencies are not installed (node_modules/.bin/oxlint missing)");
+const git = (args) => {
+  try {
+    return execFileSync("git", ["-C", effectRepo, ...args], {
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return null;
   }
-  if (!existsSync(join(effectRepo, ".git"))) {
-    found.push("repos/effect (the gitignored vendored Effect clone) is missing");
-  }
-  if (!patchMarkersPresent()) {
-    found.push("the effect-tsgo patch is absent from the installed oxlint/tsc binaries");
-  }
-  return found;
 };
 
 const cloneEffectRepo = (tag) => {
@@ -67,7 +64,7 @@ const cloneEffectRepo = (tag) => {
   rmSync(staging, { recursive: true, force: true });
   execFileSync(
     "git",
-    ["clone", "--depth", "1", "--branch", `effect@${tag}`, EFFECT_REPO_URL, staging],
+    ["clone", "--depth", "1", "--branch", tag, EFFECT_REPO_URL, staging],
     {
       cwd: root,
       stdio: "inherit",
@@ -79,6 +76,22 @@ const cloneEffectRepo = (tag) => {
     if (!existsSync(join(effectRepo, ".git"))) throw error;
     rmSync(staging, { recursive: true, force: true });
   }
+};
+
+const alignEffectRepo = (tag) => {
+  const tagCommit = git(["rev-parse", "--verify", `${tag}^{commit}`]);
+  if (tagCommit !== null && tagCommit === git(["rev-parse", "HEAD"])) return;
+  try {
+    execFileSync(
+      "git",
+      ["-C", effectRepo, "fetch", "--depth", "1", "origin", `refs/tags/${tag}:refs/tags/${tag}`],
+      { stdio: "inherit" },
+    );
+    execFileSync("git", ["-C", effectRepo, "checkout", "--detach", tag], { stdio: "inherit" });
+    return;
+  } catch {}
+  rmSync(effectRepo, { recursive: true, force: true });
+  cloneEffectRepo(tag);
 };
 
 const patchToolchain = () => {
@@ -121,15 +134,42 @@ const runPatchUnderLock = async () => {
   }
 };
 
-const VERIFY_REMEDY =
-  "the toolchain is unhealthy — hooks verify only and never repair: run `pnpm install && pnpm run prepare`";
-const PREPARE_REMEDY = `the repair ran but the checkout is still unhealthy — check network access to ${EFFECT_REPO_URL} and the catalog.effect pin in pnpm-workspace.yaml, then re-run \`pnpm run prepare\``;
-const LOCAL_REMEDY = "pnpm install && pnpm run prepare";
-
+const withEffectRepo = process.argv.includes("--with-effect-repo");
 const verifyOnly = process.argv.includes("--verify");
 
+const problems = () => {
+  const found = [];
+  if (!existsSync(join(root, "node_modules/.bin/oxlint"))) {
+    found.push("dependencies are not installed (node_modules/.bin/oxlint missing)");
+  }
+  if (!patchMarkersPresent()) {
+    found.push("the effect-tsgo patch is absent from the installed oxlint/tsc binaries");
+  }
+  if (withEffectRepo && !existsSync(join(effectRepo, ".git"))) {
+    found.push("repos/effect (the opt-in vendored Effect clone) is missing");
+  }
+  return found;
+};
+
+const VERIFY_REMEDY =
+  "the toolchain is unhealthy — hooks verify only and never repair: run `pnpm install && pnpm run prepare`";
+const PREPARE_REMEDY = `the repair ran but the checkout is still unhealthy — re-run \`pnpm run prepare\`; if the patch keeps failing check the catalog.effect pin in pnpm-workspace.yaml`;
+const LOCAL_REMEDY = "pnpm install && pnpm run prepare";
+
+const effectPin = readEffectPin();
+if (withEffectRepo && effectPin === null) {
+  fail(
+    ["pnpm-workspace.yaml has no top-level catalog.effect pin — the vendored clone tag is undeterminable"],
+    LOCAL_REMEDY,
+  );
+}
+const tag = `effect@${effectPin}`;
+
 const initial = problems();
-if (initial.length === 0) process.exit(0);
+if (initial.length === 0) {
+  if (withEffectRepo) alignEffectRepo(tag);
+  process.exit(0);
+}
 
 const installMissing = initial.some((problem) => problem.startsWith("dependencies"));
 if (installMissing) {
@@ -146,18 +186,8 @@ console.log(
 
 const needsClone = initial.some((problem) => problem.startsWith("repos/effect"));
 if (needsClone) {
-  const pin = readEffectPin();
-  if (pin === null) {
-    fail(
-      [
-        ...initial,
-        "pnpm-workspace.yaml has no top-level catalog.effect pin — the vendored clone tag is undeterminable",
-      ],
-      LOCAL_REMEDY,
-    );
-  }
   try {
-    cloneEffectRepo(pin);
+    cloneEffectRepo(tag);
   } catch {
     console.error(
       "ensure-effect-toolchain: git clone failed — re-checking health before giving up",
@@ -177,7 +207,8 @@ if (!patchMarkersPresent()) {
 
 const remaining = problems();
 if (remaining.length === 0) {
-  console.log("ensure-effect-toolchain: repaired — vendored Effect present, oxlint/tsc patched");
+  if (withEffectRepo) alignEffectRepo(tag);
+  console.log("ensure-effect-toolchain: repaired — oxlint/tsc patched");
   process.exit(0);
 }
 fail(remaining, PREPARE_REMEDY);

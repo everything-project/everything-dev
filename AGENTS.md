@@ -557,12 +557,13 @@ The repo standardizes on the Effect v4 dev toolchain:
   and `new-promise` have no `-in-effect` variants in the preset, so turning them off
   removes even in-Effect coverage for those. Rules that are **errors** must be fixed in
   code, not suppressed.
-- **Toolchain gate** — `scripts/ensure-effect-toolchain.mjs` no-ops when the vendored
-  clone and the patch markers are healthy. Two invocations, one stated permission:
-  the default (what `pnpm run prepare` runs) checks then repairs — clone and patch
-  allowed; `--verify` (what the pre-push typecheck and Effect lint hooks run) checks
-  only and fails loud with `pnpm install && pnpm run prepare` — the repair path is
-  unreachable in verify mode, so a hook can never fetch.
+- **Toolchain gate** — `scripts/ensure-effect-toolchain.mjs` no-ops when the dependencies
+  and the patch markers are healthy — the vendored Effect clone is **not** part of
+  checkout health. Two invocations, one stated permission: the default (what
+  `pnpm run prepare` runs) checks then repairs the patch; `--verify` (what the pre-push
+  typecheck and Effect lint hooks run) checks only and fails loud with
+  `pnpm install && pnpm run prepare` — the repair path is unreachable in verify mode,
+  so a hook can never fetch. Fresh worktrees push without the clone.
 - **CI** — because CI installs with `--ignore-scripts`, the `lint-and-typecheck` job
   runs `pnpm run prepare` explicitly before lint/typecheck.
 - **Lockstep** — `oxlint` and `oxlint-tsgolint` are version-locked to `@effect/tsgo`
@@ -581,13 +582,15 @@ The repo standardizes on the Effect v4 dev toolchain:
 ## Vendored Repositories
 
 This project vendors the Effect v4 monorepo (the tag matching the `effect` catalog pin)
-under `repos/effect` as a **gitignored local clone**, restored by `pnpm run prepare`
-(safe to re-run; skips the clone when it exists).
+under `repos/effect` as a **gitignored, opt-in local clone** — pure reference material,
+fetched on demand with `pnpm run effect:repo` (safe to re-run; aligns an existing clone
+to the pin, no-op when current). Setup and the pre-push hooks never fetch it: nothing
+in the lint or typecheck toolchain resolves from it.
 
 - Treat `repos/effect` as **read-only reference material**: never edit it, never import from it — application code imports from package dependencies.
-- Read `repos/effect/LLMS.md` before writing Effect code; for idiomatic v4 patterns treat `repos/effect/packages/effect/src` and its tests as the source of truth over documentation or web search.
-- The vendored clone is **read-only reference material** (`LLMS.md`, the Effect source of truth) — nothing in the lint or typecheck toolchain resolves from it: `oxlint-tsgolint` is an npm package, and the patched binaries ship as prebuilt artifacts inside `@effect/tsgo-<platform>-<arch>` (verified 2026-11-29: the `effect-tsgo patch --oxlint` patcher has zero references to the unpublished `@effect/oxc`). Deleting `repos/` without re-running `prepare` only loses the reference material; `pnpm run lint` still works.
-- Bumping the `effect` catalog pin means moving the clone: `git -C repos/effect fetch --tags && git -C repos/effect checkout effect@<new-tag>`, or delete `repos/` and re-run `prepare` (adjust the tag in the `prepare` script).
+- Read `repos/effect/LLMS.md` before writing Effect code; for idiomatic v4 patterns treat `repos/effect/packages/effect/src` and its tests as the source of truth over documentation or web search. If the clone is absent, `pnpm run effect:repo` fetches it first.
+- The vendored clone is **read-only reference material** (`LLMS.md`, the Effect source of truth) — nothing in the lint or typecheck toolchain resolves from it: `oxlint-tsgolint` is an npm package, and the patched binaries ship as prebuilt artifacts inside `@effect/tsgo-<platform>-<arch>` (verified 2026-11-29: the `effect-tsgo patch --oxlint` patcher has zero references to the unpublished `@effect/oxc`). Deleting `repos/` only loses the reference material; `pnpm run lint` still works.
+- Bumping the `effect` catalog pin means moving the clone: re-run `pnpm run effect:repo` (it fetches and checks out the new pinned tag).
 - Pattern references live in [Effect patterns](docs/agents/effect-patterns.md).
 
 ## TypeScript configuration (TS 7)
