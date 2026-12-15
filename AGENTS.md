@@ -559,11 +559,13 @@ The repo standardizes on the Effect v4 dev toolchain:
   code, not suppressed.
 - **Toolchain gate** — `scripts/ensure-effect-toolchain.mjs` no-ops when the dependencies
   and the patch markers are healthy — the vendored Effect clone is **not** part of
-  checkout health. Two invocations, one stated permission: the default (what
-  `pnpm run prepare` runs) checks then repairs the patch; `--verify` (what the pre-push
-  typecheck and Effect lint hooks run) checks only and fails loud with
-  `pnpm install && pnpm run prepare` — the repair path is unreachable in verify mode,
-  so a hook can never fetch. Fresh worktrees push without the clone.
+  checkout health. Three invocations, one stated permission each: the default (what
+  `pnpm run prepare` runs) checks then repairs — clone and patch allowed, because the
+  invocation states the intent; `--repair-local` (what the pre-push typecheck and Effect
+  lint hooks run) repairs the patch in place — the patch reads only the prebuilt
+  artifacts already in `node_modules`, so a hook stays network-free by construction and
+  can never fetch or install; `--verify` checks only and fails loud with
+  `pnpm install && pnpm run prepare`. Fresh worktrees push without the clone.
 - **CI** — because CI installs with `--ignore-scripts`, the `lint-and-typecheck` job
   runs `pnpm run prepare` explicitly before lint/typecheck.
 - **Lockstep** — `oxlint` and `oxlint-tsgolint` are version-locked to `@effect/tsgo`

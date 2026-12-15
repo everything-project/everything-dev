@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Effect toolchain gate (patched tsc/oxlint from npm artifacts). Default
-// invocation (prepare): check, then repair the patch; --verify (hooks) checks
-// only and fails loud with the bootstrap remedy. The vendored Effect clone is
-// reference material and opt-in: pass --with-effect-repo to fetch/align it.
+// Effect toolchain gate (patched tsc/oxlint from npm artifacts): default (prepare)
+// checks then repairs; --repair-local (hooks) repairs the patch in place, network-free
+// by construction (reads only the prebuilt artifacts already in node_modules);
+// --verify checks only and fails loud. The vendored Effect clone is opt-in: --with-effect-repo.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -154,6 +154,7 @@ const runPatchUnderLock = async () => {
 
 const withEffectRepo = process.argv.includes("--with-effect-repo");
 const verifyOnly = process.argv.includes("--verify");
+const repairLocal = process.argv.includes("--repair-local");
 
 const problems = () => {
   const found = [];
@@ -198,6 +199,24 @@ if (installMissing) {
 
 if (verifyOnly) {
   fail(initial, VERIFY_REMEDY);
+}
+
+if (repairLocal) {
+  if (!patchMarkersPresent()) {
+    try {
+      await runPatchUnderLock();
+    } catch {
+      console.error(
+        "ensure-effect-toolchain: effect-tsgo patch failed — re-checking health before giving up",
+      );
+    }
+  }
+  const remaining = problems();
+  if (remaining.length === 0) {
+    console.log("ensure-effect-toolchain: patched oxlint/tsc in place (no network)");
+    process.exit(0);
+  }
+  fail(remaining, PREPARE_REMEDY);
 }
 
 console.log(

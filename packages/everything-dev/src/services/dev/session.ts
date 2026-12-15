@@ -16,7 +16,12 @@ import { probePortBindable } from "../../infra/ports";
 import type { RuntimeConfig } from "../../types";
 import { formatDuration } from "../../utils/timing";
 import { SupervisorLive } from "../boot/adapters";
-import { localReadinessSchedule, probeOk, remoteReadinessSchedule } from "../boot/readiness";
+import {
+  localReadinessSchedule,
+  probe,
+  type ReadinessProbe,
+  remoteReadinessSchedule,
+} from "../boot/readiness";
 import { BootFailure } from "../boot/types";
 import {
   type ProcessCallbacks,
@@ -545,7 +550,7 @@ export const runDevSession = (
         },
         readiness: {
           urls: [`http://127.0.0.1:${port}${descriptor.readinessPath}`],
-          deadlineMs: readinessDeadlineMs ?? 90_000,
+          deadlineMs: readinessDeadlineMs ?? 150_000,
         },
       };
     };
@@ -627,12 +632,14 @@ export const runDevSession = (
           spec.payload._tag === "process" ? localReadinessSchedule : remoteReadinessSchedule;
         // deadline as a race, not a timeout: the poll is display-adjacent and
         // must never fail — false just means the deadline lapsed.
+        let lastProbe: ReadinessProbe = { ok: false, detail: "no probe yet" };
         const ready = yield* Effect.race(
           Effect.repeat(
             Effect.gen(function* () {
               if (readyUnits.has(spec.name) || exitedBeforeReady.has(spec.name)) return true;
-              const ok = yield* probeOk(spec.readiness.urls, spec.readiness.method);
-              if (ok) {
+              const observed = yield* probe(spec.readiness.urls, spec.readiness.method);
+              lastProbe = observed;
+              if (observed.ok) {
                 const now = yield* Clock.currentTimeMillis;
                 // First spawn only — replacements re-run this poller and
                 // their ready times are not boot timings. Push before the
@@ -660,7 +667,13 @@ export const runDevSession = (
         if (ready) return;
         if (!readyUnits.has(spec.name) && !exitedBeforeReady.has(spec.name)) {
           startFailures.push(spec.name);
-          callbacks.onLog(spec.name, `Readiness deadline exceeded: ${spec.name}`, true);
+          callbacks.onLog(
+            spec.name,
+            `Readiness deadline exceeded: ${spec.name} — gave up after ${Math.round(
+              spec.readiness.deadlineMs / 1000,
+            )}s; last probe: ${lastProbe.detail}`,
+            true,
+          );
           callbacks.onStatus(spec.name, "error", "readiness deadline");
         }
       });

@@ -41,7 +41,7 @@ Exactly one build of the runtime's bytes now exists anywhere: the deploy train's
 the CDN ([ADR 0020](../adr/0020-child-bundle-storage-r2.md),
 [ADR 0021](../adr/0021-universal-runtime-image.md)).
 
-The image's CMD is one line: `node …/everything-dev/dist/cli.mjs start --no-interactive
+The image's CMD is one line: `node …/everything-dev/dist/cli.mjs start
 --port ${PORT:-3000}` — `bos start`, no arguments, one process. The regression-fixture
 image is a different target with staged dists and a baked config; it exists for the
 browser suites, never for deployment.
