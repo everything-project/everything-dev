@@ -249,6 +249,7 @@ describe("the upload pool", () => {
 
     const result = await runPublish({ ...baseInput, configDir }, undefined, { render });
 
+    console.log("DEBUG", JSON.stringify(result));
     expect(result.status).toBe("published");
     const outcomeOrder = render.uploadOutcome.mock.calls.map(([arg]) => arg.key);
     expect(outcomeOrder).toEqual(["host", "ui", "api"]);
