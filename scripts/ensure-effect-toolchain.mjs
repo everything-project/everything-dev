@@ -59,6 +59,15 @@ const git = (args) => {
   }
 };
 
+const swapStagedClone = (staging) => {
+  try {
+    renameSync(staging, effectRepo);
+  } catch (error) {
+    if (!existsSync(join(effectRepo, ".git"))) throw error;
+    rmSync(staging, { recursive: true, force: true });
+  }
+};
+
 const cloneEffectRepo = (tag) => {
   const staging = join(root, `repos/effect.tmp-${process.pid}`);
   rmSync(staging, { recursive: true, force: true });
@@ -66,12 +75,7 @@ const cloneEffectRepo = (tag) => {
     cwd: root,
     stdio: "inherit",
   });
-  try {
-    renameSync(staging, effectRepo);
-  } catch (error) {
-    if (!existsSync(join(effectRepo, ".git"))) throw error;
-    rmSync(staging, { recursive: true, force: true });
-  }
+  swapStagedClone(staging);
 };
 
 const alignEffectRepo = (tag) => {
@@ -85,9 +89,27 @@ const alignEffectRepo = (tag) => {
     );
     execFileSync("git", ["-C", effectRepo, "checkout", "--detach", tag], { stdio: "inherit" });
     return;
-  } catch {}
+  } catch {
+    console.error(
+      `ensure-effect-toolchain: aligning repos/effect to ${tag} failed — trying a fresh clone`,
+    );
+  }
+  const staging = join(root, `repos/effect.tmp-${process.pid}`);
+  rmSync(staging, { recursive: true, force: true });
+  try {
+    execFileSync("git", ["clone", "--depth", "1", "--branch", tag, EFFECT_REPO_URL, staging], {
+      cwd: root,
+      stdio: "inherit",
+    });
+  } catch {
+    rmSync(staging, { recursive: true, force: true });
+    console.error(
+      `ensure-effect-toolchain: could not align repos/effect to ${tag} — the existing clone is left in place; check network access to ${EFFECT_REPO_URL} and re-run \`pnpm run effect:repo\``,
+    );
+    process.exit(1);
+  }
   rmSync(effectRepo, { recursive: true, force: true });
-  cloneEffectRepo(tag);
+  swapStagedClone(staging);
 };
 
 const patchToolchain = () => {
