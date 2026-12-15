@@ -35,7 +35,7 @@ const secretsSchema = z.object({
     .string()
     .optional()
     .describe(
-      "Cloudflare token publishing stage DNS under the own zone (custom stage domains) — alchemy reads it from the environment",
+      "Cloudflare token publishing stage DNS under the own zone (custom stage domains) — the fly substrate reads it from the runtime environment",
     ),
 });
 

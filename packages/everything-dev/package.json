@@ -476,7 +476,6 @@
     "test:full": "CI=true vitest run tests/integration/init.full.test.ts --testTimeout=120000"
   },
   "dependencies": {
-    "@alchemy.run/cloudflare": "catalog:",
     "@alchemy.run/fly": "catalog:",
     "@alchemy.run/neon": "catalog:",
     "@ast-grep/napi": "catalog:",
@@ -513,7 +512,6 @@
   },
   "peerDependencies": {
     "@alchemy.run/docker": ">=2.0.0-beta.87 <3.0.0",
-    "@alchemy.run/fly": ">=2.0.0-beta.87 <3.0.0",
     "@better-auth/api-key": "catalog:",
     "@better-auth/passkey": "catalog:",
     "@lingui/core": "catalog:",
@@ -523,15 +521,12 @@
     "@orpc/tanstack-query": "catalog:",
     "@tanstack/react-query": ">=5.0.0",
     "@tanstack/react-router": ">=1.0.0",
-    "alchemy": ">=2.0.0-beta.85 <3.0.0",
     "better-auth": "catalog:",
     "effect": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "sonner": ">=2.0.0",
     "zod": "catalog:",
-    "@distilled.cloud/fly-io": ">=1.0.0-rc.20 <2.0.0",
-    "@alchemy.run/neon": ">=2.0.0-beta.87 <3.0.0",
     "@alchemy.run/acme": ">=2.0.0-beta.87 <3.0.0",
     "@alchemy.run/cloudflare": ">=2.0.0-beta.87 <3.0.0"
   },
@@ -566,22 +561,10 @@
     "@tanstack/react-router": {
       "optional": true
     },
-    "alchemy": {
-      "optional": true
-    },
     "sonner": {
       "optional": true
     },
     "better-auth": {
-      "optional": true
-    },
-    "@alchemy.run/fly": {
-      "optional": true
-    },
-    "@distilled.cloud/fly-io": {
-      "optional": true
-    },
-    "@alchemy.run/neon": {
       "optional": true
     },
     "@alchemy.run/acme": {
@@ -592,6 +575,7 @@
     }
   },
   "devDependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
     "@alchemy.run/docker": "catalog:",
     "@better-auth/api-key": "catalog:",
     "@better-auth/passkey": "catalog:",

@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Fly from "@alchemy.run/fly";
 import * as Neon from "@alchemy.run/neon";
 import {
@@ -10,13 +9,12 @@ import {
 import type { Machine } from "@distilled.cloud/fly-io/machines";
 import * as machines from "@distilled.cloud/fly-io/machines";
 import * as Alchemy from "alchemy";
-import { AlchemyContext, AlchemyContextLive, Stage } from "alchemy";
+import { AlchemyContext, AlchemyContextLive, RandomProvider, Stage } from "alchemy";
 import { AdoptPolicy } from "alchemy/AdoptPolicy";
 import { ArtifactStore, createArtifactStore } from "alchemy/Artifacts";
 import { AuthProvidersLive } from "alchemy/Auth/Registry";
 import * as Deploy from "alchemy/Deploy";
 import * as Destroy from "alchemy/Destroy";
-import * as DnsAdapter from "alchemy/DNS/Adapter";
 import * as Interaction from "alchemy/Interaction";
 import * as State from "alchemy/State";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
@@ -89,6 +87,88 @@ const describeFlyError = (error: unknown): string => {
 
 const isNotFoundTag = (error: unknown): boolean => (error as { _tag?: string })._tag === "NotFound";
 
+const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
+
+const cloudflareRequest = async <T>(
+  path: string,
+  token: string,
+  init?: { method: string; body: string },
+): Promise<T> => {
+  const response = await fetch(`${CLOUDFLARE_API}${path}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+  });
+  const body = (await response.json()) as {
+    success: boolean;
+    errors?: Array<{ message: string }>;
+    result?: T;
+  };
+  if (!response.ok || !body.success) {
+    const detail =
+      body.errors?.map((error) => error.message).join("; ") ?? `HTTP ${response.status}`;
+    throw new Error(`Cloudflare DNS API ${path}: ${detail}`);
+  }
+  return body.result as T;
+};
+
+const cloudflareZoneAlias = (input: { name: string; ipv4: string; token: string }) =>
+  Effect.tryPromise({
+    try: async () => {
+      const labels = input.name.split(".");
+      let zoneId: string | undefined;
+      for (let index = 0; index < labels.length - 1 && !zoneId; index++) {
+        const candidate = labels.slice(index).join(".");
+        zoneId = (
+          await cloudflareRequest<Array<{ id: string }>>(
+            `/zones?name=${encodeURIComponent(candidate)}`,
+            input.token,
+          )
+        )[0]?.id;
+      }
+      if (!zoneId) {
+        throw new Error(`no Cloudflare zone matches the stage domain ${input.name}`);
+      }
+      const record = { type: "A", name: input.name, content: input.ipv4, proxied: false };
+      const existing = (
+        await cloudflareRequest<Array<{ id: string }>>(
+          `/zones/${zoneId}/dns_records?type=A&name=${encodeURIComponent(input.name)}`,
+          input.token,
+        )
+      )[0];
+      await cloudflareRequest(
+        existing ? `/zones/${zoneId}/dns_records/${existing.id}` : `/zones/${zoneId}/dns_records`,
+        input.token,
+        { method: existing ? "PATCH" : "POST", body: JSON.stringify(record) },
+      );
+    },
+    catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+  });
+
+const aliasOwnZone = (input: { domain: string; appName: string }) =>
+  Effect.gen(function* () {
+    const token = process.env.CLOUDFLARE_API_TOKEN;
+    if (token === undefined || token === "") {
+      return yield* Effect.fail(
+        new Error(
+          "CLOUDFLARE_API_TOKEN is not set — required to alias an own-zone stage domain onto the Fly IP",
+        ),
+      );
+    }
+    const listIPs = yield* machines.listAppIPAssignments;
+    const { ips } = yield* listIPs({ app_name: input.appName });
+    const ipv4 =
+      ips?.find((row) => row.type === "shared_v4" && row.ip !== undefined)?.ip ??
+      ips?.find((row) => row.ip !== undefined)?.ip;
+    if (ipv4 === undefined) {
+      return yield* Effect.fail(
+        new Error(
+          `the Fly app ${input.appName} has no assigned IPv4 — cannot alias ${input.domain}`,
+        ),
+      );
+    }
+    yield* cloudflareZoneAlias({ name: input.domain, ipv4, token });
+  });
+
 const alchemyContextLayer = (options: FlyHostingOptions) =>
   Layer.effect(
     AlchemyContext,
@@ -146,23 +226,19 @@ const stageStack = (stage: string, descriptor: RuntimeDescriptor, options: FlyHo
     {
       providers: Layer.mergeAll(
         Fly.providers(),
+        RandomProvider(),
         ...(options.data === "neon" ? [Neon.providers()] : []),
-        Cloudflare.providers(),
       ).pipe(Layer.provide(Layer.succeed(Stage, stage))),
       state: State.localState(),
     },
     Effect.gen(function* () {
       const app = yield* Fly.App("Runtime", { name: flyAppName(stage) });
-      const publicIp = yield* Fly.IpAssignment("Public", { app, type: "shared_v4" });
+      yield* Fly.IpAssignment("Public", { app, type: "shared_v4" });
 
       const domain = descriptor.identityEnv.BASE_URL
         ? new URL(descriptor.identityEnv.BASE_URL).hostname
         : undefined;
       if (domain) {
-        if (isUnderOwnZone(domain)) {
-          const dns = yield* DnsAdapter.resolve(Cloudflare.DNS.Adapter());
-          yield* dns.alias("Dns", { name: domain, target: { ipv4: [publicIp.ip] } });
-        }
         yield* Fly.Certificate("Cert", { app, hostname: domain, kind: "acme" });
       }
 
@@ -299,6 +375,20 @@ export const flyHostingAdapterLayer = (options: FlyHostingOptions = {}) => {
                 }),
             ),
           );
+          const domain = descriptor.identityEnv.BASE_URL
+            ? new URL(descriptor.identityEnv.BASE_URL).hostname
+            : undefined;
+          if (domain !== undefined && isUnderOwnZone(domain)) {
+            yield* withOps(aliasOwnZone({ domain, appName: flyAppName(descriptor.stage) })).pipe(
+              Effect.mapError(
+                (reason) =>
+                  new DeployFailed({
+                    stage: descriptor.stage,
+                    reason: describeFlyError(reason),
+                  }),
+              ),
+            );
+          }
           const url = flyPublicUrl(flyAppName(descriptor.stage));
           yield* waitForHealth(descriptor.stage, url);
           return { stage: descriptor.stage, url };
