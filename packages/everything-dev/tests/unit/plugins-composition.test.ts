@@ -71,7 +71,7 @@ describe("plugin composition across extends chains (ADR 0057)", () => {
       plugins: { docs: { development: "local:plugins/docs-child" } },
     });
     expect(Object.keys(pluginsOf(merged) ?? {})).toEqual(["docs"]);
-    expect((pluginsOf(merged)?.docs as Record<string, unknown>).development).toBe(
+    expect((pluginsOf(merged)!.docs as Record<string, unknown>).development).toBe(
       "local:plugins/docs-child",
     );
   });
@@ -120,7 +120,7 @@ describe("plugin composition across extends chains (ADR 0057)", () => {
       plugins: { docs: { development: "local:plugins/docs-child" } },
     });
     expect(Object.keys(pluginsOf(withDeclaringLeaf) ?? {})).toEqual(["docs"]);
-    expect((pluginsOf(withDeclaringLeaf)?.docs as Record<string, unknown>).development).toBe(
+    expect((pluginsOf(withDeclaringLeaf)!.docs as Record<string, unknown>).development).toBe(
       "local:plugins/docs-child",
     );
     const withSilentLeaf = chainMerge(omittingGrandparent, redeclaringParent, {

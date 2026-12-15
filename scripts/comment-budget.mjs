@@ -58,7 +58,7 @@ const listFiles = () => {
     .filter(Boolean);
   return tracked.filter(
     (file) =>
-      EXTENSIONS.has(extname(file)) && !isSkipped(file) && !/\/types\/contract\.d\.ts$/.test(file),
+      EXTENSIONS.has(extname(file)) && !isSkipped(file) && !file.endsWith("/types/contract.d.ts"),
   );
 };
 

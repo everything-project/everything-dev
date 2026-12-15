@@ -81,7 +81,7 @@ function harness(
     outcome,
     clock,
     serve: (key: RegistryKey, value: unknown) => reads.push({ key, value }),
-    serveHistory: (txHash?: string) => history.push({ ...(txHash ? { txHash } : {}) }),
+    serveHistory: (txHash?: string) => history.push(txHash ? { txHash } : {}),
     failHistory: (error: Error) => {
       historyError = error;
     },

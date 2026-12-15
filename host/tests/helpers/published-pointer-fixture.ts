@@ -85,7 +85,7 @@ export const fixtureSlotUrls = {
 
 export const fixtureFetch = (): typeof fetch =>
   (async (input: Parameters<typeof fetch>[0]) => {
-    const url = String(input);
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     for (const slot of slots) {
       if (url === `${base}/${slot}/versions/${slot}-ver.json`) {
         return new Response(manifestText.get(slot) ?? "", { status: 200 });

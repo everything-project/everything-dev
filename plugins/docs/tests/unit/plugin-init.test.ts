@@ -45,7 +45,7 @@ const contentSourceFailure = async (run: Promise<Exit.Exit<unknown, unknown>>) =
 
 describe("docs plugin sources variable", () => {
   it("serves fetched content artifacts instead of the baked corpus", async () => {
-    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+    const fetchMock = vi.fn(async (url: string) => {
       expect(String(url)).toBe("https://cdn.example.test/content/docs.json");
       return new Response(JSON.stringify([record]), { status: 200 });
     });

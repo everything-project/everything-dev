@@ -76,7 +76,7 @@ describe("mountMcpRoute endpoint", () => {
   it("advertises the descriptor once mounted", async () => {
     const descriptor = buildMcpDescriptor("https://host.example");
     expect(descriptor?.endpoint).toBe("https://host.example/api/mcp");
-    expect((descriptor?.auth as { header: string }).header).toBe("x-api-key");
+    expect((descriptor!.auth as { header: string }).header).toBe("x-api-key");
   });
 
   it("lists schema-derived tools over the wire", async () => {

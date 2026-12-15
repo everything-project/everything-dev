@@ -105,7 +105,7 @@ export const createBackendDistSampler = (localPath: string) => {
       files.set(name, { mtimeMs, content });
       digest.update(`${name}:${content}\n`);
     }
-    for (const name of [...memo.keys()]) {
+    for (const name of memo.keys()) {
       if (!seen.has(name)) memo.delete(name);
     }
     return {

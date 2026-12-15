@@ -95,7 +95,7 @@ async function checkParentReachable(
     return { reachable: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return /^No config found for/.test(message)
+    return message.startsWith("No config found for")
       ? { reachable: false, detail: "parent has no published config" }
       : { reachable: false, detail: message };
   }
