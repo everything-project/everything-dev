@@ -13,6 +13,9 @@ export type StageSubstrate = "docker" | "fly";
 export interface StageVariables {
   readonly substrate: StageSubstrate;
   readonly region?: string | undefined;
+  readonly data?: "pglite" | "neon" | undefined;
+  readonly neonOrgId?: string | undefined;
+  readonly flyApiToken?: string | undefined;
 }
 
 export interface StageDescriptor {
@@ -48,7 +51,12 @@ const loadSubstrateLayer = async (
 ): Promise<Layer.Layer<HostingAdapter | StageTeardown>> => {
   if (variables.substrate === "fly") {
     const mod = await import("everything-dev/hosting/fly");
-    return mod.flyHostingLayers({ region: variables.region });
+    return mod.flyHostingLayers({
+      region: variables.region,
+      data: variables.data,
+      neonOrgId: variables.neonOrgId,
+      apiKey: variables.flyApiToken,
+    });
   }
   const mod = await import("everything-dev/hosting/docker");
   return mod.dockerHostingLayers({ adopt: true });

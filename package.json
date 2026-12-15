@@ -34,7 +34,7 @@
     "skills:update": "npx skills update",
     "docs:check": "node scripts/docs-link-check.mjs",
     "intents:refresh": "pnpm dlx @tanstack/intent@latest install",
-    "start": "node ./node_modules/everything-dev/dist/cli.mjs start --no-interactive",
+    "start": "node ./node_modules/everything-dev/dist/cli.mjs start",
     "changeset": "changeset",
     "version": "changeset version && pnpm run sync-catalog && pnpm run sync-skill-versions",
     "sync-catalog": "node --import tsx scripts/sync-catalog-versions.ts",
