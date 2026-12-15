@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Fly from "@alchemy.run/fly";
 import * as Neon from "@alchemy.run/neon";
-import { type Credentials, CredentialsFromEnv } from "@distilled.cloud/fly-io";
+import {
+  type Credentials,
+  CredentialsFromEnv,
+  credentials as flyCredentials,
+} from "@distilled.cloud/fly-io";
 import type { Machine } from "@distilled.cloud/fly-io/machines";
 import * as machines from "@distilled.cloud/fly-io/machines";
 import * as Alchemy from "alchemy";
@@ -16,7 +20,7 @@ import * as DnsAdapter from "alchemy/DNS/Adapter";
 import * as Interaction from "alchemy/Interaction";
 import * as State from "alchemy/State";
 import { PlatformServices } from "alchemy/Util/PlatformServices";
-import { Clock, Context, Duration, Effect, Layer } from "effect";
+import { Clock, Context, Duration, Effect, Layer, Redacted } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -44,6 +48,7 @@ export interface FlyHostingOptions {
   readonly neonHistoryRetentionSeconds?: number | undefined;
   readonly stateDir?: string | undefined;
   readonly adopt?: boolean | undefined;
+  readonly apiKey?: string | undefined;
 }
 
 const DEFAULT_INTERNAL_PORT = 4100;
@@ -202,11 +207,10 @@ const stageStack = (stage: string, descriptor: RuntimeDescriptor, options: FlyHo
     }),
   );
 
-const opsLayer = Layer.mergeAll(CredentialsFromEnv, FetchHttpClient.layer);
-
-const withOps = <A, E>(
-  effect: Effect.Effect<A, E, Credentials | HttpClient.HttpClient>,
-): Effect.Effect<A, E> => Effect.provide(effect, opsLayer) as Effect.Effect<A, E>;
+const opsLayerFor = (apiKey: string | undefined) =>
+  apiKey
+    ? Layer.mergeAll(flyCredentials({ apiKey: Redacted.make(apiKey) }), FetchHttpClient.layer)
+    : Layer.mergeAll(CredentialsFromEnv, FetchHttpClient.layer);
 
 const observedImage = (machine: Machine): string | undefined => {
   const ref = machine.image_ref;
@@ -250,6 +254,10 @@ export const flyHostingAdapterLayer = (options: FlyHostingOptions = {}) => {
   const healthInterval = Duration.fromInputUnsafe(
     options.healthInterval ?? DEFAULT_HEALTH_INTERVAL,
   );
+  const opsLayer = opsLayerFor(options.apiKey);
+  const withOps = <A, E>(
+    effect: Effect.Effect<A, E, Credentials | HttpClient.HttpClient>,
+  ): Effect.Effect<A, E> => Effect.provide(effect, opsLayer) as Effect.Effect<A, E>;
 
   return Layer.effect(
     HostingAdapter,
