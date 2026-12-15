@@ -16,5 +16,4 @@ export interface CommandContext {
   promptEnvironment?: PromptEnvironment;
 }
 
-export type CommandRunner = (ctx: CommandContext) => Promise<void>;
 export type ResultRenderer = (result: any, ctx: CommandContext) => Promise<void> | void;

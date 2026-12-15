@@ -5,12 +5,12 @@ import { Effect } from "effect";
 import { CORE_UI_STUBS } from "every-plugin/build/ui";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
-import { pruneUnusedUiFiles } from "../../src/cli/prune";
 import { frameworkRepoUrl } from "../../src/services/framework-home";
 import { loadManifestNormalizationSpec } from "../../src/services/release/manifest-normalizer";
 import { loadInProcessDescriptor } from "../../src/services/resolution/load";
 import { extractSkillsBlock, PNPM_PACKAGE_MANAGER } from "../../src/services/scaffold/init";
 import { isFrameworkOwnedSyncFile } from "../../src/services/scaffold/ownership";
+import { pruneUnusedUiFiles } from "../../src/services/scaffold/prune";
 import {
   attempt,
   COMPOSITIONS,

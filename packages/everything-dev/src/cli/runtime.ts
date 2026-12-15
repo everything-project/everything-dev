@@ -3,8 +3,8 @@ import process from "node:process";
 import { createPluginRuntime } from "every-plugin";
 import { findConfigPath } from "../config";
 import bosPlugin from "../plugin";
+import { resolveFrameworkPackage } from "../services/framework-version";
 import { printBanner } from "../utils/banner";
-import { resolveFrameworkPackage } from "./framework-version";
 
 export interface CliRuntime {
   client: any;
