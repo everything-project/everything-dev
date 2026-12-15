@@ -23,6 +23,7 @@ const slotOf = (path: string): Slot => Schema.decodeSync(SlotSchema)(path);
 
 export interface Remote {
   remote: Slot;
+  path: readonly string[];
   entry: Record<string, unknown> | string | false;
   readonly isPluginRef: boolean;
 }
@@ -35,11 +36,16 @@ export function walkRemotes(
   if (isPlainObject(app)) {
     for (const [key, entry] of Object.entries(app)) {
       if (!isPlainObject(entry)) continue;
-      visit({ remote: slotOf(`app.${key}`), entry, isPluginRef: false });
+      visit({ remote: slotOf(`app.${key}`), path: ["app", key], entry, isPluginRef: false });
       if ("ui" in entry) {
         const ui = (entry as Record<string, unknown>).ui;
         if (isPlainObject(ui) || ui === false) {
-          visit({ remote: slotOf(`app.${key}.ui`), entry: ui, isPluginRef: false });
+          visit({
+            remote: slotOf(`app.${key}.ui`),
+            path: ["app", key, "ui"],
+            entry: ui,
+            isPluginRef: false,
+          });
         }
       }
     }
@@ -49,16 +55,26 @@ export function walkRemotes(
     for (const [id, entry] of Object.entries(plugins)) {
       if (typeof entry === "string") {
         if (entry.length > 0) {
-          visit({ remote: slotOf(`plugins.${id}`), entry, isPluginRef: true });
+          visit({
+            remote: slotOf(`plugins.${id}`),
+            path: ["plugins", id],
+            entry,
+            isPluginRef: true,
+          });
         }
         continue;
       }
       if (!isPlainObject(entry)) continue;
-      visit({ remote: slotOf(`plugins.${id}`), entry, isPluginRef: false });
+      visit({ remote: slotOf(`plugins.${id}`), path: ["plugins", id], entry, isPluginRef: false });
       if ("ui" in entry) {
         const ui = entry.ui;
         if (isPlainObject(ui) || ui === false) {
-          visit({ remote: slotOf(`plugins.${id}.ui`), entry: ui, isPluginRef: false });
+          visit({
+            remote: slotOf(`plugins.${id}.ui`),
+            path: ["plugins", id, "ui"],
+            entry: ui,
+            isPluginRef: false,
+          });
         }
       }
     }

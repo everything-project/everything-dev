@@ -1089,6 +1089,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       network,
       registryUrl,
       publishedAt,
+      registry: input.registry,
     });
     Object.assign(registryEntries, extra);
   }
