@@ -3,6 +3,7 @@ import { type DockerAdapter, type DockerResult, runSmoke } from "../../src/servi
 import {
   BrowserUnavailableError,
   discoverPluginRoute,
+  evaluateComposePayloadRemotes,
   extractComposePayload,
   type HydrationBrowser,
   type HydrationPage,
@@ -95,7 +96,15 @@ function documentWithCompose(): string {
   return ssrDocumentOf({
     hostUrl: "https://smoke.test",
     rpcBase: "https://smoke.test/rpc",
-    ui: { compose: composePayload },
+    ui: {
+      compose: {
+        ...composePayload,
+        remotes: [
+          ...composePayload.remotes,
+          { key: "ui", name: "uiRemote", entry: "https://cdn.test/ui/remoteEntry.js" },
+        ],
+      },
+    },
   });
 }
 
@@ -170,6 +179,84 @@ describe("extractComposePayload", () => {
     });
     const compose = extractComposePayload(document) as { digest?: string };
     expect(compose?.digest).toBe("d</script><script>x");
+  });
+});
+
+describe("evaluateComposePayloadRemotes", () => {
+  it("fails on the 2026-11 incident shape — remotes without the core ui entry", () => {
+    expect(composePayload.manifests.some((m) => m.name === "ui")).toBe(true);
+    const verdict = evaluateComposePayloadRemotes(composePayload);
+    expect(verdict.status).toBe("failed");
+    if (verdict.status === "failed") {
+      expect(verdict.detail).toContain("missing the core ui entry");
+      expect(verdict.detail).toContain("docs/plans/108-byo-agent.md");
+    }
+  });
+
+  it("passes when the core ui remote joins the same payload", () => {
+    const remediated = {
+      ...composePayload,
+      remotes: [
+        ...composePayload.remotes,
+        { key: "ui", name: "uiRemote", entry: "https://cdn.test/ui/remoteEntry.js" },
+      ],
+    };
+    const verdict = evaluateComposePayloadRemotes(remediated);
+    expect(verdict.status).toBe("ok");
+    if (verdict.status === "ok") {
+      expect(verdict.detail).toContain("votes");
+      expect(verdict.detail).toContain("ui");
+    }
+  });
+
+  it("fails when the compose payload carries no remotes array", () => {
+    const verdict = evaluateComposePayloadRemotes({
+      digest: "abc123",
+      manifests: composePayload.manifests,
+    });
+    expect(verdict.status).toBe("failed");
+    if (verdict.status === "failed") {
+      expect(verdict.detail).toContain("no remotes map");
+    }
+  });
+
+  it("fails when no plugin manifest has a remote — the core-only fallback shape", () => {
+    const verdict = evaluateComposePayloadRemotes({
+      digest: "abc123",
+      remotes: [{ key: "ui", name: "uiRemote", entry: "https://cdn.test/ui/remoteEntry.js" }],
+      manifests: composePayload.manifests,
+    });
+    expect(verdict.status).toBe("failed");
+    if (verdict.status === "failed") {
+      expect(verdict.detail).toContain("none of the plugin manifests");
+    }
+  });
+
+  it("passes when at least one plugin manifest carries a remote beside the core ui", () => {
+    const verdict = evaluateComposePayloadRemotes({
+      digest: "abc123",
+      remotes: [
+        { key: "ui", name: "uiRemote", entry: "https://cdn.test/ui/remoteEntry.js" },
+        {
+          key: "votes",
+          name: "votesRemote",
+          entry: "https://cdn.test/votes/remoteEntry.js",
+        },
+      ],
+      manifests: composePayload.manifests,
+    });
+    expect(verdict.status).toBe("ok");
+  });
+
+  it("passes a core-only composition — the ui remote alone satisfies the gate", () => {
+    const verdict = evaluateComposePayloadRemotes({
+      digest: "abc123",
+      remotes: [{ key: "ui", name: "uiRemote", entry: "https://cdn.test/ui/remoteEntry.js" }],
+      manifests: [
+        { name: "ui", manifestVersion: 2, routes: [{ id: "__root", type: "route", path: "/" }] },
+      ],
+    });
+    expect(verdict.status).toBe("ok");
   });
 });
 

@@ -7,7 +7,12 @@ import { pgliteDefaultUrlForSlug } from "../../db/binding";
 import { DEFAULT_HOST_PORT } from "../../infra/ports";
 import { REGISTRY_NAMESPACE_MAINNET } from "../registry/client";
 import { formatElapsed, stepFail, stepOk } from "./output";
-import { type HydrationBrowser, runHydrationCheck } from "./smoke-hydration";
+import {
+  evaluateComposePayloadRemotes,
+  extractComposePayload,
+  type HydrationBrowser,
+  runHydrationCheck,
+} from "./smoke-hydration";
 
 /**
  * The runtime-image boot gate: boots a runtime image the way production
@@ -328,6 +333,20 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
       surface = "client shell — markers hydrate client-side (asserted by the browser spec)";
     }
     console.log(`  ℹ surface: ${surface}`);
+
+    console.log(`  … compose payload remotes`);
+    const compose = extractComposePayload(document);
+    if (compose === undefined) {
+      console.log(
+        "  ⚠ compose remotes — the served document embeds no compose payload — plugin-free deployment, nothing to assert",
+      );
+    } else {
+      const remotesVerdict = evaluateComposePayloadRemotes(compose);
+      if (remotesVerdict.status === "failed") {
+        throw new Error(`compose remotes gate failed — ${remotesVerdict.detail}`);
+      }
+      console.log(`  ℹ compose remotes: ${remotesVerdict.detail}`);
+    }
 
     console.log(`  … plugin page hydration (#1461)`);
     const hydration = await runHydrationCheck({
