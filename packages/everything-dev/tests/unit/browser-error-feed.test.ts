@@ -33,13 +33,13 @@ const sseHead = (res: import("node:http").ServerResponse): void => {
   });
 };
 
-const devErrorEvent = (id: number, message: string, count?: number): string =>
+const devErrorEvent = (id: number, message: string, count?: number, stack?: string): string =>
   `event: composition-event\nid: ${id}\ndata: ${JSON.stringify({
     id,
     type: "dev-error",
     subject: "http://localhost:3000/counter",
     detail: message,
-    devError: { url: "http://localhost:3000/counter", message, source: "error", count },
+    devError: { url: "http://localhost:3000/counter", message, source: "error", count, stack },
   })}\n\n`;
 
 describe("formatBrowserErrorLine", () => {
@@ -59,6 +59,50 @@ describe("formatBrowserErrorLine", () => {
     expect(formatBrowserErrorLine({ url: "not-a-url", message: "boom" })).toBe(
       "[browser] not-a-url: boom",
     );
+  });
+
+  it("renders a stack as indented continuation lines, deduping the signature head", () => {
+    expect(
+      formatBrowserErrorLine({
+        url: "http://localhost:3000/counter",
+        message: "TypeError: cannot read x",
+        stack:
+          "TypeError: cannot read x\n    at hydrate (chunk.js:1:2)\n    at compose (chunk.js:3:4)",
+      }),
+    ).toBe(
+      "[browser] /counter: TypeError: cannot read x\n" +
+        "    at hydrate (chunk.js:1:2)\n" +
+        "    at compose (chunk.js:3:4)",
+    );
+  });
+
+  it("keeps a stack head that does not repeat the signature", () => {
+    expect(
+      formatBrowserErrorLine({
+        url: "http://localhost:3000/",
+        message: "boom",
+        stack: "minified@a.js:1:1\n    at other (b.js:2:2)",
+      }),
+    ).toBe("[browser] /: boom\n    minified@a.js:1:1\n    at other (b.js:2:2)");
+  });
+
+  it("caps the rendered stack and renders nothing extra for a blank one", () => {
+    const stack = Array.from(
+      { length: 40 },
+      (_, index) => `at frame ${index} (app.js:1:${index})`,
+    ).join("\n");
+    const rendered = formatBrowserErrorLine({
+      url: "http://localhost:3000/",
+      message: "boom",
+      stack,
+    });
+    const lines = rendered.split("\n");
+    expect(lines.length).toBeLessThanOrEqual(9);
+    expect(lines[0]).toBe("[browser] /: boom");
+    expect(lines[1]).toBe("    at frame 0 (app.js:1:0)");
+    expect(
+      formatBrowserErrorLine({ url: "http://localhost:3000/", message: "boom", stack: "  \n  " }),
+    ).toBe("[browser] /: boom");
   });
 });
 
@@ -89,6 +133,42 @@ describe("startBrowserErrorFeed", () => {
       expect(lines).toEqual([
         {
           line: "[browser] /counter: TypeError: dispatcher.getOwner is not a function",
+          level: "error",
+        },
+      ]);
+    });
+    feed.stop();
+    server.close();
+  }, 10_000);
+
+  it("renders stack continuation lines carried by a dev-error frame", async () => {
+    const { server, port } = await listen((_req, res, index) => {
+      if (index > 1) {
+        res.destroy();
+        return;
+      }
+      sseHead(res);
+      res.write(
+        `event: composition-events-ready\ndata: 0\n\n` +
+          devErrorEvent(
+            1,
+            "TypeError: dispatcher.getOwner is not a function",
+            undefined,
+            "TypeError: dispatcher.getOwner is not a function\n    at hydrate (entry.js:10:5)",
+          ),
+      );
+    });
+    const lines: Array<{ line: string; level: string }> = [];
+    const feed = startBrowserErrorFeed({
+      port,
+      onLine: (line, level) => lines.push({ line, level }),
+    });
+    await vi.waitFor(() => {
+      expect(lines).toEqual([
+        {
+          line:
+            "[browser] /counter: TypeError: dispatcher.getOwner is not a function\n" +
+            "    at hydrate (entry.js:10:5)",
           level: "error",
         },
       ]);
