@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PNPM_PACKAGE_MANAGER } from "../../src/cli/init";
+import { PNPM_PACKAGE_MANAGER } from "../../src/services/scaffold/init";
 
 // Drift guard: the pin `bos init` writes into generated child projects must
 // track the parent workspace's own packageManager pin. These are two

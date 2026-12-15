@@ -3,11 +3,15 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { buildInitPatterns, copyFilteredFiles, personalizeConfig } from "../../src/cli/init";
 import { makeProjectEnv } from "../../src/env/project-env";
 import { InfraMaterializer, InfraMaterializerLive } from "../../src/infra/materializer";
 import { openResolution } from "../../src/services/resolution/session";
-import { convertChildConfigToAppForm } from "../../src/services/scaffold/init";
+import {
+  buildInitPatterns,
+  convertChildConfigToAppForm,
+  copyFilteredFiles,
+  personalizeConfig,
+} from "../../src/services/scaffold/init";
 import type { RuntimeConfig } from "../../src/types";
 import { loadParentConfigFixture, writeChildConfigFixture } from "../helpers/parent-config";
 

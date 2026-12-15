@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { childFrameworkDependencies } from "../../src/cli/init";
+import { childFrameworkDependencies } from "../../src/services/scaffold/init";
 
 describe("childFrameworkDependencies", () => {
   it("declares optional peers that would otherwise fail to resolve in child builds", () => {

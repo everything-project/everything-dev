@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execa } from "execa";
 import { describe, expect, it } from "vitest";
-import { buildInitPatterns, copyFilteredFiles } from "../../src/cli/init";
+import { buildInitPatterns, copyFilteredFiles } from "../../src/services/scaffold/init";
 import { loadParentConfigFixture } from "../helpers/parent-config";
 
 const REPO_ROOT = join(import.meta.dirname, "../../../../");

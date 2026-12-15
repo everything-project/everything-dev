@@ -8,7 +8,7 @@ vi.mock("execa", () => ({
   execa: execaMock,
 }));
 
-import { runPnpmInstallForUpgrade } from "../../src/cli/init";
+import { runPnpmInstallForUpgrade } from "../../src/services/scaffold/init";
 
 describe("runPnpmInstallForUpgrade", () => {
   it("uses pnpm install --force with captured output (the release-age remediation seam)", async () => {

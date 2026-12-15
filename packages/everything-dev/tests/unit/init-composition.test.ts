@@ -5,7 +5,7 @@ import {
   expressDeclaredPluginEntry,
   STARTER_PLUGIN_SET,
   starterPluginKeys,
-} from "../../src/cli/init";
+} from "../../src/services/scaffold/init";
 
 const EXTENDS_REF = "bos://parent.near/parent.dev";
 

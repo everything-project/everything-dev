@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { STARTER_PLUGIN_SET } from "../../src/cli/init";
 import { loadAppDescriptorConfig, resetConfigPathCache } from "../../src/config";
 import * as platformManifest from "../../src/services/platform/manifest";
 import * as fastkvModule from "../../src/services/registry/fastkv";
 import { clearRecommendableReleaseMemo } from "../../src/services/release/recommendable";
 import * as initSourceModule from "../../src/services/resolution/init-source";
 import { loadInProcessDescriptor } from "../../src/services/resolution/load";
+import { STARTER_PLUGIN_SET } from "../../src/services/scaffold/init";
 import { InitFlowService, type InitOptions } from "../../src/services/scaffold/init-flow";
 import * as httpClient from "../../src/utils/http-client";
 

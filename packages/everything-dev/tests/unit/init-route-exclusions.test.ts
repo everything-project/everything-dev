@@ -1,7 +1,10 @@
 import { join } from "node:path";
 import { globSync } from "glob";
 import { describe, expect, it } from "vitest";
-import { buildPluginRouteExclusions, STARTER_PRODUCT_EXCLUSIONS } from "../../src/cli/init";
+import {
+  buildPluginRouteExclusions,
+  STARTER_PRODUCT_EXCLUSIONS,
+} from "../../src/services/scaffold/init";
 
 describe("STARTER_PRODUCT_EXCLUSIONS — list/tree coherence", () => {
   it("every exclusion glob matches a real route file", () => {
