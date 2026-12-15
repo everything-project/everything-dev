@@ -3,7 +3,7 @@ import { Effect, FileSystem, Option, Path, Terminal } from "effect";
 import { Command } from "effect/cli";
 import { formatUnknownError } from "../utils/errors";
 import type { CommandContext } from "./commands/context";
-import { compileCommandParams } from "./flags";
+import { compileCommandParams, foldPositionalFlags } from "./flags";
 import { CliBoot, printCliBanner, warnIfOutdated } from "./runtime";
 
 export interface BosCommandWiring {
@@ -22,13 +22,7 @@ export const unwrapCliInput = (config: Record<string, unknown>): Record<string, 
     if (Array.isArray(resolved) && resolved.length === 0) continue;
     input[field] = resolved;
   }
-  for (const [field, value] of Object.entries(input)) {
-    if (!field.endsWith("Flag")) continue;
-    const name = field.slice(0, -"Flag".length);
-    if (!(name in input)) input[name] = value;
-    delete input[field];
-  }
-  return input;
+  return foldPositionalFlags(input);
 };
 
 export const bosCommand = (

@@ -50,6 +50,16 @@ export const kebabFlagName = (field: string): string =>
 
 const flagParamKey = (field: string): string => `${field}Flag`;
 
+export const foldPositionalFlags = (input: Record<string, unknown>): Record<string, unknown> => {
+  for (const [field, value] of Object.entries(input)) {
+    if (!field.endsWith("Flag")) continue;
+    const name = field.slice(0, -"Flag".length);
+    if (!(name in input)) input[name] = value;
+    delete input[field];
+  }
+  return input;
+};
+
 type FieldShape =
   | { kind: "boolean" }
   | { kind: "number" }

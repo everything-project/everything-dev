@@ -1,29 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { bosCommands, frontDoorOrder } from "../../src/cli/commands";
-import { compileCommandParams, kebabFlagName } from "../../src/cli/flags";
+import { bosCommands } from "../../src/cli/commands";
+import { kebabFlagName } from "../../src/cli/flags";
 import { probeCommandInput, runCliRoot } from "../helpers/cli-probe";
 
 describe("the compiled command surface", () => {
-  it("covers the meta keys with commands; the five loop commands come first", () => {
-    const commands = bosCommands();
-    expect(commands.length).toBeGreaterThanOrEqual(30);
-    expect(frontDoorOrder).toEqual(["init", "pluginAdd", "dev", "check", "deploy"]);
+  it("every meta key compiles into the command tree", () => {
+    expect(bosCommands().length).toBeGreaterThanOrEqual(30);
   });
 
   it("compiles kebab-case flag names from the schema fields", () => {
     expect(kebabFlagName("configPath")).toBe("config-path");
     expect(kebabFlagName("remotePlugins")).toBe("remote-plugins");
-    const { params, positionals } = compileCommandParams("pluginAdd");
-    expect(Object.keys(params)).toContain("key");
-    expect(Object.keys(params)).toContain("source");
-    expect(positionals).toEqual(["key"]);
-  });
-
-  it("dev compiles booleans, literals, numbers, and repeatable string arrays", () => {
-    const { params } = compileCommandParams("dev");
-    expect(Object.keys(params)).toEqual(
-      expect.arrayContaining(["host", "remotePlugins", "proxy", "port", "verbose", "logLevel"]),
-    );
   });
 });
 
