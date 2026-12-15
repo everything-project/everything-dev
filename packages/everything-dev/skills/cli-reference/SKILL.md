@@ -48,7 +48,7 @@ A ui-local session renders through SSR without a flag (web + node build; +0.59s 
 
 Start the production host. Loads the authored config (`bos.app.ts`), wires MF remotes, serves SSR.
 
-**Flags:** `--env <production|staging>` `--port <n>` `--account <id>` `--domain <domain>` `--no-interactive`
+**Flags:** `--env <production|staging>` `--port <n>` `--account <id>` `--domain <domain>`
 
 ```bash
 bos start                          # production, auto-detects env

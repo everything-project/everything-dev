@@ -142,4 +142,4 @@ ENV PORT=3000
 EXPOSE 3000
 
 USER appuser
-CMD ["sh", "-c", "node ./node_modules/everything-dev/dist/cli.mjs start --no-interactive --port ${PORT:-3000}"]
+CMD ["sh", "-c", "node ./node_modules/everything-dev/dist/cli.mjs start --port ${PORT:-3000}"]
