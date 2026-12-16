@@ -4,6 +4,19 @@ export interface ClientEventCounts {
   readonly facadeFailures?: number;
 }
 
+export interface HostHealthSummary {
+  readonly api: "ready" | "unavailable";
+  readonly auth: "ready" | "unavailable";
+  readonly ssr: string;
+  readonly pluginFailures: number;
+  readonly pluginWarnings: number;
+}
+
+export const hostHealthDegradedOf = (health: HostHealthSummary): boolean =>
+  health.api !== "ready" ||
+  (health.ssr !== "ready" && health.ssr !== "disabled") ||
+  health.pluginFailures > 0;
+
 export interface ConvergenceInputs {
   readonly versionReachable?: boolean;
   readonly publishedPointerDigest?: string | null;
@@ -13,6 +26,7 @@ export interface ConvergenceInputs {
   readonly restartRequired?: readonly string[];
   readonly pendingRestart?: readonly string[];
   readonly clientEvents?: ClientEventCounts | null;
+  readonly hostHealth?: HostHealthSummary | null;
 }
 
 export type ConvergenceVerdict =
@@ -22,6 +36,7 @@ export type ConvergenceVerdict =
       readonly outcome: string;
       readonly failureStreak: number | null;
     }
+  | { readonly status: "host-degraded"; readonly health: HostHealthSummary }
   | {
       readonly status: "replacement-due";
       readonly restartRequired: readonly string[];
@@ -59,12 +74,15 @@ export const convergenceVerdict = (inputs: ConvergenceInputs): ConvergenceVerdic
       reason: "the watch cannot reach the published pointer (registry unreachable or empty)",
     };
   }
-  if (inputs.watchLastOutcome === "swap-failed") {
+  if (inputs.watchLastOutcome === "swap-failed" || inputs.watchLastOutcome === "integrity-failed") {
     return {
       status: "watch-unhealthy",
       outcome: inputs.watchLastOutcome,
       failureStreak: inputs.watchFailureStreak ?? null,
     };
+  }
+  if (inputs.hostHealth && hostHealthDegradedOf(inputs.hostHealth)) {
+    return { status: "host-degraded", health: inputs.hostHealth };
   }
   const restartRequired = inputs.restartRequired ?? [];
   const pendingRestart = inputs.pendingRestart ?? [];

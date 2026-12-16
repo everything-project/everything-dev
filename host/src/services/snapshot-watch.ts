@@ -72,7 +72,13 @@ export function watchIntervalMs(): number {
  * stable exactly when the deployed set is — a change triggers the adopt. */
 export { pointerDigest } from "everything-dev/digest";
 
-export type WatchTickOutcome = "clean" | "swapped" | "held" | "swap-failed" | "pointer-unreachable";
+export type WatchTickOutcome =
+  | "clean"
+  | "swapped"
+  | "held"
+  | "swap-failed"
+  | "pointer-unreachable"
+  | "integrity-failed";
 
 export interface TickFailure {
   digest?: string;
@@ -106,8 +112,17 @@ export function recordTickOutcome(
   failure: TickFailure | undefined,
   at: number,
 ): AdoptLedger {
-  if (outcome === "swap-failed" || outcome === "pointer-unreachable") {
-    const digest = outcome === "swap-failed" ? failure?.digest : ledger.streakDigest;
+  const failing =
+    outcome === "swap-failed" ||
+    outcome === "pointer-unreachable" ||
+    outcome === "integrity-failed";
+  if (failing) {
+    const digest =
+      outcome === "swap-failed"
+        ? failure?.digest
+        : outcome === "pointer-unreachable"
+          ? ledger.streakDigest
+          : (failure?.message ?? ledger.streakDigest);
     const lastFailure = {
       at,
       outcome,
@@ -251,15 +266,23 @@ export const runWatchTick = (
       };
     }
 
-    yield* Effect.tryPromise(() => deps.verifyEntries(config)).pipe(
+    const integrityMessage = yield* Effect.tryPromise(() => deps.verifyEntries(config)).pipe(
       Effect.catch((cause) => {
+        const message = describeCauseChain(cause);
         logger.error(
           `[IntegrityMonitor] INTEGRITY FAILURE for ${config.account}/${config.domain ?? ""}:`,
-          cause instanceof Error ? cause.message : cause,
+          message,
         );
-        return Effect.void;
+        return Effect.succeed(message);
       }),
     );
+    if (typeof integrityMessage === "string") {
+      return {
+        lastSeen: deps.lastSeen,
+        outcome: "integrity-failed",
+        failure: { message: integrityMessage },
+      };
+    }
     return { lastSeen: deps.lastSeen, outcome: "clean" };
   });
 

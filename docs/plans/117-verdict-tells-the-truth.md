@@ -219,6 +219,17 @@ pluginFailures > 0`) and a new arm placed **after** the watch arm and
 **before** digest-mismatch: returns
 `{ status: "host-degraded", health: <summary> }`.
 
+> **Maintenance note (landed amendment, 2026-12-16):** the derived formula as
+> written above diverges from `/health` itself, which treats `ssr: "disabled"`
+> (`composeOk = !ssrEnabled || ready`) and an absent auth plugin (reported but
+> not gated) as *healthy* — so the formula as written marks every CSR-only
+> host (unpinned remote UIs, a real production shape) and every auth-less
+> composition permanently `host-degraded`, `bos info` exit 1, against its own
+> ready `/health`. Landed as written-but-exempted: the health arm degrades on
+> `api !== "ready"`, ssr not-ready-and-not-disabled, or `pluginFailures > 0`;
+> auth follows `/health` and does not gate. The core-only golden pin asserts
+> healthy.
+
 **Verify**: `pnpm run typecheck` → exit 0 (consumers of `ConvergenceVerdict`
 that exhaustively switch will error — update them: `infoStatusOf`, any test
 fixtures). `pnpm --filter everything-dev test:unit -- convergence-verdict` →

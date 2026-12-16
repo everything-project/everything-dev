@@ -141,12 +141,20 @@ is the first caller: #1498 types the call, this types the items it returns.
 
 **L5 — later.** Once a second publisher exists: `bos types search`, ranked by
 adoption (D4) with canonical prefixes first, and `supersededBy` on a record, which
-`bos types gen` warns about and `bos upgrade` offers to migrate.
+`bos types gen` warns about and `bos upgrade` offers to migrate. Canonical is
+per composition, not registry-wide: a composition declares the prefixes it treats
+as canonical in a prefix-keyed map beside `types`, layered down `extends` the same
+way (a child drops an inherited prefix with `null`), and search ranks the prefixes
+of the composition running it first. A prefix resolves to an account by
+D2's rule in the composition that declares it, so a gateway's other claimants
+never rank as canonical, however far down `extends` it's inherited.
+everything.market declares `everything.market/`, so every store extending it
+converges on the same canonical types; another ecosystem declares its own, and no
+steward picks for everyone.
 
 ## Non-goals
 
-- Any concrete type or catalog, or who governs a canonical prefix (everything.market
-  for commerce).
+- Any concrete type or catalog.
 - Runtime type description or reflection.
 - Changing how plugin oRPC contracts are typed ([ADR 0060](../adr/0060-standard-schema-contracts.md)): artifacts are data,
   contracts are code.

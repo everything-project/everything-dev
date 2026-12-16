@@ -38,9 +38,11 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import {
   type DeployedInstance,
   DeployFailed,
+  type HealthBodyVerdict,
   HealthTimeout,
   HostingAdapter,
   HostingOperationFailed,
+  healthFromBody,
   InstanceNotFound,
   type InstanceSnapshot,
   type RuntimeDescriptor,
@@ -172,15 +174,37 @@ export const dockerHostingAdapterLayer = (options: DockerHostingOptions = {}) =>
         );
         const deadline = (yield* Clock.currentTimeMillis) + timeoutMs;
         let attempts = 0;
+        let lastProbeError: string | undefined;
         while (true) {
           attempts += 1;
-          const healthy = yield* http.execute(HttpClientRequest.get(`${url}${healthPath}`)).pipe(
-            Effect.map((response) => response.status >= 200 && response.status < 300),
-            Effect.orElseSucceed(() => false),
+          const probe = yield* http.execute(HttpClientRequest.get(`${url}${healthPath}`)).pipe(
+            Effect.flatMap((response) =>
+              response.text.pipe(
+                Effect.map((body) => healthFromBody(response.status, body)),
+                Effect.catch(() =>
+                  Effect.succeed({
+                    ready: false,
+                    note: `status ${response.status}, body unreadable`,
+                  } satisfies HealthBodyVerdict),
+                ),
+              ),
+            ),
+            Effect.catch(() =>
+              Effect.succeed({
+                ready: false,
+                note: "the health probe could not connect",
+              } satisfies HealthBodyVerdict),
+            ),
           );
-          if (healthy) return url;
+          if (probe.ready) return url;
+          lastProbeError = probe.note;
           if ((yield* Clock.currentTimeMillis) >= deadline) {
-            return yield* new HealthTimeout({ stage, url, attempts });
+            return yield* new HealthTimeout({
+              stage,
+              url,
+              attempts,
+              ...(lastProbeError ? { lastError: lastProbeError } : {}),
+            });
           }
           yield* Effect.sleep(interval);
         }

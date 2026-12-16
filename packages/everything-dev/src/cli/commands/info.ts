@@ -13,6 +13,7 @@ const verdictLine = (status: string): string => {
   if (status === "lockstep") return colors.green(`${icons.ok} lockstep`);
   if (status === "restart-pending") return colors.yellow(`${icons.pending} RESTART PENDING`);
   if (status === "adopt-failing") return colors.error(`${icons.err} ADOPT FAILING`);
+  if (status === "host-degraded") return colors.error(`${icons.err} HOST DEGRADED`);
   if (status === "digest-mismatch") return colors.error(`${icons.err} DIGEST MISMATCH`);
   if (status === "client-events-degraded")
     return colors.error(`${icons.err} CLIENT EVENTS DEGRADED`);

@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { requireSession } from "everything-dev/ui/auth";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
@@ -33,14 +32,13 @@ import { getAccount, getGatewayId, pageTitle, useApiClient } from "@/lib/runtime
 import { useNearAccount } from "@/lib/use-near-account";
 import "../../styles.css";
 
-export const Route = createFileRoute("/_public/deploys")({
+export const Route = createFileRoute("/_authenticated/deploys")({
   staticData: {
     nav: {
       label: "Deploys",
       icon: "boxes",
     },
   },
-  beforeLoad: requireSession,
   validateSearch: (search: Record<string, unknown>) => ({
     account: typeof search.account === "string" && search.account ? search.account : undefined,
     gateway: typeof search.gateway === "string" && search.gateway ? search.gateway : undefined,
