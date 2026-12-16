@@ -1304,6 +1304,43 @@ export const TypesGenResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
+export const TypesPublishOptionsSchema = Schema.Struct({
+  file: described(
+    Schema.String,
+    "Module whose exported Effect schemas declare type IDs (annotate with identifier)",
+  ),
+  env: defaulted(
+    described(Schema.Literals(["production", "staging"]), "Environment: production or staging"),
+    "production",
+  ),
+  dryRun: defaulted(described(Schema.Boolean, "Check and plan the publish without writing"), false),
+  network: Schema.optional(
+    described(Schema.Literals(["mainnet", "testnet"]), "NEAR network: mainnet or testnet"),
+  ),
+  privateKey: Schema.optional(Schema.String),
+  registry: Schema.optional(
+    described(
+      Schema.String,
+      "Override FastKV registry contract account (defaults: dev.everything.near / dev.allthethings.testnet)",
+    ),
+  ),
+});
+
+export const TypesPublishResultSchema = Schema.Struct({
+  status: Schema.Literals(["published", "dry-run", "unchanged", "error"]),
+  account: Schema.optional(Schema.String),
+  types: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      minor: Schema.Int,
+      integrity: Schema.String,
+      status: Schema.Literals(["first", "minor", "unchanged"]),
+    }),
+  ),
+  txHash: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
+});
+
 export const DbStudioOptionsSchema = Schema.Struct({
   plugin: defaulted(
     described(Schema.String, "Plugin key: api, auth, or a plugin name (default: api)"),
@@ -2088,6 +2125,7 @@ export const commandOptionSchemas = {
   upgrade: UpgradeOptionsSchema,
   typecheck: TypecheckOptionsSchema,
   typesGen: TypesGenOptionsSchema,
+  typesPublish: TypesPublishOptionsSchema,
   mfCheck: MfCheckOptionsSchema,
   composeStatus: ComposeStatusOptionsSchema,
   composeLog: ComposeLogOptionsSchema,
@@ -2217,6 +2255,10 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/types/gen" })
     .input(standardSchema(TypesGenOptionsSchema))
     .output(standardSchema(TypesGenResultSchema)),
+  typesPublish: oc
+    .route({ method: "POST", path: "/types/publish" })
+    .input(standardSchema(TypesPublishOptionsSchema))
+    .output(standardSchema(TypesPublishResultSchema)),
   dbStudio: oc
     .route({ method: "POST", path: "/db/studio" })
     .input(standardSchema(DbStudioOptionsSchema))
@@ -2377,6 +2419,8 @@ export type UpgradeResult = DeepMutable<(typeof UpgradeResultSchema)["Type"]>;
 export type StatusResult = DeepMutable<(typeof StatusResultSchema)["Type"]>;
 export type TypesGenOptions = DeepMutable<(typeof TypesGenOptionsSchema)["Type"]>;
 export type TypesGenResult = DeepMutable<(typeof TypesGenResultSchema)["Type"]>;
+export type TypesPublishOptions = DeepMutable<(typeof TypesPublishOptionsSchema)["Type"]>;
+export type TypesPublishResult = DeepMutable<(typeof TypesPublishResultSchema)["Type"]>;
 export type DbStudioOptions = DeepMutable<(typeof DbStudioOptionsSchema)["Type"]>;
 export type DbStudioResult = DeepMutable<(typeof DbStudioResultSchema)["Type"]>;
 export type DbDoctorOptions = DeepMutable<(typeof DbDoctorOptionsSchema)["Type"]>;
@@ -2605,6 +2649,14 @@ export const cliCommandMeta = {
     commandPath: ["types", "gen"],
     summary: "Generate type definitions from configured API and plugin contracts",
     interactive: false,
+  },
+  typesPublish: {
+    commandPath: ["types", "publish"],
+    summary: "Publish the type IDs a schema module declares to the registry (plan 113)",
+    interactive: false,
+    fields: {
+      file: { positional: true },
+    },
   },
   typecheck: {
     commandPath: ["typecheck"],

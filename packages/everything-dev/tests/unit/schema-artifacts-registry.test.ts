@@ -1,6 +1,7 @@
 import { Effect, Exit, Layer, Schema } from "effect";
 import { stableStringify } from "every-plugin/version-manifest";
 import { describe, expect, it } from "vitest";
+import { SignerService } from "../../src/services/auth/signer";
 import {
   RegistryClient,
   type RegistryClientShape,
@@ -8,6 +9,13 @@ import {
   type RegistryHistoryEntry,
 } from "../../src/services/registry/client";
 import { compositionRefOf, keyPathOf, type RegistryKey } from "../../src/services/registry/keys";
+import {
+  entriesOf,
+  planTypePublish,
+  submitTypeWrites,
+  type TypePublishError,
+  type TypeWrite,
+} from "../../src/services/schema-artifacts/publish";
 import {
   type TypeRecord,
   typeRecordIntegrity,
@@ -67,6 +75,15 @@ function fakeRegistry() {
   return {
     write,
     publish,
+    apply: (writes: ReadonlyArray<TypeWrite>) => {
+      for (const [path, value] of Object.entries(entriesOf(writes))) {
+        writePath(path, JSON.parse(value));
+      }
+    },
+    plan: (schemas: ReadonlyArray<Schema.Top>, gateway = GATEWAY) =>
+      Effect.runPromiseExit(
+        planTypePublish({ schemas, account: ACCOUNT, gateway }).pipe(Effect.provide(layer)),
+      ),
     failTagReads: () => {
       tagReadFails = true;
     },
@@ -74,10 +91,28 @@ function fakeRegistry() {
       Effect.runPromiseExit(
         resolveType({ id: ID, bindings: BINDINGS, ...input }).pipe(Effect.provide(layer)),
       ),
+    submit: (
+      writes: ReadonlyArray<TypeWrite>,
+      submit: (input: { mode: string; args: Record<string, string> }) => Promise<unknown>,
+      signing: { mode: string } = { mode: "key", strategy: {} } as never,
+    ) => {
+      const signer = Layer.succeed(SignerService, { submit } as never);
+      return Effect.runPromiseExit(
+        submitTypeWrites({
+          writes,
+          signing: signing as never,
+          account: ACCOUNT,
+          contract: "dev.everything.near",
+          network: "mainnet",
+          configDir: "/tmp",
+          confirm: { timeoutMs: 50, intervalMs: 1 },
+        }).pipe(Effect.provide(Layer.mergeAll(layer, signer))),
+      );
+    },
   };
 }
 
-const failureOf = (exit: Exit.Exit<unknown, TypeResolutionError>) => {
+const failureOf = (exit: Exit.Exit<unknown, TypeResolutionError | TypePublishError>) => {
   if (Exit.isSuccess(exit)) throw new Error("expected resolution to fail");
   const error = exit.cause.reasons.find((r) => r._tag === "Fail")?.error;
   return { reason: error?.reason, detail: error?.detail };
@@ -246,5 +281,161 @@ describe("resolution refuses what the registry can't vouch for", () => {
     registry.publish(profile(V2, 2));
     const exit = await registry.resolve({ pin: { minor: 0, integrity: typeRecordIntegrity(v0) } });
     expect(failureOf(exit)).toEqual({ reason: "absent", detail: "minor 1 could not be read" });
+  });
+});
+
+const declare = (fields: Schema.Struct.Fields, id = ID) =>
+  Schema.Struct(fields).annotate({ identifier: id });
+
+describe("bos types publish plans one batch per change", () => {
+  it("writes minor 0 and its tag on first publish, which then resolves", async () => {
+    const registry = fakeRegistry();
+    const exit = await registry.plan([declare(V0)]);
+    if (Exit.isFailure(exit)) throw new Error("expected a plan");
+    expect(exit.value.types).toEqual([
+      { id: ID, minor: 0, integrity: typeRecordIntegrity(profile(V0, 0)), status: "first" },
+    ]);
+    expect(Object.keys(entriesOf(exit.value.writes)).sort()).toEqual([
+      keyPathOf({ kind: "typeRecord", ref, name: "profile", major: 1, minor: 0 }),
+      keyPathOf({ kind: "typeTag", ref, name: "profile", major: 1 }),
+    ]);
+    registry.apply(exit.value.writes);
+    const resolved = await registry.resolve();
+    expect(Exit.isSuccess(resolved) && resolved.value.minor).toBe(0);
+  });
+
+  it("publishes a type that references another gateway's, leaving that one a reference", async () => {
+    const Link = declare({ url: Schema.String }, "other.dev/link@1");
+    const exit = await fakeRegistry().plan([declare({ ...V0, link: Link })]);
+    if (Exit.isFailure(exit)) throw new Error("expected a plan");
+    expect(exit.value.types.map((type) => type.id)).toEqual([ID]);
+    expect(Object.keys(entriesOf(exit.value.writes)).sort()).toEqual([
+      keyPathOf({ kind: "typeRecord", ref, name: "profile", major: 1, minor: 0 }),
+      keyPathOf({ kind: "typeTag", ref, name: "profile", major: 1 }),
+    ]);
+  });
+
+  it("writes nothing for an unchanged type", async () => {
+    const registry = fakeRegistry();
+    registry.publish(profile(V0, 0));
+    const exit = await registry.plan([declare(V0)]);
+    expect(Exit.isSuccess(exit) && exit.value).toMatchObject({
+      types: [{ id: ID, minor: 0, status: "unchanged" }],
+      writes: [],
+    });
+  });
+
+  it("publishes an additive change as the next minor, which then resolves", async () => {
+    const registry = fakeRegistry();
+    registry.publish(profile(V0, 0));
+    const exit = await registry.plan([declare(V1)]);
+    if (Exit.isFailure(exit)) throw new Error("expected a plan");
+    expect(exit.value.types[0]).toMatchObject({ minor: 1, status: "minor" });
+    registry.apply(exit.value.writes);
+    const resolved = await registry.resolve();
+    expect(Exit.isSuccess(resolved) && resolved.value.integrity).toBe(
+      typeRecordIntegrity(profile(V1, 1)),
+    );
+  });
+
+  it.each([
+    ["a schema that declares no type ID", () => [Schema.Struct(V0)], "noTypes"],
+    [
+      "one type ID declared with two shapes",
+      () => [declare(V0), Schema.Struct({ owner: declare(V1) })],
+      "conflict",
+    ],
+    ["a type under another gateway", () => [declare(V0, "other.dev/profile@1")], "foreignGateway"],
+    [
+      "a type outside the closed subset",
+      () => [declare({ name: Schema.String.check(Schema.isMinLength(1)) })],
+      "closedSubset",
+    ],
+  ])("refuses %s", async (_, schemas, reason) => {
+    expect(failureOf(await fakeRegistry().plan(schemas())).reason).toBe(reason);
+  });
+
+  it("refuses a change that is not additive, naming the field", async () => {
+    const registry = fakeRegistry();
+    registry.publish(profile(V0, 0));
+    const exit = await registry.plan([declare({ name: Schema.Boolean })]);
+    expect(failureOf(exit).reason).toBe("notAdditive");
+    expect(Exit.isFailure(exit) && JSON.stringify(exit.cause)).toContain("name");
+  });
+
+  it("refuses a minor whose key already holds other bytes", async () => {
+    const registry = fakeRegistry();
+    registry.publish(profile(V0, 0));
+    registry.write(
+      { kind: "typeRecord", ref, name: "profile", major: 1, minor: 1 },
+      JSON.parse(stableStringify(profile(V2, 1))),
+    );
+    expect(failureOf(await registry.plan([declare(V1)])).reason).toBe("burned");
+  });
+
+  it("refuses to extend a published chain that does not verify", async () => {
+    const registry = fakeRegistry();
+    registry.publish(profile(V0, 0), { minor: 0, integrity: "sha384-forged" });
+    expect(failureOf(await registry.plan([declare(V1)])).reason).toBe("unverified");
+  });
+
+  it("refuses when the registry can't be read, rather than publishing as new", async () => {
+    const registry = fakeRegistry();
+    registry.failTagReads();
+    expect(failureOf(await registry.plan([declare(V0)])).reason).toBe("unreachable");
+  });
+});
+
+describe("bos types publish sends one batch and reads it back", () => {
+  const planned = async (registry: ReturnType<typeof fakeRegistry>) => {
+    const exit = await registry.plan([declare(V0)]);
+    if (Exit.isFailure(exit)) throw new Error("expected a plan");
+    return exit.value.writes;
+  };
+
+  it("submits every record and tag in one call, confirmed by read-back", async () => {
+    const registry = fakeRegistry();
+    const writes = await planned(registry);
+    const calls: Array<Record<string, string>> = [];
+    const exit = await registry.submit(writes, async ({ args }) => {
+      calls.push(args);
+      registry.apply(writes);
+      return { success: true, txHash: "tx_types" };
+    });
+    expect(Exit.isSuccess(exit) && exit.value).toEqual({ txHash: "tx_types" });
+    expect(calls).toEqual([entriesOf(writes)]);
+    expect(Exit.isSuccess(await registry.resolve())).toBe(true);
+  });
+
+  it("keys a custody submission by the batch, so a retry can't write twice", async () => {
+    const registry = fakeRegistry();
+    const writes = await planned(registry);
+    const keys: Array<unknown> = [];
+    const submit = async (input: { idempotencyKey?: string }) => {
+      keys.push(input.idempotencyKey);
+      registry.apply(writes);
+      return { success: true };
+    };
+    const custody = { mode: "custody", custodyWallet: {} };
+    await registry.submit(writes, submit as never, custody);
+    await registry.submit(writes, submit as never, custody);
+    expect(keys[0]).toMatch(/^bos-types-sha384-/);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it("fails when the transaction fails", async () => {
+    const registry = fakeRegistry();
+    const exit = await registry.submit(await planned(registry), async () => {
+      throw new Error("rejected");
+    });
+    expect(failureOf(exit).reason).toBe("submit");
+  });
+
+  it("fails when the writes never read back, naming the unverified key", async () => {
+    const registry = fakeRegistry();
+    const writes = await planned(registry);
+    const exit = await registry.submit(writes, async () => ({ success: true }));
+    expect(failureOf(exit)).toMatchObject({ reason: "unconfirmed" });
+    expect(failureOf(exit).detail).toContain(keyPathOf(writes[0]!.key));
   });
 });

@@ -280,6 +280,20 @@ async function probePackages(
   return results;
 }
 
+/** The account and gateway a publish writes under: the staging block's when
+ * publishing to staging, the authored config's otherwise. */
+export function publishTarget(
+  bosConfig: BosConfig,
+  env: "production" | "staging",
+): { account: string; gateway: string | undefined } {
+  return env === "staging"
+    ? {
+        account: bosConfig.staging?.account ?? bosConfig.account,
+        gateway: bosConfig.staging?.domain ?? bosConfig.domain,
+      }
+    : { account: bosConfig.account, gateway: bosConfig.domain };
+}
+
 interface PreflightInput {
   bosConfig: BosConfig;
   configDir: string;
@@ -300,8 +314,7 @@ export async function preflightPublish(
   const bosConfig = input.bosConfig;
 
   const isStaging = input.env === "staging";
-  const account = isStaging ? (bosConfig.staging?.account ?? bosConfig.account) : bosConfig.account;
-  const gateway = isStaging ? (bosConfig.staging?.domain ?? bosConfig.domain) : bosConfig.domain;
+  const { account, gateway } = publishTarget(bosConfig, input.env);
   if (!gateway) {
     return {
       kind: "error",

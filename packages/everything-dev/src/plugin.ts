@@ -34,6 +34,7 @@ import { registerSeed } from "./handlers/seed";
 import { registerSmoke } from "./handlers/smoke";
 import { registerStage } from "./handlers/stage";
 import { registerTypesGen } from "./handlers/types-gen";
+import { registerTypesPublish } from "./handlers/types-publish";
 import { registerUpgrade } from "./handlers/upgrade";
 import { registerVerify } from "./handlers/verify";
 import { DeviceLoginService } from "./services/auth/device-login";
@@ -50,6 +51,7 @@ import { OpsService } from "./services/ops";
 import { ManifestService } from "./services/platform/manifest";
 import { PluginAdminService } from "./services/plugins-admin";
 import { ProcessesService } from "./services/processes/service";
+import { RegistryClient } from "./services/registry/client";
 import { openResolution, ResolutionSessionService } from "./services/resolution/session";
 import { InitFlowService } from "./services/scaffold/init-flow";
 import { BuildService, WorkspaceBuildRenderService } from "./services/workspace/build";
@@ -157,6 +159,9 @@ export default createPlugin({
         DevFlowService.Live,
         InitFlowService.Live,
         ManifestService.Live,
+        SignerService.Live,
+        PreflightService.Live,
+        RegistryClient.Live,
       );
     }),
   createRouter: (builder) => ({
@@ -180,6 +185,7 @@ export default createPlugin({
     ...registerCompose(builder),
     ...registerInfo(builder),
     ...registerTypesGen(builder),
+    ...registerTypesPublish(builder),
     ...registerVerify(builder),
     ...registerSeed(builder),
     ...registerStage(builder),
