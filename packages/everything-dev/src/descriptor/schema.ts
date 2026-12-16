@@ -7,6 +7,7 @@ import {
   RemoteDigestPairSchema,
   SeedPairSchema,
   SharedDepPairSchema,
+  TypeDeclarationsSchema,
 } from "../types";
 import { formatLeaves, type IssueLeaf, leavesOf, strictPartition } from "../utils/schema-strict";
 
@@ -198,6 +199,7 @@ const appDescriptorFields = {
    * here, never inherited across `extends`. `null` omits a declared entry.
    */
   plugins: Schema.optional(Schema.Record(Schema.String, PluginAttachmentRefStruct)),
+  types: Schema.optional(TypeDeclarationsSchema),
 };
 
 const AppDescriptorStruct = Schema.Struct(appDescriptorFields);

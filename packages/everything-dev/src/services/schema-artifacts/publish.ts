@@ -8,14 +8,9 @@ import { RegistryClient, RegistryError } from "../registry/client";
 import { confirmPublish, describeConfirmTimeout } from "../registry/confirm";
 import { compositionRefOf, keyPathOf, type RegistryKey } from "../registry/keys";
 import { additiveViolations, closedSubsetViolations, type Violation } from "./checks";
-import {
-  documentOf,
-  parseTypeId,
-  type TypeRecord,
-  typeRecordIntegrity,
-  typeRecords,
-} from "./record";
+import { documentOf, type TypeRecord, typeRecordIntegrity, typeRecords } from "./record";
 import { resolveType, typeTagOf } from "./resolve";
+import { parseTypeId } from "./type-id";
 
 export interface PlannedType {
   readonly id: string;

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   BOS_CONFIG_ORDER,
+  mergeAuthoredOverPublished,
   mergeBosConfigWithExtends,
   mergeBosConfigWithTemplate,
   rebuildOrderedConfig,
   resolveExtendsRef,
 } from "../../src/services/resolution/merge";
+import type { BosConfigInput } from "../../src/types";
 
 describe("mergeBosConfigWithExtends", () => {
   it("child scalars override parent scalars", () => {
@@ -517,10 +519,11 @@ describe("BOS_CONFIG_ORDER", () => {
     expect(BOS_CONFIG_ORDER[0]).toBe("extends");
   });
 
-  it("has app and plugins at end in order", () => {
+  it("has app, plugins and types at end in order", () => {
     const len = BOS_CONFIG_ORDER.length;
-    expect(BOS_CONFIG_ORDER[len - 3]).toBe("app");
-    expect(BOS_CONFIG_ORDER[len - 2]).toBe("plugins");
+    expect(BOS_CONFIG_ORDER[len - 4]).toBe("app");
+    expect(BOS_CONFIG_ORDER[len - 3]).toBe("plugins");
+    expect(BOS_CONFIG_ORDER[len - 2]).toBe("types");
     expect(BOS_CONFIG_ORDER[len - 1]).toBe("rolledBackFrom");
   });
 
@@ -533,5 +536,49 @@ describe("BOS_CONFIG_ORDER", () => {
     expect(BOS_CONFIG_ORDER).toContain("repository");
     expect(BOS_CONFIG_ORDER).toContain("app");
     expect(BOS_CONFIG_ORDER).toContain("plugins");
+  });
+});
+
+describe("types layer down extends", () => {
+  const PROFILE = "everything.dev/profile@1";
+  const LINK = "everything.dev/link@1";
+  const level = (types?: Record<string, object | null>): BosConfigInput =>
+    ({ account: "a.near", app: {}, ...(types === undefined ? {} : { types }) }) as BosConfigInput;
+  const typesOf = (config: BosConfigInput) => (config as { types?: unknown }).types;
+
+  it("inherits the parent's types, unlike plugins", () => {
+    const merged = mergeBosConfigWithExtends(level({ [PROFILE]: {} }), level());
+    expect(typesOf(merged)).toEqual({ [PROFILE]: {} });
+  });
+
+  it("omits an inherited type the child sets to null, and a grandchild doesn't bring it back", () => {
+    const child = mergeBosConfigWithExtends(
+      level({ [PROFILE]: {}, [LINK]: {} }),
+      level({ [PROFILE]: null }),
+    );
+    expect(typesOf(child)).toEqual({ [LINK]: {} });
+    expect(typesOf(mergeBosConfigWithExtends(child, level()))).toEqual({ [LINK]: {} });
+  });
+
+  it("restores an omitted type only when a descendant redeclares it", () => {
+    const child = mergeBosConfigWithExtends(level({ [PROFILE]: {} }), level({ [PROFILE]: null }));
+    expect(typesOf(mergeBosConfigWithExtends(child, level({ [PROFILE]: {} })))).toEqual({
+      [PROFILE]: {},
+    });
+  });
+
+  it("leaves a chain without types without the key, so its bytes don't change", () => {
+    expect(mergeBosConfigWithExtends(level(), level())).not.toHaveProperty("types");
+    expect(
+      mergeBosConfigWithExtends(level({ [PROFILE]: {} }), level({ [PROFILE]: null })),
+    ).not.toHaveProperty("types");
+  });
+
+  it("publishes the authored set whole: removing a declaration removes it", () => {
+    const published = level({ [PROFILE]: {}, [LINK]: {} });
+    expect(typesOf(mergeAuthoredOverPublished(published, level({ [LINK]: {} })))).toEqual({
+      [LINK]: {},
+    });
+    expect(mergeAuthoredOverPublished(published, level())).not.toHaveProperty("types");
   });
 });

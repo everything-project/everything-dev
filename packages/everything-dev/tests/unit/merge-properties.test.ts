@@ -712,3 +712,32 @@ describe("mergeAuthoredOverPublished laws", () => {
     expect(fc.assert(prop, { numRuns: 150, seed: PROPERTY_SEED })).toBeUndefined();
   });
 });
+
+describe("types layering law", () => {
+  const ID = fc.constantFrom("x.dev/a@1", "x.dev/b@1", "x.dev/c@1");
+  const LEVEL = fc.dictionary(ID, fc.constantFrom<Json>({}, { note: 1 }, null), { maxKeys: 3 });
+
+  it("across a chain, an ID resolves to the nearest level naming it, absent when that level nulls it", () => {
+    const prop = fc.property(fc.array(LEVEL, { minLength: 2, maxLength: 4 }), (levels) => {
+      const configs = levels.map((types) => ({ types }) as Record<string, Json>);
+      const resolved = configs
+        .slice(1)
+        .reduce<Json>(
+          (parent, child) => mergeExtends(parent as Record<string, Json>, child),
+          configs[0]!,
+        );
+      const expected: Record<string, Json> = {};
+      for (const types of levels) {
+        for (const [id, declaration] of Object.entries(types)) {
+          if (declaration === null) delete expected[id];
+          else expected[id] = declaration;
+        }
+      }
+      const actual = (resolved as Record<string, Json>).types;
+      return Object.keys(expected).length === 0
+        ? actual === undefined
+        : canon(actual) === canon(expected);
+    });
+    expect(fc.assert(prop, { numRuns: 150, seed: PROPERTY_SEED })).toBeUndefined();
+  });
+});

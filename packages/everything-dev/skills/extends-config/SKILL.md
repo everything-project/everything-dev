@@ -56,6 +56,7 @@ Uses `defu` (with `createDefu` for custom merge rules):
 | Scalars (account, domain, repository) | Child overrides parent; parent inherited when child omits |
 | `app.api.shared`, `app.auth.shared`, `plugins.*.shared` dep entries | Deep merged — child overrides specific keys, parent deps preserved |
 | `plugins` | Never merged across extends — the declaring runtime's map is the composition: entries verbatim (including plugin-specific fields), no parent fill. A child that omits the map composes zero declared plugins (ADR 0057) |
+| `types` | Inherited per type ID, unlike `plugins` (they are vocabulary): the child's declaration wins, and `null` omits an inherited type, which no later level gets back unless it redeclares it |
 | `secrets` arrays | Unioned (deduplicated) |
 | `routes` arrays | Child replaces parent |
 | `variables` | Deep merged per-key |

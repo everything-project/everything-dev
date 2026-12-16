@@ -3,7 +3,8 @@ import { stableStringify } from "every-plugin/version-manifest";
 import { RegistryClient, RegistryError } from "../registry/client";
 import { compositionRefOf } from "../registry/keys";
 import { additiveViolations } from "./checks";
-import { parseTypeId, TypeRecord, typeRecordIntegrity } from "./record";
+import { TypeRecord, typeRecordIntegrity } from "./record";
+import { parseTypeId } from "./type-id";
 
 const RECORD_HISTORY_LIMIT = 20;
 
