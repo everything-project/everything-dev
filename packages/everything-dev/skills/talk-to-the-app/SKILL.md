@@ -95,7 +95,15 @@ API-key management — appears as a typed tool. Discovery:
 GET /.well-known/mcp.json
 ```
 
-Returns the server name, endpoint URL, and auth scheme.
+Returns the server name, endpoint URL, and auth scheme — plus a catalog
+summary (tool count and estimated `tools/list` size in tokens, populated
+after the first MCP request; tool names stay behind auth).
+
+Before pulling the full `tools/list`, call the server's own `catalog_search`
+tool (via MCP `tools/call`): it ranks tools by name segments then description
+words, pages results, and reports each tool's declaration size in tokens —
+so you can pick the right call without loading every schema. Omit `query`
+to page the whole catalog.
 
 ## REST / OpenAPI
 

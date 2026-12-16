@@ -15,7 +15,9 @@ vi.mock("../../src/services/auth", () => ({
   buildPluginContext: () => authContext,
 }));
 
-const { buildMcpDescriptor, mountMcpRoute } = await import("../../src/services/mcp");
+const { buildMcpDescriptor, closeMcpServer, mountMcpRoute } = await import(
+  "../../src/services/mcp"
+);
 
 function rpc(method: string, params?: unknown, id: number | string = 1, extraHeaders = {}) {
   return {
@@ -172,5 +174,163 @@ describe("mountMcpRoute endpoint", () => {
     expect(call.status).toBe(200);
     const result = await jsonRpcBody(call);
     expect(result.result.structuredContent).toEqual({ pong: "n1" });
+  });
+});
+
+describe("mcp catalog search", () => {
+  let app: Hono<HonoEnv>;
+  let apiRouter: object;
+
+  beforeEach(async () => {
+    app = new Hono<HonoEnv>();
+    apiRouter = {
+      echo: os
+        .route({ method: "POST", path: "/echo", operationId: "echo" })
+        .input(z.object({ message: z.string() }))
+        .handler(async ({ input }) => ({ echoed: input.message })),
+      submitEvent: os
+        .route({ method: "POST", path: "/events", operationId: "submitEvent" })
+        .input(z.object({ name: z.string(), payload: z.json() }))
+        .handler(async ({ input }) => ({ accepted: input.name, payload: input.payload })),
+      listApps: os
+        .route({ method: "GET", path: "/apps", operationId: "listRegistryApps" })
+        .input(z.object({ limit: z.number().optional() }))
+        .handler(async () => ({ apps: [] })),
+    };
+    await mountMcpRoute(app, {
+      getApiRouter: () => apiRouter,
+      config: { title: "Test MCP" } as never,
+      getEffectContext: () => ({}),
+    });
+  });
+
+  const callCatalog = async (args: Record<string, unknown> = {}) => {
+    const res = await app.request(
+      "/api/mcp",
+      rpc("tools/call", { name: "catalog_search", arguments: args }),
+    );
+    expect(res.status).toBe(200);
+    const body = await jsonRpcBody(res);
+    expect(body.result.isError).toBeUndefined();
+    return JSON.parse(body.result.content[0].text) as {
+      totalTools: number;
+      approxListTokens: number;
+      matched: number;
+      remaining: number;
+      next: number | null;
+      tools: Array<{ name: string; tokens: number; readOnly: boolean; description: string }>;
+    };
+  };
+
+  it("advertises catalog_search in tools/list as a read-only tool", async () => {
+    const body = await jsonRpcBody(await app.request("/api/mcp", rpc("tools/list")));
+    const tools = body.result.tools as Array<{
+      name: string;
+      annotations?: { readOnlyHint?: boolean };
+    }>;
+    const catalog = tools.find((tool) => tool.name === "catalog_search");
+    expect(catalog).toBeDefined();
+    expect(catalog?.annotations?.readOnlyHint).toBe(true);
+    expect(tools.length).toBe(4);
+  });
+
+  it("pages the whole catalog with token estimates when no query is given", async () => {
+    const page = await callCatalog({ limit: 2 });
+    expect(page.totalTools).toBe(3);
+    expect(page.matched).toBe(3);
+    expect(page.tools).toHaveLength(2);
+    expect(page.next).toBe(2);
+    expect(page.remaining).toBe(1);
+    expect(page.approxListTokens).toBeGreaterThan(0);
+    for (const entry of page.tools) {
+      expect(entry.tokens).toBeGreaterThan(0);
+      expect(typeof entry.description).toBe("string");
+    }
+  });
+
+  it("ranks name segments above nothing and filters non-matches", async () => {
+    const result = await callCatalog({ query: "echo" });
+    expect(result.matched).toBe(1);
+    expect(result.tools[0]?.name).toBe("echo");
+    expect(result.next).toBeNull();
+  });
+
+  it("resumes from a page offset", async () => {
+    const first = await callCatalog({ limit: 2 });
+    const second = await callCatalog({ limit: 2, offset: first.next ?? undefined });
+    expect(second.tools).toHaveLength(1);
+    expect(second.next).toBeNull();
+    expect(second.remaining).toBe(0);
+    const names = new Set([...first.tools, ...second.tools].map((tool) => tool.name));
+    expect(names.size).toBe(3);
+  });
+
+  it("marks GET-derived tools read-only in the catalog", async () => {
+    const result = await callCatalog({ query: "listRegistryApps" });
+    expect(result.tools[0]?.name).toBe("listRegistryApps");
+    expect(result.tools[0]?.readOnly).toBe(true);
+  });
+
+  it("follows a router swap to the new generation's catalog", async () => {
+    apiRouter = {
+      ping: os
+        .route({ method: "POST", path: "/ping", operationId: "ping" })
+        .input(z.object({ nonce: z.string() }))
+        .handler(async ({ input }) => ({ pong: input.nonce })),
+    };
+
+    const result = await callCatalog({});
+    expect(result.totalTools).toBe(1);
+    expect(result.tools[0]?.name).toBe("ping");
+  });
+
+  it("surfaces a catalog summary on the descriptor after the first MCP request", async () => {
+    await closeMcpServer();
+    app = new Hono<HonoEnv>();
+    await mountMcpRoute(app, {
+      getApiRouter: () => apiRouter,
+      config: { title: "Test MCP" } as never,
+      getEffectContext: () => ({}),
+    });
+    const before = buildMcpDescriptor("https://host.example");
+    expect(before?.catalog).toBeUndefined();
+
+    await callCatalog({ query: "echo" });
+
+    const after = buildMcpDescriptor("https://host.example");
+    const catalog = after?.catalog as {
+      searchTool: string;
+      tools: number;
+      approxListTokens: number;
+    };
+    expect(catalog.searchTool).toBe("catalog_search");
+    expect(catalog.tools).toBe(3);
+    expect(catalog.approxListTokens).toBeGreaterThan(0);
+  });
+
+  it("yields the tool name to a procedure that claims it", async () => {
+    const clashRouter = {
+      catalog_search: os
+        .route({ method: "POST", path: "/catalog-search", operationId: "catalog_search" })
+        .input(z.object({ query: z.string() }))
+        .handler(async ({ input }) => ({ q: input.query })),
+    };
+    const clashApp = new Hono<HonoEnv>();
+    await mountMcpRoute(clashApp, {
+      getApiRouter: () => clashRouter,
+      config: { title: "Clash MCP" } as never,
+      getEffectContext: () => ({}),
+    });
+
+    const list = await jsonRpcBody(await clashApp.request("/api/mcp", rpc("tools/list")));
+    const names = (list.result.tools as Array<{ name: string }>).map((tool) => tool.name);
+    expect(names).toEqual(["catalog_search"]);
+
+    const call = await clashApp.request(
+      "/api/mcp",
+      rpc("tools/call", { name: "catalog_search", arguments: { query: "hello" } }),
+    );
+    const body = await jsonRpcBody(call);
+    expect(body.result.structuredContent).toEqual({ q: "hello" });
   });
 });
