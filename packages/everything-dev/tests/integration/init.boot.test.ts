@@ -6,6 +6,7 @@ import {
   type BootEvidence,
   bootChild,
   buildChild,
+  catalogUnresolvedSummary,
   findKnownDefect,
   type GateReport,
   installChild,
@@ -154,9 +155,17 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
     evidence = booted;
   }, 1_800_000);
 
-  it.each(BOOT_GATES)("gate %s", (gate: string) => {
+  const installClassification = () =>
+    reports.find((entry) => entry.gate === "install")?.classification;
+
+  it.each(BOOT_GATES)("gate %s", (gate: string, ctx) => {
     const report = reports.find((entry) => entry.gate === gate);
     expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
+    // The classified install red is the sentinel; downstream gates never ran (#1604).
+    if (gate !== "install" && installClassification()?.kind === "catalog-unresolved") {
+      ctx.skip();
+      return;
+    }
     const defect = findKnownDefect(level, gate);
     if (defect) {
       expect(
@@ -168,7 +177,23 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
       }
       return;
     }
-    expect(report?.ok, report?.detail ?? `gate ${gate} failed`).toBe(true);
+    const classification = report?.classification;
+    expect(
+      report?.ok,
+      classification
+        ? catalogUnresolvedSummary(classification)
+        : (report?.detail ?? `gate ${gate} failed`),
+    ).toBe(true);
+  });
+
+  it("the catalog-ahead-of-npm install failure names the missing range", (ctx) => {
+    const classification = installClassification();
+    if (classification?.kind !== "catalog-unresolved") ctx.skip();
+    expect(classification?.missing).toMatch(/^[^@\s]+@[^\s]+$/);
+    const blocked = reports.filter((entry) =>
+      entry.detail?.startsWith("blocked by install (catalog-unresolved"),
+    );
+    expect(blocked.length, "downstream gates carry the classification").toBeGreaterThan(0);
   });
 
   // When the boot gate itself is a documented defect, the lane never reaches

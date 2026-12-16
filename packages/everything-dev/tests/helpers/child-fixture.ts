@@ -56,7 +56,33 @@ export interface GateReport {
   readonly gate: string;
   readonly ok: boolean;
   readonly detail?: string;
+  /** Fleet classification when the failure is a known external state, not a code bug (#1604). */
+  readonly classification?: CatalogUnresolved;
 }
+
+export interface CatalogUnresolved {
+  readonly kind: "catalog-unresolved";
+  /** The exact `name@range` npm could not satisfy. */
+  readonly missing: string;
+  readonly hint: string;
+}
+
+const NO_MATCHING_VERSION = /No matching version found for ([^\s]+)/;
+
+/** One line: the sentinel a classified red reports as. */
+export const catalogUnresolvedSummary = (classification: CatalogUnresolved): string =>
+  `${classification.kind}: ${classification.missing} — ${classification.hint}`;
+
+/** The release train mid-publish is not a code regression — the fleet classifier (#1604). */
+export const classifyGateError = (error: GateError): CatalogUnresolved | undefined => {
+  if (!error.output.includes("ERR_PNPM_NO_MATCHING_VERSION")) return undefined;
+  const missing = NO_MATCHING_VERSION.exec(error.output)?.[1] ?? "unknown package range";
+  return {
+    kind: "catalog-unresolved",
+    missing,
+    hint: "the catalog is ahead of npm — release train mid-publish or stalled",
+  };
+};
 
 /** A scaffolded child: hermetic, no node_modules. The scaffold gate's token. */
 export interface Scaffolded {
@@ -561,9 +587,14 @@ export const runLane = (
   Effect.gen(function* () {
     const reports: GateReport[] = [];
     let blockedBy: string | null = null;
+    let blockedSuffix = "";
     for (const step of steps) {
       if (blockedBy !== null) {
-        reports.push({ gate: step.gate, ok: false, detail: `blocked by ${blockedBy}` });
+        reports.push({
+          gate: step.gate,
+          ok: false,
+          detail: `blocked by ${blockedBy}${blockedSuffix}`,
+        });
         continue;
       }
       const exit = yield* Effect.exit(step.effect);
@@ -571,10 +602,15 @@ export const runLane = (
         reports.push({ gate: step.gate, ok: true });
       } else {
         const error = Cause.squash(exit.cause) as GateError;
+        const classification = classifyGateError(error);
+        if (classification) {
+          blockedSuffix = ` (${catalogUnresolvedSummary(classification)})`;
+        }
         reports.push({
           gate: step.gate,
           ok: false,
           detail: `${error.command}\n${error.output}`,
+          ...(classification ? { classification } : {}),
         });
         blockedBy = step.gate;
       }

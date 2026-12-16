@@ -479,7 +479,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
-    "test:integration": "vitest run tests/integration",
+    "test:integration": "vitest run tests/integration --exclude '**/{init.boot,init.matrix,provider-replacement}.test.ts'",
+    "test:integration:boot-lanes": "vitest run tests/integration/init.boot.test.ts tests/integration/init.matrix.test.ts tests/integration/provider-replacement.test.ts",
     "test:watch": "vitest",
     "test:structure": "vitest run tests/integration/init.structure.test.ts",
     "test:full": "CI=true vitest run tests/integration/init.full.test.ts --testTimeout=120000"
