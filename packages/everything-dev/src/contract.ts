@@ -2629,7 +2629,7 @@ export const cliCommandMeta = {
   },
   typesGen: {
     commandPath: ["types", "gen"],
-    summary: "Generate type definitions from configured API and plugin contracts",
+    summary: "Generate types from the API and plugin contracts and the composed types",
     interactive: false,
   },
   typesPublish: {

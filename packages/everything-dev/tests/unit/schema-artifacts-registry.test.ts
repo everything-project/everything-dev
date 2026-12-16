@@ -1,7 +1,15 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Effect, Exit, Layer, Schema } from "effect";
 import { stableStringify } from "every-plugin/version-manifest";
 import { describe, expect, it } from "vitest";
 import { SignerService } from "../../src/services/auth/signer";
+import {
+  lockfileOf,
+  type TypeLockPin,
+  writeLockfileSync,
+} from "../../src/services/lockfile/schema";
 import {
   RegistryClient,
   type RegistryClientShape,
@@ -9,6 +17,7 @@ import {
   type RegistryHistoryEntry,
 } from "../../src/services/registry/client";
 import { compositionRefOf, keyPathOf, type RegistryKey } from "../../src/services/registry/keys";
+import { TYPES_DIR, writeTypeArtifacts } from "../../src/services/schema-artifacts/gen";
 import { pinDeclaredTypes, typeBindingsOf } from "../../src/services/schema-artifacts/pins";
 import {
   entriesOf,
@@ -24,6 +33,7 @@ import {
 } from "../../src/services/schema-artifacts/record";
 import {
   type ResolveTypeInput,
+  readPinnedType,
   resolveType,
   type TypeResolutionError,
   typeTagOf,
@@ -91,6 +101,19 @@ function fakeRegistry() {
     pin: (input: Omit<Parameters<typeof pinDeclaredTypes>[0], "bindings">) =>
       Effect.runPromiseExit(
         pinDeclaredTypes({ bindings: BINDINGS, ...input }).pipe(Effect.provide(layer)),
+      ),
+    readPinned: (pin: TypeLockPin) =>
+      Effect.runPromiseExit(readPinnedType({ id: ID, pin }).pipe(Effect.provide(layer))),
+    gen: (
+      input: Omit<Parameters<typeof writeTypeArtifacts>[0], "chain" | "composition">,
+      types: Record<string, object> = { [ID]: {} },
+    ) =>
+      Effect.runPromise(
+        writeTypeArtifacts({
+          chain: [],
+          composition: { account: ACCOUNT, domain: GATEWAY, types },
+          ...input,
+        }).pipe(Effect.provide(layer)),
       ),
     resolve: (input: Partial<ResolveTypeInput> = {}) =>
       Effect.runPromiseExit(
@@ -492,5 +515,151 @@ describe("bos lock pins declared types", () => {
       { account: "child.near", gateway: "child.dev" },
       { account: "dev.everything.near", gateway: "everything.dev" },
     ]);
+  });
+});
+
+describe("bos types gen reads through the pin", () => {
+  const pinOf = (record: TypeRecord, blockHeight: number): TypeLockPin => ({
+    account: ACCOUNT,
+    minor: record.minor,
+    integrity: typeRecordIntegrity(record),
+    blockHeight,
+  });
+
+  it("reads the pinned minor, not the latest, once a newer minor is published", async () => {
+    const registry = fakeRegistry();
+    const v0 = profile(V0, 0);
+    registry.publish(v0);
+    registry.publish(profile(V1, 1));
+    const exit = await registry.readPinned(pinOf(v0, 101));
+    expect(Exit.isSuccess(exit) && exit.value).toEqual(v0);
+  });
+
+  it("refuses a pinned minor whose bytes no longer match the pin", async () => {
+    const registry = fakeRegistry();
+    registry.publish(profile(V0, 0));
+    const exit = await registry.readPinned({
+      ...pinOf(profile(V0, 0), 101),
+      integrity: "sha384-x",
+    });
+    expect(failureOf(exit)).toEqual({
+      reason: "integrityFailure",
+      detail: "minor 0 does not match its pin",
+    });
+  });
+
+  it("refuses a pin that names a different first write", async () => {
+    const registry = fakeRegistry();
+    const v0 = profile(V0, 0);
+    registry.publish(v0);
+    const exit = await registry.readPinned(pinOf(v0, 7));
+    expect(failureOf(exit)).toEqual({
+      reason: "moved",
+      detail: "minor 0 was first written at block 101, pinned at 7",
+    });
+  });
+
+  const withLock = (pins?: Record<string, TypeLockPin>) => {
+    const root = mkdtempSync(join(tmpdir(), "types-gen-"));
+    writeLockfileSync(
+      lockfileOf({
+        account: ACCOUNT,
+        gateway: GATEWAY,
+        config: { account: ACCOUNT, domain: GATEWAY, app: { host: {}, ui: {}, api: {} } } as never,
+        ...(pins ? { types: pins } : {}),
+      }),
+      root,
+    );
+    return root;
+  };
+  const files = [`${TYPES_DIR}/index.ts`, `${TYPES_DIR}/schema.json`];
+
+  it("writes the module and JSON Schema from the pinned records, byte-stable on a rerun", async () => {
+    const registry = fakeRegistry();
+    const v0 = profile(V0, 0);
+    registry.publish(v0);
+    const root = withLock({ [ID]: pinOf(v0, 101) });
+    try {
+      expect(await registry.gen({ root, dryRun: false })).toEqual({ generated: files, failed: [] });
+      const first = files.map((file) => readFileSync(join(root, file), "utf8"));
+      expect(first[0]).toContain("export const Everything_dev_profile_1");
+      await registry.gen({ root, dryRun: false });
+      expect(files.map((file) => readFileSync(join(root, file), "utf8"))).toEqual(first);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("writes nothing and names the type when it isn't pinned yet", async () => {
+    const root = withLock();
+    try {
+      expect(await fakeRegistry().gen({ root, dryRun: false })).toEqual({
+        generated: [],
+        failed: [`declared but not pinned: ${ID} — run \`bos lock\` and commit the result`],
+      });
+      expect(existsSync(join(root, TYPES_DIR))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("writes nothing when a pinned read fails", async () => {
+    const registry = fakeRegistry();
+    const v0 = profile(V0, 0);
+    registry.publish(v0);
+    const root = withLock({ [ID]: { ...pinOf(v0, 101), integrity: "sha384-x" } });
+    try {
+      expect(await registry.gen({ root, dryRun: false })).toEqual({
+        generated: [],
+        failed: [`${ID}: minor 0 does not match its pin`],
+      });
+      expect(existsSync(join(root, TYPES_DIR))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("writes nothing when a pinned type references one that isn't declared", async () => {
+    const registry = fakeRegistry();
+    const link = Schema.Struct({ url: Schema.String }).annotate({
+      identifier: `${GATEWAY}/link@1`,
+    });
+    const withLink = profile({ ...V0, link }, 0);
+    registry.publish(withLink);
+    const root = withLock({ [ID]: pinOf(withLink, 101) });
+    try {
+      expect(await registry.gen({ root, dryRun: false })).toEqual({
+        generated: [],
+        failed: [`${ID} references ${GATEWAY}/link@1, which is not declared — declare it in types`],
+      });
+      expect(existsSync(join(root, TYPES_DIR))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses two declarations that compile to the same short ID", async () => {
+    const qualified = `${ACCOUNT}/${ID}`;
+    const root = withLock();
+    try {
+      expect(
+        await fakeRegistry().gen({ root, dryRun: false }, { [ID]: {}, [qualified]: {} }),
+      ).toEqual({
+        generated: [],
+        failed: [`${qualified} and ${ID} both compile to ${ID} — declare one`],
+      });
+      expect(existsSync(join(root, TYPES_DIR))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("lists the files on a dry run without reading the registry or the lockfile", async () => {
+    const registry = fakeRegistry();
+    registry.failTagReads();
+    expect(await registry.gen({ root: "/nonexistent", dryRun: true })).toEqual({
+      generated: files,
+      failed: [],
+    });
   });
 });

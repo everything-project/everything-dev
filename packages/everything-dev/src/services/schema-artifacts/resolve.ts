@@ -1,7 +1,8 @@
 import { Data, Effect, Option, Result, Schema } from "effect";
 import { stableStringify } from "every-plugin/version-manifest";
+import type { TypeLockPin } from "../lockfile/schema";
 import { RegistryClient, RegistryError } from "../registry/client";
-import { compositionRefOf } from "../registry/keys";
+import { type CompositionRef, compositionRefOf } from "../registry/keys";
 import { additiveViolations } from "./checks";
 import { TypeRecord, typeRecordIntegrity } from "./record";
 import { parseTypeId } from "./type-id";
@@ -98,6 +99,92 @@ export function bindTypeId(
   return Result.succeed({ account: accounts[0] as string, gateway, name, major, shortId });
 }
 
+interface ReadTypeRecord {
+  readonly record: TypeRecord;
+  readonly blockHeight: number;
+}
+
+const readTypeRecord = Effect.fnUntraced(function* (input: {
+  readonly id: string;
+  readonly shortId: string;
+  readonly ref: CompositionRef;
+  readonly name: string;
+  readonly major: number;
+  readonly minor: number;
+  readonly opts: { readonly registry: string } | undefined;
+}) {
+  const client = yield* RegistryClient;
+  const { minor } = input;
+  const fail = (reason: TypeResolutionError["reason"], detail: string, cause?: unknown) =>
+    Effect.fail(new TypeResolutionError({ id: input.id, reason, detail, cause }));
+  const history = yield* Effect.tryPromise({
+    try: () =>
+      client.history(
+        { kind: "typeRecord", ref: input.ref, name: input.name, major: input.major, minor },
+        RECORD_HISTORY_LIMIT,
+        input.opts,
+      ),
+    catch: (cause) =>
+      new TypeResolutionError({
+        id: input.id,
+        reason: "unreachable",
+        detail: `minor ${minor} could not be read`,
+        cause,
+      }),
+  });
+  if (history.length === 0) {
+    return yield* fail("absent", `minor ${minor} could not be read`);
+  }
+  const written = new Set(history.map((entry) => stableStringify(entry.value)));
+  if (written.size > 1) {
+    return yield* fail("rewritten", `minor ${minor} was overwritten after it was published`);
+  }
+  const record = yield* Schema.decodeUnknownEffect(TypeRecord)(history[0]?.value).pipe(
+    Effect.catch((cause) => fail("integrityFailure", `minor ${minor} is malformed`, cause)),
+  );
+  if (record.id !== input.shortId || record.minor !== minor) {
+    return yield* fail(
+      "integrityFailure",
+      `the record at minor ${minor} claims ${record.id} minor ${record.minor}`,
+    );
+  }
+  return {
+    record,
+    blockHeight: Math.min(...history.map((h) => h.blockHeight)),
+  } satisfies ReadTypeRecord;
+});
+
+export const readPinnedType = Effect.fn("readPinnedType")(function* (input: {
+  readonly id: string;
+  readonly pin: TypeLockPin;
+  readonly registry?: string;
+}) {
+  const fail = (reason: TypeResolutionError["reason"], detail: string) =>
+    Effect.fail(new TypeResolutionError({ id: input.id, reason, detail }));
+  const parsed = parseTypeId(input.id);
+  if (Option.isNone(parsed)) return yield* fail("invalidId", "is not a type ID");
+  const { gateway, name, major } = parsed.value;
+  const { record, blockHeight } = yield* readTypeRecord({
+    id: input.id,
+    shortId: `${gateway}/${name}@${major}`,
+    ref: compositionRefOf({ accountId: input.pin.account, gatewayId: gateway }),
+    name,
+    major,
+    minor: input.pin.minor,
+    opts: input.registry === undefined ? undefined : { registry: input.registry },
+  });
+  if (typeRecordIntegrity(record) !== input.pin.integrity) {
+    return yield* fail("integrityFailure", `minor ${input.pin.minor} does not match its pin`);
+  }
+  if (blockHeight !== input.pin.blockHeight) {
+    return yield* fail(
+      "moved",
+      `minor ${input.pin.minor} was first written at block ${blockHeight}, pinned at ${input.pin.blockHeight}`,
+    );
+  }
+  return record;
+});
+
 export const resolveType = Effect.fn("resolveType")(function* (input: ResolveTypeInput) {
   const client = yield* RegistryClient;
   const fail = (reason: TypeResolutionError["reason"], detail: string, cause?: unknown) =>
@@ -141,38 +228,11 @@ export const resolveType = Effect.fn("resolveType")(function* (input: ResolveTyp
     }
   }
 
-  const records = new Map<number, { record: TypeRecord; blockHeight: number }>();
+  const records = new Map<number, ReadTypeRecord>();
   const readRecord = Effect.fnUntraced(function* (minor: number) {
     const cached = records.get(minor);
     if (cached !== undefined) return cached;
-    const history = yield* Effect.tryPromise({
-      try: () =>
-        client.history({ kind: "typeRecord", ref, name, major, minor }, RECORD_HISTORY_LIMIT, opts),
-      catch: (cause) =>
-        new TypeResolutionError({
-          id: input.id,
-          reason: "unreachable",
-          detail: `minor ${minor} could not be read`,
-          cause,
-        }),
-    });
-    if (history.length === 0) {
-      return yield* fail("absent", `minor ${minor} could not be read`);
-    }
-    const written = new Set(history.map((entry) => stableStringify(entry.value)));
-    if (written.size > 1) {
-      return yield* fail("rewritten", `minor ${minor} was overwritten after it was published`);
-    }
-    const record = yield* Schema.decodeUnknownEffect(TypeRecord)(history[0]?.value).pipe(
-      Effect.catch((cause) => fail("integrityFailure", `minor ${minor} is malformed`, cause)),
-    );
-    if (record.id !== shortId || record.minor !== minor) {
-      return yield* fail(
-        "integrityFailure",
-        `the record at minor ${minor} claims ${record.id} minor ${record.minor}`,
-      );
-    }
-    const entry = { record, blockHeight: Math.min(...history.map((h) => h.blockHeight)) };
+    const entry = yield* readTypeRecord({ id: input.id, shortId, ref, name, major, minor, opts });
     records.set(minor, entry);
     return entry;
   });
