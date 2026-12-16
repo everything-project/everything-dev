@@ -823,6 +823,17 @@ convention:
 
 See `tests/regression/browser/specs/settings-api-keys.spec.ts` for examples.
 
+**Browser regression tests fail on route behavior (a bounce to sign-in, a redirect, a
+404, "who owns this route?"):**
+
+Read [the composition map](docs/agents/composition-map.md) **first** — the failure message
+attributes itself by route id and mount (`/deploys (_public/deploys, mount public): …`),
+and both facts come from `.bos/generated/composition-map.json` (regenerate with `bos types
+gen`). Compare the map's mount against the route's `beforeLoad` gate: the recurring cause
+is a mismatch — a route mounted under a public layout but gated `requireSession`, which
+the explorer's public-route expectations treat as a failure. Route owners live in the core
+ui **or** `plugins/<id>/ui/src/routes/`, so a grep over `ui/src` alone can come back empty.
+
 **Plugin fails to load with `ModuleFederationError` / `__webpack_modules__[e].call`:**
 
 - The plugin's deployed `mf-manifest.json` may report a `metaData.pluginVersion` older than the host's. Each plugin bundle is built against a specific `@module-federation/runtime`; the host and each plugin must agree on that version, and the plugin's bundle must provide every `shared[]` dependency the host requires (`requiredVersion: ^X.Y.Z`).

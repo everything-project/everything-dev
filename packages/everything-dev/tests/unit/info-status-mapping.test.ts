@@ -16,12 +16,29 @@ describe("infoStatusOf", () => {
     expect(infoStatusOf(convergenceVerdict({ ...base, watchLastOutcome: "swap-failed" }))).toBe(
       "adopt-failing",
     );
+    expect(
+      infoStatusOf(convergenceVerdict({ ...base, watchLastOutcome: "integrity-failed" })),
+    ).toBe("adopt-failing");
     expect(infoStatusOf(convergenceVerdict({ ...base, restartRequired: ["ui"] }))).toBe(
       "restart-pending",
     );
     expect(infoStatusOf(convergenceVerdict({ ...base, pendingRestart: ["app.plugins"] }))).toBe(
       "restart-pending",
     );
+    expect(
+      infoStatusOf(
+        convergenceVerdict({
+          ...base,
+          hostHealth: {
+            api: "unavailable",
+            auth: "ready",
+            ssr: "ready",
+            pluginFailures: 0,
+            pluginWarnings: 0,
+          },
+        }),
+      ),
+    ).toBe("host-degraded");
     expect(infoStatusOf(convergenceVerdict({ ...base, servedPointerDigest: "stale" }))).toBe(
       "digest-mismatch",
     );
@@ -38,8 +55,9 @@ describe("infoStatusOf", () => {
     expect(infoExitsNonzero("digest-mismatch")).toBe(true);
     expect(infoExitsNonzero("pointer-unreadable")).toBe(true);
     expect(infoExitsNonzero("client-events-degraded")).toBe(true);
+    expect(infoExitsNonzero("restart-pending")).toBe(true);
+    expect(infoExitsNonzero("host-degraded")).toBe(true);
     expect(infoExitsNonzero("lockstep")).toBe(false);
-    expect(infoExitsNonzero("restart-pending")).toBe(false);
     expect(infoExitsNonzero("unreachable")).toBe(false);
   });
 });

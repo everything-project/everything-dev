@@ -111,6 +111,8 @@ const fatalStatuses: readonly InfoResult["status"][] = [
   "digest-mismatch",
   "pointer-unreadable",
   "client-events-degraded",
+  "restart-pending",
+  "host-degraded",
 ];
 
 export const infoExitsNonzero = (status: InfoResult["status"]): boolean =>
@@ -122,6 +124,8 @@ export const infoStatusOf = (verdict: ConvergenceVerdict): InfoResult["status"] 
       return "lockstep";
     case "watch-unhealthy":
       return "adopt-failing";
+    case "host-degraded":
+      return "host-degraded";
     case "replacement-due":
       return "restart-pending";
     case "digest-mismatch":
