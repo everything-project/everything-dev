@@ -229,6 +229,17 @@ describe("no-watch static slots (regression/CI shape)", () => {
     const noWatchMap = buildMapWithPlan(tmpRoot);
     expect(noWatchMap.get("builder-ui:plugin:widget")!.env?.BOS_DEV_SERVER).toBe("1");
   });
+
+  it("backend builders are stamped as dev children — the generation marker + unhashed entry the host polls (#1597)", () => {
+    const watchMap = buildMapWithPlan(tmpRoot);
+    expect(watchMap.get("builder:plugin:widget")!.env?.BOS_DEV_SERVER).toBe("1");
+    expect(watchMap.get("builder:api")!.env?.BOS_DEV_SERVER).toBe("1");
+
+    process.env.BOS_NO_WATCH = "1";
+    const noWatchMap = buildMapWithPlan(tmpRoot);
+    expect(noWatchMap.get("builder:plugin:widget")!.env?.BOS_DEV_SERVER).toBe("1");
+    expect(noWatchMap.get("builder:api")!.env?.BOS_DEV_SERVER).toBe("1");
+  });
 });
 
 describe("the static-slot plan is the single source for both consumers", () => {

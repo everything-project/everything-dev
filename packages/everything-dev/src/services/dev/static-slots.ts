@@ -184,6 +184,7 @@ const builderSiblings = (
     oneshot: slot.oneshot,
     command: "pnpm",
     args: rspackArgs,
+    env: { BOS_DEV_SERVER: "1" },
     readinessPath: "/",
   };
   const uiPort = slot.uiPort ?? server.uiPort;
