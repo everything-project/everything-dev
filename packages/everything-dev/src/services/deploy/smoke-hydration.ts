@@ -184,6 +184,46 @@ export function discoverPluginRoute(compose: unknown): RouteDiscovery {
   return { status: "ok", route: best.route };
 }
 
+export interface RemotesVerdict {
+  status: "ok" | "failed";
+  detail: string;
+}
+
+export function evaluateComposePayloadRemotes(compose: unknown): RemotesVerdict {
+  if (!isRecord(compose) || !Array.isArray(compose.remotes)) {
+    return {
+      status: "failed",
+      detail: "the compose payload carries no remotes map",
+    };
+  }
+  const remoteKeys = compose.remotes
+    .filter(
+      (remote): remote is Record<string, unknown> & { key: string } =>
+        isRecord(remote) && typeof remote.key === "string",
+    )
+    .map((remote) => remote.key);
+  if (!remoteKeys.includes(CORE_UI_PLUGIN_KEY)) {
+    return {
+      status: "failed",
+      detail: `the compose payload's remotes map is missing the core ui entry ("${CORE_UI_PLUGIN_KEY}") — the mixed-generation incident shape; see docs/plans/108-byo-agent.md`,
+    };
+  }
+  const pluginManifestNames = (Array.isArray(compose.manifests) ? compose.manifests : [])
+    .filter(isPluginManifestRecord)
+    .map((manifest) => manifest.name);
+  const served = pluginManifestNames.filter((name) => remoteKeys.includes(name));
+  if (pluginManifestNames.length > 0 && served.length === 0) {
+    return {
+      status: "failed",
+      detail: `the compose payload's remotes map names none of the plugin manifests that serve ui (${pluginManifestNames.join(", ")}) — the core-only fallback incident shape`,
+    };
+  }
+  return {
+    status: "ok",
+    detail: `remotes map carries: ${remoteKeys.join(", ")}`,
+  };
+}
+
 function mountScore(mount: string): number {
   const position = MOUNT_PREFERENCE.indexOf(mount);
   return position === -1 ? MOUNT_PREFERENCE.length : position;

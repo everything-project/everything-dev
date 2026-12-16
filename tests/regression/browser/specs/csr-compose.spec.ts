@@ -49,6 +49,11 @@ test.describe("CSR compose", () => {
       (compose!.manifests ?? []).some((manifest) => manifest.name === remote.key),
     );
     expect(pluginRemote, "auth ui remote must be in the payload").toBeTruthy();
+    const coreRemote = compose!.remotes?.find((remote) => remote.key === "ui");
+    expect(
+      coreRemote,
+      "compose payload must include the core ui remote — its absence is the 2026-11 mixed-generation incident shape (#1460)",
+    ).toBeTruthy();
 
     // The runtime registers the remote via its mf-manifest.json (the entry
     // URL's remoteEntry[.hash].js is rewritten to it in hydrate) — that

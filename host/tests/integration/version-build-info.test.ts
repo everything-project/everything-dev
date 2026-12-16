@@ -96,6 +96,47 @@ describe("GET /.well-known/version build identity (#537)", () => {
     });
   });
 
+  it("a quiet boot reports a healthy verdict with the client-event counters (#1592-grade wire)", async () => {
+    await withUpstream(async (upstreamUrl) => {
+      host = runServer({ config: config(upstreamUrl) });
+      await host.ready;
+
+      const res = await fetch(`${origin}/.well-known/version`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        verdict?: { status?: string };
+        clientEvents?: Record<string, unknown>;
+        restartRequired?: unknown;
+        pendingRestart?: unknown;
+      };
+      expect(body.verdict?.status, "a quiet boot must read healthy").toBe("healthy");
+      const events = body.clientEvents;
+      expect(events, "clientEvents must be present").toBeTruthy();
+      for (const field of [
+        "total",
+        "overflow",
+        "hydrateErrors",
+        "composePayloadMalformed",
+        "facadeFailures",
+      ]) {
+        expect(typeof events?.[field], `clientEvents.${field} must be a number`).toBe("number");
+        expect(Number(events?.[field])).toBe(0);
+      }
+      const restartRequired = body.restartRequired;
+      expect(
+        restartRequired === undefined ||
+          (Array.isArray(restartRequired) && restartRequired.length === 0),
+        "restartRequired must be absent or empty on a quiet boot",
+      ).toBe(true);
+      const pendingRestart = body.pendingRestart;
+      expect(
+        pendingRestart === undefined ||
+          (Array.isArray(pendingRestart) && pendingRestart.length === 0),
+        "pendingRestart must be absent or empty on a quiet boot",
+      ).toBe(true);
+    });
+  });
+
   it("reports a boot identity that differs per server instance", async () => {
     await withUpstream(async (upstreamUrl) => {
       host = runServer({ config: config(upstreamUrl) });
