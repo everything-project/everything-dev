@@ -29,10 +29,11 @@ describe("Template Plugin Integration Tests", () => {
 
     it("should reject create duplicate with CONFLICT", async () => {
       const client = await getPluginClient({ userId: "user123" });
+      const duplicateId = `dup-${Date.now()}`;
 
-      await client.createThing({ thingId: "dup-id", payload: { kind: "note" } });
+      await client.createThing({ thingId: duplicateId, payload: { kind: "note" } });
       await expect(
-        client.createThing({ thingId: "dup-id", payload: { kind: "note" } }),
+        client.createThing({ thingId: duplicateId, payload: { kind: "note" } }),
       ).rejects.toMatchObject({ code: "CONFLICT" });
     });
 

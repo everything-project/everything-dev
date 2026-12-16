@@ -2,7 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { Effect, Layer } from "effect";
 import { expect, it } from "vitest";
-import { DatabaseTag } from "../db/layer";
+import { DatabaseTag } from "../db/database";
 import * as schema from "../db/schema";
 import { VoteService, VoteServiceLive } from "../services/votes";
 

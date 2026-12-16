@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>managed units — spike dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --border: #2d333b; --text: #e6edf3;
+    --dim: #8b949e; --green: #3fb950; --amber: #d29922; --red: #f85149; --blue: #58a6ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 12px;
+    padding: 16px 20px; border-bottom: 1px solid var(--border);
+  }
+  header h1 { margin: 0; font-size: 15px; font-weight: 600; }
+  header .sub { color: var(--dim); font-size: 12px; }
+  main { padding: 20px; display: grid; gap: 16px; max-width: 1200px; margin: 0 auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px 16px;
+  }
+  .panel h2 {
+    margin: 0 0 10px; font-size: 11px; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--dim); font-weight: 600;
+  }
+  .unit { display: flex; flex-direction: column; gap: 6px; }
+  .unit .row { display: flex; justify-content: space-between; gap: 8px; }
+  .unit .name { font-weight: 700; font-size: 15px; }
+  .badge {
+    font-size: 10px; padding: 2px 8px; border-radius: 10px;
+    border: 1px solid var(--border); color: var(--dim);
+  }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .healthy .dot { background: var(--green); } .healthy .status { color: var(--green); }
+  .booting .dot, .degraded .dot { background: var(--amber); } .booting .status, .degraded .status { color: var(--amber); }
+  .crashed .dot { background: var(--red); } .crashed .status { color: var(--red); }
+  .kv { color: var(--dim); font-size: 12px; }
+  .kv b { color: var(--text); font-weight: 500; }
+  .error { color: var(--red); font-size: 11px; word-break: break-all; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; color: var(--dim); font-weight: 500; padding: 4px 8px 4px 0; }
+  td { padding: 3px 8px 3px 0; border-top: 1px solid var(--border); }
+  td.num { text-align: right; color: var(--dim); }
+  .logs {
+    background: #0a0d12; border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px; height: 220px; overflow-y: auto; font-size: 11px; line-height: 1.6;
+  }
+  .logs .t { color: var(--dim); margin-right: 8px; }
+  .logs .u { color: var(--blue); margin-right: 8px; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  button {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 12px; font: inherit; font-size: 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--blue); }
+  .toast { color: var(--dim); font-size: 11px; margin-left: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>managed units</h1>
+  <span class="sub">effect-native spike — supervisor + carriers + metering</span>
+  <span class="sub" id="uptime"></span>
+</header>
+<main>
+  <section class="grid" id="units"></section>
+  <section class="panel">
+    <h2>usage — feature-attributed calls</h2>
+    <table>
+      <thead><tr><th>unit</th><th>feature</th><th>procedure</th><th style="text-align:right">calls</th><th style="text-align:right">avg ms</th></tr></thead>
+      <tbody id="usage"></tbody>
+    </table>
+  </section>
+  <section class="panel">
+    <h2>unified logs</h2>
+    <div class="logs" id="logs"></div>
+    <div class="actions">
+      <button id="deploy">deploy via orchestrator</button>
+      <button id="crash">crash vault</button>
+      <span class="toast" id="toast"></span>
+    </div>
+  </section>
+</main>
+<script>
+  const el = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const usageAgg = {};
+
+  function renderUnits(units) {
+    el("units").innerHTML = units.map((u) => `
+      <div class="panel unit ${esc(u.status)}">
+        <div class="row">
+          <span class="name"><span class="dot"></span>${esc(u.key)}</span>
+          <span class="badge">${esc(u.carrier)}</span>
+        </div>
+        <div class="row">
+          <span class="kv">status <b class="status">${esc(u.status)}</b></span>
+          <span class="kv">probe <b>${u.latencyMs === null ? "—" : u.latencyMs + "ms"}</b></span>
+        </div>
+        <div class="row">
+          <span class="kv">boots <b>${u.boots}</b></span>
+          <span class="kv">restarts <b>${u.restarts}</b></span>
+          <span class="kv">uptime <b>${u.uptimeMs === null ? "—" : Math.round(u.uptimeMs / 1000) + "s"}</b></span>
+        </div>
+        ${u.error ? `<div class="error">${esc(u.error)}</div>` : ""}
+      </div>`).join("");
+  }
+
+  function renderUsage(events) {
+    for (const e of events) {
+      const k = `${e.unit}|${e.feature ?? "—"}|${e.procedure}`;
+      const agg = (usageAgg[k] = usageAgg[k] ?? { count: 0, total: 0 });
+      agg.count += 1; agg.total += e.ms ?? 0;
+    }
+    el("usage").innerHTML = Object.entries(usageAgg).map(([k, v]) => {
+      const [unit, feature, procedure] = k.split("|");
+      return `<tr><td>${esc(unit)}</td><td>${esc(feature)}</td><td>${esc(procedure)}</td><td class="num">${v.count}</td><td class="num">${(v.total / v.count).toFixed(1)}</td></tr>`;
+    }).join("");
+  }
+
+  function renderLogs(logs) {
+    el("logs").innerHTML = logs.map((l) =>
+      `<div><span class="t">${new Date(l.ts).toLocaleTimeString()}</span><span class="u">${esc(l.unit)}</span>${esc(l.line)}</div>`
+    ).join("");
+  }
+
+  async function tick() {
+    try {
+      const state = await (await fetch("/api/state")).json();
+      renderUnits(state.units);
+      renderUsage(state.usage);
+      renderLogs(state.logs);
+      el("uptime").textContent = `supervisor up ${Math.round((Date.now() - state.bootedAt) / 1000)}s`;
+    } catch { /* dashboard server restarting? keep polling */ }
+  }
+
+  async function act(path) {
+    try {
+      const r = await (await fetch(path, { method: "POST" })).json();
+      el("toast").textContent = r.message ?? (r.ok ? JSON.stringify(r.result) : `error: ${r.error}`);
+    } catch (e) { el("toast").textContent = String(e); }
+    setTimeout(() => { el("toast").textContent = ""; }, 6000);
+  }
+
+  el("deploy").onclick = () => act("/api/actions/deploy");
+  el("crash").onclick = () => act("/api/actions/crash-vault");
+  tick();
+  setInterval(tick, 1000);
+</script>
+</body>
+</html>

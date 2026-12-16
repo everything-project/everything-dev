@@ -72,6 +72,8 @@ export const Logging = {
       : loggerLayer;
   },
 
+  print: (event: LoggingEvent): void => printImmediate(event),
+
   capture: (): void => {
     capturing = true;
   },

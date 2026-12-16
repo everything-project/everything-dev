@@ -6,24 +6,18 @@ import {
   type StatusResponse,
 } from "@near-intents-agent-api/sdk";
 import { ORPCError } from "@orpc/server";
-import { Effect, Layer } from "effect";
-import { createPlugin } from "every-plugin";
+import { Context, Effect, Layer } from "effect";
+import { Plugin } from "every-plugin";
 import { z } from "zod";
 import { contract } from "./contract";
-import { DatabaseLive } from "./db/layer";
+import { DatabaseTag, database } from "./db/database";
 import { ContextSchema } from "./lib/context";
 import {
   AgentApiClient,
-  type AgentApiClientShape,
   type AgentApiServiceError,
   agentApiClientLayer,
 } from "./services/agent-api";
-import {
-  AgentStore,
-  type AgentStoreShape,
-  agentStoreLayer,
-  type OwnerIntentRow,
-} from "./services/store";
+import { AgentStore, agentStoreLayer, type OwnerIntentRow } from "./services/store";
 import { GrantVault, grantVaultLayer } from "./services/vault";
 
 /**
@@ -82,37 +76,46 @@ type LedgerError = ORPCError<"INTERNAL_SERVER_ERROR", unknown>;
 
 const CONFLICT_ERROR = (message: string) => new ORPCError("CONFLICT", { message });
 
-export default createPlugin({
-  variables: z.object({
-    apiBaseUrl: z.string().default(DEFAULT_BASE_URL).describe("Hosted Agent API origin"),
-    apiTimeoutMs: z.number().min(1000).max(60_000).optional().describe("Agent API request timeout"),
-  }),
+export default Plugin(
+  "agent-connect",
+  {
+    variables: z.object({
+      apiBaseUrl: z.string().default(DEFAULT_BASE_URL).describe("Hosted Agent API origin"),
+      apiTimeoutMs: z
+        .number()
+        .min(1000)
+        .max(60_000)
+        .optional()
+        .describe("Agent API request timeout"),
+    }),
 
-  secrets: z.object({
-    NEAR_INTENTS_AGENT_API_KEY: z
-      .string()
-      .optional()
-      .describe(
-        "Partner API key (naa_…) from the partner dashboard; the plugin stays dormant without it",
-      ),
-    AGENT_CONNECT_ENCRYPTION_KEY: z
-      .string()
-      .min(32)
-      .optional()
-      .describe(
-        "Grant-token vault key (32+ bytes). Falls back to a key derived from NEAR_INTENTS_AGENT_API_KEY when absent — set a dedicated key in production.",
-      ),
-    AGENT_CONNECT_DATABASE_URL: z
-      .string()
-      .default("pglite:.bos/agent-connect/:memory:")
-      .describe("Database connection string. Use pglite: for local, postgres:// for production."),
-  }),
+    secrets: z.object({
+      NEAR_INTENTS_AGENT_API_KEY: z
+        .string()
+        .optional()
+        .describe(
+          "Partner API key (naa_…) from the partner dashboard; the plugin stays dormant without it",
+        ),
+      AGENT_CONNECT_ENCRYPTION_KEY: z
+        .string()
+        .min(32)
+        .optional()
+        .describe(
+          "Grant-token vault key (32+ bytes). Falls back to a key derived from NEAR_INTENTS_AGENT_API_KEY when absent — set a dedicated key in production.",
+        ),
+      AGENT_CONNECT_DATABASE_URL: z
+        .string()
+        .default("pglite:.bos/agent-connect/:memory:")
+        .describe("Database connection string. Use pglite: for local, postgres:// for production."),
+    }),
 
-  context: ContextSchema,
+    context: ContextSchema,
 
-  contract,
+    contract,
 
-  initialize: (config) =>
+    database,
+  },
+  (config, builder) =>
     Effect.gen(function* () {
       const apiKey = config.secrets.NEAR_INTENTS_AGENT_API_KEY;
 
@@ -124,383 +127,381 @@ export default createPlugin({
             ).pipe(Effect.as(apiKey))
           : "agent-connect-dormant");
 
-      const clientLayer = apiKey
-        ? agentApiClientLayer({
-            apiKey,
-            baseUrl: config.variables.apiBaseUrl,
-            timeoutMs: config.variables.apiTimeoutMs,
-          })
-        : dormantClientLayer;
-
-      return Layer.mergeAll(
-        clientLayer,
-        grantVaultLayer(vaultSecret),
-        agentStoreLayer.pipe(Layer.provide(DatabaseLive(config))),
+      const services = yield* Layer.build(
+        Layer.mergeAll(
+          apiKey
+            ? agentApiClientLayer({
+                apiKey,
+                baseUrl: config.variables.apiBaseUrl,
+                timeoutMs: config.variables.apiTimeoutMs,
+              })
+            : dormantClientLayer,
+          grantVaultLayer(vaultSecret),
+          agentStoreLayer.pipe(Layer.provide(Layer.succeed(DatabaseTag, yield* database.Database))),
+        ),
       );
-    }),
 
-  createRouter: (builder) => {
-    const requireUser = (userId: string | null | undefined): string => {
-      if (!userId) {
-        throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" });
-      }
-      return userId;
-    };
+      const client = Context.get(services, AgentApiClient);
+      const store = Context.get(services, AgentStore);
+      const vault = Context.get(services, GrantVault);
 
-    const deriveOwner = (
-      near:
-        | {
-            primaryAccountId: string | null;
-            linkedAccounts: Array<{ accountId: string; publicKey: string }>;
+      // the store is also served through the effect context so tests and
+      // sibling tooling can reach it (the closure above stays the hot path)
+      const storeLayer = agentStoreLayer.pipe(
+        Layer.provide(Layer.succeed(DatabaseTag, yield* database.Database)),
+      );
+
+      const requireUser = (userId: string | null | undefined): string => {
+        if (!userId) {
+          throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" });
+        }
+        return userId;
+      };
+
+      const deriveOwner = (
+        near:
+          | {
+              primaryAccountId: string | null;
+              linkedAccounts: Array<{ accountId: string; publicKey: string }>;
+            }
+          | null
+          | undefined,
+      ): { type: "near"; account_id: string; public_key: string } => {
+        const primary = near?.primaryAccountId
+          ? near.linkedAccounts.find((account) => account.accountId === near.primaryAccountId)
+          : undefined;
+        if (!primary) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "No owner wallet available — link a NEAR account first",
+          });
+        }
+        return { type: "near", account_id: primary.accountId, public_key: primary.publicKey };
+      };
+
+      /**
+       * Ledger link — fatal on failure: the caller retries with the same key
+       * and lands on the reuse path.
+       */
+      const linkGenerated = (
+        idempotencyKey: string,
+        generated: GenerateIntentResponse,
+      ): Effect.Effect<GenerateIntentResponse, LedgerError> =>
+        store
+          .linkIntent({
+            idempotencyKey,
+            correlationId: generated.correlation_id,
+            status: generated.status,
+            expiresAt: new Date(generated.expires_at),
+            agentId: generated.agent_id ?? null,
+            response: generated,
+          })
+          .pipe(
+            Effect.catch(() =>
+              Effect.fail(
+                new ORPCError("INTERNAL_SERVER_ERROR", { message: LINK_FAILURE_MESSAGE }),
+              ),
+            ),
+            Effect.as(generated),
+          );
+
+      /**
+       * The intent ledger, uniformly: reuse (stored response replays; otherwise
+       * the exact stored request body is resent under the same key) or fresh
+       * (record pending with the request → send → link).
+       */
+      const prepareWithLedger = (args: {
+        userId: string;
+        intentType: "agent_create" | "grant_issue" | "grant_revoke";
+        idempotencyKeyInput: string | undefined;
+        buildFreshRequest: () => Effect.Effect<
+          { request: unknown; grantRowId?: string },
+          AgentApiServiceError | LedgerError | Error
+        >;
+      }): Effect.Effect<GenerateIntentResponse, AgentApiServiceError | LedgerError | Error> =>
+        Effect.gen(function* () {
+          const { userId } = args;
+          const idempotencyKey = args.idempotencyKeyInput ?? createIdempotencyKey();
+
+          const existing = yield* store.findIntentByKey(userId, idempotencyKey);
+          if (existing) {
+            if (existing.intentType !== args.intentType) {
+              return yield* Effect.fail(
+                CONFLICT_ERROR("Idempotency key was already used for a different request"),
+              );
+            }
+            if (existing.response != null) {
+              return existing.response as GenerateIntentResponse;
+            }
+            const regenerated = yield* client.generateIntent(existing.request as never, {
+              idempotencyKey,
+            });
+            return yield* linkGenerated(idempotencyKey, regenerated);
           }
-        | null
-        | undefined,
-    ): { type: "near"; account_id: string; public_key: string } => {
-      const primary = near?.primaryAccountId
-        ? near.linkedAccounts.find((account) => account.accountId === near.primaryAccountId)
-        : undefined;
-      if (!primary) {
-        throw new ORPCError("BAD_REQUEST", {
-          message: "No owner wallet available — link a NEAR account first",
-        });
-      }
-      return { type: "near", account_id: primary.accountId, public_key: primary.publicKey };
-    };
 
-    /**
-     * Ledger link — fatal on failure: the caller retries with the same key
-     * and lands on the reuse path.
-     */
-    const linkGenerated = (
-      store: AgentStoreShape,
-      idempotencyKey: string,
-      generated: GenerateIntentResponse,
-    ): Effect.Effect<GenerateIntentResponse, LedgerError> =>
-      store
-        .linkIntent({
-          idempotencyKey,
-          correlationId: generated.correlation_id,
-          status: generated.status,
-          expiresAt: new Date(generated.expires_at),
-          agentId: generated.agent_id ?? null,
-          response: generated,
-        })
-        .pipe(
-          Effect.catch(() =>
-            Effect.fail(new ORPCError("INTERNAL_SERVER_ERROR", { message: LINK_FAILURE_MESSAGE })),
-          ),
-          Effect.as(generated),
-        );
+          const fresh = yield* args.buildFreshRequest();
+          yield* store.insertPendingIntent({
+            id: newId(),
+            correlationId: `pending-${idempotencyKey}`,
+            idempotencyKey,
+            intentType: args.intentType,
+            agentId: null,
+            grantRowId: fresh.grantRowId ?? null,
+            userId,
+            request: fresh.request,
+            expiresAt: new Date(Date.now() + PRE_SEND_TTL_MS),
+          });
 
-    /**
-     * The intent ledger, uniformly: reuse (stored response replays; otherwise
-     * the exact stored request body is resent under the same key) or fresh
-     * (record pending with the request → send → link).
-     */
-    const prepareWithLedger = (args: {
-      store: AgentStoreShape;
-      client: AgentApiClientShape;
-      userId: string;
-      intentType: "agent_create" | "grant_issue" | "grant_revoke";
-      idempotencyKeyInput: string | undefined;
-      buildFreshRequest: () => Effect.Effect<
-        { request: unknown; grantRowId?: string },
-        AgentApiServiceError | LedgerError | Error
-      >;
-    }): Effect.Effect<GenerateIntentResponse, AgentApiServiceError | LedgerError | Error> =>
-      Effect.gen(function* () {
-        const { store, client, userId } = args;
-        const idempotencyKey = args.idempotencyKeyInput ?? createIdempotencyKey();
-
-        const existing = yield* store.findIntentByKey(userId, idempotencyKey);
-        if (existing) {
-          if (existing.intentType !== args.intentType) {
-            return yield* Effect.fail(
-              CONFLICT_ERROR("Idempotency key was already used for a different request"),
-            );
-          }
-          if (existing.response != null) {
-            return existing.response as GenerateIntentResponse;
-          }
-          const regenerated = yield* client.generateIntent(existing.request as never, {
+          const generated = yield* client.generateIntent(fresh.request as never, {
             idempotencyKey,
           });
-          return yield* linkGenerated(store, idempotencyKey, regenerated);
+          return yield* linkGenerated(idempotencyKey, generated);
+        });
+
+      /**
+       * One reconciliation path for a settled intent — shared by submit and
+       * status polling, so a success observed later applies the same local
+       * effects as an immediate one. Ledger writes are best-effort.
+       */
+      const reconcileIntent = (
+        userId: string,
+        intentRow: OwnerIntentRow,
+        status: StatusResponse,
+      ): Effect.Effect<void> => {
+        const update = store
+          .updateIntentStatus(intentRow.correlationId, status.status)
+          .pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("[agent-connect] failed to update intent status:", error).pipe(
+                Effect.asVoid,
+              ),
+            ),
+          );
+
+        if (status.status !== "SUCCESS") {
+          return update;
         }
 
-        const fresh = yield* args.buildFreshRequest();
-        yield* store.insertPendingIntent({
-          id: newId(),
-          correlationId: `pending-${idempotencyKey}`,
-          idempotencyKey,
-          intentType: args.intentType,
-          agentId: null,
-          grantRowId: fresh.grantRowId ?? null,
-          userId,
-          request: fresh.request,
-          expiresAt: new Date(Date.now() + PRE_SEND_TTL_MS),
-        });
-
-        const generated = yield* client.generateIntent(fresh.request as never, {
-          idempotencyKey,
-        });
-        return yield* linkGenerated(store, idempotencyKey, generated);
-      });
-
-    /**
-     * One reconciliation path for a settled intent — shared by submit and
-     * status polling, so a success observed later applies the same local
-     * effects as an immediate one. Ledger writes are best-effort.
-     */
-    const reconcileIntent = (
-      store: AgentStoreShape,
-      userId: string,
-      intentRow: OwnerIntentRow,
-      status: StatusResponse,
-    ): Effect.Effect<void> => {
-      const update = store
-        .updateIntentStatus(intentRow.correlationId, status.status)
-        .pipe(
-          Effect.catch((error) =>
-            Effect.logWarning("[agent-connect] failed to update intent status:", error).pipe(
-              Effect.asVoid,
-            ),
-          ),
-        );
-
-      if (status.status !== "SUCCESS") {
-        return update;
-      }
-
-      const settled = Effect.gen(function* () {
-        const details = status.details as { grant?: { grant_id?: string } | null } | undefined;
-        if (intentRow.intentType === "grant_issue" && intentRow.grantRowId) {
-          const issuedGrantId = details?.grant?.grant_id;
-          if (issuedGrantId) {
+        const settled = Effect.gen(function* () {
+          const details = status.details as { grant?: { grant_id?: string } | null } | undefined;
+          if (intentRow.intentType === "grant_issue" && intentRow.grantRowId) {
+            const issuedGrantId = details?.grant?.grant_id;
+            if (issuedGrantId) {
+              yield* store
+                .linkGrantId(intentRow.grantRowId, issuedGrantId)
+                .pipe(
+                  Effect.catch((error) =>
+                    Effect.logWarning("[agent-connect] failed to link grant row:", error).pipe(
+                      Effect.asVoid,
+                    ),
+                  ),
+                );
+            }
+          }
+          if (intentRow.intentType === "grant_revoke" && intentRow.grantRowId) {
             yield* store
-              .linkGrantId(intentRow.grantRowId, issuedGrantId)
+              .markGrantRevoked(intentRow.grantRowId)
               .pipe(
                 Effect.catch((error) =>
-                  Effect.logWarning("[agent-connect] failed to link grant row:", error).pipe(
+                  Effect.logWarning("[agent-connect] failed to mark grant revoked:", error).pipe(
                     Effect.asVoid,
                   ),
                 ),
               );
           }
-        }
-        if (intentRow.intentType === "grant_revoke" && intentRow.grantRowId) {
-          yield* store
-            .markGrantRevoked(intentRow.grantRowId)
-            .pipe(
-              Effect.catch((error) =>
-                Effect.logWarning("[agent-connect] failed to mark grant revoked:", error).pipe(
-                  Effect.asVoid,
+          if (intentRow.intentType === "agent_create" && intentRow.agentId) {
+            yield* store
+              .activateAgent(userId, intentRow.agentId)
+              .pipe(
+                Effect.catch((error) =>
+                  Effect.logWarning("[agent-connect] failed to activate agent row:", error).pipe(
+                    Effect.asVoid,
+                  ),
                 ),
-              ),
-            );
-        }
-        if (intentRow.intentType === "agent_create" && intentRow.agentId) {
-          yield* store
-            .activateAgent(userId, intentRow.agentId)
-            .pipe(
-              Effect.catch((error) =>
-                Effect.logWarning("[agent-connect] failed to activate agent row:", error).pipe(
-                  Effect.asVoid,
-                ),
-              ),
-            );
-        }
-      });
-
-      return Effect.asVoid(Effect.flatMap(update, () => settled));
-    };
-
-    return {
-      agentCreate: builder.agentCreate.effect(function* ({ input, context }) {
-        const userId = requireUser(context.userId);
-        const owner = deriveOwner(context.near);
-        const client = yield* AgentApiClient;
-        const store = yield* AgentStore;
-
-        const generated = yield* prepareWithLedger({
-          store,
-          client,
-          userId,
-          intentType: "agent_create",
-          idempotencyKeyInput: input.idempotencyKey,
-          buildFreshRequest: () =>
-            Effect.succeed({
-              request: {
-                type: "agent_create",
-                name: input.name,
-                external_user_id: userId,
-                owner,
-                policy: input.policy,
-              },
-            }),
-        });
-
-        yield* store
-          .createAgentAccount({
-            id: newId(),
-            userId,
-            agentId: generated.agent_id,
-            name: input.name,
-            ownerType: owner.type,
-            ownerAccountId: owner.account_id,
-            status: "PENDING",
-          })
-          .pipe(
-            Effect.catch((error) =>
-              Effect.logWarning("[agent-connect] failed to persist agent state:", error),
-            ),
-          );
-
-        return generated;
-      }),
-
-      agentList: builder.agentList.effect(function* ({ context }) {
-        const userId = requireUser(context.userId);
-        const client = yield* AgentApiClient;
-        return yield* client.listAgents(userId);
-      }),
-
-      agentGet: builder.agentGet.effect(function* ({ input, context, errors }) {
-        const userId = requireUser(context.userId);
-        const client = yield* AgentApiClient;
-        const store = yield* AgentStore;
-
-        const owned = yield* store.findAgentByUser(userId, input.agentId);
-        if (!owned) {
-          return yield* Effect.fail(errors.NOT_FOUND({ message: "Agent not found for this user" }));
-        }
-        return yield* client.getAgent(input.agentId);
-      }),
-
-      prepareIntent: builder.prepareIntent.effect(function* ({ input, context, errors }) {
-        const userId = requireUser(context.userId);
-        const client = yield* AgentApiClient;
-        const store = yield* AgentStore;
-        const vault = yield* GrantVault;
-
-        if (input.type === "grant_issue" || input.type === "grant_revoke") {
-          const owned = yield* store.findAgentByUser(userId, input.agentId);
-          if (!owned) {
-            return yield* Effect.fail(
-              errors.NOT_FOUND({ message: "Agent not found for this user" }),
-            );
+              );
           }
-        }
+        });
 
-        return yield* prepareWithLedger({
-          store,
-          client,
-          userId,
-          intentType: input.type,
-          idempotencyKeyInput: input.idempotencyKey,
-          buildFreshRequest: () => {
-            if (input.type === "grant_issue") {
-              const requestedExpiry = input.expiresAt ? Date.parse(input.expiresAt) : Number.NaN;
-              const resolvedExpiryMs = Number.isNaN(requestedExpiry)
-                ? Date.now() + DEFAULT_GRANT_TTL_MS
-                : Math.min(requestedExpiry, Date.now() + MAX_GRANT_TTL_MS);
+        return Effect.asVoid(Effect.flatMap(update, () => settled));
+      };
 
-              return Effect.gen(function* () {
-                const { token, commitment } = createGrantCredential();
-                const sealed = yield* vault.seal(token);
-                const grantRow = yield* store.insertGrantRow({
-                  id: newId(),
-                  userId,
-                  agentId: input.agentId,
-                  label: input.label,
-                  tokenCiphertext: sealed.ciphertext,
-                  tokenIv: sealed.iv,
-                  commitment,
-                  expiresAt: new Date(resolvedExpiryMs),
-                });
-                return {
+      return {
+        rpc: {
+          agentCreate: builder.agentCreate.effect(function* ({ input, context }) {
+            const userId = requireUser(context.userId);
+            const owner = deriveOwner(context.near);
+
+            const generated = yield* prepareWithLedger({
+              userId,
+              intentType: "agent_create",
+              idempotencyKeyInput: input.idempotencyKey,
+              buildFreshRequest: () =>
+                Effect.succeed({
                   request: {
-                    type: "grant_issue",
-                    agent_id: input.agentId,
-                    label: input.label,
-                    credential: commitment,
-                    expires_at: new Date(resolvedExpiryMs).toISOString(),
+                    type: "agent_create",
+                    name: input.name,
+                    external_user_id: userId,
+                    owner,
+                    policy: input.policy,
                   },
-                  grantRowId: grantRow.id,
-                };
-              });
+                }),
+            });
+
+            yield* store
+              .createAgentAccount({
+                id: newId(),
+                userId,
+                agentId: generated.agent_id,
+                name: input.name,
+                ownerType: owner.type,
+                ownerAccountId: owner.account_id,
+                status: "PENDING",
+              })
+              .pipe(
+                Effect.catch((error) =>
+                  Effect.logWarning("[agent-connect] failed to persist agent state:", error),
+                ),
+              );
+
+            return generated;
+          }),
+
+          agentList: builder.agentList.effect(function* ({ context }) {
+            const userId = requireUser(context.userId);
+            return yield* client.listAgents(userId);
+          }),
+
+          agentGet: builder.agentGet.effect(function* ({ input, context, errors }) {
+            const userId = requireUser(context.userId);
+            const owned = yield* store.findAgentByUser(userId, input.agentId);
+            if (!owned) {
+              return yield* Effect.fail(
+                errors.NOT_FOUND({ message: "Agent not found for this user" }),
+              );
             }
-            if (input.type === "grant_revoke") {
-              return Effect.succeed({
-                request: {
-                  type: "grant_revoke",
-                  agent_id: input.agentId,
-                  grant_id: input.grantId,
-                },
-              });
+            return yield* client.getAgent(input.agentId);
+          }),
+
+          prepareIntent: builder.prepareIntent.effect(function* ({ input, context, errors }) {
+            const userId = requireUser(context.userId);
+
+            if (input.type === "grant_issue" || input.type === "grant_revoke") {
+              const owned = yield* store.findAgentByUser(userId, input.agentId);
+              if (!owned) {
+                return yield* Effect.fail(
+                  errors.NOT_FOUND({ message: "Agent not found for this user" }),
+                );
+              }
             }
-            return Effect.fail(
-              new ORPCError("BAD_REQUEST", { message: "Unsupported intent type" }),
-            );
-          },
-        });
-      }),
 
-      intentSubmit: builder.intentSubmit.effect(function* ({ input, context, errors }) {
-        const userId = requireUser(context.userId);
-        const client = yield* AgentApiClient;
-        const store = yield* AgentStore;
+            return yield* prepareWithLedger({
+              userId,
+              intentType: input.type,
+              idempotencyKeyInput: input.idempotencyKey,
+              buildFreshRequest: () => {
+                if (input.type === "grant_issue") {
+                  const requestedExpiry = input.expiresAt
+                    ? Date.parse(input.expiresAt)
+                    : Number.NaN;
+                  const resolvedExpiryMs = Number.isNaN(requestedExpiry)
+                    ? Date.now() + DEFAULT_GRANT_TTL_MS
+                    : Math.min(requestedExpiry, Date.now() + MAX_GRANT_TTL_MS);
 
-        const intentRow = yield* store.findIntentByUser(userId, input.correlationId);
-        if (!intentRow) {
-          return yield* Effect.fail(errors.NOT_FOUND({ message: "Unknown correlation id" }));
-        }
-        if (intentRow.intentType !== input.type) {
-          return yield* Effect.fail(
-            errors.BAD_REQUEST({ message: "Intent type does not match the issued correlation id" }),
-          );
-        }
+                  return Effect.gen(function* () {
+                    const { token, commitment } = createGrantCredential();
+                    const sealed = yield* vault.seal(token);
+                    const grantRow = yield* store.insertGrantRow({
+                      id: newId(),
+                      userId,
+                      agentId: input.agentId,
+                      label: input.label,
+                      tokenCiphertext: sealed.ciphertext,
+                      tokenIv: sealed.iv,
+                      commitment,
+                      expiresAt: new Date(resolvedExpiryMs),
+                    });
+                    return {
+                      request: {
+                        type: "grant_issue",
+                        agent_id: input.agentId,
+                        label: input.label,
+                        credential: commitment,
+                        expires_at: new Date(resolvedExpiryMs).toISOString(),
+                      },
+                      grantRowId: grantRow.id,
+                    };
+                  });
+                }
+                if (input.type === "grant_revoke") {
+                  return Effect.succeed({
+                    request: {
+                      type: "grant_revoke",
+                      agent_id: input.agentId,
+                      grant_id: input.grantId,
+                    },
+                  });
+                }
+                return Effect.fail(
+                  new ORPCError("BAD_REQUEST", { message: "Unsupported intent type" }),
+                );
+              },
+            });
+          }),
 
-        const status = yield* client.submitIntent({
-          type: input.type,
-          correlation_id: input.correlationId,
-          signed_data: input.signedData as never,
-        });
+          intentSubmit: builder.intentSubmit.effect(function* ({ input, context, errors }) {
+            const userId = requireUser(context.userId);
 
-        yield* reconcileIntent(store, userId, intentRow, status);
+            const intentRow = yield* store.findIntentByUser(userId, input.correlationId);
+            if (!intentRow) {
+              return yield* Effect.fail(errors.NOT_FOUND({ message: "Unknown correlation id" }));
+            }
+            if (intentRow.intentType !== input.type) {
+              return yield* Effect.fail(
+                errors.BAD_REQUEST({
+                  message: "Intent type does not match the issued correlation id",
+                }),
+              );
+            }
 
-        return status;
-      }),
+            const status = yield* client.submitIntent({
+              type: input.type,
+              correlation_id: input.correlationId,
+              signed_data: input.signedData as never,
+            });
 
-      intentStatus: builder.intentStatus.effect(function* ({ input, context, errors }) {
-        const userId = requireUser(context.userId);
-        const client = yield* AgentApiClient;
-        const store = yield* AgentStore;
+            yield* reconcileIntent(userId, intentRow, status);
 
-        const intentRow = yield* store.findIntentByUser(userId, input.correlationId);
-        if (!intentRow) {
-          return yield* Effect.fail(errors.NOT_FOUND({ message: "Unknown correlation id" }));
-        }
+            return status;
+          }),
 
-        const status = yield* client.getStatus(input.correlationId, input.waitMs);
+          intentStatus: builder.intentStatus.effect(function* ({ input, context, errors }) {
+            const userId = requireUser(context.userId);
 
-        yield* reconcileIntent(store, userId, intentRow, status);
+            const intentRow = yield* store.findIntentByUser(userId, input.correlationId);
+            if (!intentRow) {
+              return yield* Effect.fail(errors.NOT_FOUND({ message: "Unknown correlation id" }));
+            }
 
-        return status;
-      }),
+            const status = yield* client.getStatus(input.correlationId, input.waitMs);
 
-      grantList: builder.grantList.effect(function* ({ input, context, errors }) {
-        const userId = requireUser(context.userId);
-        const client = yield* AgentApiClient;
-        const store = yield* AgentStore;
+            yield* reconcileIntent(userId, intentRow, status);
 
-        const owned = yield* store.findAgentByUser(userId, input.agentId);
-        if (!owned) {
-          return yield* Effect.fail(errors.NOT_FOUND({ message: "Agent not found for this user" }));
-        }
-        const grants = yield* client.listGrants(input.agentId);
-        return { data: grants };
-      }),
-    };
-  },
-});
+            return status;
+          }),
+
+          grantList: builder.grantList.effect(function* ({ input, context, errors }) {
+            const userId = requireUser(context.userId);
+
+            const owned = yield* store.findAgentByUser(userId, input.agentId);
+            if (!owned) {
+              return yield* Effect.fail(
+                errors.NOT_FOUND({ message: "Agent not found for this user" }),
+              );
+            }
+            const grants = yield* client.listGrants(input.agentId);
+            return { data: grants };
+          }),
+        },
+        layer: storeLayer,
+      };
+    }),
+);

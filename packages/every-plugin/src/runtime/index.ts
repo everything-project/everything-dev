@@ -10,7 +10,9 @@ import type {
   InferRegistryFromEntries,
   InitializedPlugin,
   LoadedPlugin,
+  PluginClientType,
   PluginConfigInput,
+  PluginContextInput,
   PluginInstance,
   PluginRegistry,
   PluginRegistryEntry,
@@ -187,7 +189,7 @@ export class PluginRuntime<R = RegisteredPlugins> {
       }
     }
 
-    const createClient = (context?: any) => {
+    const createClient = (context?: PluginContextInput<R[K]>): PluginClientType<R[K]> => {
       if (process.env.NODE_ENV !== "production") {
         this.warnOnMissingRequiredContext(initialized, context);
       }
@@ -196,11 +198,11 @@ export class PluginRuntime<R = RegisteredPlugins> {
           ...context,
           "effect/context": initialized.effectContext,
         },
-      });
+      }) as PluginClientType<R[K]>;
     };
 
     return {
-      createClient: createClient as any,
+      createClient,
       router,
       metadata: initialized.metadata,
       initialized: initialized as InitializedPlugin<RegisteredPlugin<K, R>>,

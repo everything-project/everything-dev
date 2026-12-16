@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { and, eq } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
-import { DatabaseTag } from "../db/layer";
+import { DatabaseTag } from "../db/database";
 import { agentAccount, agentGrant, ownerIntent } from "../db/schema";
 
 /**
