@@ -68,6 +68,7 @@ export class DevFlowService extends Context.Service<
             processes: outcome.processes,
             timings: devTimings,
             session: outcome.session,
+            notices: outcome.notices,
           };
         }),
 
