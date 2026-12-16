@@ -2,10 +2,6 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-/** The release-artifact cache root: ref-keyed downloads and generated
- * artifacts (template tarballs, starter locks) that a release ref can serve
- * forever — release refs are immutable (ADR 0034), so entries never go
- * stale. */
 export function releaseCacheRoot(): string {
   return join(homedir(), ".cache", "everything-dev", "templates");
 }
@@ -39,7 +35,7 @@ export function writeReleaseCache(
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content, "utf-8");
   } catch {
-    // an unwritable cache is a performance loss, never a spawn failure
+    rmSync(path, { force: true });
   }
 }
 
@@ -47,8 +43,6 @@ export function invalidateReleaseCache(...segments: string[]): void {
   rmSync(releaseCachePath(undefined, ...segments), { force: true });
 }
 
-/** Streaming downloads land through a same-destination staging rename so
- * concurrent spawns never read a half-written entry. */
 export function commitReleaseCacheFile(tempPath: string, finalPath: string): string {
   mkdirSync(dirname(finalPath), { recursive: true });
   const staging = `${finalPath}.${process.pid}.tmp`;
