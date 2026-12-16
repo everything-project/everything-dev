@@ -19,6 +19,8 @@ the ledger row wins: a suite's row states the claim it evidences and its honest 
 | **Integration** — the real plugin router in-process, auth context injected by the harness (`api/tests/setup.ts`) | `api/tests`, `plugins/*/src/__tests__`, `packages/*/tests/integration`, `packages/everything-dev/tests/ui` | contract behavior: who may do what to which resource, error shapes, transactions |
 | **Regression** — the full composed `bos dev` stack, real browser, real remote auth UI | `tests/regression/browser/specs` | rendered journeys (sessions, SSR/CSR compose, navigation, admin flows) and anything jsdom cannot reproduce (cookie handling, hydration, loading states, module loading) |
 
+Docker-dependent tests pull base images from `mirror.gcr.io` (`mirror.gcr.io/library/nginx:…`), not Docker Hub — anonymous Docker Hub pulls from shared CI runner pools rate-limit and lock out (`toomanyrequests` / `unauthorized: incorrect username or password`), which surfaces as unrelated assertion failures when the test swallows the deploy error. Keep new image references on the mirror.
+
 ## When each tier runs
 
 The matrix runs exactly where a decision is made — never everywhere. T2 is this repository's train:

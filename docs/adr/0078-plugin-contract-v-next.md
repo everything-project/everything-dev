@@ -174,6 +174,23 @@ The manifest-driven boot (the program section in `every-remote`) removes even
 those lines later. The prototype's hand-rolled `program.ts` files are the
 before-picture of exactly this helper.
 
+**The carrier contract (implemented in this PR):** `run()` joins the process's
+log wire (`Logging.layer` — unit `Effect.log*`, per-request lines, 404s and
+failures render through `Logging.print`), drains on shutdown — idle connections
+dropped, in-flight requests finished, force-close only at a bounded timeout —
+and reports typed boot errors (`PluginRuntimeError`). These are the per-process
+contract the managed carrier inherits when every-remote's manifest boot absorbs
+this helper.
+
+**Decisions recorded with it:** the server foundation stays dependency-light
+`node:http` in the authoring package — `@effect/platform-node` is a runtime
+layer choice for the boot owner (it is in the catalog), not a per-child tax for
+a transitional helper. And a known seam: the oRPC effect extension executes
+handler effects through its own `runPromise`, so handler-internal `Effect.log*`
+in own-process units bypass a provided `Logging` layer — in-process units flow
+through the host's root logger; the extension seam belongs to the log-wire
+follow-ups.
+
 **An effect-version finding recorded for the follow-ups:** Alchemy's
 `yield* SomeLayer(...)` idiom is **not** core Effect — verified against
 effect 4.2.1's vendored source (`Layer` is `Pipeable` only; no yield
