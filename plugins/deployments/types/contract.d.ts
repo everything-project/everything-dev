@@ -1,6 +1,2 @@
-export declare const deploymentsContract: {
-    deploy: any;
-    status: any;
-    destroy: any;
-};
+export declare const deploymentsContract: {};
 export type ContractType = typeof deploymentsContract;

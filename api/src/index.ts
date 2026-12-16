@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { Effect, Layer, Result } from "effect";
 import { createPlugin } from "every-plugin";
 import { createAuthMiddleware } from "everything-dev/api";
+import { HostingAdapter, StageTeardown } from "everything-dev/hosting";
 import { withSecrets } from "everything-dev/hosting/secrets";
 import { z } from "zod";
 import { contract } from "./contract";
@@ -467,23 +468,8 @@ export default createPlugin.withPlugins<PluginsClient>()({
                 },
                 stored,
               );
-              const orchestration = plugins.deployments?.client();
-              if (!orchestration) {
-                return yield* Effect.fail(
-                  errors.BAD_REQUEST({
-                    message:
-                      "The deployments plugin is not composed — add it to the runtime config",
-                    data: {},
-                  }),
-                );
-              }
-              const deployed = yield* Effect.result(
-                Effect.tryPromise({
-                  try: () => orchestration.deploy(descriptor),
-                  catch: (cause) =>
-                    new Error(cause instanceof Error ? cause.message : String(cause)),
-                }),
-              );
+              const adapter = yield* HostingAdapter;
+              const deployed = yield* Effect.result(adapter.deploy(descriptor));
               if (Result.isFailure(deployed)) {
                 return {
                   status: "error" as const,
@@ -503,20 +489,8 @@ export default createPlugin.withPlugins<PluginsClient>()({
           status: builder.hosting.stages.status.use(requireAuthOrApiKey).effect(function* ({
             input,
           }) {
-            const orchestration = plugins.deployments?.client();
-            if (!orchestration) {
-              return {
-                status: "error" as const,
-                stage: input.stage,
-                error: "The deployments plugin is not composed",
-              };
-            }
-            const snapshot = yield* Effect.result(
-              Effect.tryPromise({
-                try: () => orchestration.status({ stage: input.stage }),
-                catch: (cause) => new Error(cause instanceof Error ? cause.message : String(cause)),
-              }),
-            );
+            const adapter = yield* HostingAdapter;
+            const snapshot = yield* Effect.result(adapter.current(input.stage));
             if (Result.isFailure(snapshot)) {
               return {
                 status: "error" as const,
@@ -525,8 +499,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
               };
             }
             return {
-              status:
-                snapshot.success.status === "running" ? ("running" as const) : ("stopped" as const),
+              status: snapshot.success.running ? ("running" as const) : ("stopped" as const),
               stage: input.stage,
               url: snapshot.success.url,
               image: snapshot.success.image,
@@ -537,30 +510,18 @@ export default createPlugin.withPlugins<PluginsClient>()({
             input,
             context,
           }) {
-            const orchestration = plugins.deployments?.client();
-            if (!orchestration) {
-              return {
-                status: "error" as const,
-                stage: input.stage,
-                error: "The deployments plugin is not composed",
-              };
-            }
             const actor = context.user?.id ?? context.apiKey?.id ?? null;
-            const destroyed = yield* Effect.result(
-              Effect.tryPromise({
-                try: () => orchestration.destroy({ stage: input.stage }),
-                catch: (cause) => new Error(cause instanceof Error ? cause.message : String(cause)),
-              }),
-            );
+            const teardown = yield* StageTeardown;
+            const destroyed = yield* Effect.result(teardown.destroy(input.stage));
             if (Result.isFailure(destroyed)) {
+              if ((destroyed.failure as { _tag?: string })._tag === "InstanceNotFound") {
+                return { status: "not-found" as const, stage: input.stage };
+              }
               return {
                 status: "error" as const,
                 stage: input.stage,
                 error: describeStageError(destroyed.failure),
               };
-            }
-            if (destroyed.success.status === "not-found") {
-              return { status: "not-found" as const, stage: input.stage };
             }
             const db: Database = yield* DatabaseTag;
             yield* recordStage(db, input.stage, "", "", {

@@ -1,7 +1,5 @@
 import type { PluginBaseConfigOptions } from "every-plugin/build/rspack";
 
-const config: PluginBaseConfigOptions = {
-  externals: ["alchemy", "everything-dev/hosting/docker", "everything-dev/hosting/fly"],
-};
+const config: PluginBaseConfigOptions = {};
 
 export default config;
