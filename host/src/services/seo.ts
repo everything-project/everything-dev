@@ -1,4 +1,4 @@
-const PUBLIC_PATHS = ["/", "/about", "/skill"];
+const PUBLIC_PATHS = ["/", "/start", "/about", "/skill"];
 
 const CACHE_CONTROL = "public, max-age=14400, s-maxage=300";
 

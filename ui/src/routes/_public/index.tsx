@@ -120,6 +120,14 @@ function LandingPage() {
             {copied ? "Copied — paste it into your agent" : "Copy for your agent"}
           </Button>
           <Link
+            to="/start"
+            preload="intent"
+            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+            data-testid="landing-start"
+          >
+            Start an app with your agent
+          </Link>
+          <Link
             to="/connect"
             preload="intent"
             className="text-sm text-muted-foreground transition-colors hover:text-foreground"

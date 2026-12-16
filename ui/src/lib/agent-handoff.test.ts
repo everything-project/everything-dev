@@ -6,6 +6,8 @@ import {
   resolveMcpOrigin,
   runtimeOrigin,
   SAFETY_LINE,
+  startDeeplinks,
+  startPrompt,
 } from "./agent-handoff";
 
 afterEach(() => {
@@ -90,5 +92,48 @@ describe("customizeTaskPrompt", () => {
         ),
       ).toBe(true);
     }
+  });
+});
+
+describe("startPrompt (#1462)", () => {
+  it("composes the payload from the visitor's own idea and the runtime origin", () => {
+    expect(startPrompt("https://everything.dev", "a recipe box for my kitchen")).toBe(
+      [
+        "Read https://everything.dev/skill.md and build me a recipe box for my kitchen.",
+        SAFETY_LINE,
+      ].join("\n"),
+    );
+  });
+
+  it("never ships a hardcoded example as the payload — an empty idea falls back to a neutral goal", () => {
+    const payload = startPrompt("https://everything.dev", "   ");
+    expect(payload).toContain("build me start a new app of my own.");
+    expect(payload).not.toContain("personal website");
+  });
+});
+
+describe("startDeeplinks (#1462)", () => {
+  it("encodes the exact payload into every chip href — one source, no drift", () => {
+    const prompt = startPrompt("https://everything.dev", "a plant watering log");
+    const links = startDeeplinks(prompt);
+    const encoded = encodeURIComponent(prompt);
+    expect(links.map((l) => l.testId)).toEqual([
+      "start.deeplink-claude",
+      "start.deeplink-chatgpt",
+      "start.deeplink-cursor",
+      "start.deeplink-grok",
+      "start.deeplink-claude-protocol",
+      "start.deeplink-codex-protocol",
+      "start.deeplink-cursor-protocol",
+    ]);
+    expect(links.map((l) => l.href)).toEqual([
+      `https://claude.ai/new?q=${encoded}`,
+      `https://chatgpt.com/?q=${encoded}`,
+      `https://cursor.com/link/prompt?text=${encoded}`,
+      `https://grok.com/?q=${encoded}`,
+      `claude://?q=${encoded}`,
+      `codex://?q=${encoded}`,
+      `cursor://?text=${encoded}`,
+    ]);
   });
 });
