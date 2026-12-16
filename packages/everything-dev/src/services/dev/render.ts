@@ -1,4 +1,5 @@
 import { Context } from "effect";
+import type { ServiceKind } from "./service-descriptor";
 
 export type DevProcessStatus = "pending" | "starting" | "ready" | "error";
 
@@ -9,6 +10,8 @@ export interface DevProcessState {
   message?: string;
   source?: string;
   uiPort?: number;
+  kind: ServiceKind;
+  owner: string;
 }
 
 export interface DevLogLine {

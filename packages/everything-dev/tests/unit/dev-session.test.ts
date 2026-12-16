@@ -83,6 +83,8 @@ const emitLog = (unit: string, line: string, stderr = true) => {
 
 const makeDescriptor = (name: string): ServiceDescriptor => ({
   key: name,
+  kind: "serve",
+  owner: name,
   source: "local",
   url: `http://localhost:300${name.length}`,
   entry: "unused",

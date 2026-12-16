@@ -9,6 +9,9 @@ import { isAuthMirrorPluginEntry } from "../registry/dag";
 export type { AuthRemoteShape } from "../registry/dag";
 export { isAuthMirrorPluginEntry } from "../registry/dag";
 
+/** Readiness/policy axis (#1579); identity stays in the key. */
+export type ServiceKind = "serve" | "watch" | "oneshot" | "probe";
+
 export interface ServiceDescriptor {
   key: string;
   source: SourceMode;
@@ -35,12 +38,14 @@ export interface ServiceDescriptor {
   env?: Record<string, string>;
   /** folder-form plugin UI port — the UI build is a child of this dev process (BOS_UI_PORT) */
   uiPort?: number;
-  /** Builder unit (#1212): a supervisor-sibling watcher — readiness is spawn-alive. */
-  builder?: boolean;
-  /** One-shot builder (#1427): runs to completion under BOS_NO_WATCH — a clean
-   * exit is completion, never a restart trigger. */
-  oneshot?: boolean;
+  kind: ServiceKind;
+  /** The plugin or app slot id this unit belongs to. */
+  owner: string;
 }
+
+/** False for derived sibling addresses — `builder:*`, `plugin-ui:*`, `ui-static:*`. */
+export const isOwnerAddress = (unit: { readonly key: string; readonly owner: string }): boolean =>
+  unit.key === unit.owner || unit.key === `plugin:${unit.owner}`;
 
 export class ServiceDescriptorMap extends Context.Service<
   ServiceDescriptorMap,
@@ -123,6 +128,8 @@ export function buildServiceDescriptorMap(
     : runtimeConfig.host.url;
   map.set("host", {
     key: "host",
+    kind: "serve",
+    owner: "host",
     source: runtimeConfig.host.source,
     url: hostProbeUrl,
     remoteUrl: runtimeConfig.host.remoteUrl,
@@ -146,6 +153,8 @@ export function buildServiceDescriptorMap(
 
   map.set("ui", {
     key: "ui",
+    kind: "serve",
+    owner: "ui",
     source: runtimeConfig.ui.source,
     url: runtimeConfig.ui.url,
     remoteUrl: runtimeConfig.ui.source === "remote" ? runtimeConfig.ui.url : undefined,
@@ -164,6 +173,8 @@ export function buildServiceDescriptorMap(
 
   map.set("api", {
     key: "api",
+    kind: "serve",
+    owner: "api",
     source: runtimeConfig.api.source,
     url: runtimeConfig.api.url,
     remoteUrl: runtimeConfig.api.source === "remote" ? runtimeConfig.api.url : undefined,
@@ -181,6 +192,8 @@ export function buildServiceDescriptorMap(
   if (runtimeConfig.auth) {
     map.set("auth", {
       key: "auth",
+      kind: "serve",
+      owner: "auth",
       source: runtimeConfig.auth.source,
       url: runtimeConfig.auth.url,
       remoteUrl: runtimeConfig.auth.source === "remote" ? runtimeConfig.auth.url : undefined,
@@ -217,6 +230,8 @@ export function buildServiceDescriptorMap(
         const callOnly = Boolean(pluginConfig.contractUrl);
         map.set(pluginKey, {
           key: pluginKey,
+          kind: "serve",
+          owner: pluginId,
           source: pluginConfig.source,
           url: pluginConfig.url,
           remoteUrl: pluginConfig.source === "remote" ? pluginConfig.url : undefined,
@@ -275,6 +290,8 @@ export function buildServiceDescriptorMap(
 
         map.set(uiKey, {
           key: uiKey,
+          kind: "serve",
+          owner: pluginId,
           source: pluginConfig.ui.source,
           url: pluginConfig.ui.url,
           entry: pluginConfig.ui.entry,

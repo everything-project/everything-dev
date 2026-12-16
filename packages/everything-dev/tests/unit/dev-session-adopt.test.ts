@@ -111,6 +111,8 @@ describe("dev backend adopt — child replacement on a plugin rebuild", () => {
 
     const descriptor: ServiceDescriptor = {
       key: "plugin:votes",
+      kind: "serve",
+      owner: "votes",
       source: "local",
       url: `http://localhost:${port}`,
       entry: "unused",

@@ -9,7 +9,7 @@ import {
 } from "every-plugin/build/ui";
 import type { RuntimeConfig, SourceMode } from "../../types";
 import { isAuthMirrorPluginEntry } from "../registry/dag";
-import { isHostPathSlotUrl, type ServiceDescriptor } from "./service-descriptor";
+import { isHostPathSlotUrl, isOwnerAddress, type ServiceDescriptor } from "./service-descriptor";
 
 export interface StaticSlotEnv {
   readonly devStatic: string | undefined;
@@ -112,9 +112,6 @@ const slotOf = (
   return { slotKey, pluginId, localPath: entry.localPath, uiPort: entry.uiPort, oneshot };
 };
 
-const pluginIdOf = (key: string): string =>
-  key.startsWith("plugin:") ? key.slice("plugin:".length) : key;
-
 const staticServerBinFor = (localPath: string): string => {
   const fallback = path.join(
     localPath,
@@ -180,8 +177,8 @@ const builderSiblings = (
     localPath: slot.localPath,
     port: 0,
     defaultPort: 0,
-    builder: true,
-    oneshot: slot.oneshot,
+    kind: slot.oneshot ? "oneshot" : "watch",
+    owner: slot.pluginId,
     command: "pnpm",
     args: rspackArgs,
     readinessPath: "/",
@@ -199,8 +196,8 @@ const builderSiblings = (
       localPath: slot.localPath,
       port: 0,
       defaultPort: 0,
-      builder: true,
-      oneshot: true,
+      kind: "oneshot",
+      owner: slot.pluginId,
       command: "pnpm",
       args: ["exec", "rsbuild", "build", "--config", uiConfig],
       env: { BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
@@ -215,6 +212,8 @@ const builderSiblings = (
       localPath: slot.localPath,
       port: uiPort,
       defaultPort: uiPort,
+      kind: "serve",
+      owner: slot.pluginId,
       command: process.execPath,
       args: [
         staticServerBinFor(slot.localPath),
@@ -238,7 +237,8 @@ const builderSiblings = (
     localPath: slot.localPath,
     port: uiPort,
     defaultPort: uiPort,
-    builder: true,
+    kind: "watch",
+    owner: slot.pluginId,
     command: "pnpm",
     args: ["exec", "rsbuild", "dev", "--config", uiConfig],
     env: { BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
@@ -253,11 +253,10 @@ const unmatchedKeysOf = (
 ): readonly string[] => {
   if (requestedKeys.length === 0) return [];
   const served = new Set<string>();
-  for (const key of descriptors.keys()) {
-    if (key.startsWith("builder") || key.startsWith("plugin-ui:") || key.startsWith("ui-static:"))
-      continue;
-    served.add(key);
-    served.add(pluginIdOf(key));
+  for (const descriptor of descriptors.values()) {
+    if (descriptor.kind !== "serve" || !isOwnerAddress(descriptor)) continue;
+    served.add(descriptor.key);
+    served.add(descriptor.owner);
   }
   return requestedKeys.filter((key) => !served.has(key));
 };
