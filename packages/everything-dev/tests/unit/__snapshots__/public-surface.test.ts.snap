@@ -812,6 +812,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "interface",
+    "name": "LogMeta",
+  },
+  {
+    "kind": "interface",
     "name": "LogPipeline",
   },
   {
