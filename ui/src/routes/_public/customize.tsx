@@ -11,8 +11,8 @@ import { toast } from "sonner";
 import { Button } from "@/components";
 import { PageContainer, PageHeader } from "@/components/app-components";
 import { type CustomizeTask, customizeTaskPrompt } from "@/lib/agent-handoff";
+import { copyText } from "@/lib/clipboard";
 import { pageTitle } from "@/lib/page-title";
-import { shareOrCopy } from "@/lib/share";
 import { useRuntimeOrigin } from "@/lib/use-runtime-origin";
 
 interface CustomizeRow {
@@ -74,13 +74,12 @@ function CustomizePage() {
   const [copied, setCopied] = useState<CustomizeTask | null>(null);
 
   const copy = async (task: CustomizeTask) => {
-    try {
-      const result = await shareOrCopy(customizeTaskPrompt(task, origin));
-      if (result === "cancelled") return;
+    const copied = await copyText(customizeTaskPrompt(task, origin));
+    if (copied) {
       setCopied(task);
-      if (result === "copied") toast.success("Copied — paste it into your agent");
+      toast.success("Copied — paste it into your agent");
       setTimeout(() => setCopied(null), 2000);
-    } catch {
+    } else {
       toast.error("Couldn't copy. Select the text and copy it instead.");
     }
   };

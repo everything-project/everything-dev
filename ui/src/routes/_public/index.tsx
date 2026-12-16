@@ -7,7 +7,7 @@ import { getAppName } from "@/app";
 import { Button } from "@/components";
 import { PageContainer } from "@/components/layout/page-container";
 import { agentConnectorPrompt } from "@/lib/agent-handoff";
-import { shareOrCopy } from "@/lib/share";
+import { copyText } from "@/lib/clipboard";
 import { useRuntimeOrigin } from "@/lib/use-runtime-origin";
 
 const HEADLINE = "The open runtime for composable apps";
@@ -77,13 +77,12 @@ function LandingPage() {
   const [copied, setCopied] = useState(false);
 
   const copyPrompt = async () => {
-    try {
-      const result = await shareOrCopy(prompt);
-      if (result === "cancelled") return;
+    const copied = await copyText(prompt);
+    if (copied) {
       setCopied(true);
-      if (result === "copied") toast.success("Copied — paste it into your agent");
+      toast.success("Copied — paste it into your agent");
       setTimeout(() => setCopied(false), 2000);
-    } catch {
+    } else {
       toast.error("Couldn't copy. Select the text and copy it instead.");
     }
   };

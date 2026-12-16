@@ -1,9 +1,12 @@
-import { ArrowSquareOut, PlusIcon } from "@phosphor-icons/react";
+import { ArrowSquareOut, CheckIcon, CopyIcon, PlusIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useApiClient } from "@/app";
+import { useState } from "react";
+import { useApiClient, useAuthClient } from "@/app";
 import { Badge, Button, Card, Skeleton } from "@/components";
 import { SectionHeader } from "@/components/app-components";
+import { copyText } from "@/lib/clipboard";
+import { custodyBalanceQueryOptions } from "@/lib/deploys-queries";
 import { type RegistryAppSummary, registryAppsByAccountQueryOptions } from "@/lib/queries/registry";
 import { useNearAccount } from "@/lib/use-near-account";
 
@@ -85,6 +88,63 @@ function AppCard({ app }: { app: RegistryAppSummary }) {
   );
 }
 
+function CustodyStrip() {
+  const auth = useAuthClient();
+  const [copied, setCopied] = useState(false);
+
+  const balance = useQuery(custodyBalanceQueryOptions(auth));
+  const wallet = balance.data?.registered === true ? balance.data : null;
+  if (!wallet) return null;
+
+  const copy = async () => {
+    if (await copyText(wallet.nearAccountId)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-4 py-3"
+      data-testid="apps-grid.custody"
+    >
+      <span className="text-sm text-muted-foreground">Deploy wallet</span>
+      <code className="text-sm text-foreground">{wallet.nearAccountId}</code>
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={() => void copy()}
+        data-testid="apps-grid.custody.copy"
+      >
+        {copied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
+        {copied ? "Copied" : "Copy account"}
+      </Button>
+      {wallet.unreachable ? (
+        <Badge variant="outline">balance unknown</Badge>
+      ) : wallet.ok ? (
+        <Badge variant="outline">funded</Badge>
+      ) : (
+        <Badge variant="warning">needs funding</Badge>
+      )}
+      <Button
+        nativeButton={false}
+        size="sm"
+        variant="outline"
+        render={
+          <a
+            href={wallet.fundUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="apps-grid.custody.fund"
+          >
+            Fund <ArrowSquareOut className="size-4" />
+          </a>
+        }
+      />
+    </div>
+  );
+}
+
 export function AppsGrid() {
   const apiClient = useApiClient();
   const nearAccountId = useNearAccount();
@@ -97,6 +157,7 @@ export function AppsGrid() {
         title="Your apps"
         description="Apps published under your NEAR account — open one, fund its deploy wallet, or manage its deploys."
       />
+      <CustodyStrip />
       {apps.isPending ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <Skeleton className="h-40 w-full rounded-2xl" />
