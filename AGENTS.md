@@ -1,5 +1,9 @@
 > **Building an app on this platform?** Don't start here — run `bos init` to scaffold a child repo and work there, starting from the `everything-dev-app` skill. This file is guidance for developing the framework itself.
 
+**Fresh checkouts:** run `pnpm run setup` before any substantial work (install + toolchain + hooks + generated types + verify, idempotent). Shipped framework code resolves from `dist` (ADR 0018), so test suites that import it need `pnpm run build` first on a cold checkout — CI builds before every test job for the same reason.
+
+**Intent scope:** the managed skill-check block below applies to **frontend work only** (`ui/src`, TanStack surfaces). For framework, CLI, plugin-backend, or workflow work, skip `pnpm exec intent list` / `intent load` entirely — the installed set is TanStack-only and will not match.
+
 <!-- intent-skills:start -->
 ## Skill Loading
 
@@ -411,7 +415,7 @@ table in [the testing doctrine](docs/agents/testing.md).
 **Before committing:**
 
 ```bash
-pnpm run test        # ui, api, host e2e and the three framework packages (plugin suites and tests/regression run through their own scripts)
+pnpm run test        # the vital plane: ui + api + framework unit slices, in parallel (pnpm run test:all adds host e2e and the slow tails; plugin suites and tests/regression run through their own scripts)
 pnpm run typecheck   # Type check all packages (TS 7 native; regenerates types first)
 pnpm run lint        # Biome format/style + Effect rules (lint:effect) + the comment/handler/context budget ratchets
 ```
