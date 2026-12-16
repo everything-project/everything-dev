@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
@@ -24,14 +24,6 @@ function fixture() {
     "API_DATABASE_URL=postgres://dev:private@localhost:5432/dev\nBETTER_AUTH_SECRET=private-dev\n",
   );
   return root;
-}
-
-function writePin(root, release = "2.0.0-rc.99") {
-  mkdirSync(join(root, "tests", "regression"), { recursive: true });
-  writeFileSync(
-    join(root, "tests", "regression", "backcompat-pin.json"),
-    `{ "release": "${release}" }`,
-  );
 }
 
 afterEach(() => {
@@ -58,7 +50,6 @@ void test("resolved test configuration owns child secrets and ports for every mo
   assert.equal(config.basePort, 5200);
   assert.equal(config.stalePorts[0], 5200);
   assert.ok(config.stalePorts.includes(5210));
-  writePin(repoRoot);
   for (const mode of ["dev:ssr", "dev:csr", "backcompat"]) {
     const stack = regressionStackOptions(config, mode, env);
     assert.equal(stack.env.API_DATABASE_URL, config.dbUrls.API_DATABASE_URL);
@@ -68,9 +59,9 @@ void test("resolved test configuration owns child secrets and ports for every mo
     assert.equal(stack.env.CUSTOM, "preserved");
     assert.equal(stack.command[stack.command.indexOf("--port") + 1], "5200");
     assert.equal(stack.command[stack.command.indexOf("--plugin-port-start") + 1], "5210");
-    // Only the backcompat plane tests a pinned release record (#1668).
+    // Only the backcompat plane pins to the released composition (#1668).
     if (mode === "backcompat") {
-      assert.equal(stack.env.BOS_RELEASE_PIN, "2.0.0-rc.99");
+      assert.equal(stack.env.BOS_RELEASE_PIN, "latest-release");
     } else {
       assert.equal(stack.env.BOS_RELEASE_PIN, undefined);
     }
@@ -143,17 +134,18 @@ void test("invalid modes fail before starting a stack", () => {
   assert.throws(() => regressionStackOptions({}, "invalid", {}), /unknown mode/);
 });
 
-void test("backcompat mode refuses to boot without the release pin file", () => {
+void test("backcompat mode pins to the registry's released composition", () => {
   const repoRoot = fixture();
   const env = {
     API_DATABASE_URL: "postgres://test:test@localhost:5434/api_test",
     BETTER_AUTH_SECRET: "test-secret",
   };
   const config = computeRegressionEnv({ repoRoot, env });
-  assert.throws(() => regressionStackOptions(config, "backcompat", env), /pin file missing/);
+  const stack = regressionStackOptions(config, "backcompat", env);
+  assert.equal(stack.env.BOS_RELEASE_PIN, "latest-release");
   // dev planes have no pin requirement.
-  const stack = regressionStackOptions(config, "dev:ssr", env);
-  assert.equal(stack.env.BOS_RELEASE_PIN, undefined);
+  const dev = regressionStackOptions(config, "dev:ssr", env);
+  assert.equal(dev.env.BOS_RELEASE_PIN, undefined);
 });
 
 void test("loading browser configuration in a worker leaves the running stack alive", async () => {

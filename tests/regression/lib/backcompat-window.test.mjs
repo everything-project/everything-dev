@@ -1,106 +1,76 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 import { afterEach, test } from "node:test";
-import {
-  BACKCOMPAT_PIN_PATH,
-  pinGate,
-  readBackcompatPin,
-  StalePinError,
-} from "./backcompat-window.mjs";
-
-const roots = [];
+import { pinGate, StalePinError } from "./backcompat-window.mjs";
 
 const originalFetch = globalThis.fetch;
 
-function fixture({ release } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "backcompat-gate-"));
-  roots.push(root);
-  const pinPath = join(root, BACKCOMPAT_PIN_PATH);
-  if (release !== undefined) {
-    mkdirSync(join(root, "tests", "regression"), { recursive: true });
-    writeFileSync(pinPath, JSON.stringify({ release }));
-  }
-  return { root, pinPath };
-}
+const TAG = { schemaVersion: 1, version: "2.0.0-rc.49", digest: "abc" };
 
-function serveRecord(record, status = 200) {
-  globalThis.fetch = async () => {
+function serveRegistry({ tag = TAG, record, tagStatus = 200, recordStatus = 200 } = {}) {
+  globalThis.fetch = async (input) => {
+    const url = typeof input === "string" ? input : input.toString();
+    const isTag = url.includes("manifest.json");
+    const status = isTag ? tagStatus : recordStatus;
     const body =
-      status === 200 ? { entries: [{ value: JSON.stringify(record) }] } : { entries: [] };
+      status === 200
+        ? { entries: [{ value: JSON.stringify(isTag ? tag : record) }] }
+        : { entries: [] };
     return new Response(JSON.stringify(body), { status });
   };
 }
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-void test("readBackcompatPin returns the pinned release", () => {
-  const { pinPath } = fixture({ release: "2.0.0-rc.49" });
-  assert.equal(readBackcompatPin(pinPath), "2.0.0-rc.49");
-});
-
-void test("readBackcompatPin fails loud when the pin file is missing", () => {
-  const { pinPath } = fixture();
-  assert.throws(
-    () => readBackcompatPin(pinPath),
-    (error) => error instanceof StalePinError && /pin file missing/.test(error.message),
-  );
-});
-
-void test("readBackcompatPin fails loud when the pin file is malformed", () => {
-  const { pinPath } = fixture();
-  mkdirSync(dirname(pinPath), { recursive: true });
-  writeFileSync(pinPath, "{ not json");
-  assert.throws(
-    () => readBackcompatPin(pinPath),
-    (error) => error instanceof StalePinError && /unreadable/.test(error.message),
-  );
-});
-
-void test("the pin gate fails loud when the pin lags the workspace framework", async () => {
-  const { pinPath } = fixture({ release: "2.0.0-rc.48" });
-  await assert.rejects(
-    () => pinGate("2.0.0-rc.49", pinPath),
-    (error) =>
-      error instanceof StalePinError &&
-      /pinned release 2\.0\.0-rc\.48 but the workspace framework is 2\.0\.0-rc\.49/.test(
-        error.message,
-      ) &&
-      /bump/.test(error.message),
-  );
-});
-
-void test("the pin gate fails loud when the pinned record predates the remote map", async () => {
-  const { pinPath } = fixture({ release: "2.0.0-rc.49" });
-  serveRecord({ frameworkVersion: "2.0.0-rc.49" });
-  await assert.rejects(
-    () => pinGate("2.0.0-rc.49", pinPath),
-    (error) => error instanceof StalePinError && /no remote map/.test(error.message),
-  );
-});
-
-void test("the pin gate reports the serving pinned record", async () => {
-  const { pinPath } = fixture({ release: "2.0.0-rc.49" });
-  serveRecord({
-    frameworkVersion: "2.0.0-rc.49",
-    remotes: { "app.ui": { base: "https://cdn.test/ui/" } },
+void test("the pin gate resolves the release tag and its record", async () => {
+  serveRegistry({
+    record: {
+      frameworkVersion: "2.0.0-rc.49",
+      remotes: { "app.ui": { base: "https://cdn.test/ui/" } },
+    },
   });
-  const pin = await pinGate("2.0.0-rc.49", pinPath);
+  const pin = await pinGate();
   assert.deepEqual(
-    { release: pin.release, frameworkVersion: pin.frameworkVersion, remoteCount: pin.remoteCount },
-    { release: "2.0.0-rc.49", frameworkVersion: "2.0.0-rc.49", remoteCount: 1 },
+    { release: pin.release, remoteCount: pin.remoteCount },
+    { release: "2.0.0-rc.49", remoteCount: 1 },
   );
   assert.equal(pin.undetermined, undefined);
 });
 
-void test("a registry outage leaves the pin undetermined instead of failing the leg", async () => {
-  const { pinPath } = fixture({ release: "2.0.0-rc.49" });
-  globalThis.fetch = async () => new Response("unreachable", { status: 503 });
-  const pin = await pinGate("2.0.0-rc.49", pinPath);
+void test("no release tag skips the leg — there is no frozen target yet", async () => {
+  serveRegistry({ tag: {} });
+  const pin = await pinGate();
   assert.equal(pin.undetermined, true);
+  assert.match(pin.reason, /no release tag/);
+});
+
+void test("an absent release tag skips the leg", async () => {
+  serveRegistry({ tagStatus: 404 });
+  const pin = await pinGate();
+  assert.equal(pin.undetermined, true);
+  assert.match(pin.reason, /HTTP 404/);
+});
+
+void test("a registry outage skips the leg — a pinned leg cannot fall back to latest", async () => {
+  globalThis.fetch = async () => new Response("unreachable", { status: 503 });
+  const pin = await pinGate();
+  assert.equal(pin.undetermined, true);
+  assert.match(pin.reason, /release tag unreachable/);
   assert.match(pin.reason, /HTTP 503/);
+});
+
+void test("an unreachable release record skips the leg", async () => {
+  serveRegistry({ recordStatus: 503 });
+  const pin = await pinGate();
+  assert.equal(pin.undetermined, true);
+  assert.match(pin.reason, /release record unreachable/);
+});
+
+void test("a stranded release record fails loud", async () => {
+  serveRegistry({ record: { frameworkVersion: "2.0.0-rc.49" } });
+  await assert.rejects(
+    () => pinGate(),
+    (error) => error instanceof StalePinError && /no remote map/.test(error.message),
+  );
 });

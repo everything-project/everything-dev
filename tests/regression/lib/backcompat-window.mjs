@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,9 +13,9 @@ const registry = process.env.BOS_REGISTRY ?? "https://kv.main.fastnear.com/v0";
 const account = process.env.BOS_ACCOUNT ?? "dev.everything.near";
 const gateway = process.env.BOS_GATEWAY ?? "everything.dev";
 
-const configUrl =
+const registryKeyUrl = (relKey) =>
   `${registry}/latest/${account}/${account}/` +
-  encodeURIComponent(`apps/${account}/${gateway}/bos.config.json`);
+  encodeURIComponent(`apps/${account}/${gateway}/${relKey}`);
 
 const fetchJson = async (url) => {
   const res = await fetch(url);
@@ -24,8 +23,8 @@ const fetchJson = async (url) => {
   return res.json();
 };
 
-const publishedConfigValue = async () => {
-  const payload = await fetchJson(configUrl);
+const registryValue = async (relKey) => {
+  const payload = await fetchJson(registryKeyUrl(relKey));
   const raw = payload?.entries?.[0]?.value ?? payload?.value;
   return typeof raw === "string" ? JSON.parse(raw) : raw;
 };
@@ -36,7 +35,7 @@ const slotPin = (entry) =>
     : null;
 
 const chainEveryPluginVersion = async () => {
-  const config = await publishedConfigValue();
+  const config = await registryValue("bos.config.json");
   const slots = ["app.api", "plugins.template", "plugins.registry"];
   for (const slot of slots) {
     const [section, key] = slot.split(".");
@@ -52,84 +51,51 @@ const chainEveryPluginVersion = async () => {
   throw new Error("no published slot declares a shared every-plugin version");
 };
 
-export const BACKCOMPAT_PIN_PATH = join("tests", "regression", "backcompat-pin.json");
-
-/** A definitively stale pin — the fixture tests a dead composition. */
+/** A definitively broken release target — the plane must not boot against it. */
 export class StalePinError extends Error {}
 
 /**
- * The committed pin (issue #1668): the release record the backcompat plane
- * must test. Bumping it is the deliberate act that advances the compat
- * window; the gate below refuses to let a stale pin degrade into oblique
- * SSR-shape failures downstream.
+ * The pin gate (issue #1668): the plane tests the last released composition,
+ * derived from the registry's release tag — nothing is hand-bumped. The gate
+ * verifies the tagged record actually serves with its remote map before the
+ * 8-minute boot: a broken release target fails loud (exit 3), while a target
+ * that cannot be established (no tag, registry outage) skips the leg — a
+ * pinned leg must never fall back to testing `latest`.
  */
-export function readBackcompatPin(pinPath = join(repoRoot, BACKCOMPAT_PIN_PATH)) {
-  let raw;
+export async function pinGate() {
+  let tag;
   try {
-    raw = readFileSync(pinPath, "utf-8");
-  } catch (error) {
-    throw new StalePinError(
-      `backcompat pin file missing (${pinPath}): ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  let pin;
-  try {
-    pin = JSON.parse(raw);
-  } catch (error) {
-    throw new StalePinError(
-      `backcompat pin file unreadable (${pinPath}): ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  if (typeof pin?.release !== "string" || !pin.release.trim()) {
-    throw new StalePinError(
-      `backcompat pin file invalid (${pinPath}) — expected { "release": "<framework version>" }`,
-    );
-  }
-  return pin.release.trim();
-}
-
-/**
- * The stale-pin gate: the pin must name the workspace's own framework
- * version (the release the train just cut) and the record must serve with
- * its remote map. Definitive drift throws `StalePinError`; a registry
- * outage returns `undetermined` so it cannot mask a real regression.
- */
-export async function pinGate(
-  frameworkVersion = require("everything-dev/package.json").version,
-  pinPath = join(repoRoot, BACKCOMPAT_PIN_PATH),
-) {
-  const release = readBackcompatPin(pinPath);
-  if (release !== frameworkVersion) {
-    throw new StalePinError(
-      `pinned release ${release} but the workspace framework is ${frameworkVersion} — ` +
-        `bump ${BACKCOMPAT_PIN_PATH} to ${frameworkVersion}; the release train cut a ` +
-        "composition newer than the one the plane pins",
-    );
-  }
-  const recordUrl =
-    `${registry}/latest/${account}/${account}/` +
-    encodeURIComponent(`apps/${account}/${gateway}/versions/${release}.json`);
-  let payload;
-  try {
-    payload = await fetchJson(recordUrl);
+    tag = await registryValue("manifest.json");
   } catch (error) {
     return {
-      release,
-      frameworkVersion,
       undetermined: true,
-      reason: `${recordUrl}: ${error instanceof Error ? error.message : String(error)}`,
+      reason: `release tag unreachable: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
-  const raw = payload?.entries?.[0]?.value ?? payload?.value;
-  const record = typeof raw === "string" ? JSON.parse(raw) : raw;
+  const release = tag?.version;
+  if (typeof release !== "string" || !release) {
+    return {
+      undetermined: true,
+      reason: "no release tag at manifest.json — there is no released composition to pin yet",
+    };
+  }
+  let record;
+  try {
+    record = await registryValue(`versions/${release}.json`);
+  } catch (error) {
+    return {
+      undetermined: true,
+      reason: `release record unreachable: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
   const remoteCount = record?.remotes ? Object.keys(record.remotes).length : 0;
-  if (remoteCount === 0) {
+  if (!record || remoteCount === 0) {
     throw new StalePinError(
-      `pinned release ${release} serves no remote map — bump ${BACKCOMPAT_PIN_PATH} ` +
-        "to a release composed with immutable remotes",
+      `release ${release} serves no remote map at versions/${release}.json — ` +
+        "the train stranded its record; cut or repair the release before running the plane",
     );
   }
-  return { release, frameworkVersion, remoteCount };
+  return { release, remoteCount };
 }
 
 const thisFile = fileURLToPath(import.meta.url);
@@ -137,36 +103,32 @@ const isDirectRun = Boolean(process.argv[1]) && resolve(process.argv[1]) === thi
 
 if (isDirectRun) {
   const json = process.argv.includes("--json");
+  let pin;
   try {
-    const pin = await pinGate();
-    if (pin.undetermined) {
-      console.log(
-        `backcompat pin: undetermined (${pin.reason}) — running the leg anyway; ` +
-          "a registry/CDN outage must not mask a real regression",
-      );
-    } else if (json) {
-      console.log(JSON.stringify({ pin, workspace: workspaceVersion }, null, 2));
-    } else {
-      console.log(
-        `backcompat pin: ${pin.release} serves ${pin.remoteCount} remotes ` +
-          `(framework ${pin.frameworkVersion})`,
-      );
-    }
+    pin = await pinGate();
   } catch (error) {
-    if (error instanceof StalePinError) {
-      const message = error.message;
-      if (json) console.log(JSON.stringify({ error: message }));
-      console.log(`backcompat pin: stale — ${message}`);
-      console.log(
-        "The nightly fails loud on a stale pin (issue #1668) — bump the pin; " +
-          "do not debug SSR-shape failures while the fixture tests a dead composition.",
-      );
-      process.exit(3);
-    }
+    const message =
+      error instanceof StalePinError ? error.message : String(error?.message ?? error);
+    if (json) console.log(JSON.stringify({ error: message }));
+    console.log(`backcompat pin: stale — ${message}`);
     console.log(
-      `backcompat pin: undetermined (${error?.message ?? error}) — running the leg anyway; ` +
-        "a registry/CDN outage must not mask a real regression",
+      "The nightly fails loud on a broken release target (issue #1668) — " +
+        "do not debug SSR-shape failures while the fixture has no frozen composition to test.",
     );
+    process.exit(3);
+  }
+  if (pin.undetermined) {
+    if (json) console.log(JSON.stringify({ pin }, null, 2));
+    console.log(
+      `backcompat pin: undetermined (${pin.reason}) — skipping the leg; ` +
+        "a pinned leg cannot fall back to testing latest",
+    );
+    process.exit(2);
+  }
+  if (json) {
+    console.log(JSON.stringify({ pin, workspace: workspaceVersion }, null, 2));
+  } else {
+    console.log(`backcompat pin: release ${pin.release} serves ${pin.remoteCount} remotes`);
   }
   try {
     const chainVersion = await chainEveryPluginVersion();
@@ -190,7 +152,7 @@ if (isDirectRun) {
     if (json) console.log(JSON.stringify({ error: String(error?.message ?? error) }));
     console.log(
       `backcompat window: undetermined (${error?.message ?? error}) — running the leg anyway; ` +
-        "a registry/CDN outage must not mask a real regression",
+        "the pin is established, so a window-check outage must not mask a real regression",
     );
     process.exit(0);
   }

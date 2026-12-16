@@ -3,7 +3,7 @@ import { getProcessEnv } from "../../env/process-env";
 import type { BosConfig } from "../../types";
 import { fetchBosConfigFromFastKv } from "../registry/fastkv";
 import { parseCompositionRef } from "../registry/keys";
-import { readVersionRecord } from "../registry/pointer";
+import { readManifestTag, readVersionRecord } from "../registry/pointer";
 import { digestOf } from "../verify/chain";
 
 /**
@@ -64,8 +64,8 @@ const slotPin = (entry: unknown, key: string, pins: Record<string, PublishedSlot
 const fetchProduction = async (config: BosConfig): Promise<PublishedProduction | null> => {
   const ref = publishedConfigRef(config);
   if (!ref) return null;
-  const release = getProcessEnv("BOS_RELEASE_PIN")?.trim();
-  if (release) return fetchPinnedProduction(ref, release);
+  const pinSpec = getProcessEnv("BOS_RELEASE_PIN")?.trim();
+  if (pinSpec) return fetchPinnedProduction(ref, pinSpec);
   try {
     const published = await fetchBosConfigFromFastKv<BosConfig>(ref);
     if (!published || typeof published !== "object") return null;
@@ -94,6 +94,9 @@ const fetchProduction = async (config: BosConfig): Promise<PublishedProduction |
   }
 };
 
+/** Pin spec for "the last released composition" — derived from the registry's release tag (#1668). */
+export const RELEASE_TAG_PIN = "latest-release";
+
 const isRemoteDescriptor = (value: unknown): value is ReleaseRemoteDescriptor => {
   if (!value || typeof value !== "object") return false;
   const entry = value as { base?: unknown; digest?: unknown };
@@ -107,22 +110,40 @@ const isRemoteDescriptor = (value: unknown): value is ReleaseRemoteDescriptor =>
   );
 };
 
+/** The version a pin spec names: explicit, or the release tag's version. */
+const pinnedReleaseVersion = async (
+  accountId: string,
+  gatewayId: string,
+  pinSpec: string,
+): Promise<string> => {
+  if (pinSpec !== RELEASE_TAG_PIN) return pinSpec;
+  const tag = await readManifestTag<{ version?: unknown }>(accountId, gatewayId);
+  if (!tag || typeof tag.version !== "string" || !tag.version) {
+    throw new Error(
+      `release pin "${RELEASE_TAG_PIN}" has no release tag to resolve — manifest.json is absent ` +
+        "at the runtime's registry home, so there is no released composition to pin",
+    );
+  }
+  return tag.version;
+};
+
 /**
  * The pinned counterpart of the `latest` read (#1668): forced-remote slots
  * resolve from the release record's immutable remote map. Unlike the latest
- * path, every failure throws — a set pin that silently degraded to latest
- * would lie about what the stack tests.
+ * path, every failure throws — a pin that degraded to latest would lie
+ * about what the stack tests.
  */
 const fetchPinnedProduction = async (
   ref: string,
-  release: string,
+  pinSpec: string,
 ): Promise<PublishedProduction> => {
   const { accountId, gatewayId } = parseCompositionRef(ref);
+  const release = await pinnedReleaseVersion(accountId, gatewayId, pinSpec);
   const record = await readVersionRecord<{ remotes?: unknown }>(accountId, gatewayId, release);
   if (!record) {
     throw new Error(
       `release pin "${release}" has no version record — versions/${release}.json is absent at ${ref} ` +
-        "(stale pin — bump the pin to a release that published)",
+        "(stale pin — the release train stranded its record)",
     );
   }
   const remotes = record.remotes;

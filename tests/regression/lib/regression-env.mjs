@@ -83,36 +83,10 @@ export function readDotEnv(repoRoot, fileName = ".env") {
   return parse(fs.readFileSync(envPath));
 }
 
-const BACKCOMPAT_PIN_PATH = path.join("tests", "regression", "backcompat-pin.json");
+const BACKCOMPAT_PIN_SPEC = "latest-release";
 
-/**
- * The release record the backcompat plane pins to (issue #1668) — the plane
- * tests a frozen `versions/<v>.json` composition, not the moving `latest`
- * publish. Bumping the pin advances the compat window deliberately.
- */
-export function backcompatReleasePin(repoRoot) {
-  const pinPath = path.join(repoRoot, BACKCOMPAT_PIN_PATH);
-  if (!fs.existsSync(pinPath)) {
-    throw new Error(
-      `backcompat pin file missing (${BACKCOMPAT_PIN_PATH}) — the plane must test a ` +
-        "pinned release record, not the moving latest publish",
-    );
-  }
-  let pin;
-  try {
-    pin = JSON.parse(fs.readFileSync(pinPath, "utf-8"));
-  } catch (error) {
-    throw new Error(
-      `backcompat pin file unreadable (${BACKCOMPAT_PIN_PATH}): ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  if (typeof pin?.release !== "string" || !pin.release.trim()) {
-    throw new Error(
-      `backcompat pin file invalid (${BACKCOMPAT_PIN_PATH}) — expected { "release": "<framework version>" }`,
-    );
-  }
-  return pin.release.trim();
-}
+/** The backcompat plane pins to the last released composition, derived
+ * from the registry's release tag at boot (#1668). */
 
 function databaseSecrets(config) {
   const sections = [
@@ -300,8 +274,9 @@ export function regressionStackOptions(config, mode, env = process.env) {
       BOS_NO_PERSIST_PORTS: "1",
       ...(mode === "backcompat" ? { BOS_READINESS_DEADLINE_MS: "240000" } : {}),
       ...(mode === "backcompat" ? { BOS_MF_IDENTITY: "warn" } : {}),
-      // The plane tests a pinned release record, not the moving latest publish (#1668).
-      ...(mode === "backcompat" ? { BOS_RELEASE_PIN: backcompatReleasePin(config.repoRoot) } : {}),
+      // The plane tests the last released composition, derived from the
+      // registry's release tag — no hand-bumped pin file (#1668).
+      ...(mode === "backcompat" ? { BOS_RELEASE_PIN: BACKCOMPAT_PIN_SPEC } : {}),
       CORS_ORIGIN: env.CORS_ORIGIN ?? config.baseUrl,
     },
   };
