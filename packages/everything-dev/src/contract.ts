@@ -1540,6 +1540,7 @@ export const InfoResultSchema = Schema.Struct({
     "lockstep",
     "restart-pending",
     "adopt-failing",
+    "host-degraded",
     "digest-mismatch",
     "pointer-unreadable",
     "client-events-degraded",
