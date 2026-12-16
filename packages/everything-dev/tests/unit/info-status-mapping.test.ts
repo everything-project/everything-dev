@@ -30,8 +30,8 @@ describe("infoStatusOf", () => {
         convergenceVerdict({
           ...base,
           hostHealth: {
-            api: "ready",
-            auth: "unavailable",
+            api: "unavailable",
+            auth: "ready",
             ssr: "ready",
             pluginFailures: 0,
             pluginWarnings: 0,

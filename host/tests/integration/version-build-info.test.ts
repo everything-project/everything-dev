@@ -110,7 +110,7 @@ describe("GET /.well-known/version build identity (#537)", () => {
         restartRequired?: unknown;
         pendingRestart?: unknown;
       };
-      expect(body.verdict?.status).toBe("host-degraded");
+      expect(body.verdict?.status).toBe("healthy");
       expect(body.health).toEqual({
         api: "ready",
         auth: "unavailable",

@@ -14,8 +14,7 @@ export interface HostHealthSummary {
 
 export const hostHealthDegradedOf = (health: HostHealthSummary): boolean =>
   health.api !== "ready" ||
-  health.auth !== "ready" ||
-  health.ssr !== "ready" ||
+  (health.ssr !== "ready" && health.ssr !== "disabled") ||
   health.pluginFailures > 0;
 
 export interface ConvergenceInputs {

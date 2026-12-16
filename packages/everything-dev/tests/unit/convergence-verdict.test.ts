@@ -59,7 +59,7 @@ describe("convergenceVerdict", () => {
     });
   });
 
-  it("host-degraded — the host's own /health is degraded while the pointer is healthy", () => {
+  it("an auth-less host stays healthy — /health reports auth but does not gate on it", () => {
     const verdict = convergenceVerdict({
       ...healthy,
       hostHealth: {
@@ -70,16 +70,35 @@ describe("convergenceVerdict", () => {
         pluginWarnings: 1,
       },
     });
-    expect(verdict).toEqual({
-      status: "host-degraded",
-      health: {
+    expect(verdict).toEqual({ status: "healthy" });
+  });
+
+  it("a CSR-only host stays healthy — ssr disabled is /health's exemption, not degradation", () => {
+    const verdict = convergenceVerdict({
+      ...healthy,
+      hostHealth: {
         api: "ready",
-        auth: "unavailable",
-        ssr: "ready",
+        auth: "ready",
+        ssr: "disabled",
         pluginFailures: 0,
-        pluginWarnings: 1,
+        pluginWarnings: 0,
       },
     });
+    expect(verdict).toEqual({ status: "healthy" });
+  });
+
+  it("host-degraded — a failed ssr composition degrades an otherwise ready host", () => {
+    const verdict = convergenceVerdict({
+      ...healthy,
+      hostHealth: {
+        api: "ready",
+        auth: "ready",
+        ssr: "failed",
+        pluginFailures: 0,
+        pluginWarnings: 0,
+      },
+    });
+    expect(verdict.status).toBe("host-degraded");
   });
 
   it("host-degraded — a plugin failure degrades an otherwise ready host", () => {
