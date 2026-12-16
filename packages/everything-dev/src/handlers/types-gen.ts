@@ -7,7 +7,8 @@ import { CORE_UI_PLUGIN_KEY } from "every-plugin/ui/manifest";
 import { findConfigPath, MISSING_CONFIG_MESSAGE, RESOLVED_CONFIG_FILENAME } from "../config";
 import { authoringUiTargets, generateCodeArtifacts } from "../services/codegen/artifacts";
 import { uiFacadeConsumers } from "../services/codegen/ui-facade";
-import { openResolution } from "../services/resolution/session";
+import { openResolution, ResolutionSessionService } from "../services/resolution/session";
+import { writeTypeArtifacts } from "../services/schema-artifacts/gen";
 import type { BosBuilder } from "./shared";
 
 const nodeEnvProduction = (): boolean => process.env.NODE_ENV === "production";
@@ -16,7 +17,7 @@ const _envOf = (name: string): string | undefined => process.env[name];
 export function registerTypesGen(builder: BosBuilder) {
   return {
     typesGen: builder.typesGen.effect(function* (_opts, input) {
-      return yield* Effect.tryPromise({
+      const contracts = yield* Effect.tryPromise({
         try: async () => {
           const configPath = findConfigPath();
           if (!configPath) {
@@ -215,6 +216,19 @@ export function registerTypesGen(builder: BosBuilder) {
           error: error instanceof Error ? error.message : "Unknown error",
         }),
       });
+      const session = yield* ResolutionSessionService;
+      if (contracts.status === "error" || !session?.config?.domain) return contracts;
+      const types = yield* writeTypeArtifacts({
+        root: session.root,
+        composition: { ...session.config, domain: session.config.domain },
+        chain: session.chain,
+        dryRun: input.dryRun,
+      });
+      return {
+        ...contracts,
+        generated: [...contracts.generated, ...types.generated],
+        failed: [...contracts.failed, ...types.failed],
+      };
     }),
   };
 }
