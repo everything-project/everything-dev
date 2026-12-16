@@ -2,9 +2,10 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect, Option, Result, SchemaRepresentation } from "effect";
 import { readLockfileIfExists } from "../lockfile/schema";
-import { declaredTypeIds, typeBindingsOf, typePinDrift } from "./pins";
+import { declaredTypeIds, localTypeSources, typeBindingsOf, typePinDrift } from "./pins";
 import { documentOf, type TypeRecord } from "./record";
 import { readPinnedType } from "./resolve";
+import { readLocalTypes } from "./source";
 import { formatTypeId, parseTypeId } from "./type-id";
 
 export const TYPES_DIR = ".bos/generated/types";
@@ -135,7 +136,13 @@ export const writeTypeArtifacts = Effect.fn("writeTypeArtifacts")(function* (inp
   if (input.dryRun) return { generated: files, failed: [] } satisfies TypeArtifactsResult;
 
   const pins = (yield* Effect.promise(() => readLockfileIfExists(input.root)))?.types;
-  const drift = typePinDrift(declared, pins, typeBindingsOf(input.composition, input.chain));
+  const sources = localTypeSources(input.composition);
+  const unpublished = new Map([...sources].filter(([id]) => !pins?.[id]));
+  const drift = typePinDrift(
+    declared.filter((id) => !unpublished.has(id)),
+    pins,
+    typeBindingsOf(input.composition, input.chain),
+  );
   if (drift.length > 0) return { generated: [], failed: drift } satisfies TypeArtifactsResult;
 
   const pinned = declared.flatMap((id) => {
@@ -151,10 +158,19 @@ export const writeTypeArtifacts = Effect.fn("writeTypeArtifacts")(function* (inp
       failed: [`${read.failure.id}: ${read.failure.detail}`],
     } satisfies TypeArtifactsResult;
   }
-  const missing = missingReferences(read.success);
+  const local = yield* readLocalTypes({
+    root: input.root,
+    gateway: input.composition.domain,
+    sources: unpublished,
+  });
+  if (local.failed.length > 0) {
+    return { generated: [], failed: local.failed } satisfies TypeArtifactsResult;
+  }
+  const records = [...read.success, ...local.records];
+  const missing = missingReferences(records);
   if (missing.length > 0) return { generated: [], failed: missing } satisfies TypeArtifactsResult;
 
-  const compiled = compileTypes(read.success);
+  const compiled = compileTypes(records);
   const written = yield* Effect.result(
     Effect.tryPromise(async () => {
       const dir = join(input.root, TYPES_DIR);

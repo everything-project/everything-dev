@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Exit, Layer, Schema } from "effect";
@@ -18,7 +18,11 @@ import {
 } from "../../src/services/registry/client";
 import { compositionRefOf, keyPathOf, type RegistryKey } from "../../src/services/registry/keys";
 import { TYPES_DIR, writeTypeArtifacts } from "../../src/services/schema-artifacts/gen";
-import { pinDeclaredTypes, typeBindingsOf } from "../../src/services/schema-artifacts/pins";
+import {
+  localTypeSources,
+  pinDeclaredTypes,
+  typeBindingsOf,
+} from "../../src/services/schema-artifacts/pins";
 import {
   entriesOf,
   planTypePublish,
@@ -661,5 +665,127 @@ describe("bos types gen reads through the pin", () => {
       generated: files,
       failed: [],
     });
+  });
+});
+
+describe("a composition's own terms", () => {
+  const SOURCE = "types/profile.ts";
+  const local = { [ID]: { source: SOURCE } };
+  const project = (body: string, pins?: Record<string, TypeLockPin>) => {
+    const root = mkdtempSync(join(__dirname, ".types-source-"));
+    mkdirSync(join(root, "types"));
+    writeFileSync(join(root, SOURCE), `import { Schema } from "effect";\n${body}\n`);
+    writeLockfileSync(
+      lockfileOf({
+        account: ACCOUNT,
+        gateway: GATEWAY,
+        config: { account: ACCOUNT, domain: GATEWAY, app: { host: {}, ui: {}, api: {} } } as never,
+        ...(pins ? { types: pins } : {}),
+      }),
+      root,
+    );
+    return root;
+  };
+  const profileWith = (fields: string) =>
+    `export const Profile = Schema.Struct({ ${fields} }).annotate({ identifier: "${ID}" });`;
+  const moduleOf = (root: string) => readFileSync(join(root, TYPES_DIR, "index.ts"), "utf8");
+  const inProject = async (root: string, check: () => Promise<void>) => {
+    try {
+      await check();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  it("compiles a local term before it's published", async () => {
+    const root = project(profileWith("name: Schema.String, bio: Schema.String"));
+    await inProject(root, async () => {
+      expect((await fakeRegistry().gen({ root, dryRun: false }, local)).failed).toEqual([]);
+      expect(moduleOf(root)).toContain('"bio": string');
+    });
+  });
+
+  it("uses the pin once there is one, not the local file", async () => {
+    const registry = fakeRegistry();
+    const v0 = profile(V0, 0);
+    registry.publish(v0);
+    const root = project(profileWith("name: Schema.String, bio: Schema.String"), {
+      [ID]: { account: ACCOUNT, minor: 0, integrity: typeRecordIntegrity(v0), blockHeight: 101 },
+    });
+    await inProject(root, async () => {
+      expect((await registry.gen({ root, dryRun: false }, local)).failed).toEqual([]);
+      expect(moduleOf(root)).not.toContain("bio");
+    });
+  });
+
+  it("applies the publish checks to a local term", async () => {
+    const root = project(profileWith("name: Schema.Unknown"));
+    await inProject(root, async () => {
+      expect(await fakeRegistry().gen({ root, dryRun: false }, local)).toEqual({
+        generated: [],
+        failed: [
+          `${SOURCE}: ${ID} is outside the closed subset\n  name: is Unknown, which leaves the type open`,
+        ],
+      });
+    });
+  });
+
+  it("leaves another gateway's type in a local term as a reference to declare", async () => {
+    const link = `const Link = Schema.Struct({ url: Schema.String }).annotate({ identifier: "other.dev/link@1" });`;
+    const root = project(`${link}\n${profileWith("link: Link")}`);
+    await inProject(root, async () => {
+      expect(await fakeRegistry().gen({ root, dryRun: false }, local)).toEqual({
+        generated: [],
+        failed: [`${ID} references other.dev/link@1, which is not declared — declare it in types`],
+      });
+    });
+  });
+
+  it("names a declared ID its source file doesn't declare", async () => {
+    const root = project(profileWith("name: Schema.String"));
+    const other = `${GATEWAY}/other@1`;
+    await inProject(root, async () => {
+      expect(
+        await fakeRegistry().gen(
+          { root, dryRun: false },
+          { ...local, [other]: { source: SOURCE } },
+        ),
+      ).toEqual({ generated: [], failed: [`${other}: ${SOURCE} does not declare it`] });
+    });
+  });
+
+  it("ignores a source on another composition's type, which still needs a pin", async () => {
+    const root = project(profileWith("name: Schema.String"));
+    const foreign = "other.dev/profile@1";
+    await inProject(root, async () => {
+      expect(
+        await fakeRegistry().gen({ root, dryRun: false }, { [foreign]: { source: SOURCE } }),
+      ).toEqual({
+        generated: [],
+        failed: [`declared but not pinned: ${foreign} — run \`bos lock\` and commit the result`],
+      });
+    });
+  });
+
+  it("takes a source only on the composition's own gateway and account", () => {
+    const types = {
+      [ID]: { source: "a.ts" },
+      [`${ACCOUNT}/${GATEWAY}/own@1`]: { source: "b.ts" },
+      [`someone-else.near/${GATEWAY}/theirs@1`]: { source: "c.ts" },
+      "other.dev/foreign@1": { source: "d.ts" },
+      [`${GATEWAY}/pinned@1`]: {},
+    };
+    expect([...localTypeSources({ account: ACCOUNT, domain: GATEWAY, types })]).toEqual([
+      [ID, "a.ts"],
+      [`${ACCOUNT}/${GATEWAY}/own@1`, "b.ts"],
+    ]);
+  });
+
+  it("lets bos lock leave an unpublished local term unpinned, but not a remote one", async () => {
+    const registry = fakeRegistry();
+    const kept = await registry.pin({ declared: [ID], existing: undefined, local: new Set([ID]) });
+    expect(Exit.isSuccess(kept) && kept.value).toEqual({});
+    const refused = await registry.pin({ declared: [ID], existing: undefined });
+    expect(failureOf(refused)).toMatchObject({ reason: "absent" });
   });
 });

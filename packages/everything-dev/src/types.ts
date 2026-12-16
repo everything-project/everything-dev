@@ -524,7 +524,7 @@ type BosStaging = DeepMutable<(typeof stagingSchema)["Type"]>;
 
 type BosConfigInputAppEntry = Record<string, unknown>;
 
-const TypeDeclarationSchema = Schema.Struct({});
+const TypeDeclarationSchema = Schema.Struct({ source: Schema.optionalKey(Schema.String) });
 
 export const TypeDeclarationsSchema = Schema.Record(
   Schema.String,

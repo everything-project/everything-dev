@@ -166,6 +166,18 @@ describe("bos lock pins declared types", () => {
     });
   });
 
+  it("leaves the composition's own unpublished term unpinned, and --check says to publish it", async () => {
+    const own = "child.dev/note@1";
+    const types = { [own]: { source: "types/note.ts" } };
+    expect((await lock(types, { check: false })).status).toBe("written");
+    expect(pinsOnDisk()).toBeUndefined();
+    const check = await lock(types, { check: true }, false);
+    expect(check).toMatchObject({ status: "drift", code: 1 });
+    expect(check.drift).toEqual([
+      `local and not yet published: ${own} — run \`bos types publish\`, then run \`bos lock\` and commit the result`,
+    ]);
+  });
+
   it("keeps pins when another writer refreezes the composition", async () => {
     await lock({ [PROFILE]: {} }, { check: false });
     const pinned = pinsOnDisk();

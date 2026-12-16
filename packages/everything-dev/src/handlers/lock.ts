@@ -11,6 +11,7 @@ import {
 import { ResolutionSessionService } from "../services/resolution/session";
 import {
   declaredTypeIds,
+  localTypeSources,
   pinDeclaredTypes,
   typeBindingsOf,
 } from "../services/schema-artifacts/pins";
@@ -61,6 +62,7 @@ export function registerLock(builder: BosBuilder) {
           declared: declaredTypeIds(composition),
           bindings: typeBindingsOf(composition, session.chain),
           existing: existing?.types,
+          local: new Set(localTypeSources(composition).keys()),
         }),
       );
       if (Result.isFailure(pinned)) {

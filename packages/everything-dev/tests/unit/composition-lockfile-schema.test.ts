@@ -388,6 +388,12 @@ describe("the lockfile's type pins", () => {
     ]);
   });
 
+  it("tells an unpublished local term to publish before locking", () => {
+    expect(
+      typePinDrift([LINK, PROFILE], { [PROFILE]: owned(1) }, bindings, new Set([LINK])),
+    ).toEqual([`local and not yet published: ${LINK} — run \`bos types publish\`, then ${fix}`]);
+  });
+
   it("is empty when the declared and pinned sets agree under their bindings", () => {
     expect(typePinDrift([PROFILE], { [PROFILE]: owned(1) }, bindings)).toEqual([]);
   });
