@@ -801,6 +801,7 @@ export const LoginResultSchema = Schema.Struct({
   status: Schema.Literals(["logged-in", "error"]),
   siteUrl: Schema.String,
   accountId: Schema.optional(Schema.NullOr(Schema.String)),
+  boundAccount: Schema.optional(Schema.NullOr(Schema.String)),
   expiresAt: Schema.optional(Schema.NullOr(Schema.String)),
   loginUrl: Schema.optional(Schema.NullOr(Schema.String)),
   publishKey: Schema.optional(

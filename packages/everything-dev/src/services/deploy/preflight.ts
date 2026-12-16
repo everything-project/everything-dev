@@ -322,6 +322,16 @@ export async function preflightPublish(
       error: "authored config must define domain to publish",
     };
   }
+  if (!account) {
+    return {
+      kind: "error",
+      registryUrl: "",
+      error:
+        'the authored config has no "account" — deploy publishes under it, so it must be bound first: ' +
+        "run `bos login` inside the project and approve with the owner wallet (it binds the account), " +
+        "or set account in bos.app.ts.",
+    };
+  }
 
   const network: NetworkId = input.network ?? getNetworkIdForAccount(account);
   const registryUrl = buildRegistryConfigUrlForNetwork(network, account, gateway, input.registry);

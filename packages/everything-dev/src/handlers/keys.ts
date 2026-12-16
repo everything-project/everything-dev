@@ -23,6 +23,7 @@ import { ResolutionSessionService } from "../services/resolution/session";
 import { parseBosRef } from "../utils/bos-ref";
 import { formatUnknownError } from "../utils/errors";
 import { getNetworkIdForAccount } from "../utils/network";
+import { saveBosConfig } from "../utils/save-config";
 import { colors } from "../utils/theme";
 import type { BosBuilder } from "./shared";
 
@@ -161,6 +162,16 @@ export function registerKeys(builder: BosBuilder) {
             custodyWallet: approval.custodyWallet ?? existingSession?.custodyWallet ?? null,
           });
 
+          let boundAccount: string | null = null;
+          if (approval.accountId && !account && config) {
+            try {
+              await saveBosConfig(configDir, { ...config, account: approval.accountId });
+              boundAccount = approval.accountId;
+            } catch {
+              boundAccount = null;
+            }
+          }
+
           let warning: string | null = null;
           if (approval.deployKeyWarning) {
             warning = approval.deployKeyWarning;
@@ -203,6 +214,7 @@ export function registerKeys(builder: BosBuilder) {
             status: "logged-in" as const,
             siteUrl,
             accountId: approval.accountId,
+            boundAccount,
             expiresAt,
             loginUrl: login.verificationUrl,
             publishKey,

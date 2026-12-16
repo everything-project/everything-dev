@@ -1668,13 +1668,14 @@ export async function scaffoldMinimalProject(
 
   const config: Record<string, unknown> = {
     extends: `bos://${opts.extendsAccount}/${opts.extendsGateway}`,
-    account: opts.account || opts.extendsAccount,
+    ...(opts.account ? { account: opts.account } : {}),
     ...(opts.domain ? { domain: opts.domain } : {}),
     ...(opts.repository ? { repository: opts.repository } : {}),
     ...(opts.title ? { title: opts.title } : {}),
     ...(opts.description ? { description: opts.description } : {}),
     ...(opts.starter ? { starter: opts.starter } : {}),
     ...(opts.release ? { release: opts.release } : {}),
+    seed: { version: 1, auth: { ownerAdmin: true } },
   };
 
   if (parentConfig.app && typeof parentConfig.app === "object") {
@@ -2098,9 +2099,13 @@ Remotes in \`bos.app.ts\` are code bundles loaded via Module Federation — the 
 ### Run locally
 
 \`\`\`bash
-pnpm install
+bos install
 bos dev
 \`\`\`
+
+Open the app and sign in with the wallet that owns \`account\` — the seed phase
+provisions it as the app's admin. If \`bos.app.ts\` has no account yet,
+\`bos login\` binds the approving wallet as the owner.
 
 ### Publish
 

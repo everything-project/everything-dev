@@ -53,6 +53,31 @@ describe("init stamps authoring intent for the copied ui workspace", () => {
     expect(authored).toContain("api:");
   });
 
+  it("init without an account omits it and arms the owner-admin seed", async () => {
+    const dir = newChildDir();
+    await scaffoldMinimalProject(
+      dir,
+      {
+        account: "parent.near",
+        domain: "parent.dev",
+        app: {},
+      },
+      {
+        extendsAccount: "parent.near",
+        extendsGateway: "parent.dev",
+        overrides: [],
+        catalog: CATALOG,
+      },
+    );
+
+    await convertChildConfigToAppForm(dir);
+    const authored = readFileSync(join(dir, "bos.app.ts"), "utf-8");
+    expect(authored).not.toContain("account:");
+    expect(authored).toContain("seed:");
+    expect(authored).toContain("ownerAdmin: true");
+    expect(authored).toContain(`extends: "bos://parent.near/parent.dev"`);
+  });
+
   it("keeps a parent ui entry that already carries its own local ref", async () => {
     const dir = newChildDir();
     await scaffoldMinimalProject(
