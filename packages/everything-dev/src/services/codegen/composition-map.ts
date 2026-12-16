@@ -713,33 +713,70 @@ export const generateCompositionMapEffect = Effect.fn("generateCompositionMap")(
   }
 
   const sources: MapSource[] = [];
+  const localManifests = new Map<SourceDescriptor, PluginManifest>();
+  const remoteDescriptors: SourceDescriptor[] = [];
   for (const descriptor of descriptors) {
     if (!descriptor) continue;
     if (descriptor.source === "local" && descriptor.manifestPath) {
       const manifest = JSON.parse(readFileSync(descriptor.manifestPath, "utf8")) as PluginManifest;
       validateManifest(descriptor, manifest);
-      sources.push({ ...descriptor, origin: placementOrigin(descriptor.kind), manifest });
+      localManifests.set(descriptor, manifest);
     } else if (descriptor.manifestUrl) {
-      // Effect generators cannot await — the fetch failure degrades to an
-      // unresolved entry inside the promise.
-      yield* Effect.tryPromise({
-        try: async () => {
-          try {
-            const manifest = await fetchRemoteManifest(descriptor.manifestUrl!);
-            validateManifest(descriptor, manifest);
-            sources.push({ ...descriptor, origin: placementOrigin(descriptor.kind), manifest });
-          } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            unresolved.push({
-              key: descriptor.key,
-              kind: descriptor.kind,
-              reason: `fetch ${descriptor.manifestUrl} failed: ${message} — ${attributedFetchFailure(runtimeConfig, descriptor)}`,
-            });
-          }
-        },
-        catch: (cause) => new CompositionMapError({ message: String(cause) }),
-      });
+      remoteDescriptors.push(descriptor);
     }
+  }
+
+  type RemoteFetchOutcome = { ok: true; manifest: PluginManifest } | { ok: false; message: string };
+  const remoteOutcomes = yield* Effect.tryPromise({
+    try: async (): Promise<Map<SourceDescriptor, RemoteFetchOutcome>> => {
+      const results = await Promise.allSettled(
+        remoteDescriptors.map(async (descriptor) => {
+          const manifest = await fetchRemoteManifest(descriptor.manifestUrl!);
+          validateManifest(descriptor, manifest);
+          return manifest;
+        }),
+      );
+      return new Map(
+        remoteDescriptors.map((descriptor, index): [SourceDescriptor, RemoteFetchOutcome] => {
+          const result = results[index]!;
+          return result.status === "fulfilled"
+            ? [descriptor, { ok: true, manifest: result.value }]
+            : [
+                descriptor,
+                {
+                  ok: false,
+                  message:
+                    result.reason instanceof Error ? result.reason.message : String(result.reason),
+                },
+              ];
+        }),
+      );
+    },
+    catch: (cause) => new CompositionMapError({ message: String(cause) }),
+  });
+
+  for (const descriptor of descriptors) {
+    if (!descriptor) continue;
+    const local = localManifests.get(descriptor);
+    if (local) {
+      sources.push({ ...descriptor, origin: placementOrigin(descriptor.kind), manifest: local });
+      continue;
+    }
+    if (!descriptor.manifestUrl) continue;
+    const outcome = remoteOutcomes.get(descriptor)!;
+    if (!outcome.ok) {
+      unresolved.push({
+        key: descriptor.key,
+        kind: descriptor.kind,
+        reason: `fetch ${descriptor.manifestUrl} failed: ${outcome.message} — ${attributedFetchFailure(runtimeConfig, descriptor)}`,
+      });
+      continue;
+    }
+    sources.push({
+      ...descriptor,
+      origin: placementOrigin(descriptor.kind),
+      manifest: outcome.manifest,
+    });
   }
 
   // Backend inventory (#594 review): the auth mirror dedupes against the
@@ -757,27 +794,42 @@ export const generateCompositionMapEffect = Effect.fn("generateCompositionMap")(
   }
   const backends: BackendRecord[] = yield* Effect.tryPromise({
     try: async () => {
+      const assets = await Promise.allSettled(
+        described.map((backend) =>
+          backend?.pluginManifestUrl
+            ? fetchPluginManifestAsset(backend.pluginManifestUrl)
+            : Promise.resolve(null),
+        ),
+      );
       const collected: BackendRecord[] = [];
-      for (const backend of described) {
-        if (!backend) continue;
-        if (backend.pluginManifestUrl) {
-          try {
-            const asset = await fetchPluginManifestAsset(backend.pluginManifestUrl);
-            backendManifestAssets.set(backend.key, asset);
-            collected.push({
-              ...backend,
-              pluginVersion: asset.plugin?.version,
-              contractSha256: asset.contract?.types?.sha256,
-            });
-          } catch (error) {
-            const reason = `plugin manifest ${backend.pluginManifestUrl} failed: ${error instanceof Error ? error.message : String(error)}`;
-            unresolved.push({ key: backend.key, kind: backend.kind, reason });
-            collected.push({ ...backend, note: reason });
-          }
-        } else {
+      described.forEach((backend, index) => {
+        if (!backend) return;
+        const url = backend.pluginManifestUrl;
+        const result = assets[index]!;
+        if (!url) {
           collected.push(backend);
+          return;
         }
-      }
+        if (result.status === "fulfilled" && result.value) {
+          const asset = result.value;
+          backendManifestAssets.set(backend.key, asset);
+          collected.push({
+            ...backend,
+            pluginVersion: asset.plugin?.version,
+            contractSha256: asset.contract?.types?.sha256,
+          });
+          return;
+        }
+        const message =
+          result.status === "rejected"
+            ? result.reason instanceof Error
+              ? result.reason.message
+              : String(result.reason)
+            : "the fetch returned no asset";
+        const reason = `plugin manifest ${url} failed: ${message}`;
+        unresolved.push({ key: backend.key, kind: backend.kind, reason });
+        collected.push({ ...backend, note: reason });
+      });
       return collected;
     },
     catch: (cause) => new CompositionMapError({ message: String(cause) }),

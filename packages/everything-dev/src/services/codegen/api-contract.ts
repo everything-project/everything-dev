@@ -878,16 +878,65 @@ export async function syncApiContractBridge(opts: {
   let authExportPath: string | null = null;
   const excludedPluginKeys = new Set<string>();
 
-  try {
-    const baseSource = await resolveContractSource({
+  const authConfig = opts.runtimeConfig.auth;
+  const resolveAuthAssets = async (): Promise<{
+    source: ContractSource;
+    exportPath: string | null;
+  }> => {
+    const source = await resolveContractSource({
+      configDir: opts.configDir,
+      runtimeDir,
+      key: "auth",
+      source: authConfig!,
+      baseUrl: authConfig!.url,
+      generatedSubdir: "auth",
+      localSourceFactory: localAuthContractSource,
+    });
+    let exportPath: string | null = null;
+    if (authConfig!.url && authConfig!.source !== "local") {
+      try {
+        const fetchedAuthExportPath = await fetchAuthExportTypes({
+          runtimeDir,
+          baseUrl: authConfig!.url,
+          pin: remotePinOf(authConfig!),
+        });
+        if (fetchedAuthExportPath) {
+          exportPath = fetchedAuthExportPath;
+        }
+      } catch (error) {
+        console.warn(
+          `[API Contract] Failed to fetch auth additional exports: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    if (!exportPath) {
+      const localAuthExport = join(opts.configDir, "plugins", "auth", "src", "auth-export.ts");
+      if (existsSync(localAuthExport)) {
+        exportPath = localAuthExport;
+      } else {
+        const generatedAuthExport = join(runtimeDir, "auth", "auth-export.d.ts");
+        if (existsSync(generatedAuthExport)) {
+          exportPath = generatedAuthExport;
+        }
+      }
+    }
+    return { source, exportPath };
+  };
+
+  const [apiOutcome, authOutcome] = await Promise.allSettled([
+    resolveContractSource({
       configDir: opts.configDir,
       runtimeDir,
       key: "api",
       source: opts.runtimeConfig.api,
       baseUrl: opts.apiBaseUrl,
       generatedSubdir: "api",
-    });
-    sources.push(baseSource);
+    }),
+    authConfig ? resolveAuthAssets() : Promise.resolve(null),
+  ]);
+
+  if (apiOutcome.status === "fulfilled") {
+    sources.push(apiOutcome.value);
     status.push({
       key: "api",
       source: opts.runtimeConfig.api.source,
@@ -895,8 +944,9 @@ export async function syncApiContractBridge(opts: {
       localPath:
         opts.runtimeConfig.api.source === "local" ? opts.runtimeConfig.api.localPath : undefined,
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+  } else {
+    const message =
+      apiOutcome.reason instanceof Error ? apiOutcome.reason.message : String(apiOutcome.reason);
     console.warn(`[API Contract] Failed to resolve api contract: ${message}`);
     status.push({
       key: "api",
@@ -906,69 +956,29 @@ export async function syncApiContractBridge(opts: {
     });
   }
 
-  if (opts.runtimeConfig.auth) {
-    try {
-      authSource = await resolveContractSource({
-        configDir: opts.configDir,
-        runtimeDir,
-        key: "auth",
-        source: opts.runtimeConfig.auth,
-        baseUrl: opts.runtimeConfig.auth.url,
-        generatedSubdir: "auth",
-        localSourceFactory: localAuthContractSource,
-      });
-      sources.push(authSource);
-      status.push({
-        key: "auth",
-        source: opts.runtimeConfig.auth.source,
-        url: opts.runtimeConfig.auth.source !== "local" ? opts.runtimeConfig.auth.url : undefined,
-        localPath:
-          opts.runtimeConfig.auth.source === "local"
-            ? opts.runtimeConfig.auth.localPath
-            : undefined,
-      });
-      if (authSource.generatedPath) {
-        generatedPath = authSource.generatedPath;
-      }
-
-      if (opts.runtimeConfig.auth.url && opts.runtimeConfig.auth.source !== "local") {
-        try {
-          const fetchedAuthExportPath = await fetchAuthExportTypes({
-            runtimeDir,
-            baseUrl: opts.runtimeConfig.auth.url,
-            pin: remotePinOf(opts.runtimeConfig.auth),
-          });
-          if (fetchedAuthExportPath) {
-            authExportPath = fetchedAuthExportPath;
-          }
-        } catch (error) {
-          console.warn(
-            `[API Contract] Failed to fetch auth additional exports: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        }
-      }
-
-      if (!authExportPath) {
-        const localAuthExport = join(opts.configDir, "plugins", "auth", "src", "auth-export.ts");
-        if (existsSync(localAuthExport)) {
-          authExportPath = localAuthExport;
-        } else {
-          const generatedAuthExport = join(runtimeDir, "auth", "auth-export.d.ts");
-          if (existsSync(generatedAuthExport)) {
-            authExportPath = generatedAuthExport;
-          }
-        }
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.warn(`[API Contract] Failed to resolve auth contract: ${message}`);
-      status.push({
-        key: "auth",
-        source: "failed",
-        url: opts.runtimeConfig.auth.url || undefined,
-        error: message,
-      });
+  if (authOutcome.status === "fulfilled" && authOutcome.value) {
+    authSource = authOutcome.value.source;
+    sources.push(authSource);
+    status.push({
+      key: "auth",
+      source: authConfig!.source,
+      url: authConfig!.source !== "local" ? authConfig!.url : undefined,
+      localPath: authConfig!.source === "local" ? authConfig!.localPath : undefined,
+    });
+    if (authSource.generatedPath) {
+      generatedPath = authSource.generatedPath;
     }
+    authExportPath = authOutcome.value.exportPath;
+  } else if (authOutcome.status === "rejected") {
+    const message =
+      authOutcome.reason instanceof Error ? authOutcome.reason.message : String(authOutcome.reason);
+    console.warn(`[API Contract] Failed to resolve auth contract: ${message}`);
+    status.push({
+      key: "auth",
+      source: "failed",
+      url: authConfig?.url || undefined,
+      error: message,
+    });
   }
 
   for (const [key, plugin] of pluginEntries) {
