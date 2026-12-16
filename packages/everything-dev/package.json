@@ -479,6 +479,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
+    "test:vital": "pnpm run test:unit",
     "test:integration": "vitest run tests/integration --exclude '**/{init.boot,init.matrix,provider-replacement}.test.ts'",
     "test:integration:boot-lanes": "vitest run tests/integration/init.boot.test.ts tests/integration/init.matrix.test.ts tests/integration/provider-replacement.test.ts",
     "test:watch": "vitest",

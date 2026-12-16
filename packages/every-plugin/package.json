@@ -341,6 +341,7 @@
     "build:test": "cd tests/fixtures/test-plugin && pnpm run build",
     "test": "vitest run --config vitest.config.ts",
     "test:unit": "vitest run --config vitest.config.ts",
+    "test:vital": "pnpm run test:unit",
     "test:integration": "pnpm run build:test && vitest run --config vitest.integration.config.ts",
     "test:all": "pnpm run test:unit && pnpm run test:integration",
     "test:watch": "vitest --config vitest.config.ts --watch",
