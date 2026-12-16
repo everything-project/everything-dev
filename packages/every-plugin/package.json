@@ -35,18 +35,18 @@
       "import": "./dist/client.mjs",
       "require": "./dist/client.cjs"
     },
-    "./log-wire": {
+    "./logging": {
       "bun": {
-        "types": "./src/log-wire.ts",
-        "import": "./src/log-wire.ts"
+        "types": "./src/logging.ts",
+        "import": "./src/logging.ts"
       },
       "development": {
-        "types": "./src/log-wire.ts",
-        "import": "./src/log-wire.ts"
+        "types": "./src/logging.ts",
+        "import": "./src/logging.ts"
       },
-      "types": "./dist/log-wire.d.mts",
-      "import": "./dist/log-wire.mjs",
-      "require": "./dist/log-wire.cjs"
+      "types": "./dist/logging.d.mts",
+      "import": "./dist/logging.mjs",
+      "require": "./dist/logging.cjs"
     },
     "./identity": {
       "bun": {

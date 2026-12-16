@@ -3,7 +3,7 @@ import "@orpc/openapi/extensions/route";
 
 import { createRouterClient } from "@orpc/server";
 import { Cause, Effect, Exit, Layer, ManagedRuntime, Option } from "effect";
-import { effectLogWireLayer } from "../log-wire";
+import { Logging } from "../logging";
 import type {
   AnyPlugin,
   AnyPluginConstructor,
@@ -434,7 +434,7 @@ export function createPluginRuntime<TRegistry extends Record<string, PluginRegis
 
   const layer = Layer.mergeAll(
     PluginServiceLive(config.registry, secrets, pluginMap),
-    effectLogWireLayer(),
+    Logging.layer(),
   );
   const runtime = ManagedRuntime.make(layer);
 
