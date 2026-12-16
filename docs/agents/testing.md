@@ -19,7 +19,7 @@ the ledger row wins: a suite's row states the claim it evidences and its honest 
 | **Integration** — the real plugin router in-process, auth context injected by the harness (`api/tests/setup.ts`) | `api/tests`, `plugins/*/src/__tests__`, `packages/*/tests/integration`, `packages/everything-dev/tests/ui` | contract behavior: who may do what to which resource, error shapes, transactions |
 | **Regression** — the full composed `bos dev` stack, real browser, real remote auth UI | `tests/regression/browser/specs` | rendered journeys (sessions, SSR/CSR compose, navigation, admin flows) and anything jsdom cannot reproduce (cookie handling, hydration, loading states, module loading) |
 
-Docker-dependent tests pull base images from `mirror.gcr.io` (`mirror.gcr.io/library/nginx:…`), not Docker Hub — anonymous Docker Hub pulls from shared CI runner pools rate-limit and lock out (`toomanyrequests` / `unauthorized: incorrect username or password`), which surfaces as unrelated assertion failures when the test swallows the deploy error. Keep new image references on the mirror.
+Docker pulls go through `mirror.gcr.io`, never Docker Hub — anonymous pulls lock out shared runners.
 
 ## When each tier runs
 
@@ -67,13 +67,12 @@ fails any `fc.assert` without a `seed`.
 
 ## Every test names the guarantee it evidences
 
-A test's name is its address in the guarantee ledger: the invariant or incident it pins, so a regression has an
-owner and a green check has a meaning. The suite's strongest tests already do this — `train_swap_test.go`
-("the #940 arbiter"), `swap_test.go` ("the money test, epic #473"), `process-registry.test.ts` ("issue #1198"),
-the incident-replay describes. The rule: a test name states the **guarantee or the issue** it evidences, not the
-method it calls. Pure-shape asserts inside a describe block inherit the block's guarantee — the block carries it.
-When a test exists only because an incident happened, the incident number is the name; the formal program
-(#1375) reads these names into `docs/agents/guarantees.md` (guarantee → evidence → tier).
+A test's name is its address in the guarantee ledger: the invariant or incident it pins — regressions get owners, green
+checks get meaning. The strongest tests already do this — `train_swap_test.go`
+("the #940 arbiter"), `swap_test.go` ("the money test, epic #473"), `process-registry.test.ts` ("issue #1198").
+The rule: a test name states the **guarantee or the issue** it evidences, not the method it calls. Pure-shape asserts
+inside a describe block inherit the block's guarantee. When a test exists only because an incident happened, the
+incident number is the name; the formal program (#1375) reads these names into `docs/agents/guarantees.md`.
 
 ## Coverage — what the framework covers, and what an app covers itself
 
