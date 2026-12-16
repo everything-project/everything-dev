@@ -25,6 +25,13 @@ export const Route = createFileRoute("/_authenticated/registry")({
   head: () => ({
     meta: [{ title: "Registry" }],
   }),
+  staticData: {
+    nav: {
+      label: "Registry",
+      icon: "network",
+      order: 80,
+    },
+  },
   validateSearch: (search: Record<string, unknown>): RegistryBrowserFilters => ({
     q: typeof search.q === "string" && search.q.trim() ? search.q : undefined,
     parent: typeof search.parent === "string" && search.parent.trim() ? search.parent : undefined,
@@ -55,8 +62,13 @@ function RegistryPage() {
   const apps = useMemo<RegistryAppRow[]>(() => [...(query.data?.data ?? [])], [query.data]);
   const meta = query.data?.meta;
 
+  const [cursorStack, setCursorStack] = useState<string[]>([]);
+  const [pageIndex, setPageIndex] = useState(0);
+
   const setFilters = useCallback(
     (patch: Partial<RegistryBrowserFilters>) => {
+      setCursorStack([]);
+      setPageIndex(0);
       void navigate({
         search: (prev: RegistryBrowserFilters) => ({ ...prev, ...patch, cursor: undefined }),
         replace: true,
@@ -65,9 +77,8 @@ function RegistryPage() {
     [navigate],
   );
 
-  const [cursorHistory, setCursorHistory] = useState<string[]>([]);
   const cursor = search.cursor;
-  const hasPrevious = cursor !== undefined || cursorHistory.length > 0;
+  const hasPrevious = cursor !== undefined || cursorStack.length > 0;
   const hasNext = Boolean(meta?.hasMore && meta?.nextCursor);
 
   const goToCursor = useCallback(
@@ -83,17 +94,19 @@ function RegistryPage() {
   const goNext = () => {
     const nextCursor = meta?.nextCursor;
     if (!nextCursor) return;
-    setCursorHistory((history) => (cursor ? [...history, cursor] : history));
+    setCursorStack((stack) => (cursor ? [...stack, cursor] : stack));
+    setPageIndex((index) => index + 1);
     goToCursor(nextCursor);
   };
 
   const goPrevious = () => {
-    const previous = cursorHistory[cursorHistory.length - 1];
-    setCursorHistory((history) => history.slice(0, -1));
+    const previous = cursorStack[cursorStack.length - 1];
+    setCursorStack((stack) => stack.slice(0, -1));
+    setPageIndex((index) => Math.max(0, index - 1));
     goToCursor(previous);
   };
 
-  const rangeStart = cursorHistory.length * REGISTRY_PAGE_SIZE + 1;
+  const rangeStart = pageIndex * REGISTRY_PAGE_SIZE + 1;
   const rangeEnd = rangeStart - 1 + apps.length;
 
   const columns = useMemo(
@@ -347,7 +360,6 @@ function TextFilter({
 function useDebouncedCommit(
   value: string | undefined,
   onCommit: (next: string | undefined) => void,
-  delay = 350,
 ) {
   const [draft, setDraft] = useState(value ?? "");
   useEffect(() => {
@@ -356,9 +368,9 @@ function useDebouncedCommit(
   useEffect(() => {
     const next = draft.trim();
     if (next === (value ?? "")) return;
-    const timer = window.setTimeout(() => onCommit(next || undefined), delay);
+    const timer = window.setTimeout(() => onCommit(next || undefined), 350);
     return () => window.clearTimeout(timer);
-  }, [draft, value, onCommit, delay]);
+  }, [draft, value, onCommit]);
   return [draft, setDraft] as const;
 }
 
