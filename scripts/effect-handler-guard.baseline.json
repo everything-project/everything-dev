@@ -1,0 +1,7 @@
+{
+  "files": {
+    "api/src/index.ts": 2,
+    "plugins/registry/src/index.ts": 14,
+    "plugins/votes/src/index.ts": 7
+  }
+}

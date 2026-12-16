@@ -46,7 +46,7 @@ keep in sync — edit the file, merge, and the site follows.
 |---|---|---|
 | [The book](book/) | The manual — the model, authoring, running, publishing, and trusting a runtime, in reading order | You want to understand the platform |
 | [The ADR ledger](adr/) | Architecture Decision Records — context, decision, consequences; one record per decision | You want to know *why* it is like this |
-| [Agent docs](agents/) | Operating rules: testing, coding standards, Effect patterns, the deploy flow, the composition map | You are changing the platform |
+| [Agent docs](agents/) | Operating rules: testing, coding standards, Effect patterns and the TS 7 toolchain, common code patterns, troubleshooting, security operations, the deploy flow and the release train, the composition map | You are changing the platform |
 | [Plans](plans/) | The queue of executor plans and the target-state direction — in-repo only, not published | You are executing planned work |
 | [Plugin docs](plugins/) | An overview of each plugin that ships one | You are using or extending a plugin |
 | [Self-deploy](self-deploy.md), [seed phase](seed-phase.md) | Task-shaped guides | You are shipping an app or seeding data |
@@ -84,6 +84,8 @@ rewritten into prose. When the two disagree, the ADR wins and the chapter has a 
 - **Link by repository path.** A relative link to a real file works on GitHub and
   resolves on the site: documents open in the reader, skills open under `/skills`,
   and anything else opens in the repository. `pnpm run docs:check` verifies them.
+- **If an enforced check and a paragraph disagree, fix the paragraph.** The fence
+  ([docs/agents/fence.md](agents/fence.md)) owns the rule; prose points at it.
 - **Use the glossary's vocabulary.** Every entry lists the synonyms to avoid.
 - **Depth stays in the primary source.** A chapter gives the idea and points at the
   ADR; it does not restate it.
