@@ -1,6 +1,6 @@
 {
   "files": {
-    "AGENTS.md": 34028,
+    "AGENTS.md": 29890,
     "docs/agents/change-placement.md": 5040,
     "docs/agents/coding-standards.md": 4162,
     "docs/agents/composition-map.md": 9993,
@@ -14,7 +14,7 @@
     "docs/agents/how-it-fits.md": 8073,
     "docs/agents/issue-tracker.md": 4882,
     "docs/agents/mixed-generation-ssr.md": 3067,
-    "docs/agents/patterns.md": 7180,
+    "docs/agents/patterns.md": 10617,
     "docs/agents/release-train.md": 4489,
     "docs/agents/security-ops.md": 2709,
     "docs/agents/testing.md": 11872,
