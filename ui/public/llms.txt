@@ -7,7 +7,7 @@
 - [Documentation map](/docs): what this repository is, where every document lives, and where to start.
 - [The book](/docs/book): the manual — the model, authoring, running, publishing, and trusting a runtime. Short chapters, each citing its decisions.
 - [Decisions](/docs/adr): Architecture Decision Records — context, decision, consequences. The reasoning behind every statement in the book.
-- Machine-readable: `GET /api/docs` lists every page, `GET /api/docs/{slug}` returns one as raw markdown (e.g. `/api/docs/book/01-the-model`).
+- Machine-readable: `GET /api/docs` lists every page (entries carry `bytes`; ÷4 ≈ tokens), `GET /api/docs/{slug}` returns one as markdown.
 
 ## Skills
 

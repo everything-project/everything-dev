@@ -14,6 +14,7 @@ export interface DocRecord {
   readonly status?: string;
   readonly statusNote?: string;
   readonly raw: string;
+  readonly bytes: number;
   readonly search?: string;
 }
 
@@ -148,10 +149,15 @@ export class DocsService {
   private readonly nav: NavNode[];
 
   constructor(records: readonly DocRecord[]) {
+    const encoder = new TextEncoder();
+    const normalized = records.map((doc) => ({
+      ...doc,
+      bytes: doc.bytes ?? encoder.encode(doc.raw).length,
+    }));
     const pluginSlugs = new Set(
-      records.filter((doc) => doc.source !== "app").map((doc) => doc.slug),
+      normalized.filter((doc) => doc.source !== "app").map((doc) => doc.slug),
     );
-    const docs = records
+    const docs = normalized
       .filter((doc) => doc.source !== "app" || !pluginSlugs.has(doc.slug))
       .slice()
       .sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
