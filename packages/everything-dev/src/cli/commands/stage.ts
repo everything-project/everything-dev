@@ -2,6 +2,7 @@ import type {
   StageCredentialsResult,
   StageDeployResult,
   StageDestroyResult,
+  StageFailureKind,
   StageListResult,
   StageStatusResult,
   StageStopResult,
@@ -9,11 +10,20 @@ import type {
 import { colors, icons } from "../../utils/theme";
 import type { ResultRenderer } from "./context";
 
+const errorLine = (
+  label: string,
+  result: { error?: string; kind?: StageFailureKind; hint?: string },
+): void => {
+  console.log(colors.error(`${icons.err} ${label}: ${result.error}`));
+  if (result.kind) console.log(colors.dim(`  kind: ${result.kind}`));
+  if (result.hint) console.log(colors.yellow(`  ↳ ${result.hint}`));
+};
+
 export const stageRenderers: Record<string, ResultRenderer> = {
   stageDeploy: async (result: StageDeployResult, _ctx) => {
     console.log();
     if (result.status === "error") {
-      console.log(colors.error(`${icons.err} Deploy failed: ${result.error}`));
+      errorLine("Deploy failed", result);
       return;
     }
     console.log(colors.green(`${icons.ok} Stage deployed: ${result.stage}`));
@@ -38,7 +48,7 @@ export const stageRenderers: Record<string, ResultRenderer> = {
   stageStatus: async (result: StageStatusResult, _ctx) => {
     console.log();
     if (result.status === "error") {
-      console.log(colors.error(`${icons.err} Status failed: ${result.error}`));
+      errorLine("Status failed", result);
       return;
     }
     const state = result.status === "running" ? colors.green("running") : colors.dim("stopped");
@@ -73,7 +83,7 @@ export const stageRenderers: Record<string, ResultRenderer> = {
   stageStop: async (result: StageStopResult, _ctx) => {
     console.log();
     if (result.status === "error") {
-      console.log(colors.error(`${icons.err} Stop failed: ${result.error}`));
+      errorLine("Stop failed", result);
       return;
     }
     console.log(colors.green(`${icons.ok} Stopped ${result.stage}`));
@@ -88,7 +98,7 @@ export const stageRenderers: Record<string, ResultRenderer> = {
       return;
     }
     if (result.status === "error") {
-      console.log(colors.error(`${icons.err} Destroy failed: ${result.error}`));
+      errorLine("Destroy failed", result);
       return;
     }
     console.log(colors.green(`${icons.ok} Destroyed ${result.stage}`));

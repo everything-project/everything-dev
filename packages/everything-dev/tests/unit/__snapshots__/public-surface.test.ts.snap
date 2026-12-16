@@ -926,6 +926,14 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "DeployFailed",
   },
   {
+    "kind": "interface",
+    "name": "HealthBodyVerdict",
+  },
+  {
+    "kind": "const",
+    "name": "healthFromBody",
+  },
+  {
     "kind": "class",
     "name": "HealthTimeout",
   },
