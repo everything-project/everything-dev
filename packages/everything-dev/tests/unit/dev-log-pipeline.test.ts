@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyEvent,
   createLogPipeline,
+  type LogEvent,
   type RawLogLine,
   resolveLogLevel,
   stripAnsi,
@@ -447,5 +448,62 @@ describe("createLogPipeline broadcast", () => {
     expect(file[1]).toContain("Failed to start");
     expect(display.map((d) => d.line)).toEqual(["Failed to start: load host module — origin down"]);
     expect(exported).toEqual(["Failed to start: load host module — origin down"]);
+  });
+
+  it("browser events carry kind and url through the normalizer to the sinks", () => {
+    const events: LogEvent[] = [];
+    const pipeline = createLogPipeline({
+      sinks: {
+        display: () => {},
+        file: (event) => events.push(event),
+        export: () => {},
+      },
+    });
+    pipeline.ingest({
+      source: "browser",
+      line: "/counter: TypeError: nope",
+      level: "error",
+      kind: "browser",
+      url: "http://localhost:3000/counter",
+    });
+    pipeline.flushSource("browser");
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      source: "browser",
+      kind: "browser",
+      url: "http://localhost:3000/counter",
+      level: "error",
+      line: "/counter: TypeError: nope",
+    });
+  });
+
+  it("kind and url survive the one-line delay across sources", () => {
+    const events: LogEvent[] = [];
+    const pipeline = createLogPipeline({
+      sinks: {
+        display: () => {},
+        file: (event) => events.push(event),
+        export: () => {},
+      },
+    });
+    pipeline.ingest({ source: "ui", line: "starting" });
+    pipeline.ingest({
+      source: "browser",
+      line: "/: boom",
+      level: "error",
+      kind: "browser",
+      url: "http://localhost:3000/",
+    });
+    pipeline.flushSource("browser");
+    pipeline.flushSource("ui");
+
+    expect(events).toHaveLength(2);
+    expect(events[0]).toMatchObject({
+      source: "browser",
+      kind: "browser",
+      url: "http://localhost:3000/",
+    });
+    expect(events[1]).toMatchObject({ source: "ui", kind: "unit", url: undefined });
   });
 });

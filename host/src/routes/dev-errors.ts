@@ -16,7 +16,7 @@ const devErrorPayloadSchema = z.object({
   url: truncated(),
   message: truncated(),
   stack: truncated().optional(),
-  source: z.enum(["error", "unhandledrejection", "console"]),
+  source: z.enum(["error", "unhandledrejection", "console", "warn"]),
   count: z.number().int().min(1).max(1000).optional(),
 });
 

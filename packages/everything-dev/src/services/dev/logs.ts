@@ -101,6 +101,8 @@ interface PendingMeta {
   isError?: boolean;
   level?: LogLevel;
   timestamp?: number;
+  kind?: LogKind;
+  url?: string;
 }
 
 interface NormalizerState {
@@ -336,6 +338,8 @@ export function createLogPipeline(options: {
       isError: meta.isError,
       level: meta.level,
       timestamp: meta.timestamp,
+      kind: meta.kind,
+      url: meta.url,
     });
     sinks.file(event);
     if (!passesLevel(event, level)) return;
@@ -355,6 +359,8 @@ export function createLogPipeline(options: {
         isError: raw.isError,
         level: raw.level,
         timestamp: raw.timestamp,
+        kind: raw.kind,
+        url: raw.url,
       });
       if (completed !== null) emit(completed.meta, completed.text);
     },

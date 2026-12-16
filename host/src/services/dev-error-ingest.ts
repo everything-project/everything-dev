@@ -61,6 +61,16 @@ const CLIENT_SCRIPT = `(function () {
     report("console", parts.join(" "), error && error.stack);
     originalConsoleError.apply(null, arguments);
   };
+  var originalConsoleWarn = console.warn.bind(console);
+  console.warn = function () {
+    var parts = [];
+    for (var i = 0; i < arguments.length; i++) {
+      var argument = arguments[i];
+      parts.push(argument instanceof Error ? String(argument.message) : stringify(argument));
+    }
+    report("warn", parts.join(" "));
+    originalConsoleWarn.apply(null, arguments);
+  };
 })();`;
 
 export function devErrorScriptHtml(nonce?: string): string {

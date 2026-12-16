@@ -31,6 +31,21 @@ describe("formatEvent", () => {
     expect(formatEvent(event(), "terminal")).toBe(line);
   });
 
+  it("the file copy of a browser event renders the source tag once, without color", () => {
+    const browserError = event({
+      source: "browser",
+      line: "/counter: TypeError: nope",
+      isError: true,
+      level: "error",
+      kind: "browser",
+      url: "http://localhost:3000/counter",
+    });
+    const copy = formatEvent(browserError, "file");
+    expect(copy).toBe("[2026-12-16T09:00:00.000Z] [browser] [ERR] /counter: TypeError: nope");
+    expect(copy).not.toContain("\x1b");
+    expect(formatEvent(browserError, "terminal")).not.toContain("\x1b");
+  });
+
   it("outside CI, the ci surface degrades to the file layout", () => {
     const previous = process.env.GITHUB_ACTIONS;
     delete process.env.GITHUB_ACTIONS;

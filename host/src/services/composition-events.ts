@@ -1,6 +1,6 @@
 export type CompositionEventType = "join" | "retire" | "adopt" | "dev-error";
 
-export type DevErrorSource = "error" | "unhandledrejection" | "console";
+export type DevErrorSource = "error" | "unhandledrejection" | "console" | "warn";
 
 export interface DevErrorPayload {
   url: string;
