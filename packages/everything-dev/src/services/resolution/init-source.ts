@@ -351,7 +351,6 @@ export async function downloadTarball(
       : undefined;
   let extractedFrom = tarballPath;
   if (cachePath) {
-    const staging = `${cachePath}.${process.pid}.tmp`;
     try {
       commitReleaseCacheFile(tarballPath, cachePath);
       if (resolvedSha) {
@@ -359,7 +358,7 @@ export async function downloadTarball(
       }
       extractedFrom = cachePath;
     } catch {
-      rmSync(staging, { force: true });
+      rmSync(cachePath, { force: true });
     }
   }
 

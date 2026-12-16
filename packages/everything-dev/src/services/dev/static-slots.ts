@@ -203,7 +203,7 @@ const builderSiblings = (
       oneshot: true,
       command: "pnpm",
       args: ["exec", "rsbuild", "build", "--config", uiConfig],
-      env: { BOS_DEV_SERVER: "1", BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
+      env: { BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
       readinessPath: "/",
     };
     const uiStatic: ServiceDescriptor = {
@@ -241,7 +241,7 @@ const builderSiblings = (
     builder: true,
     command: "pnpm",
     args: ["exec", "rsbuild", "dev", "--config", uiConfig],
-    env: { BOS_DEV_SERVER: "1", BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
+    env: { BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
     readinessPath: "/",
   };
   return [backend, ui];

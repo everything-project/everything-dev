@@ -53,14 +53,13 @@ import {
 import { remoteUiCsrNotice } from "./boot";
 import { attachBrowserErrorFeed } from "./browser-errors";
 import {
-  createDevLogger,
-  createLogPipeline,
-  formatLogLine,
-  isDebug,
-  type LogEvent,
-  type LogPipeline,
-  resolveLogLevel,
-} from "./logs";
+  attachEffectLogSink,
+  detachEffectLogSink,
+  pipelineEffectLogLayer,
+  pipelineLogLevel,
+} from "./effect-log";
+import { formatEvent } from "./log-format";
+import { createDevLogger, createLogPipeline, type LogEvent, type LogPipeline } from "./logs";
 import { type DevProcessState, DevRenderer, type DevRendererHandle } from "./render";
 import {
   type AppOrchestrator,
@@ -193,16 +192,14 @@ export const runDevSession = (
       orchestrator.port,
     );
 
-    if (isDebug(getProcessEnv("DEBUG"))) {
-      yield* Effect.logError(
-        `[DEBUG session] orchestrator.packages: ${orchestrator.packages.join(", ")}`,
-      );
-      yield* Effect.logError(`[DEBUG session] orderedPackages: ${orderedPackages.join(", ")}`);
-      yield* Effect.logError(`[DEBUG session] services keys: ${[...services.keys()].join(", ")}`);
-      yield* Effect.logError(
-        `[DEBUG session] initialProcesses: ${initialProcesses.map((p) => `${p.name}=${p.source}`).join(", ")}`,
-      );
-    }
+    yield* Effect.logDebug(
+      `[DEBUG session] orchestrator.packages: ${orchestrator.packages.join(", ")}`,
+    );
+    yield* Effect.logDebug(`[DEBUG session] orderedPackages: ${orderedPackages.join(", ")}`);
+    yield* Effect.logDebug(`[DEBUG session] services keys: ${[...services.keys()].join(", ")}`);
+    yield* Effect.logDebug(
+      `[DEBUG session] initialProcesses: ${initialProcesses.map((p) => `${p.name}=${p.source}`).join(", ")}`,
+    );
 
     const logger = yield* Effect.promise(() =>
       createDevLogger(configDir, orchestrator.description),
@@ -246,29 +243,36 @@ export const runDevSession = (
     let view: DevRendererHandle | null = null;
     let shouldExportLogs = false;
 
-    const logLevel = resolveLogLevel();
+    const logLevel = pipelineLogLevel();
     const allLogs: LogEvent[] = [];
     const startFailures: string[] = [];
     const readyUnits = new Set<string>();
     const exitedBeforeReady = new Set<string>();
     const handles = new Map<string, UnitHandle>();
+    const fileSink = (event: LogEvent) => {
+      // Log persistence is a development surface — production stacks
+      // stream to stdout (captured by the smoke) and skip the file sink
+      // entirely: the SSR host's serialized appendFile chain starves the
+      // event loop under load (ADR 0048).
+      if (runtimeConfig.env !== "development") return;
+      void logger.write(event);
+    };
     const pipeline = createLogPipeline({
       level: logLevel,
       sinks: {
         display: (event) => {
           view?.addLog(event.source, event.line, event.level === "error");
         },
-        file: (event) => {
-          // Log persistence is a development surface — production stacks
-          // stream to stdout (captured by the smoke) and skip the file sink
-          // entirely: the SSR host's serialized appendFile chain starves the
-          // event loop under load (ADR 0048).
-          if (runtimeConfig.env !== "development") return;
-          void logger.write(event);
-        },
+        file: fileSink,
         export: (event) => {
           allLogs.push(event);
         },
+      },
+    });
+    attachEffectLogSink((raw) => pipeline.ingest(raw), {
+      file: fileSink,
+      export: (event) => {
+        allLogs.push(event);
       },
     });
 
@@ -395,6 +399,7 @@ export const runDevSession = (
         });
 
         pipeline.flush();
+        detachEffectLogSink();
 
         yield* Effect.promise(() => logger.drain()).pipe(
           Effect.timeout("2 seconds"),
@@ -406,21 +411,26 @@ export const runDevSession = (
         if (shouldExportLogs) {
           const now = yield* Clock.currentTimeMillis;
           const startedMs = allLogs[0]?.timestamp || now;
-          yield* Effect.log("");
-          yield* Effect.log("═".repeat(70));
-          yield* Effect.log(`  SESSION LOGS: ${orchestrator.description}`);
-          yield* Effect.log(`  Started: ${DateTime.formatIso(DateTime.makeUnsafe(startedMs))}`);
-          yield* Effect.log(`  Filtered entries: ${allLogs.length} (level: ${logLevel})`);
-          yield* Effect.log("═".repeat(70));
-          yield* Effect.log("");
+          const summary: string[] = [
+            "",
+            "═".repeat(70),
+            `  SESSION LOGS: ${orchestrator.description}`,
+            `  Started: ${DateTime.formatIso(DateTime.makeUnsafe(startedMs))}`,
+            `  Filtered entries: ${allLogs.length} (level: ${logLevel})`,
+            "═".repeat(70),
+            "",
+          ];
           for (const event of allLogs) {
-            yield* Effect.log(formatLogLine(event));
+            summary.push(formatEvent(event, "file"));
           }
-          yield* Effect.log("");
-          yield* Effect.log("═".repeat(70));
-          yield* Effect.log(`  Full logs saved to: ${logger.logFile}`);
-          yield* Effect.log("═".repeat(70));
-          yield* Effect.log("");
+          summary.push(
+            "",
+            "═".repeat(70),
+            `  Full logs saved to: ${logger.logFile}`,
+            "═".repeat(70),
+            "",
+          );
+          view?.exportSummary(summary);
         }
       }),
     );
@@ -932,6 +942,7 @@ const runApp = (
           shellTier: data.shellEnv,
           runtimeConfig: data.runtimeConfig,
         }),
+        pipelineEffectLogLayer(),
       ),
     ),
     Effect.catchDefect((defect) =>

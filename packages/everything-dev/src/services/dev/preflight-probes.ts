@@ -101,15 +101,13 @@ export function probeDeclaredSecrets(
 ): PreflightProbeFinding[] {
   const findings: PreflightProbeFinding[] = [];
   for (const slot of slots) {
-    for (const name of slot.secrets) {
-      if (env[name]) continue;
-      if (name.endsWith("_DATABASE_URL")) continue;
-      findings.push({
-        error: `${slot.slot} declares secret ${name} but it is not set — features depending on it run disabled`,
-        remediation: `add ${name} to .env (secret names are checked, never their values)`,
-        blocking: false,
-      });
-    }
+    const unset = slot.secrets.filter((name) => !env[name] && !name.endsWith("_DATABASE_URL"));
+    if (unset.length === 0) continue;
+    findings.push({
+      error: `${slot.slot} declares ${unset.length} unset secret${unset.length === 1 ? "" : "s"} — features depending on them run disabled: ${unset.join(", ")}`,
+      remediation: `add ${unset.join(", ")} to .env (secret names are checked, never their values)`,
+      blocking: false,
+    });
   }
   return findings;
 }
