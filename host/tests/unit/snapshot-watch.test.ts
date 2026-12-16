@@ -6,9 +6,12 @@ import { RuntimeSnapshot } from "../../src/services/runtime-snapshot";
 import {
   adoptBackoffMs,
   DEFAULT_WATCH_INTERVAL_MS,
+  emptyAdoptLedger,
   pointerDigest,
+  recordTickOutcome,
   runWatchTick,
 } from "../../src/services/snapshot-watch";
+import { stalledAdoptionReplacementDue } from "../../src/services/stalled-adoption-replacement";
 
 const bootConfig = {
   env: "production",
@@ -126,22 +129,52 @@ describe("runWatchTick", () => {
     expect(deps.verifyEntries).toHaveBeenCalledWith(bootConfig);
   });
 
-  it("alerts on entry-verification failure when the pointer is unchanged", async () => {
+  it("an unchanged-pointer integrity failure is a watch outcome, not clean", async () => {
     const fp = pointerDigest(publishedPointer);
     const verifyEntries = vi
       .fn<(config: RuntimeConfig) => Promise<void>>()
       .mockRejectedValue(new Error("[SRI] Integrity check failed"));
     const deps = makeDeps({ verifyEntries });
 
-    await Effect.runPromise(runWatchTick({ ...deps, lastSeen: fp }));
+    const result = await Effect.runPromise(runWatchTick({ ...deps, lastSeen: fp }));
 
-    // an unchanged pointer cannot heal by re-adopting — alert (the greppable
-    // string) for the serving-side corruption
     expect(deps.adopt).not.toHaveBeenCalled();
     const alert = loggerMock.error.mock.calls.find((call: unknown[]) =>
       String(call[0]).includes("INTEGRITY FAILURE"),
     );
     expect(alert).toBeDefined();
+    expect(result.outcome).toBe("integrity-failed");
+    expect(result.failure?.message).toContain("[SRI] Integrity check failed");
+    expect(result.lastSeen).toBe(fp);
+  });
+
+  it("an integrity streak counts in the ledger but never retargets replacement at a digest", () => {
+    const ledger = recordTickOutcome(
+      emptyAdoptLedger,
+      "integrity-failed",
+      { message: "[SRI] Integrity check failed" },
+      1_000,
+    );
+    expect(ledger.failureStreak).toBe(1);
+    expect(ledger.streakDigest).toBe("[SRI] Integrity check failed");
+    expect(ledger.streakSince).toBe(1_000);
+    const after = recordTickOutcome(
+      ledger,
+      "integrity-failed",
+      { message: "[SRI] still bad" },
+      2_000,
+    );
+    expect(after.failureStreak).toBe(1);
+    expect(after.streakDigest).toBe("[SRI] still bad");
+    expect(recordTickOutcome(after, "clean", undefined, 3_000).failureStreak).toBe(0);
+    const verdict = stalledAdoptionReplacementDue({
+      stallMinutes: 0,
+      cooldownMinutes: 0,
+      ledger: after,
+      now: 99_000_000,
+      replacements: {},
+    });
+    expect(verdict.replace).toBe(false);
   });
 
   it("an adopt failure is logged and retried on a later tick (lastSeen unchanged)", async () => {
