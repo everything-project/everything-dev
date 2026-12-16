@@ -35,6 +35,19 @@
       "import": "./dist/client.mjs",
       "require": "./dist/client.cjs"
     },
+    "./logging": {
+      "bun": {
+        "types": "./src/logging.ts",
+        "import": "./src/logging.ts"
+      },
+      "development": {
+        "types": "./src/logging.ts",
+        "import": "./src/logging.ts"
+      },
+      "types": "./dist/logging.d.mts",
+      "import": "./dist/logging.mjs",
+      "require": "./dist/logging.cjs"
+    },
     "./identity": {
       "bun": {
         "types": "./src/identity.ts",

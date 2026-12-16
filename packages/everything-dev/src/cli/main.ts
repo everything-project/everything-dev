@@ -10,6 +10,7 @@ import * as NodeStdio from "@effect/platform-node/NodeStdio";
 import * as NodeTerminal from "@effect/platform-node/NodeTerminal";
 import { type Cause, Effect, Exit, Layer, Terminal } from "effect";
 import { CliError, Command } from "effect/cli";
+import { effectLogLayer } from "../services/dev/effect-log";
 import { formatUnknownError } from "../utils/errors";
 import { bosCommands } from "./commands";
 import { CliBoot } from "./runtime";
@@ -48,6 +49,7 @@ const CliLive = Layer.mergeAll(
   NodeChildProcessSpawner.layer,
   NodeFileSystem.layer,
   NodePath.layer,
+  effectLogLayer(),
 );
 
 const isQuitError = (error: unknown): boolean => Terminal.isQuitError(error as object);

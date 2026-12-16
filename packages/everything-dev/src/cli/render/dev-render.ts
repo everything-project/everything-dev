@@ -1,6 +1,7 @@
 import chalk from "chalk";
 import { Layer } from "effect";
 import { DEFAULT_HOST_PORT } from "../../infra/ports";
+import { createCiLogPrinter, isCiEnvironment } from "../../services/dev/log-format";
 import {
   type DevLogLine,
   type DevProcessState,
@@ -428,6 +429,7 @@ export function createDevRenderer(
     let readyPrinted = false;
     let printedLogSeq = -1;
     const printedRows = new Map<string, string>();
+    const ciPrinter = isCiEnvironment() ? createCiLogPrinter() : null;
 
     const rowKey = (row: MergedProcess): string => `${row.status}:${row.ui?.port ?? ""}`;
 
@@ -470,7 +472,7 @@ export function createDevRenderer(
       }
       for (const log of state.logs) {
         if (log.seq <= printedLogSeq) continue;
-        output.write(`${renderLogLine(log)}\n`);
+        output.write(`${ciPrinter ? ciPrinter.print(log) : renderLogLine(log)}\n`);
         printedLogSeq = log.seq;
       }
     };
