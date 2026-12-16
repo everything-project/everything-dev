@@ -24,6 +24,12 @@ Execute in this order unless a plan's dependencies say otherwise.
 
 | Plan | Title | Priority | Depends on | Status |
 |---|---|---|---|---|
+| [118](./118-framework-only-regression-scope.md) | Regression suites pin only the framework — scope cut + nightly swap (backcompat→published-chain subset, http dev→boot smoke, the four churn money tests wired into the nightly dev plane, out-of-scope specs transferred to plugins) | P1 | — | TODO |
+| [119](./119-safe-test-deletions.md) | Delete byte-identical, dead, and weaker-twin tests — executes three recorded-but-unexecuted findings from the 2026-12 unit audit | P1 | — | TODO |
+| [120](./120-environment-honesty.md) | Env-overridable process registry for unit tests (stops writing the real `~/.cache` registry) + setup builds cold dists + test files type-checked | P1 | — | TODO |
+| [121](./121-same-layer-consolidations.md) | One home per same-layer guarantee — runtime-remote e2e trim, auth-client matrix fold, import-migration-chain + upgrade-catalog-drift folds (also recorded in the unit audit), hook-sync collapse, bulletin/markdown overlap | P2 | — | TODO |
+| [122](./122-renderer-free-extractions.md) | ADR 0050 extractions — logo fallback + live-stream buffer to renderer-free modules with node pins | P2 | — | TODO |
+| [123](./123-maintainer-calls.md) | Decision-gated items (every-plugin error-suite shape, retire-or-keep the dead published `computeSriHashForUrl`, permission-refusal pruning, _template pedagogy) + unconditional fix of the stale auth ledger row | P2 | — | TODO |
 | [067](./067-init-starter-quality-and-scaffold-regression.md) | `bos init` starter quality — the born-healthy matrix driving the real init flow | P1 | 016 | IN PROGRESS (phases 3–5 open) |
 | [068](./068-spawn-app-loop.md) | The spawn loop — reusable `bos init` spawn skill + prompt, exercised by the ejlbraem.com portfolio consumer (067 Phase 5) | P2 | 067 (Phase 5) | IN PROGRESS (spawn loop merged #1018; composition policy → ADR 0057/0058; tickets #1019–#1026 open; framework frictions ledgered in 068's rows 1–21) |
 | [073](./073-host-surface-and-runtime-product-map.md) | HostSurface, federated capabilities, and runtime product map (design-first) | P1 | — | IN PROGRESS (ADR 0059 accepted via #1057; spikes 071/072 merged — #1093/#1095; mf check capability gate #1197; RuntimeControl reads the runtime map #1190; remaining: product projections + discovery/remix wizard, steps 4–5) |
