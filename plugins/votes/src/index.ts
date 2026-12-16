@@ -1,18 +1,11 @@
-import { type Implementer, implement, ORPCError } from "@orpc/server";
+import { ORPCError } from "@orpc/server";
 import { Context, Effect, Layer } from "effect";
-import "@orpc/experimental-effect/extensions/effect";
-import type { WithEffectContext } from "@orpc/experimental-effect";
 import { Plugin } from "every-plugin";
 import { z } from "zod";
 import { contract } from "./contract";
 import { DatabaseTag, database } from "./db/database";
 import { ContextSchema } from "./lib/context";
 import { VoteService, VoteServiceLive } from "./services/votes";
-
-const builder: Implementer<
-  typeof contract,
-  z.infer<typeof ContextSchema> & WithEffectContext<any>
-> = implement(contract).$context<z.infer<typeof ContextSchema> & WithEffectContext<any>>();
 
 export default Plugin(
   "votes",
@@ -25,7 +18,7 @@ export default Plugin(
     contract,
     database,
   },
-  (_config) =>
+  (_config, builder) =>
     Effect.gen(function* () {
       const voteService = Context.get(
         yield* Layer.build(

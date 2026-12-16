@@ -1,7 +1,4 @@
-import { implement } from "@orpc/server";
 import { Context, Effect, Layer, Result } from "effect";
-import "@orpc/experimental-effect/extensions/effect";
-import type { WithEffectContext } from "@orpc/experimental-effect";
 import { Plugin } from "every-plugin";
 import { z } from "zod";
 import { deploymentsContract } from "./contract";
@@ -24,14 +21,10 @@ const secretsSchema = z.object({});
 const describeError = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-type DeploymentsContext = WithEffectContext<any>;
-
-const builder = implement(deploymentsContract).$context<DeploymentsContext>();
-
 export default Plugin(
   "deployments",
   { variables: variablesSchema, secrets: secretsSchema, contract: deploymentsContract },
-  (config) =>
+  (config, builder) =>
     Effect.gen(function* () {
       const orchestrator = Context.get(
         yield* Layer.build(

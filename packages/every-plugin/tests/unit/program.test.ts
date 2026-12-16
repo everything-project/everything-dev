@@ -1,9 +1,6 @@
 import { Context, Effect, Layer } from "effect";
 import "@orpc/openapi/extensions/route";
-import { implement } from "@orpc/server";
-import "@orpc/experimental-effect/extensions/effect";
 import { oc } from "@orpc/contract";
-import type { WithEffectContext } from "@orpc/experimental-effect";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { run } from "../../src/program";
@@ -25,12 +22,10 @@ class Greeter extends Context.Service<Greeter, { greet(): Effect.Effect<string> 
 const GreeterLive = (name: string): Layer.Layer<Greeter> =>
   Layer.succeed(Greeter, { greet: () => Effect.succeed(name) });
 
-const builder = implement(contract).$context<WithEffectContext<any>>();
-
 const unit = Plugin(
   "programmed",
   { variables: variablesSchema, secrets: secretsSchema, contract },
-  (config) =>
+  (config, builder) =>
     Effect.gen(function* () {
       const greeter = Context.get(yield* Layer.build(GreeterLive(config.variables.name)), Greeter);
       return {

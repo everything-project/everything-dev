@@ -127,18 +127,17 @@ Use `Effect.runPromise(service.method())` to bridge Effect and async handlers in
 ## Step 4: Wire with the `Plugin` constructor (`src/index.ts`)
 
 > **ADR 0076** (plan 112): units are authored with the Effectful Constructor —
-> the program receives the resolved config, builds its services with
-> `Layer.build` against the plugin's scope, closes over them in handlers, and
-> returns what the unit exposes. `createPlugin` (shown at the bottom of this
-> section) remains the migration shim for one rc window; the migrated
-> `_template` is the reference.
+> the program receives the resolved config and the contract-typed oRPC
+> builder (the runtime constructs it; handlers never touch `implement` /
+> `$context` / `WithEffectContext`), builds its services with `Layer.build`
+> against the plugin's scope, closes over them in handlers, and returns what
+> the unit exposes. `createPlugin` (shown at the bottom of this section)
+> remains the migration shim for one rc window; the migrated `_template` is
+> the reference.
 
 ```ts
 import { MemoryPublisher } from "@orpc/publisher/memory";
-import { ORPCError, type Implementer } from "@orpc/server";
-import { implement } from "@orpc/server";
-import "@orpc/experimental-effect/extensions/effect";
-import type { WithEffectContext } from "@orpc/experimental-effect";
+import { ORPCError } from "@orpc/server";
 import { Context, Effect, Layer, type Cause } from "effect";
 import { Plugin } from "every-plugin";
 import { z } from "zod";
@@ -158,11 +157,6 @@ class TemplateServiceTag extends Context.Service<TemplateServiceTag, TemplateSer
 type TemplateEvents = {
   "item-updates": { id: string; timestamp: number };
 };
-
-const builder: Implementer<
-  typeof contract,
-  z.infer<typeof contextSchema> & WithEffectContext<any>
-> = implement(contract).$context<z.infer<typeof contextSchema> & WithEffectContext<any>>();
 
 export default Plugin("template", {
   variables: z.object({
@@ -185,7 +179,7 @@ export default Plugin("template", {
   }),
 
   contract,
-}, (config) =>
+}, (config, builder) =>
   Effect.gen(function* () {
     // services built against the plugin's scope — handlers close over them
     const service: TemplateServiceApi = new TemplateService(config.variables.baseUrl, config.secrets.apiKey, config.variables.timeout);

@@ -8,7 +8,7 @@ import { Context, Effect, Layer } from "effect";
 import type { PluginWarningInfo } from "./runtime/errors";
 import { type PluginRuntimeError, toPluginRuntimeError } from "./runtime/errors";
 
-type ContextOutput<T> = T extends AnySchema ? InferSchemaOutput<T> : Record<string, never>;
+export type ContextOutput<T> = T extends AnySchema ? InferSchemaOutput<T> : Record<string, never>;
 
 export type PluginConfigFor<
   V extends AnySchema,

@@ -1,7 +1,5 @@
 import { MemoryPublisher } from "@orpc/publisher/memory";
-import { getEventMeta, type Implementer, implement, ORPCError } from "@orpc/server";
-import "@orpc/experimental-effect/extensions/effect";
-import type { WithEffectContext } from "@orpc/experimental-effect";
+import { getEventMeta, ORPCError } from "@orpc/server";
 import { Clock, Context, DateTime, Effect, Layer } from "effect";
 import { Plugin } from "every-plugin";
 import { pgliteDefaultUrlForSlug, workspaceIdentityFromModuleUrl } from "everything-dev/db";
@@ -30,11 +28,6 @@ type TemplateEvents = {
   };
 };
 
-const builder: Implementer<
-  typeof contract,
-  z.infer<typeof ContextSchema> & WithEffectContext<any>
-> = implement(contract).$context<z.infer<typeof ContextSchema> & WithEffectContext<any>>();
-
 export default Plugin(
   "template",
   {
@@ -59,7 +52,7 @@ export default Plugin(
 
     database,
   },
-  (config) =>
+  (config, builder) =>
     Effect.gen(function* () {
       const apiClient = new TemplateService(
         config.variables.baseUrl,

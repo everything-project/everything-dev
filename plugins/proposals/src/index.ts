@@ -1,7 +1,5 @@
 import { MemoryPublisher } from "@orpc/publisher/memory";
-import { type Implementer, implement, ORPCError } from "@orpc/server";
-import "@orpc/experimental-effect/extensions/effect";
-import type { WithEffectContext } from "@orpc/experimental-effect";
+import { ORPCError } from "@orpc/server";
 import { Context, Effect, Layer } from "effect";
 import { Plugin } from "every-plugin";
 import { z } from "zod";
@@ -23,10 +21,6 @@ type ProposalContext = AuthContext & {
 
 const ProposalContextSchema = z.custom<ProposalContext>();
 
-const builder: Implementer<typeof contract, ProposalContext & WithEffectContext<any>> = implement(
-  contract,
-).$context<ProposalContext & WithEffectContext<any>>();
-
 export default Plugin(
   "proposals",
   {
@@ -40,7 +34,7 @@ export default Plugin(
     contract,
     database,
   },
-  (config) =>
+  (config, builder) =>
     Effect.gen(function* () {
       const proposals = Context.get(
         yield* Layer.build(

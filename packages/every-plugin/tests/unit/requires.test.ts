@@ -43,8 +43,6 @@ const consumerContract = oc.router({
     .output(z.object({ message: z.string() })),
 });
 
-const consumerBuilder = implement(consumerContract).$context<WithEffectContext<any>>();
-
 class Greeter extends Context.Service<Greeter, UnitClientOf<typeof greeterContract>>()(
   "test/requires/Greeter",
 ) {}
@@ -58,14 +56,14 @@ const ConsumerPlugin = Plugin(
     contract: consumerContract,
     requires: { greeter: Greeter },
   },
-  (config) =>
+  (config, builder) =>
     Effect.gen(function* () {
       const greeter = yield* Greeter;
       void config;
 
       return {
         rpc: {
-          hello: consumerBuilder.hello.effect(function* ({ input }) {
+          hello: builder.hello.effect(function* ({ input }) {
             return yield* greeter.greet({ name: input.name });
           }),
         },

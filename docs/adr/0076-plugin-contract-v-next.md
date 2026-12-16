@@ -76,7 +76,7 @@ export default Everything.App({
 ### The unit shape (this PR, the shim)
 
 ```ts
-export default Plugin("deployments", { variables, secrets, contract }, (config) =>
+export default Plugin("deployments", { variables, secrets, contract }, (config, builder) =>
   Effect.gen(function* () {
     // standard Effect: build the unit's services against the plugin's scope —
     // they live until shutdown — and close over them in the handlers
@@ -101,6 +101,11 @@ export default Plugin("deployments", { variables, secrets, contract }, (config) 
 
 - **Config arrives as the constructor's resolved argument** — typed from the
   schemas, no casts, no config tag.
+- **The builder is handed, not constructed** — the program's second argument
+  is the contract-typed oRPC builder, its context already carrying the
+  declared request context plus the Effect seam. Plugin code never writes
+  `implement` / `$context` / `WithEffectContext`; the boilerplate block each
+  plugin repeated at module scope is gone.
 - **Handlers close over services** — no `effect/context` indirection, no
   `Context.get` in handler bodies, no optional sibling lookup. The program
   runs inside `initialize`, which the loader provides with the plugin's scope,

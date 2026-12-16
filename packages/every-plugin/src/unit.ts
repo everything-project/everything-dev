@@ -5,9 +5,11 @@ import type {
   InferSchemaOutput,
   RouterContract,
 } from "@orpc/contract";
-import { ORPCError } from "@orpc/server";
+import type { WithEffectContext } from "@orpc/experimental-effect";
+import { type Implementer, implement, ORPCError } from "@orpc/server";
 import { Context, Effect, Layer, type Scope } from "effect";
 import {
+  type ContextOutput,
   createPlugin,
   type LoadedPluginWithBinding,
   type PluginEnv,
@@ -61,9 +63,11 @@ export function Plugin<
       >
     | ((
         config: PluginInitializeInput<V, S>,
+        builder: Implementer<C, ContextOutput<R> & WithEffectContext<any>>,
       ) => Effect.Effect<UnitExports, unknown, Scope.Scope | Context.Key<any, any>>),
 ): LoadedPluginWithBinding<C, V, S, R> {
   let exportsRef: UnitExports | undefined;
+  const builder = implement(options.contract).$context<ContextOutput<R> & WithEffectContext<any>>();
 
   const plugin = createPlugin({
     variables: options.variables,
@@ -97,7 +101,7 @@ export function Plugin<
         }
 
         let scoped: Effect.Effect<UnitExports, unknown, any> =
-          typeof program === "function" ? program(config) : program;
+          typeof program === "function" ? program(config, builder) : program;
         for (const [from, tag] of requirements) {
           const entry = plugins[from] as { client: () => unknown } | undefined;
           if (!entry?.client) continue;

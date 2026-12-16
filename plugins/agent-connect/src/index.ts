@@ -5,9 +5,7 @@ import {
   type GenerateIntentResponse,
   type StatusResponse,
 } from "@near-intents-agent-api/sdk";
-import { type Implementer, implement, ORPCError } from "@orpc/server";
-import "@orpc/experimental-effect/extensions/effect";
-import type { WithEffectContext } from "@orpc/experimental-effect";
+import { ORPCError } from "@orpc/server";
 import { Context, Effect, Layer } from "effect";
 import { Plugin } from "every-plugin";
 import { z } from "zod";
@@ -78,11 +76,6 @@ type LedgerError = ORPCError<"INTERNAL_SERVER_ERROR", unknown>;
 
 const CONFLICT_ERROR = (message: string) => new ORPCError("CONFLICT", { message });
 
-const builder: Implementer<
-  typeof contract,
-  z.infer<typeof ContextSchema> & WithEffectContext<any>
-> = implement(contract).$context<z.infer<typeof ContextSchema> & WithEffectContext<any>>();
-
 export default Plugin(
   "agent-connect",
   {
@@ -122,7 +115,7 @@ export default Plugin(
 
     database,
   },
-  (config) =>
+  (config, builder) =>
     Effect.gen(function* () {
       const apiKey = config.secrets.NEAR_INTENTS_AGENT_API_KEY;
 
