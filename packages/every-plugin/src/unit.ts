@@ -6,7 +6,7 @@ import type {
   RouterContract,
 } from "@orpc/contract";
 import type { WithEffectContext } from "@orpc/experimental-effect";
-import { type Implementer, implement, ORPCError } from "@orpc/server";
+import { type ContractedRouter, type Implementer, implement, ORPCError } from "@orpc/server";
 import { Context, Effect, Layer, type Scope } from "effect";
 import {
   type ContextOutput,
@@ -17,18 +17,25 @@ import {
 } from "./plugin";
 import { PluginRuntimeError } from "./runtime/errors";
 
-export interface UnitExports {
-  readonly rpc: Record<string, unknown>;
+export interface UnitExports<C extends AnyContractRouter = AnyContractRouter> {
+  readonly rpc: ContractedRouter<C, any>;
   readonly layer?: Layer.Layer<any, unknown, never>;
 }
 
-export interface UnitDatabase<Shape> {
-  readonly Database: Context.Key<any, Shape>;
+export interface UnitDatabase<Database extends Context.Key<any, any>> {
+  readonly Database: Database;
   readonly live: (input: {
     id: string;
     secrets: Record<string, string>;
-  }) => Layer.Layer<Shape, unknown>;
+  }) => Layer.Layer<any, unknown>;
 }
+
+type IdentifierOf<T> = T extends Context.Key<infer Identifier, any> ? Identifier : never;
+
+type ProgramR<Database, Requires extends Record<string, Context.Key<any, any>>> =
+  | Scope.Scope
+  | IdentifierOf<Requires[keyof Requires]>
+  | IdentifierOf<Database>;
 
 export interface PluginConstructorOptions<
   V extends AnySchema,
@@ -47,26 +54,22 @@ export function Plugin<
   S extends AnySchema,
   C extends AnyContractRouter,
   R extends AnySchema | undefined = undefined,
-  Shape = never,
+  Database extends Context.Key<any, any> = never,
   Requires extends Record<string, Context.Key<any, any>> = Record<string, never>,
 >(
   id: string,
   options: PluginConstructorOptions<V, S, C, R> & {
-    database?: UnitDatabase<Shape>;
+    database?: UnitDatabase<Database>;
     requires?: Requires;
   },
   program:
-    | Effect.Effect<
-        UnitExports,
-        unknown,
-        Scope.Scope | Context.Key<any, any> | Requires[keyof Requires]
-      >
+    | Effect.Effect<UnitExports<C>, unknown, ProgramR<Database, Requires>>
     | ((
         config: PluginInitializeInput<V, S>,
         builder: Implementer<C, ContextOutput<R> & WithEffectContext<any>>,
-      ) => Effect.Effect<UnitExports, unknown, Scope.Scope | Context.Key<any, any>>),
+      ) => Effect.Effect<UnitExports<C>, unknown, ProgramR<Database, Requires>>),
 ): LoadedPluginWithBinding<C, V, S, R> {
-  let exportsRef: UnitExports | undefined;
+  let exportsRef: UnitExports<C> | undefined;
   const builder = implement(options.contract).$context<ContextOutput<R> & WithEffectContext<any>>();
 
   const plugin = createPlugin({
@@ -100,8 +103,9 @@ export function Plugin<
           );
         }
 
-        let scoped: Effect.Effect<UnitExports, unknown, any> =
-          typeof program === "function" ? program(config, builder) : program;
+        let scoped: Effect.Effect<UnitExports<C>, unknown, any> = typeof program === "function"
+          ? program(config, builder)
+          : program;
         for (const [from, tag] of requirements) {
           const entry = plugins[from] as { client: () => unknown } | undefined;
           if (!entry?.client) continue;
@@ -117,26 +121,32 @@ export function Plugin<
             ? Effect.gen(function* () {
                 const db = Context.get(
                   yield* Layer.build(database.live({ id, secrets: parsedSecrets })),
-                  database.Database as Context.Key<any, unknown>,
+                  database.Database,
                 );
-                return yield* Effect.provideService(
-                  scoped,
-                  database.Database as Context.Key<any, unknown>,
-                  db,
-                );
+                return yield* Effect.provideService(scoped, database.Database, db);
               })
             : scoped
-        ) as Effect.Effect<UnitExports, unknown, PluginEnv>;
+        ) as Effect.Effect<UnitExports<C>, unknown, PluginEnv>;
         exportsRef = exports;
         return (exports.layer ?? Layer.empty) as Layer.Layer<any, Error, PluginEnv>;
-      }).pipe(Effect.mapError((error) => error as PluginRuntimeError)),
+      }).pipe(
+        Effect.mapError((cause) =>
+          cause instanceof PluginRuntimeError
+            ? cause
+            : new PluginRuntimeError({
+                pluginId: id,
+                operation: "run-unit-program",
+                cause: cause instanceof Error ? cause : new Error(String(cause)),
+              }),
+        ),
+      ),
     createRouter: () => {
       if (!exportsRef) {
         throw new Error(
           `unit ${id} was not initialized before createRouter — the runtime always initializes first`,
         );
       }
-      return exportsRef.rpc as never;
+      return exportsRef.rpc;
     },
   });
 

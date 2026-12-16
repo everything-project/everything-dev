@@ -5,8 +5,8 @@ import type { DatabaseError } from "./errors";
 import { databaseLayer } from "./layer";
 import type { LoadedMigrations } from "./run-migrations";
 
-export interface DefinedDatabase<Shape> {
-  readonly Database: Context.Key<any, Shape>;
+export interface DefinedDatabase<Database extends Context.Key<any, any>> {
+  readonly Database: Database;
   readonly live: (input: {
     id: string;
     secrets: Record<string, string>;
@@ -16,12 +16,18 @@ export interface DefinedDatabase<Shape> {
 export const defineDatabase = <S extends Record<string, unknown>>(options: {
   schema: S;
   migrations: Effect.Effect<LoadedMigrations, DatabaseError>;
-}): DefinedDatabase<PgDatabase<PgQueryResultHKT, S>> => {
+}): DefinedDatabase<
+  Context.ServiceClass<
+    Context.ServiceClass.Shape<"everything-dev/Database", PgDatabase<PgQueryResultHKT, S>>,
+    "everything-dev/Database",
+    PgDatabase<PgQueryResultHKT, S>
+  >
+> => {
   class Database extends Context.Service<Database, PgDatabase<PgQueryResultHKT, S>>()(
     "everything-dev/Database",
   ) {}
 
-  return {
+  const defined: DefinedDatabase<typeof Database> = {
     Database,
     live: (input) => {
       const key = `${input.id.replaceAll("-", "_").toUpperCase()}_DATABASE_URL`;
@@ -33,4 +39,6 @@ export const defineDatabase = <S extends Record<string, unknown>>(options: {
       });
     },
   };
+
+  return defined;
 };

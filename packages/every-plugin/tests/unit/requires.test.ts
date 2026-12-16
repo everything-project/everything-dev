@@ -68,11 +68,7 @@ const ConsumerPlugin = Plugin(
           }),
         },
       };
-    }) as unknown as Effect.Effect<
-      { rpc: Record<string, unknown> },
-      unknown,
-      Scope.Scope | Context.Key<any, any>
-    >,
+    }),
 );
 
 describe("the requires bridge — a unit consuming a sibling through the constructor", () => {
