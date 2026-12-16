@@ -42,7 +42,20 @@ export type RegistryKey =
   | { readonly kind: "deployRecord"; readonly ref: CompositionRef; readonly ts: string }
   | { readonly kind: "appMetadata"; readonly ref: CompositionRef }
   | { readonly kind: "discovery"; readonly ref: CompositionRef }
-  | { readonly kind: "remote"; readonly ref: CompositionRef; readonly path: readonly string[] };
+  | { readonly kind: "remote"; readonly ref: CompositionRef; readonly path: readonly string[] }
+  | {
+      readonly kind: "typeRecord";
+      readonly ref: CompositionRef;
+      readonly name: string;
+      readonly major: number;
+      readonly minor: number;
+    }
+  | {
+      readonly kind: "typeTag";
+      readonly ref: CompositionRef;
+      readonly name: string;
+      readonly major: number;
+    };
 
 export class RegistryRefError extends Error {
   constructor(message: string) {
@@ -179,6 +192,22 @@ export function keyPathOf(key: RegistryKey): string {
         throw new RegistryRefError("Invalid registry key: empty remote path");
       return `${["apps", accountId, gatewayId, "remotes", ...segments].join("/")}.json`;
     }
+    case "typeRecord":
+      return [
+        "types",
+        accountId,
+        gatewayId,
+        singleSegment(key.name, "type name"),
+        `${key.major}.${key.minor}.json`,
+      ].join("/");
+    case "typeTag":
+      return [
+        "types",
+        accountId,
+        gatewayId,
+        singleSegment(key.name, "type name"),
+        `${key.major}.json`,
+      ].join("/");
   }
 }
 
