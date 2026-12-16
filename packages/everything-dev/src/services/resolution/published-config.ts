@@ -1,6 +1,9 @@
 import { Effect } from "effect";
+import { getProcessEnv } from "../../env/process-env";
 import type { BosConfig } from "../../types";
 import { fetchBosConfigFromFastKv } from "../registry/fastkv";
+import { parseCompositionRef } from "../registry/keys";
+import { readVersionRecord } from "../registry/pointer";
 import { digestOf } from "../verify/chain";
 
 /**
@@ -16,6 +19,8 @@ import { digestOf } from "../verify/chain";
 export interface PublishedProduction {
   /** The registry ref the published config was read from. */
   ref: string;
+  /** Set when the read resolved a pinned release record (BOS_RELEASE_PIN). */
+  release?: string;
   ui?: string;
   api?: string;
   auth?: string;
@@ -28,6 +33,12 @@ export interface PublishedProduction {
 export interface PublishedSlotPin {
   url?: string;
   digest?: { manifest: string; integrity: string };
+}
+
+/** One `remotes` entry of an immutable release record (ADR 0034 amendment). */
+interface ReleaseRemoteDescriptor {
+  base: string;
+  digest: { manifest: string; integrity: string };
 }
 
 const productionCache = new WeakMap<object, Promise<PublishedProduction | null>>();
@@ -53,6 +64,8 @@ const slotPin = (entry: unknown, key: string, pins: Record<string, PublishedSlot
 const fetchProduction = async (config: BosConfig): Promise<PublishedProduction | null> => {
   const ref = publishedConfigRef(config);
   if (!ref) return null;
+  const release = getProcessEnv("BOS_RELEASE_PIN")?.trim();
+  if (release) return fetchPinnedProduction(ref, release);
   try {
     const published = await fetchBosConfigFromFastKv<BosConfig>(ref);
     if (!published || typeof published !== "object") return null;
@@ -79,6 +92,84 @@ const fetchProduction = async (config: BosConfig): Promise<PublishedProduction |
   } catch {
     return null;
   }
+};
+
+const isRemoteDescriptor = (value: unknown): value is ReleaseRemoteDescriptor => {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as { base?: unknown; digest?: unknown };
+  if (typeof entry.base !== "string" || entry.base.length === 0) return false;
+  const digest = entry.digest as { manifest?: unknown; integrity?: unknown } | undefined;
+  return (
+    typeof digest?.manifest === "string" &&
+    digest.manifest.length > 0 &&
+    typeof digest.integrity === "string" &&
+    digest.integrity.length > 0
+  );
+};
+
+/**
+ * The pinned counterpart of the `latest` read (#1668): forced-remote slots
+ * resolve from the release record's immutable remote map. Unlike the latest
+ * path, every failure throws — a set pin that silently degraded to latest
+ * would lie about what the stack tests.
+ */
+const fetchPinnedProduction = async (
+  ref: string,
+  release: string,
+): Promise<PublishedProduction> => {
+  const { accountId, gatewayId } = parseCompositionRef(ref);
+  const record = await readVersionRecord<{ remotes?: unknown }>(accountId, gatewayId, release);
+  if (!record) {
+    throw new Error(
+      `release pin "${release}" has no version record — versions/${release}.json is absent at ${ref} ` +
+        "(stale pin — bump the pin to a release that published)",
+    );
+  }
+  const remotes = record.remotes;
+  if (!remotes || typeof remotes !== "object") {
+    throw new Error(
+      `release pin "${release}" carries no remotes map — ` +
+        `versions/${release}.json at ${ref} predates the remote-record composition`,
+    );
+  }
+  const descriptors = remotes as Record<string, unknown>;
+  const baseOf = (key: string): string | undefined => {
+    const entry = descriptors[key];
+    return isRemoteDescriptor(entry) ? entry.base : undefined;
+  };
+  const pinOf = (key: string): PublishedSlotPin | undefined => {
+    const entry = descriptors[key];
+    return isRemoteDescriptor(entry) ? { url: entry.base, digest: entry.digest } : undefined;
+  };
+  const production: PublishedProduction = {
+    ref: `${ref}#versions/${release}.json`,
+    release,
+    plugins: {},
+    pins: {},
+  };
+  production.ui = baseOf("app.ui");
+  production.api = baseOf("app.api");
+  production.auth = baseOf("app.auth");
+  production.host = baseOf("app.host");
+  for (const key of ["ui", "api", "auth", "host"] as const) {
+    const pin = pinOf(`app.${key}`);
+    if (pin) production.pins[key] = pin;
+  }
+  const authUi = pinOf("app.auth.ui");
+  if (authUi) production.pins["auth.ui"] = authUi;
+  for (const [key, entry] of Object.entries(descriptors)) {
+    const direct = /^plugins\.([^.]+)$/.exec(key);
+    if (direct?.[1] && isRemoteDescriptor(entry)) {
+      production.plugins[direct[1]] = entry.base;
+      production.pins[direct[1]] = { url: entry.base, digest: entry.digest };
+      continue;
+    }
+    const ui = /^plugins\.([^.]+)\.ui$/.exec(key);
+    if (ui?.[1] && isRemoteDescriptor(entry)) {
+      production.pins[`${ui[1]}.ui`] = { url: entry.base, digest: entry.digest };
+    }
+  }
+  return production;
 };
 
 /**

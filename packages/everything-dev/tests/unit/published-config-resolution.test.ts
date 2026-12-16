@@ -6,8 +6,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 const fixtureRoot = mkdtempSync(join(tmpdir(), "published-config-"));
 afterAll(() => rmSync(fixtureRoot, { recursive: true, force: true }));
 
-const { fetchBosConfigFromFastKvMock } = vi.hoisted(() => ({
+const { fetchBosConfigFromFastKvMock, readVersionRecordMock } = vi.hoisted(() => ({
   fetchBosConfigFromFastKvMock: vi.fn(),
+  readVersionRecordMock: vi.fn(),
 }));
 
 vi.mock("../../src/services/registry/fastkv", async (importOriginal) => {
@@ -15,6 +16,14 @@ vi.mock("../../src/services/registry/fastkv", async (importOriginal) => {
   return {
     ...actual,
     fetchBosConfigFromFastKv: fetchBosConfigFromFastKvMock,
+  };
+});
+
+vi.mock("../../src/services/registry/pointer", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/services/registry/pointer")>();
+  return {
+    ...actual,
+    readVersionRecord: readVersionRecordMock,
   };
 });
 
@@ -76,6 +85,8 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = originalFetch;
   fetchBosConfigFromFastKvMock.mockReset();
+  readVersionRecordMock.mockReset();
+  delete process.env.BOS_RELEASE_PIN;
   vi.restoreAllMocks();
 });
 
@@ -237,5 +248,131 @@ describe("forced-remote sources resolve production from the published config", (
 
     expect(fetchBosConfigFromFastKvMock).not.toHaveBeenCalled();
     expect(runtime.api?.url).toBe("");
+  });
+});
+
+describe("the release pin (BOS_RELEASE_PIN) resolves forced-remote slots from the release record", () => {
+  const PINNED_RECORD = {
+    frameworkVersion: "2.0.0-rc.49",
+    remotes: {
+      "app.ui": {
+        base: "https://cdn.pinned.test/ui/",
+        digest: { manifest: "pinned-ui.json", integrity: "sha384-pinned-ui" },
+      },
+      "app.api": {
+        base: "https://cdn.pinned.test/api/",
+        digest: { manifest: "pinned-api.json", integrity: "sha384-pinned-api" },
+      },
+      "app.auth": {
+        base: "https://cdn.pinned.test/auth/",
+        digest: { manifest: "pinned-auth.json", integrity: "sha384-pinned-auth" },
+      },
+      "plugins.template": {
+        base: "https://cdn.pinned.test/template/",
+        digest: { manifest: "pinned-template.json", integrity: "sha384-pinned-template" },
+      },
+    },
+  };
+
+  function pinRelease(release = "2.0.0-rc.49"): void {
+    process.env.BOS_RELEASE_PIN = release;
+  }
+
+  it("resolves ui/api/remote-plugin slots from the pinned record's remote map and never reads latest", async () => {
+    pinRelease();
+    readVersionRecordMock.mockResolvedValue(PINNED_RECORD);
+    serveRemotePluginNames();
+
+    const plugins = await buildPlugins(authoredRoot(), ["template"]);
+    const runtime = await buildRuntime(authoredRoot(), {
+      host: "local",
+      ui: "remote",
+      api: "remote",
+      auth: "local",
+    });
+
+    expect(readVersionRecordMock).toHaveBeenCalledWith("root.near", "root.dev", "2.0.0-rc.49");
+    expect(fetchBosConfigFromFastKvMock).not.toHaveBeenCalled();
+    expect(runtime.ui?.source).toBe("remote");
+    expect(runtime.ui?.url).toBe("https://cdn.pinned.test/ui");
+    expect(runtime.api?.source).toBe("remote");
+    expect(runtime.api?.url).toBe("https://cdn.pinned.test/api");
+    expect(plugins?.template?.source).toBe("remote");
+    expect(plugins?.template?.url).toBe("https://cdn.pinned.test/template");
+  });
+
+  it("stamps the pinned digests so forced-remote slots load hashed entries", async () => {
+    pinRelease();
+    readVersionRecordMock.mockResolvedValue(PINNED_RECORD);
+    serveRemotePluginNames();
+
+    const runtime = await buildRuntime(authoredRoot(), {
+      host: "local",
+      ui: "remote",
+      api: "remote",
+      auth: "local",
+    });
+
+    expect(runtime.ui?.entryUrl).toBe("https://cdn.pinned.test/ui/pinned-ui/remoteEntry.hashed.js");
+    expect(runtime.ui?.integrity).toBe("sha384-entry");
+    expect(runtime.api?.entryUrl).toBe(
+      "https://cdn.pinned.test/api/pinned-api/remoteEntry.hashed.js",
+    );
+  });
+
+  it("keeps the authored production field over the pinned record", async () => {
+    pinRelease();
+    readVersionRecordMock.mockResolvedValue(PINNED_RECORD);
+    serveRemotePluginNames();
+
+    const runtime = await buildRuntime(
+      {
+        ...authoredRoot(),
+        app: {
+          ...authoredRoot().app,
+          ui: { development: "local:ui", production: "https://authored.example/ui/" },
+        },
+      },
+      { ui: "remote" },
+    );
+
+    expect(runtime.ui?.url).toBe("https://authored.example/ui");
+  });
+
+  it("fails loud when the pinned release has no version record", async () => {
+    pinRelease("2.0.0-rc.1");
+    readVersionRecordMock.mockResolvedValue(null);
+
+    const error = await buildRuntime(authoredRoot(), { ui: "remote" }).then(
+      () => {
+        throw new Error("expected buildRuntimeConfig to fail");
+      },
+      (e: unknown) => e as { message?: string },
+    );
+
+    expect(error.message).toContain('release pin "2.0.0-rc.1" has no version record');
+    expect(error.message).toContain("stale pin");
+  });
+
+  it("fails loud when the pinned record predates the remote map", async () => {
+    pinRelease();
+    readVersionRecordMock.mockResolvedValue({ frameworkVersion: "2.0.0-rc.49" });
+
+    const error = await buildRuntime(authoredRoot(), { ui: "remote" }).then(
+      () => {
+        throw new Error("expected buildRuntimeConfig to fail");
+      },
+      (e: unknown) => e as { message?: string },
+    );
+
+    expect(error.message).toContain("carries no remotes map");
+  });
+
+  it("fails loud when the pinned record read fails — a set pin never degrades to latest", async () => {
+    pinRelease();
+    readVersionRecordMock.mockRejectedValue(new Error("registry down"));
+
+    await expect(buildRuntime(authoredRoot(), { ui: "remote" })).rejects.toThrow();
+    expect(fetchBosConfigFromFastKvMock).not.toHaveBeenCalled();
   });
 });
