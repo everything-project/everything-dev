@@ -12,7 +12,7 @@ import {
 import { dockerHostingAdapterLayer } from "../../src/services/hosting/docker";
 import { descriptorRuntime, withSecrets } from "../../src/services/hosting/secrets";
 
-const TEST_IMAGE = "nginx:alpine";
+const TEST_IMAGE = "mirror.gcr.io/library/nginx:alpine";
 const TEST_INSTANCE = `hosting-secrets-test-${process.pid}`;
 const CONTAINER = `bos-hosting-${TEST_INSTANCE}`;
 
