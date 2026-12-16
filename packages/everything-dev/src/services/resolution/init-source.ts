@@ -1,15 +1,13 @@
 import {
   createWriteStream,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { execa } from "execa";
 import { extract as tarExtract } from "tar";
@@ -20,6 +18,7 @@ import { fetchBosConfigFromFastKv } from "../registry/fastkv";
 import { readWorkspaceCatalog } from "../workspace/catalog";
 import { findWorkspaceRoot } from "../workspace/workspace";
 import { findConfigPath, isAppDescriptorPath, loadAppDescriptorConfig } from "./load";
+import { commitReleaseCacheFile, releaseCachePath, releaseCacheRoot } from "./release-cache";
 
 export { readWorkspaceCatalog };
 
@@ -221,11 +220,11 @@ export function sourcePackageVersion(sourceDir: string): string | undefined {
 }
 
 export function templateCacheDir(): string {
-  return join(homedir(), ".cache", "everything-dev", "templates");
+  return releaseCacheRoot();
 }
 
 const templateCacheFile = (ref: string, cacheDir?: string): string =>
-  join(cacheDir ?? templateCacheDir(), `${ref.replace(/[^a-zA-Z0-9._-]/g, "-")}.tar.gz`);
+  releaseCachePath(cacheDir, `${ref.replace(/[^a-zA-Z0-9._-]/g, "-")}.tar.gz`);
 
 const readCachedTemplateSha = (tarballPath: string): string | undefined => {
   try {
@@ -354,10 +353,7 @@ export async function downloadTarball(
   if (cachePath) {
     const staging = `${cachePath}.${process.pid}.tmp`;
     try {
-      mkdirSync(dirname(cachePath), { recursive: true });
-      rmSync(staging, { force: true });
-      renameSync(tarballPath, staging);
-      renameSync(staging, cachePath);
+      commitReleaseCacheFile(tarballPath, cachePath);
       if (resolvedSha) {
         writeFileSync(`${cachePath}.sha`, `${resolvedSha}\n`, "utf-8");
       }

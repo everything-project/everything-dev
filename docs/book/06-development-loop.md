@@ -35,6 +35,23 @@ outlive the session that owns it. ([ADR 0012](../adr/0012-ports-as-scoped-resour
 `bos ps` lists the tracked processes; `bos kill` stops them, escalating from SIGTERM
 to SIGKILL and verifying the ports are actually free.
 
+## The release-artifact cache
+
+`bos init` and the types generator keep ref-keyed artifacts under
+`~/.cache/everything-dev/templates/` — the release template tarball
+(`<ref>.tar.gz`), starter-composition locks (`locks/<release>/<composition>.pnpm-lock.yaml`),
+and each tarball's resolved-commit sidecar. Release refs are immutable
+([ADR 0034](../adr/0034-release-manifest.md)), so entries never go stale: a warm
+spawn downloads nothing and installs with a frozen lockfile, and a corrupt entry is
+discarded and re-fetched on the next use. Deleting the directory is always safe —
+it is a performance cache, never a source of truth; the release record and the
+registry are. The dev session also stamps every spawned unit with `BOS_DEV_SERVER`
+(see [ADR 0048](../adr/0048-dev-supervision.md)), which is what flips a build to
+the dev shape — unhashed entry filenames and the generation marker the host's
+plugin loading consumes. Builds outside a dev session — deploys, container builds —
+never see the stamp, and that is the contract: build shape for anything that
+publishes, dev shape for anything a session supervises.
+
 ## One supervision core, two policies
 
 Every unit — a child process, the in-process host, or a bare readiness probe — ends

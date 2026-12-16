@@ -43,18 +43,22 @@ if (!frameworkVersion) {
 const flow = await Effect.runPromise(Effect.provide(InitFlowService, InitFlowService.Live));
 
 const failures: string[] = [];
-const generated: string[] = [];
+const generatedByIndex = new Map<number, string>();
 
-for (const entry of STARTER_LOCK_MATRIX) {
+const parentFixture = () => ({
+  ...parentConfig,
+  plugins: {
+    ...(parentConfig.plugins as Record<string, unknown> | undefined),
+    template: { development: "local:plugins/_template" },
+  },
+});
+
+const generateLock = async (
+  entry: (typeof STARTER_LOCK_MATRIX)[number],
+  index: number,
+): Promise<void> => {
   const childDir = mkdtempSync(join(tmpdir(), `starter-lock-${entry.key}-`));
   const plugins = entry.composition === "full" ? ["template"] : [];
-  const parentFixture = {
-    ...parentConfig,
-    plugins: {
-      ...(parentConfig.plugins as Record<string, unknown> | undefined),
-      template: { development: "local:plugins/_template" },
-    },
-  };
 
   let result: Awaited<ReturnType<typeof flow.run>>;
   try {
@@ -69,7 +73,7 @@ for (const entry of STARTER_LOCK_MATRIX) {
         plugins,
         source: repoRoot,
         allowUnreleasedSource: true,
-        parentConfig: parentFixture as InitOptions["parentConfig"],
+        parentConfig: parentFixture() as InitOptions["parentConfig"],
         noInstall: true,
       } as InitOptions),
     );
@@ -78,7 +82,7 @@ for (const entry of STARTER_LOCK_MATRIX) {
       `${entry.key}: scaffold threw — ${error instanceof Error ? error.message : String(error)}`,
     );
     rmSync(childDir, { recursive: true, force: true });
-    continue;
+    return;
   }
 
   if (result.status !== "initialized") {
@@ -86,7 +90,7 @@ for (const entry of STARTER_LOCK_MATRIX) {
       `${entry.key}: scaffold failed — ${result.error ?? JSON.stringify(result).slice(0, 300)}`,
     );
     rmSync(childDir, { recursive: true, force: true });
-    continue;
+    return;
   }
 
   writeWorkspaceCatalog(childDir, exactCatalog);
@@ -98,14 +102,14 @@ for (const entry of STARTER_LOCK_MATRIX) {
       `${entry.key}: install failed — ${error instanceof Error ? error.message : String(error)}`,
     );
     rmSync(childDir, { recursive: true, force: true });
-    continue;
+    return;
   }
 
   const lockPath = join(childDir, "pnpm-lock.yaml");
   if (!existsSync(lockPath)) {
     failures.push(`${entry.key}: install produced no lockfile`);
     rmSync(childDir, { recursive: true, force: true });
-    continue;
+    return;
   }
   const lockYaml = readFileSync(lockPath, "utf-8");
   if (!lockMatchesCatalog(lockYaml, exactCatalog)) {
@@ -113,15 +117,32 @@ for (const entry of STARTER_LOCK_MATRIX) {
     if (process.env.BOS_KEEP_STARTER_LOCK_CHILD !== "1") {
       rmSync(childDir, { recursive: true, force: true });
     }
-    continue;
+    return;
   }
 
   mkdirSync(outDir, { recursive: true });
   const assetPath = join(outDir, `${entry.key}.pnpm-lock.yaml`);
   writeFileSync(assetPath, lockYaml, "utf-8");
-  generated.push(assetPath);
-  rmSync(childDir, { recursive: true, force: true });
-}
+  generatedByIndex.set(index, assetPath);
+  if (process.env.BOS_KEEP_STARTER_LOCK_CHILD !== "1") {
+    rmSync(childDir, { recursive: true, force: true });
+  }
+};
+
+const GENERATION_CONCURRENCY = 2;
+const queue = [...STARTER_LOCK_MATRIX.entries()];
+const workers = Array.from({ length: GENERATION_CONCURRENCY }, async () => {
+  for (;;) {
+    const next = queue.shift();
+    if (next === undefined) return;
+    await generateLock(next[1], next[0]);
+  }
+});
+await Promise.all(workers);
+
+const generated = STARTER_LOCK_MATRIX.map((_, index) => generatedByIndex.get(index)).filter(
+  (file): file is string => file !== undefined,
+);
 
 if (failures.length > 0 || generated.length !== STARTER_LOCK_MATRIX.length) {
   for (const failure of failures) console.error(`[starter-locks] ${failure}`);

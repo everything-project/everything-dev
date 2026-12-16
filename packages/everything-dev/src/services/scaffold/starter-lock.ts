@@ -1,20 +1,18 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseAllDocuments } from "yaml";
 import type { OverrideSection } from "../../contract";
 import type { StarterLevel } from "../../types";
 import { fetchResponse } from "../../utils/http-client";
 import { parseGitHubUrl } from "../resolution/init-source";
+import { readReleaseCache, releaseCachePath, writeReleaseCache } from "../resolution/release-cache";
 import { removeStrayLockfiles, runPnpmInstall } from "./init";
 import { compositionFromOverrides, starterCompositionKey } from "./starter-composition";
 
 export function starterLockCacheDir(): string {
-  return join(homedir(), ".cache", "everything-dev", "templates", "locks");
+  return releaseCachePath(undefined, "locks");
 }
-
-const starterLockCachePath = (release: string, key: string, cacheDir?: string): string =>
-  join(cacheDir ?? starterLockCacheDir(), release, `${key}.pnpm-lock.yaml`);
 
 export function starterLockAssetUrl(
   repositoryUrl: string,
@@ -77,24 +75,16 @@ async function fetchStarterLock(
   key: string,
   cacheDir?: string,
 ): Promise<string | null> {
-  const cachePath = starterLockCachePath(release, key, cacheDir);
-  if (existsSync(cachePath)) {
-    try {
-      return readFileSync(cachePath, "utf-8");
-    } catch {
-      rmSync(cachePath, { force: true });
-    }
-  }
+  const segments = ["locks", release, `${key}.pnpm-lock.yaml`];
+  const cached = readReleaseCache(cacheDir, ...segments);
+  if (cached !== null) return cached;
   const url = starterLockAssetUrl(repositoryUrl, release, key);
   if (!url) return null;
   try {
     const response = await fetchResponse(url, { timeout: "30 seconds" });
     if (!response.ok) return null;
     const body = await response.text();
-    try {
-      mkdirSync(dirname(cachePath), { recursive: true });
-      writeFileSync(cachePath, body, "utf-8");
-    } catch {}
+    writeReleaseCache(cacheDir, body, ...segments);
     return body;
   } catch {
     return null;
