@@ -128,11 +128,6 @@ function SortableHeader<TData extends RowData>({
   );
 }
 
-/**
- * Cursor pagination over the registry contract's `meta.nextCursor` — pages
- * are addressed by the server's opaque cursors, so "previous" walks a local
- * stack of visited cursors instead of an offset.
- */
 export function CursorPagination({
   total,
   rangeStart,

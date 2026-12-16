@@ -11,11 +11,6 @@ const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 
 const emptySubscribe = () => () => {};
 
-/**
- * Values that only exist on the client (Date.now(), locale formatting) —
- * the server snapshot renders the fallback and the client recomputes after
- * hydration, so the server and client markup agree at hydration time.
- */
 export function useClientValue<T>(clientValue: () => T, serverValue: T): T {
   return useSyncExternalStore(emptySubscribe, clientValue, () => serverValue);
 }
