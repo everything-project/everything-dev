@@ -350,7 +350,7 @@ nav declaration names it as a string (`icon: "cube"`).
 
 ## SSR Architecture
 
-The full SSR architecture — hydration, per-request context, query dehydration — lives in [references/ssr-architecture.md](ssr-architecture.md).
+The full SSR architecture — hydration, per-request context, query dehydration — lives in [references/ssr-architecture.md](references/ssr-architecture.md).
 
 ## Component Patterns
 

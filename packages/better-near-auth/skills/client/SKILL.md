@@ -240,7 +240,7 @@ See [client-actions](references/client-actions.md) for the full `authClient.near
 
 ## Common Mistakes
 
-The mistake catalog — each with its symptom and fix — lives in [references/common-mistakes.md](common-mistakes.md).
+The mistake catalog — each with its symptom and fix — lives in [references/common-mistakes.md](references/common-mistakes.md).
 
 ## The tasks you will actually be given
 
