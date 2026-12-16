@@ -1,115 +1,161 @@
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import { Readable } from "node:stream";
 import type { AnySchema } from "@orpc/contract";
+import type { AnyRouter } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
-import { Effect, Exit, Layer, Scope } from "effect";
-import { PluginIdTag, type PluginInitializeInput } from "./plugin";
+import { Effect, Exit, Layer, ManagedRuntime, Scope } from "effect";
+import { Logging, type LoggingEvent } from "./logging";
+import { type PluginEnv, PluginIdTag, type PluginInitializeInput } from "./plugin";
+import type { PluginRuntimeError } from "./runtime/errors";
+
+export interface RunOptions {
+  readonly port?: number;
+  readonly drainTimeoutMs?: number;
+}
+
+const event = (source: string, line: string, level: LoggingEvent["level"]): LoggingEvent => ({
+  source,
+  line,
+  level,
+  timestamp: Date.now(),
+});
+
+const mountPath = (pathname: string): string =>
+  pathname.startsWith("/rpc/") ? pathname.slice(4) : pathname === "/rpc" ? "/" : pathname;
+
+const drain = (server: Server, timeoutMs: number): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    server.closeIdleConnections();
+    yield* Effect.tryPromise({
+      try: () =>
+        new Promise<void>((resolve, reject) =>
+          server.close((error) => (error ? reject(error) : resolve())),
+        ),
+      catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+    });
+  }).pipe(
+    Effect.timeout(timeoutMs),
+    Effect.catch(() => Effect.sync(() => server.closeAllConnections())),
+  );
+
+const respond = (res: import("node:http").ServerResponse, response: Response): void => {
+  const headers: Record<string, string> = {};
+  response.headers.forEach((value, key) => {
+    headers[key] = value;
+  });
+  res.writeHead(response.status, headers);
+  if (response.body) {
+    Readable.fromWeb(
+      response.body as unknown as import("node:stream/web").ReadableStream<Uint8Array>,
+    ).pipe(res);
+  } else {
+    res.end();
+  }
+};
 
 export const run = async (
   unit: {
     initialize: (
-      config: PluginInitializeInput<any, any>,
-    ) => Effect.Effect<Layer.Layer<any, Error, any>, unknown, any>;
+      config: PluginInitializeInput<AnySchema, AnySchema>,
+    ) => Effect.Effect<Layer.Layer<any, Error, PluginEnv>, PluginRuntimeError, PluginEnv>;
     createRouter: (plugins: Record<string, unknown>) => unknown;
   },
   input: PluginInitializeInput<AnySchema, AnySchema>,
-  options: { port?: number } = {},
+  options: RunOptions = {},
 ): Promise<{ port: number; close: () => Promise<void> }> => {
-  const port = options.port ?? Number(process.env.UNIT_PORT ?? 8080);
+  const requestedPort = options.port ?? Number(process.env.UNIT_PORT ?? 8080);
+  const drainTimeoutMs = options.drainTimeoutMs ?? 10_000;
   const label = input.pluginId;
+  const startedAt = Date.now();
+  const emit = (line: string, level: LoggingEvent["level"] = "info"): void =>
+    Logging.print(event(label, line, level));
+
+  const runtime = ManagedRuntime.make(Logging.layer({ source: label }));
 
   const scope = await Effect.runPromise(Scope.make());
-  const layer = await Effect.runPromise(
-    unit
-      .initialize(input)
-      .pipe(
-        Effect.provideService(PluginIdTag, input.pluginId),
-        Effect.provideService(Scope.Scope, scope),
-      ) as Effect.Effect<Layer.Layer<any, Error, never>, unknown>,
+  const handler = await runtime.runPromise(
+    Effect.gen(function* () {
+      const layer = yield* unit.initialize(input);
+      const effectContext = yield* Layer.buildWithScope(layer, scope);
+      const router = unit.createRouter({});
+      return { effectContext, rpc: new RPCHandler(router as AnyRouter) };
+    }).pipe(
+      Effect.provideService(PluginIdTag, input.pluginId),
+      Effect.provideService(Scope.Scope, scope),
+    ),
   );
-  const effectContext = await Effect.runPromise(Layer.buildWithScope(layer, scope));
-  const router = unit.createRouter({});
-  const handler = new RPCHandler(router as never);
-  const startedAt = Date.now();
 
-  const log = (line: string) => console.log(`[${label}] ${line}`);
-  const usage = {
-    record: (event: Record<string, unknown>) => {
-      console.log(`@usage ${JSON.stringify(event)}`);
-    },
-  };
-
-  const server = createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
-    try {
+  const dispatch = (request: Request): Effect.Effect<Response> =>
+    Effect.gen(function* () {
+      const url = new URL(request.url);
       if (url.pathname === "/health") {
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ ok: true, uptimeMs: Date.now() - startedAt }));
-        return;
+        yield* Effect.logDebug("health 200");
+        return Response.json({ ok: true, uptimeMs: Date.now() - startedAt });
       }
-
-      const requestInit = {
-        method: req.method,
-        headers: req.headers as Record<string, string>,
-        body: req.method === "GET" || req.method === "HEAD" ? undefined : (req as never),
-        duplex: "half",
-      } as unknown as RequestInit;
-      const request = new Request(`http://127.0.0.1:${port}${req.url}`, requestInit);
-      const mounted = new URL(request.url);
-      const path = mounted.pathname.startsWith("/rpc/")
-        ? mounted.pathname.slice(4)
-        : mounted.pathname === "/rpc"
-          ? "/"
-          : mounted.pathname;
-      const dispatched = new Request(`http://127.0.0.1:${port}${path}${mounted.search}`, request);
-
-      const feature = dispatched.headers.get("x-feature");
-      const outcome = await handler.handle(dispatched, {
-        context: {
-          feature: feature && feature.length > 0 ? feature : null,
-          usage,
-          log,
-          "effect/context": effectContext,
-        },
+      const outcome = yield* Effect.tryPromise({
+        try: () =>
+          handler.rpc.handle(request, {
+            context: {
+              feature: request.headers.get("x-feature") || null,
+              usage: {
+                record: (record: Record<string, unknown>) =>
+                  emit(`@usage ${JSON.stringify(record)}`),
+              },
+              log: (line: string) => emit(line),
+              "effect/context": handler.effectContext,
+            },
+          }),
+        catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
       });
       if (!outcome.matched) {
-        log(`no procedure matched: ${dispatched.method} ${dispatched.url}`);
-        res.writeHead(404, { "content-type": "application/json" });
-        res.end(JSON.stringify({ error: "no such procedure" }));
-        return;
+        yield* Effect.logWarning(`no procedure matched: ${request.method} ${url.pathname}`);
+        return Response.json({ error: "no such procedure" }, { status: 404 });
       }
-      const headers: Record<string, string> = {};
-      outcome.response.headers.forEach((value, key) => {
-        headers[key] = value;
+      yield* Effect.logDebug(`${request.method} ${url.pathname} ${outcome.response.status}`);
+      return outcome.response;
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.gen(function* () {
+          yield* Effect.logError(`request failed: ${String(error)}`);
+          return Response.json({ error: "internal" }, { status: 500 });
+        }),
+      ),
+    );
+
+  const server = createServer((req, res) => {
+    const incoming = new URL(req.url ?? "/", "http://127.0.0.1");
+    const body = req.method === "GET" || req.method === "HEAD" ? undefined : (req as never);
+    const request = new Request(
+      `http://127.0.0.1${mountPath(incoming.pathname)}${incoming.search}`,
+      {
+        method: req.method,
+        headers: req.headers as Record<string, string>,
+        body,
+        duplex: "half",
+      } as unknown as RequestInit,
+    );
+    void runtime
+      .runPromise(dispatch(request))
+      .then((response) => respond(res, response))
+      .catch(() => {
+        if (!res.headersSent) res.writeHead(500, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "internal" }));
       });
-      res.writeHead(outcome.response.status, headers);
-      if (outcome.response.body) {
-        Readable.fromWeb(outcome.response.body as never).pipe(res);
-      } else {
-        res.end();
-      }
-    } catch (error) {
-      log(`request failed: ${String(error)}`);
-      if (!res.headersSent) res.writeHead(500, { "content-type": "application/json" });
-      res.end(JSON.stringify({ error: "internal" }));
-    }
   });
 
-  await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => server.listen(requestedPort, "127.0.0.1", resolve));
   const address = server.address();
-  const boundPort = typeof address === "object" && address !== null ? address.port : port;
-  log(`serving on http://127.0.0.1:${boundPort}`);
+  const port = typeof address === "object" && address !== null ? address.port : requestedPort;
+  emit(`serving on http://127.0.0.1:${port}`);
 
-  const shutdown = async () => {
-    await new Promise<void>((resolve) => {
-      server.close(() => resolve());
-      server.closeAllConnections();
-    });
+  const close = async (): Promise<void> => {
+    await Effect.runPromise(drain(server, drainTimeoutMs));
     await Effect.runPromise(Scope.close(scope, Exit.void));
+    await runtime.dispose();
   };
 
-  process.on("SIGTERM", () => void shutdown().then(() => process.exit(0)));
-  process.on("SIGINT", () => void shutdown().then(() => process.exit(0)));
+  process.on("SIGTERM", () => void close().then(() => process.exit(0)));
+  process.on("SIGINT", () => void close().then(() => process.exit(0)));
 
-  return { port: boundPort, close: () => shutdown().then(() => undefined) };
+  return { port, close };
 };

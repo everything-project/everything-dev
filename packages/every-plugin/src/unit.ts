@@ -80,10 +80,7 @@ export function Plugin<
     initialize: (config: PluginInitializeInput<V, S>, plugins: Record<string, unknown>) =>
       Effect.gen(function* () {
         const database = options.database;
-        const parseSecrets = (
-          options.secrets as unknown as { parse: (v: unknown) => Record<string, string> }
-        ).parse;
-        const parsedSecrets = parseSecrets(config.secrets ?? {});
+        const secrets = config.secrets as Record<string, string>;
 
         const requirements = Object.entries(options.requires ?? {});
         const missing = requirements.filter(([from]) => !plugins[from]);
@@ -103,9 +100,12 @@ export function Plugin<
           );
         }
 
-        let scoped: Effect.Effect<UnitExports<C>, unknown, any> = typeof program === "function"
-          ? program(config, builder)
-          : program;
+        const programEffect: Effect.Effect<
+          UnitExports<C>,
+          unknown,
+          ProgramR<Database, Requires>
+        > = typeof program === "function" ? program(config, builder) : program;
+        let scoped: Effect.Effect<UnitExports<C>, unknown, any> = programEffect;
         for (const [from, tag] of requirements) {
           const entry = plugins[from] as { client: () => unknown } | undefined;
           if (!entry?.client) continue;
@@ -120,7 +120,7 @@ export function Plugin<
           database
             ? Effect.gen(function* () {
                 const db = Context.get(
-                  yield* Layer.build(database.live({ id, secrets: parsedSecrets })),
+                  yield* Layer.build(database.live({ id, secrets })),
                   database.Database,
                 );
                 return yield* Effect.provideService(scoped, database.Database, db);
@@ -142,9 +142,13 @@ export function Plugin<
       ),
     createRouter: () => {
       if (!exportsRef) {
-        throw new Error(
-          `unit ${id} was not initialized before createRouter — the runtime always initializes first`,
-        );
+        throw new PluginRuntimeError({
+          pluginId: id,
+          operation: "create-router",
+          cause: new Error(
+            `unit ${id} was not initialized before createRouter — the runtime always initializes first`,
+          ),
+        });
       }
       return exportsRef.rpc;
     },
