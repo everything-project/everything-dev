@@ -11,6 +11,7 @@ import {
   PlusCircleIcon,
   ShieldIcon,
   SparkleIcon,
+  StackIcon,
   UsersThreeIcon,
   WrenchIcon,
 } from "@phosphor-icons/react";
@@ -110,6 +111,14 @@ export function buildNavItems(context: NavContext = {}): SidebarItem[] {
       slug: "docs",
       to: "/docs",
       roleRequired: "anon",
+      section: "main",
+    },
+    {
+      icon: StackIcon,
+      label: "Deploys",
+      slug: "deploys",
+      to: "/deploys",
+      roleRequired: "member",
       section: "main",
     },
     {

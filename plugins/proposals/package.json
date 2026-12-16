@@ -19,7 +19,6 @@
   "dependencies": {
     "@electric-sql/pglite": "catalog:",
     "@orpc/contract": "catalog:",
-    "@orpc/experimental-effect": "catalog:",
     "@orpc/openapi": "catalog:",
     "@orpc/publisher": "catalog:",
     "@orpc/server": "catalog:",

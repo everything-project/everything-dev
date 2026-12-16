@@ -1,11 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { createPluginRuntime } from "every-plugin";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import DeploymentsPlugin from "../../plugins/deployments/src/index";
 import { authedContext, getPluginClient } from "./setup";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
-
 const IMAGE = "bos-regression-ssr:d5aa8b44";
 const STAGE = `stages-route-test-${process.pid}`;
 const NAMESPACE = { account: "vault-test.near", gateway: "vault-test.dev" };
@@ -30,28 +27,6 @@ function imagePresent(): boolean {
 
 const runnable = dockerAvailable() && imagePresent();
 
-let deploymentsEntry: { client: unknown; router: unknown } | null = null;
-
-const deploymentsClientEntry = async (): Promise<Record<string, unknown>> => {
-  if (!deploymentsEntry) {
-    const deploymentsRuntime = createPluginRuntime({
-      registry: {
-        "@everything-dev/deployments-plugin": {
-          module: DeploymentsPlugin,
-          description: "Stage orchestration (test composition)",
-        },
-      },
-      secrets: {},
-    });
-    const deployments = await deploymentsRuntime.usePlugin("@everything-dev/deployments-plugin", {
-      variables: { substrate: "docker" },
-      secrets: {},
-    });
-    deploymentsEntry = { client: deployments.createClient, router: deployments.router };
-  }
-  return { deployments: deploymentsEntry };
-};
-
 describe.skipIf(!runnable)("hosting stage routes (docker substrate)", () => {
   beforeAll(() => {
     try {
@@ -70,17 +45,14 @@ describe.skipIf(!runnable)("hosting stage routes (docker substrate)", () => {
   });
 
   it("refuses unauthenticated stage deploys", async () => {
-    const client = await getPluginClient(undefined, await deploymentsClientEntry());
+    const client = await getPluginClient(undefined);
     await expect(client.hosting.stages.deploy({ stage: STAGE, ...NAMESPACE })).rejects.toThrow(
       /Authentication required/,
     );
   });
 
   it("deploys, observes, and destroys a stage", async () => {
-    const client = await getPluginClient(
-      authedContext("operator-1"),
-      await deploymentsClientEntry(),
-    );
+    const client = await getPluginClient(authedContext("operator-1"));
     const deployed = await client.hosting.stages.deploy({
       stage: STAGE,
       ...NAMESPACE,
@@ -102,10 +74,7 @@ describe.skipIf(!runnable)("hosting stage routes (docker substrate)", () => {
   });
 
   it("refuses a deploy when the namespace has no image pin and none is passed", async () => {
-    const client = await getPluginClient(
-      authedContext("operator-1"),
-      await deploymentsClientEntry(),
-    );
+    const client = await getPluginClient(authedContext("operator-1"));
     await expect(
       client.hosting.stages.deploy({
         stage: `no-pin-${process.pid}`,

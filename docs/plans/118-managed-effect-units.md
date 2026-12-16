@@ -408,14 +408,17 @@ costs recorded, not hidden.
 per the Review decisions above; each step boots green without the next):
 
 1. **ADR: the plugin contract v-next** — **DRAFTED**: [ADR 0078](../adr/0078-plugin-contract-v-next.md)
-   (Proposed, opened with the shim surface + the `deployments` migration proof).
+   (Proposed, opened with the shim surface + the `_template` migration).
    The `Everything.*` authoring surface (`everything-dev/app`), the
    `Plugin`/`Service` constructors (Effectful Constructor shape; requirements in
    R + `requires`; oRPC contracts unchanged; the generic contract→Effect lift
    in every-plugin). Rides plan 110's L3 window (`createPluginRuntime` break).
-2. **First migration proof** — **DONE in this PR**: `plugins/deployments`
-   (stateless, no DB, three call sites) on the new constructor behind the
-   `createPlugin` shim; every-plugin 306 tests green.
+2. **First migration proof** — the `plugins/deployments` conversion ran on this
+   branch as the proof (stateless, no DB, three call sites), then main
+   **dissolved the plugin entirely** ([#1673](https://github.com/everything-project/everything-dev/pull/1673) —
+   substrate orchestration into the api shell, the /deploys console into the
+   authored ui). `_template` is the merged migration; votes + agent-connect
+   migrated alongside it.
 3. **Program placement in `every-remote`** — the manifest's program section
    (boot entry + bindings + contract hash) and the build emitting both entries
    (MF expose + program main) from one build.

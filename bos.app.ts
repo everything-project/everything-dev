@@ -21,7 +21,10 @@ export default App({
   ui: UI({ path: "ui" }),
   api: API({
     path: "api",
-    variables: { gatewayDomains: "everything.dev,dev.everything.dev" },
+    variables: {
+      gatewayDomains: "everything.dev,dev.everything.dev",
+      hosting: { reconciler: { substrate: "fly" } },
+    },
     secrets: ["API_DATABASE_URL", "BETTER_AUTH_SECRET"],
   }),
   auth: Plugin("auth").path("plugins/auth", {
@@ -142,13 +145,6 @@ export default App({
     }),
     votes: Plugin("votes").path("plugins/votes", {
       secrets: ["VOTES_DATABASE_URL"],
-    }),
-    deployments: Plugin("deployments").path("plugins/deployments", {
-      name: "@everything-dev/deployments-plugin",
-      variables: {
-        substrate: "fly",
-      },
-      ui: { name: "deployments-ui", path: "plugins/deployments/ui" },
     }),
     ai: Plugin("ai").path("plugins/ai", {
       name: "@everything-dev/ai-plugin",

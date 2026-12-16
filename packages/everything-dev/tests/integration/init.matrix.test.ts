@@ -48,7 +48,7 @@ const expectAll = (dir: string, relatives: string[], present: boolean) => {
   for (const relative of relatives) {
     expect(
       existsSync(join(dir, relative)),
-      `${relative} expected ${present ? "present" : "absent"}`,
+      `${relative} expected ${present ? "present" : "absent"} in ${dir}`,
     ).toBe(present);
   }
 };
@@ -106,19 +106,16 @@ describe.each(LEVELS)("init %s — structure matrix", (level: Level) => {
       );
     });
 
-    it("routes match the starter level", () => {
+    // The wiring probe: pure-function contract is pinned in tests/unit/init-canvas.test.ts;
+    // this asserts init wires the canvas generation into the scaffold path.
+    it.runIf(composition === "ui")("routes match the starter level", () => {
       const routes = join(child.dir, "ui", "src", "routes");
-      expectAll(
-        routes,
-        ["__root.tsx", "_public.tsx", join("_public", "index.tsx"), join("_public", "about.tsx")],
-        true,
-      );
-      // Product surfaces are parent-only at every level (plan 003) — the
-      // parent-coupled additions were caught by the born-healthy typecheck
-      // gate (deploys → parent hosting api, things → parent votes/proposals).
+      expectAll(routes, ["__root.tsx", "_public.tsx", join("_public", "index.tsx")], true);
+      // Parent product routes are excluded and never generated (plan 003).
       expectAll(
         routes,
         [
+          join("_public", "about.tsx"),
           join("_public", "$accountId.tsx"),
           join("_public", "$accountId"),
           join("_authenticated", "deploys.tsx"),
@@ -458,6 +455,7 @@ describe.each(INSTALL_CELLS)("init $level@$composition — born healthy (install
     let child!: Scaffolded;
     let typed!: Typed;
     reports = await Effect.runPromise(
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- tsgo's missing-effect-context doesn't see Effect.scoped closing a helper's declared R=Scope (upstream: Effect-TS/tsgo#1212, delete per #1674)
       Effect.scoped(
         runLane([
           {

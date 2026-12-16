@@ -68,7 +68,7 @@ export default Everything.App({
   name: "everything.dev",
   units: {
     docs:       Everything.Plugin({ path: "plugins/docs" }),   // in the app runtime (today)
-    deployments: Everything.Service({ path: "plugins/deployments" }), // its own runtime
+    search:     Everything.Service({ path: "plugins/search" }), // its own runtime (illustrative)
   },
 });
 ```
@@ -76,21 +76,17 @@ export default Everything.App({
 ### The unit shape (this PR, the shim)
 
 ```ts
-export default Plugin("deployments", { variables, secrets, contract }, (config, builder) =>
+export default Plugin("template", { variables, secrets, contract }, (config, builder) =>
   Effect.gen(function* () {
     // standard Effect: build the unit's services against the plugin's scope —
     // they live until shutdown — and close over them in the handlers
-    const orchestrator = Context.get(
-      yield* Layer.build(
-        StageOrchestratorLive({ substrate: config.variables.substrate, region: ... }),
-      ),
-      StageOrchestrator,
-    );
+    const api = new TemplateService(config.variables.baseUrl, config.secrets.apiKey);
+    yield* api.ping;
 
     return {
       rpc: {
-        deploy: builder.deploy.effect(function* ({ input }) {
-          const deployed = yield* Effect.result(orchestrator.deploy(input));
+        getById: builder.getById.effect(function* ({ input }) {
+          const item = yield* Effect.result(api.getById(input.id));
           /* ... */
         }),
       },
@@ -194,10 +190,10 @@ sibling's contract, exposed in the program's R channel and declared with a
 one-line map the runtime owner satisfies from the descriptor:
 
 ```ts
-export const requires = { deployments: Deployments };   // typed from the sibling's contract
+export const requires = { search: Search };   // typed from the sibling's contract
 
 export const Live = Layer.effect(Bank, Effect.gen(function* () {
-  const deployments = yield* Deployments;               // required — compile-checked
+  const search = yield* Search;               // required — compile-checked
   return Bank.of({ /* ... */ });
 }));
 ```
@@ -240,7 +236,11 @@ the constructor** — it is sequenced, not merged here.
   are tags, tests provide test Layers instead of hand-built locator records.
 - The api shell's deployments call site loses its `BAD_REQUEST` guard clause;
   the failure moves to boot (degraded entry) and the error channel becomes
-  typed.
+  typed. (Superseded mid-flight: main dissolved the deployments plugin
+  entirely — [#1673](https://github.com/everything-project/everything-dev/pull/1673) —
+  substrate orchestration now calls the HostingAdapter directly in the api
+  shell; the locator pattern this ADR rejects survives only in un-migrated
+  plugins.)
 - `createPlugin` survives unchanged as the shim; per-plugin migration is
   opt-in and lands one plugin at a time (`_template` is the migrated
   reference, in this PR).
@@ -250,9 +250,9 @@ the constructor** — it is sequenced, not merged here.
   keeps the mechanism, the contract does not depend on it.
 - First migration in this PR: `plugins/_template` on the new constructor + 4
   constructor unit tests; all every-plugin tests green. The `deployments`
-  conversion ran on this branch as the proof but was dropped in the merge —
-  main's stage work (Fly/Neon substrates, the secrets warnings) advanced the
-  plugin on the legacy shape past the proof, and it migrates later.
+  conversion ran on this branch as the proof but was dropped — main advanced
+  the plugin on the legacy shape past the proof and then dissolved it
+  entirely ([#1673](https://github.com/everything-project/everything-dev/pull/1673)).
 
 ## Sequencing
 

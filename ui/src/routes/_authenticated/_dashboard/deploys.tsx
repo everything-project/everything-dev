@@ -2,21 +2,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import {
-  Badge,
-  Button,
-  ConfirmDialog,
-  EmptyState,
-  Input,
-  Label,
-  LocalDate,
-  PageContainer,
-  PageHeader,
-  SectionHeader,
-  Skeleton,
-} from "@/components";
+import { getAccount, getGatewayId, useApiClient } from "@/app";
+import { ConfirmDialog, EmptyState, LocalDate, Skeleton } from "@/components";
+import { PageContainer, PageHeader, SectionHeader } from "@/components/app-components";
 import { CustodySection } from "@/components/deploys/custody";
 import { YourDomainsSection } from "@/components/deploys/your-domains";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   deployQueryKeys,
   deploysQueryOptions,
@@ -27,24 +21,13 @@ import {
   stageQueryKeys,
   stageStatusQueryOptions,
   stagesListQueryOptions,
-} from "@/lib/queries";
-import { getAccount, getGatewayId, pageTitle, useApiClient } from "@/lib/runtime";
+} from "@/lib/deploys-queries";
+import { pageTitle } from "@/lib/page-title";
 import { useNearAccount } from "@/lib/use-near-account";
-import "../../styles.css";
-
-export const Route = createFileRoute("/_authenticated/deploys")({
-  staticData: {
-    nav: {
-      label: "Deploys",
-      icon: "boxes",
-    },
-  },
+export const Route = createFileRoute("/_authenticated/_dashboard/deploys")({
   validateSearch: (search: Record<string, unknown>) => ({
     account: typeof search.account === "string" && search.account ? search.account : undefined,
     gateway: typeof search.gateway === "string" && search.gateway ? search.gateway : undefined,
-  }),
-  loader: async ({ context }) => ({
-    runtimeConfig: context.runtimeConfig,
   }),
   head: ({ match }) => ({
     meta: [{ title: pageTitle("Deploys", match.context.runtimeConfig) }],
@@ -53,7 +36,7 @@ export const Route = createFileRoute("/_authenticated/deploys")({
 });
 
 function DeploysPage() {
-  const { runtimeConfig } = Route.useLoaderData();
+  const { runtimeConfig } = Route.useRouteContext();
   const search = Route.useSearch();
   const navigate = useNavigate();
   const apiClient = useApiClient();
