@@ -1762,6 +1762,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "kind": "const",
     "name": "STRICT_CONFIG_PATHS",
   },
+  {
+    "kind": "const",
+    "name": "TypeDeclarationsSchema",
+  },
 ]
 `;
 

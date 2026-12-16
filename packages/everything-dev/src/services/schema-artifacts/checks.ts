@@ -1,6 +1,7 @@
 import { Option, SchemaRepresentation } from "effect";
 import { stableStringify } from "every-plugin/version-manifest";
-import { documentOf, parseTypeId, type TypeRecord } from "./record";
+import { documentOf, type TypeRecord } from "./record";
+import { parseTypeId } from "./type-id";
 
 type Node = SchemaRepresentation.Representation;
 

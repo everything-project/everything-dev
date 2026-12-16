@@ -38,6 +38,8 @@ const FIELD_COMMENTS: Record<string, string> = {
   auth: "Auth attachment — lands in the app.auth slot (e.g. the Better-Auth + NEAR SIWN plugin).",
   plugins:
     "Attached plugins, keyed by registry key. `path` = local workspace, `extends` = published module.",
+  types:
+    "Declared types, keyed by type ID (plan 113). Inherited down `extends`; `null` omits an inherited one.",
 };
 
 /**

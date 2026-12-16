@@ -6,12 +6,11 @@ import {
 } from "../../src/services/schema-artifacts/checks";
 import {
   documentOf,
-  formatTypeId,
-  parseTypeId,
   TypeRecord,
   typeRecordIntegrity,
   typeRecords,
 } from "../../src/services/schema-artifacts/record";
+import { formatTypeId, parseTypeId } from "../../src/services/schema-artifacts/type-id";
 
 const PROFILE = "everything.dev/profile@1";
 const LINK = "everything.dev/link@1";
