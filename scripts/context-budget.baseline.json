@@ -1,10 +1,10 @@
 {
   "files": {
-    "AGENTS.md": 29890,
+    "AGENTS.md": 30184,
     "docs/agents/change-placement.md": 5040,
     "docs/agents/coding-standards.md": 4162,
     "docs/agents/composition-map.md": 9993,
-    "docs/agents/deploy-flow.md": 21674,
+    "docs/agents/deploy-flow.md": 21665,
     "docs/agents/domain.md": 2344,
     "docs/agents/effect-patterns.md": 9307,
     "docs/agents/effect-schema-contracts.md": 5259,
@@ -17,7 +17,7 @@
     "docs/agents/patterns.md": 10617,
     "docs/agents/release-train.md": 4489,
     "docs/agents/security-ops.md": 2709,
-    "docs/agents/testing.md": 11872,
+    "docs/agents/testing.md": 11964,
     "docs/agents/triage-labels.md": 1045,
     "docs/agents/troubleshooting.md": 4033,
     "GLOSSARY.md": 39523,
@@ -46,7 +46,7 @@
     "packages/everything-dev/skills/talk-to-the-app/SKILL.md": 7226,
     "packages/everything-dev/skills/ui-integration/SKILL.md": 15400,
     "packages/everything-dev/skills/v1-to-v2-upgrade/SKILL.md": 6097,
-    "ui/public/llms.txt": 4105,
+    "ui/public/llms.txt": 4101,
     "ui/public/skill.md": 9754
   }
 }
