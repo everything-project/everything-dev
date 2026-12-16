@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { AuthClient } from "everything-dev/ui/auth";
 import type { ApiClient } from "./api";
+import type { AuthClient } from "./auth";
 
 const DEPLOYS_STALE_TIME = 30 * 1000;
 const STAGE_STALE_TIME = 10 * 1000;

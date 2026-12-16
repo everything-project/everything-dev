@@ -2,15 +2,21 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type CustodyBalanceStatus, useAuthClient } from "everything-dev/ui/auth";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, EmptyState, Input, Label, SectionHeader, Skeleton } from "@/components";
+import { useApiClient } from "@/app";
+import { EmptyState } from "@/components";
+import { SectionHeader } from "@/components/app-components";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   custodyBalanceQueryOptions,
   custodyQueryKeys,
   nodeQueryKeys,
   stageQueryKeys,
   yourDomainsQueryOptions,
-} from "@/lib/queries";
-import { useApiClient } from "@/lib/runtime";
+} from "@/lib/deploys-queries";
 
 const stageNameFor = (hostname: string): string => `stage-${hostname.replaceAll(".", "-")}`;
 

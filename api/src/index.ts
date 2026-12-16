@@ -263,7 +263,13 @@ export default createPlugin.withPlugins<PluginsClient>()({
         config.variables.hosting?.rollback,
         config.secrets.ROLLBACK_PRIVATE_KEY,
       );
-      const substrate = reconciler?.substrate ?? "docker";
+      const substrate =
+        (process.env.BOS_HOSTING_SUBSTRATE === "fly" ||
+        process.env.BOS_HOSTING_SUBSTRATE === "docker"
+          ? process.env.BOS_HOSTING_SUBSTRATE
+          : undefined) ??
+        reconciler?.substrate ??
+        "docker";
       const loaded = yield* Effect.result(
         hostingLayers(substrate, {
           region: reconciler?.fly?.region,

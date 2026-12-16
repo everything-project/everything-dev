@@ -26,7 +26,7 @@ function flattenSlugs(items: SidebarItem[]): string[] {
 }
 
 describe("sidebar navigation", () => {
-  it("orders the sidebar as Home, About, Docs, For agents, Organization, Things, Admin", () => {
+  it("orders the sidebar as Home, About, Docs, Deploys, For agents, Organization, Things, Admin", () => {
     const labels = filterSidebarByRole(buildNavItems({ isAdmin: true }), "admin").map(
       (item) => item.label,
     );
@@ -34,6 +34,7 @@ describe("sidebar navigation", () => {
       "Home",
       "About",
       "Docs",
+      "Deploys",
       "For agents",
       "Organization",
       "Things",
