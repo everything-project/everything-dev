@@ -15,6 +15,7 @@ import {
   Option,
   References,
 } from "effect";
+import { Logging } from "every-plugin/logging";
 import { convergenceVerdict } from "everything-dev/convergence";
 import { suppressPgQueryQueueDeprecation } from "everything-dev/db";
 import { pointerDigest, remoteDigests } from "everything-dev/digest";
@@ -594,6 +595,7 @@ export const runServer = (input: ServerInput): ServerHandle => {
     Layer.provideMerge(CoordinatorLive, SnapshotLive),
     WatchLive,
     ReconcilerLive,
+    Logging.layer({ source: "host" }),
     Layer.succeed(References.MinimumLogLevel, minimumLogLevel()),
   );
 
