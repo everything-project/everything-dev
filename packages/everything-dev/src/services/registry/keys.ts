@@ -100,7 +100,7 @@ export function parseCompositionRef(
   return { accountId: match[1]!, gatewayId, path };
 }
 
-const ACCOUNT_ID = String.raw`[a-z0-9]+(?:[-_][a-z0-9]+)*(?:\.[a-z0-9]+(?:[-_][a-z0-9]+)*)*`;
+export const ACCOUNT_ID = String.raw`[a-z0-9]+(?:[-_][a-z0-9]+)*(?:\.[a-z0-9]+(?:[-_][a-z0-9]+)*)*`;
 const REGISTRY_KEY_TEXT = new RegExp(
   `^(?<namespace>${ACCOUNT_ID})/(?<accountId>${ACCOUNT_ID})/(?<gatewayId>[^/]+)/(?<section>app|plugins)/(?<id>[^/]+)(?<ui>/ui)?$`,
 );
