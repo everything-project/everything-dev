@@ -98,7 +98,7 @@ function effectHandlerFor(
   fn: (opts: unknown, input: unknown) => Generator,
 ) => (opts: unknown, input: unknown) => Promise<unknown> {
   return (fn) => (opts, input) =>
-    // eslint-disable-next-line effecttsgo/any-unknown-in-error-context -- test harness mirrors @orpc middlewareGen interop
+    // eslint-disable-next-line effecttsgo/any-unknown-in-error-context, effecttsgo/missing-effect-context -- test harness mirrors @orpc middlewareGen interop
     Effect.runPromise(Effect.gen(() => fn(opts, input)).pipe(Effect.provide(layer)));
 }
 

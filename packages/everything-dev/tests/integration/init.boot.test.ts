@@ -100,6 +100,7 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
     let child!: Scaffolded;
     let booted!: BootEvidence;
     reports = await Effect.runPromise(
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- tsgo's missing-effect-context doesn't see Effect.scoped closing a helper's declared R=Scope (upstream: Effect-TS/tsgo#1212, delete per #1674)
       Effect.scoped(
         runLane([
           {

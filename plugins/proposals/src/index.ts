@@ -308,7 +308,10 @@ export default createPlugin({
         signal,
         lastEventId,
       }) {
-        const publisher = Context.get(context["effect/context"], ProposalPublisher);
+        const effectContext = context["effect/context"] as Context.Context<
+          ProposalPluginConfig | ProposalService | ProposalPublisher
+        >;
+        const publisher = Context.get(effectContext, ProposalPublisher);
         const iterator = publisher.subscribe("proposal", {
           signal,
           lastEventId,
@@ -319,7 +322,7 @@ export default createPlugin({
           if (
             !(await Effect.runPromise(
               canReadProposal(context, event.pluginId, event.entityId).pipe(
-                Effect.provide(context["effect/context"]),
+                Effect.provide(effectContext),
               ),
             ))
           ) {
