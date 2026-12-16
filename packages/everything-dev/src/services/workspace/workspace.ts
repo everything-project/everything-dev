@@ -742,6 +742,14 @@ interface BuildCacheEntry {
   dist?: DistOutputRecord;
 }
 
+/** Keys the ADR 0018 build shape, never the ambient NODE_ENV label (vitest forces `test`). */
+export function buildShapeEnvKey(
+  env: { NODE_ENV?: string | undefined; DEPLOY?: string | undefined } = process.env,
+): string {
+  const shape = env.NODE_ENV === "production" ? "production" : "development";
+  return `${shape}|${env.DEPLOY ?? ""}`;
+}
+
 /** v2 cache (#481/#482): stats manifest + dist record per member; pre-v2 caches fail the version gate wholesale. */
 const BUILD_CACHE_VERSION = 2;
 
@@ -751,10 +759,8 @@ interface BuildCacheFile {
 }
 
 /**
- * Content-hash oracle (#430): fresh when the recorded input hash (declared
- * inputs + transitive dep hashes + env) matches and the dist bytes (#482)
- * still match; unknown errs toward building. #481: stats manifests skip
- * content reads; the cache lives at <workspaceRoot>/.bos/build-cache.json.
+ * Content-hash oracle (#430): fresh when the recorded input hash and the dist
+ * bytes (#482) still match; unknown errs toward building (#481 stats fast path).
  */
 export function contentHashStalenessOracle(
   rootDir: string,
@@ -765,7 +771,7 @@ export function contentHashStalenessOracle(
   },
 ): StalenessOracle {
   const cachePath = join(rootDir, ".bos", "build-cache.json");
-  const envKey = `${process.env.NODE_ENV ?? ""}|${process.env.DEPLOY ?? ""}`;
+  const envKey = buildShapeEnvKey(process.env);
   const byName = new Map(members.map((member) => [member.name, member]));
   const remote = opts?.remote ?? null;
   const onWarn = opts?.onWarn ?? ((message: string) => console.warn(message));

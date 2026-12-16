@@ -59,6 +59,12 @@ void test("resolved test configuration owns child secrets and ports for every mo
     assert.equal(stack.env.CUSTOM, "preserved");
     assert.equal(stack.command[stack.command.indexOf("--port") + 1], "5200");
     assert.equal(stack.command[stack.command.indexOf("--plugin-port-start") + 1], "5210");
+    // Only the backcompat plane pins to the released composition (#1668).
+    if (mode === "backcompat") {
+      assert.equal(stack.env.BOS_RELEASE_PIN, "latest-release");
+    } else {
+      assert.equal(stack.env.BOS_RELEASE_PIN, undefined);
+    }
   }
 
   // start:* stacks boot through the deployment image, not a runner-side command.
@@ -126,6 +132,20 @@ void test("in-memory pglite and external postgres URLs are accepted test targets
 
 void test("invalid modes fail before starting a stack", () => {
   assert.throws(() => regressionStackOptions({}, "invalid", {}), /unknown mode/);
+});
+
+void test("backcompat mode pins to the registry's released composition", () => {
+  const repoRoot = fixture();
+  const env = {
+    API_DATABASE_URL: "postgres://test:test@localhost:5434/api_test",
+    BETTER_AUTH_SECRET: "test-secret",
+  };
+  const config = computeRegressionEnv({ repoRoot, env });
+  const stack = regressionStackOptions(config, "backcompat", env);
+  assert.equal(stack.env.BOS_RELEASE_PIN, "latest-release");
+  // dev planes have no pin requirement.
+  const dev = regressionStackOptions(config, "dev:ssr", env);
+  assert.equal(dev.env.BOS_RELEASE_PIN, undefined);
 });
 
 void test("loading browser configuration in a worker leaves the running stack alive", async () => {

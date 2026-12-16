@@ -173,6 +173,9 @@ jobs:
       - name: Init boot gates (build + dev boot, per level)
         run: pnpm --filter everything-dev exec vitest run tests/integration/init.boot.test.ts
 
+      - name: Provider replacement (born-healthy swap lane)
+        run: pnpm --filter everything-dev exec vitest run tests/integration/provider-replacement.test.ts
+
   unit-backcompat:
     name: Unit plane (+ backcompat on nightly)
     runs-on: ubuntu-24.04
