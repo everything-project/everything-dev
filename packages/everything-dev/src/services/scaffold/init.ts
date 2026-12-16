@@ -391,15 +391,18 @@ const STARTER_CANVAS_ROUTES = [
   "_public/start.tsx",
 ] as const;
 
-export function buildCanvasIndexRoute(appTitle: string): string {
+export function buildCanvasIndexRoute(): string {
   return `import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { getAppName } from "@/app";
+import { Button } from "@/components";
 import { PublicShell } from "@/components/layout/public-shell";
 
 export const Route = createFileRoute("/_public/")({
   component: CanvasHome,
 });
+
+const HEADLINE = "A blank canvas on the everything.dev runtime";
 
 function CanvasHome() {
   const appTitle = getAppName();
@@ -419,18 +422,17 @@ function CanvasHome() {
       <section className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-16 sm:px-8">
         <h1 className="text-4xl font-semibold text-foreground sm:text-5xl">{appTitle}</h1>
         <p className="text-lg text-muted-foreground">
-          A blank canvas on the everything.dev runtime — the composition lives in your{" "}
+          {HEADLINE} — the composition lives in your{" "}
           <code className="font-mono text-foreground">bos.app.ts</code>. Build what you want here.
         </p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <button
-            type="button"
+          <Button
             onClick={() => void checkApi()}
             className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
             data-testid="canvas.ping"
           >
             Check the API
-          </button>
+          </Button>
           {ping && (
             <span className="text-sm text-muted-foreground" data-testid="canvas.ping-result">
               {ping}
@@ -579,7 +581,7 @@ export function generateStarterCanvas(
   const indexPath = join(destination, "ui", "src", "routes", "_public", "index.tsx");
   if (excluded.has("ui/src/routes/_public/index.tsx") && !existsSync(indexPath)) {
     mkdirSync(dirname(indexPath), { recursive: true });
-    writeFileSync(indexPath, buildCanvasIndexRoute(appTitle));
+    writeFileSync(indexPath, buildCanvasIndexRoute());
     generated.push("ui/src/routes/_public/index.tsx");
   }
 

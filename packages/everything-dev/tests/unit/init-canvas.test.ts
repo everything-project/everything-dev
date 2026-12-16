@@ -134,7 +134,7 @@ describe("generateStarterCanvas", () => {
   });
 
   it("the canvas route references no parent branding and the doc lists the checks", () => {
-    expect(buildCanvasIndexRoute("x")).not.toMatch(/everything\.dev(?=\.dev| project)/);
+    expect(buildCanvasIndexRoute()).not.toMatch(/everything\.dev(?=\.dev| project)/);
     expect(buildKeepOrCutDoc("x")).toContain("born-healthy");
     expect(buildNeutralPublicHeader()).toContain('data-testid="public-header"');
     expect(buildNeutralPublicShell()).toContain('data-testid="public-shell"');

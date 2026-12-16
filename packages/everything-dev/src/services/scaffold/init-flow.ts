@@ -499,6 +499,7 @@ export class InitFlowService extends Context.Service<
                     overrides,
                     workspaceOpts: { sourceDir },
                     repository,
+                    mode: "init",
                     title: parentConfig?.title,
                     description: parentConfig?.description,
                     testnet: parentConfig?.testnet,
