@@ -30,9 +30,9 @@ export interface PhaseSpinner {
   stop(message?: string): void;
 }
 
-/** Clack spinner on a TTY; one plain line per phase transition otherwise — captured (agent, CI) output gets phase changes, never animation frames. */
-export function phaseSpinner(startLabel: string): PhaseSpinner {
-  if (process.stdout.isTTY) {
+/** Clack spinner on a TTY; one plain line per phase transition otherwise — captured (agent, CI) output gets phase changes, never animation frames. The static branch also serves `--log-level info`: nothing hides behind a collapsing line when the operator asked to see everything. */
+export function phaseSpinner(startLabel: string, options?: { static?: boolean }): PhaseSpinner {
+  if (process.stdout.isTTY && !options?.static) {
     const spinner = p.spinner();
     spinner.start(startLabel);
     return spinner;

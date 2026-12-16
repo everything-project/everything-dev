@@ -8,6 +8,7 @@ import {
   createDevLogger,
   type LogEvent,
   parseLogFileText,
+  readDevLatestEvents,
 } from "../../src/services/dev/logs";
 
 let tempDir: string;
@@ -122,8 +123,8 @@ describe("NDJSON log wire", () => {
       kind: "unit",
     });
 
-    const text = await logger.readLatest();
-    expect(text).toContain("[plugin:votes] [OUT] warn: stale manifest");
+    const events = await readDevLatestEvents(tempDir);
+    expect(formatEvent(events[0]!, "file")).toContain("[plugin:votes] [OUT] warn: stale manifest");
   });
 
   it("normalizes lenient entries at the persistence edge", async () => {

@@ -30,6 +30,8 @@ export interface DevRendererHandle {
   addLog: (source: string, line: string, isError?: boolean) => void;
   /** Per-service spawn→ready durations, pushed as units reach ready (plan 059). */
   setServiceTimings?: (timings: Array<{ name: string; durationMs: number }>) => void;
+  /** The post-session export dump, rendered by the CLI plane — the session hands over lines, never prints. */
+  exportSummary: (lines: readonly string[]) => void;
   unmount: () => void;
 }
 
@@ -39,9 +41,8 @@ export interface DevRendererOutput {
 
 /**
  * The dev session's view seam (DIP): the session owns the process lifecycle
- * and pushes status/log events; the CLI supplies the terminal renderer
- * implementation. The interface is the render contract — a non-interactive
- * consumer can supply a no-op handle.
+ * and pushes status/log events; the CLI supplies the terminal renderer.
+ * A non-interactive consumer can supply a no-op handle.
  */
 export class DevRenderer extends Context.Service<
   DevRenderer,

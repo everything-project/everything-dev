@@ -161,6 +161,7 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
   Effect.gen(function* () {
     const shell = yield* captureShellEnv;
     const projectEnv = yield* ProjectEnv;
+    const notices: string[] = [];
 
     if (!deps.session) {
       return yield* new DevConfigMissing({});
@@ -227,7 +228,7 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
         // children spawn after this step); a source run never imported dist.
         const runningFromDist = import.meta.url.includes("/dist/");
         if (runningFromDist) {
-          console.log(
+          notices.push(
             "[dev] everything-dev was rebuilt — this session still runs the previous " +
               "orchestrator build. Restart `bos dev` once to pick it up.",
           );
@@ -489,5 +490,6 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
       } satisfies DevSessionData,
       description: buildDescription(services) || plan.description,
       processes: packages,
+      notices,
     };
   });

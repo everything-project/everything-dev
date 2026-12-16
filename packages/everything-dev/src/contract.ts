@@ -58,6 +58,12 @@ export const DevResultSchema = Schema.Struct({
   processes: Schema.Array(Schema.String),
   timings: Schema.optional(Schema.Array(PhaseTimingSchema)),
   session: devSession,
+  notices: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
+      "Loud follow-ups the CLI prints after the spinner stops",
+    ),
+  ),
 });
 
 export const StartOptionsSchema = Schema.Struct({

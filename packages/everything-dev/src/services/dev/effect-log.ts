@@ -1,10 +1,12 @@
 import type { Layer } from "effect";
 import { Logging, type LoggingEvent } from "every-plugin/logging";
+import { getProcessEnv } from "../../env/process-env";
 import {
   classifyEvent,
   type EffectLogLevel,
   type LogEvent,
   type LogLevel,
+  type LogLevelEnv,
   type RawLogLine,
   resolveLogLevel,
   toEffectLogLevel,
@@ -22,6 +24,12 @@ export const setPipelineLogLevel = (level: LogLevel): void => {
 };
 
 export const pipelineLogLevel = (): LogLevel => flagLevel ?? resolveLogLevel();
+
+export const resolveDevLogLevel = (flag?: LogLevel): LogLevel =>
+  resolveLogLevel(
+    { BOS_LOG_LEVEL: getProcessEnv("BOS_LOG_LEVEL"), DEBUG: getProcessEnv("DEBUG") } as LogLevelEnv,
+    flag,
+  );
 
 export const attachEffectLogSink = (
   ingest: (raw: RawLogLine) => void,

@@ -1,9 +1,9 @@
-import process from "node:process";
+import { getProcessEnv } from "../../env/process-env";
 import type { LogEvent } from "./logs";
 
 export type LogSurface = "terminal" | "file" | "ci";
 
-const inCi = (): boolean => process.env.GITHUB_ACTIONS === "true";
+const inCi = (): boolean => getProcessEnv("GITHUB_ACTIONS") === "true";
 
 export const isCiEnvironment = inCi;
 

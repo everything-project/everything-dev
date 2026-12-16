@@ -148,6 +148,7 @@ describe("dev backend adopt — child replacement on a plugin rebuild", () => {
               create: () => ({
                 updateProcess: () => {},
                 addLog: (source, line) => logs.push(`${source}:${line}`),
+                exportSummary: () => {},
                 unmount: () => {},
               }),
             }),
