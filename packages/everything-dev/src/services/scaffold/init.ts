@@ -1816,7 +1816,7 @@ API keys, troubleshooting refusals).
 ### TanStack Intent
 
 - Registry entry: \`https://tanstack.com/intent/registry/everything-dev\`
-- Load with TanStack Intent: \`npx @tanstack/intent@latest load everything-dev\`
+- Load with TanStack Intent: \`pnpm dlx @tanstack/intent@latest load everything-dev#<skill>\` — \`pnpm exec intent list\` shows the installed skills and their ids
 
 ### Read AGENTS.md first
 
@@ -1828,7 +1828,7 @@ The repo ships agent workflow skills in \`.agents/skills/\` — start with \`eve
 
 ### Architecture note
 
-Remotes in \`bos.app.ts\` are **not hosted APIs** — they are code bundles loaded via Module Federation at runtime. Everything runs in the same host process.
+Remotes in \`bos.app.ts\` are code bundles loaded via Module Federation — the host serves the UI and the API process composes the API plugins in-process. In \`bos dev\` each unit runs in its own child process; remotes never share a process with your database secrets.
 
 ### Run locally
 
