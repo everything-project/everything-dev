@@ -26,11 +26,6 @@ export function starterLockAssetUrl(
   return `https://github.com/${parsed.owner}/${parsed.repo}/releases/download/v${release}/${key}.pnpm-lock.yaml`;
 }
 
-/** The lock's `catalogs.default` rows must equal the stamped catalog — the
- * frozen install only proves deterministic when the lock resolved against the
- * same rows the child's package specs name. pnpm 12 writes the lock as
- * multiple YAML documents with `{ specifier, version }` catalog rows; older
- * formats carry plain strings — both are read. */
 export function lockCatalogRows(lockYaml: string): Record<string, string> | null {
   let docs: unknown[];
   try {
@@ -60,12 +55,6 @@ export function lockCatalogRows(lockYaml: string): Record<string, string> | null
   return sawCatalogs ? rows : null;
 }
 
-/** The invariant the frozen install needs: every catalog row the lock names
- * must exist in the stamp, matching wherever the stamp pins an exact version.
- * pnpm prunes unused rows from the lock's catalogs section (absent rows are
- * unused, never drift), and non-semver stamp rows (git specs, ranges left
- * verbatim) resolve to tarball URLs or latest-in-range — informational, never
- * a drift verdict. */
 const EXACT_SEMVER_SPEC = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 const normalizeVersion = (version: string): string => version.replace(/^v/, "");
@@ -105,9 +94,7 @@ async function fetchStarterLock(
     try {
       mkdirSync(dirname(cachePath), { recursive: true });
       writeFileSync(cachePath, body, "utf-8");
-    } catch {
-      // an unwritable cache is a performance loss, never a spawn failure
-    }
+    } catch {}
     return body;
   } catch {
     return null;
@@ -115,20 +102,11 @@ async function fetchStarterLock(
 }
 
 export interface StarterInstallOutcome {
-  /** true when the install ran against a verified prebuilt lock */
   frozen: boolean;
   compositionKey: string | undefined;
   notice?: string;
 }
 
-/**
- * The spawn's install leg (#1458): write the release's prebuilt lockfile for
- * the child's composition and install `--frozen-lockfile` — same release =
- * same lock = same tree, zero registry resolution. Any gap (no lock asset
- * published, lock/catalog drift, a failed frozen install) falls back to
- * today's live-resolution path with a notice — the fallback is the norm
- * until a release publishes its locks.
- */
 export async function installScaffoldedChild(
   destination: string,
   opts: {
@@ -182,7 +160,6 @@ export async function installScaffoldedChild(
   }
 }
 
-/** Test seam: an isolated scratch dir. */
 export function makeStarterLockScratchDir(): string {
   return mkdtempSync(join(tmpdir(), "starter-lock-"));
 }

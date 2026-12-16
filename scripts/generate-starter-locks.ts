@@ -1,19 +1,5 @@
 #!/usr/bin/env node
 
-/**
- * The release leg's starter-lock generator (#1458): scaffolds each starter
- * composition in the plan-067 matrix against the release's exact catalog,
- * installs it live, and writes the resolved pnpm-lock.yaml per composition —
- * the artifacts the release uploads so `bos init` can install
- * `--frozen-lockfile` with zero registry resolution.
- *
- * Runs AFTER the npm publish of the framework packages (the child installs
- * resolve the just-published versions from the registry) and BEFORE the
- * canonical `v<version>` release upload. The catalog drift gate — a lock
- * whose catalog rows disagree with `resolveExactCatalog` — fails the leg
- * loud, mirroring the composition-map guard.
- */
-
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -38,9 +38,6 @@ export const STARTER_LOCK_MATRIX: readonly {
   })),
 );
 
-/** The composition a spawned child's override set resolves to, or undefined
- * when the overrides name no prebuilt lock (the caller falls back to live
- * resolution with a notice). */
 export function compositionFromOverrides(
   overrides: readonly OverrideSection[],
 ): StarterComposition | undefined {
