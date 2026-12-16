@@ -1757,6 +1757,35 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./ui/agent-handoff 1`] = `
+[
+  {
+    "kind": "interface",
+    "name": "AgentPromptInput",
+  },
+  {
+    "kind": "function",
+    "name": "buildAgentPrompt",
+  },
+  {
+    "kind": "const",
+    "name": "DEV_FALLBACK_HOST_ORIGIN",
+  },
+  {
+    "kind": "interface",
+    "name": "McpOriginSource",
+  },
+  {
+    "kind": "function",
+    "name": "resolveMcpOrigin",
+  },
+  {
+    "kind": "const",
+    "name": "SAFETY_LINE",
+  },
+]
+`;
+
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./ui/api 1`] = `
 [
   {

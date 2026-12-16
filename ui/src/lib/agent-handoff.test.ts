@@ -1,5 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { agentConnectorPrompt, customizeTaskPrompt, runtimeOrigin } from "./agent-handoff";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  agentConnectorPrompt,
+  customizeTaskPrompt,
+  DEV_FALLBACK_HOST_ORIGIN,
+  resolveMcpOrigin,
+  runtimeOrigin,
+  SAFETY_LINE,
+} from "./agent-handoff";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("runtimeOrigin", () => {
   it("prefers the runtime hostUrl and strips trailing slashes", () => {
@@ -12,6 +23,29 @@ describe("runtimeOrigin", () => {
   });
 });
 
+describe("resolveMcpOrigin — the MCP endpoint's origin precedence (#1596)", () => {
+  it("the served hostUrl wins, trailing slashes trimmed", () => {
+    expect(resolveMcpOrigin({ hostUrl: "https://runtime.dev/", env: "development" })).toBe(
+      "https://runtime.dev",
+    );
+  });
+
+  it("dev without a hostUrl falls back to the host process's base port — not the API child", () => {
+    expect(resolveMcpOrigin({ hostUrl: null, env: "development" })).toBe(DEV_FALLBACK_HOST_ORIGIN);
+    expect(DEV_FALLBACK_HOST_ORIGIN).toBe("http://localhost:3000");
+  });
+
+  it("non-dev without a hostUrl reads the page origin", () => {
+    vi.stubGlobal("window", { location: { origin: "https://served.example" } });
+    expect(resolveMcpOrigin({ hostUrl: null, env: "production" })).toBe("https://served.example");
+    expect(resolveMcpOrigin(undefined)).toBe("https://served.example");
+  });
+
+  it("empty on the server with no config", () => {
+    expect(resolveMcpOrigin({ hostUrl: null, env: "production" })).toBe("");
+  });
+});
+
 describe("agentConnectorPrompt", () => {
   it("names the agent entry points and the safety line", () => {
     const prompt = agentConnectorPrompt("https://everything.dev");
@@ -19,9 +53,19 @@ describe("agentConnectorPrompt", () => {
       [
         "Read https://everything.dev/llms.txt and connect to https://everything.dev/api/mcp.",
         "Help me inspect, customize, and build on this runtime.",
-        "Use bos login when needed; ask before publishing or spending.",
+        SAFETY_LINE,
       ].join("\n"),
     );
+  });
+
+  it("the MCP endpoint resolves from the runtime config, not the page origin", () => {
+    const prompt = agentConnectorPrompt("http://localhost:3003", {
+      hostUrl: "http://localhost:3000",
+      env: "development",
+    });
+    expect(prompt).toContain("connect to http://localhost:3000/api/mcp.");
+    expect(prompt).not.toContain("localhost:3003/api/mcp");
+    expect(prompt).toContain(SAFETY_LINE);
   });
 });
 

@@ -238,7 +238,7 @@ Port <workspace> to the ADR 0033 database seam:
 
 ## bos upgrade
 
-Children are **pinned snapshots** (ADR 0034): init derives the child's release pin (`release:`) from the parent's resolved release manifest, the authored config records it, and only `bos upgrade` moves it. There is no `bos sync` — everyday work never touches framework-owned files.
+Children are **pinned snapshots** (ADR 0034): init derives the child's release pin (`release:`) from the parent's resolved release manifest, the authored config records it, and only `bos upgrade` moves it. The old template-sync command is retired (#541) — everyday work never touches framework-owned files.
 
 ```bash
 bos upgrade              # Re-pin to the parent's latest release + reconcile the template
@@ -328,7 +328,7 @@ bos upgrade --dry-run    # Preview without making changes
 2. Update root `package.json` workspaces.catalog
 3. Update all workspace `package.json` to use `catalog:` references
 4. `pnpm install` + `bos types gen`
-5. Run `bos sync` to pull template updates matching new version
+5. Reconcile framework-owned files from the parent template (the template wins; your prior copies back up under `.bos/sync-backup/`)
 6. Rewrite legacy UI imports (e.g., `from "@/auth"` → `from "@/app"`)
 7. Remove obsolete files
 

@@ -1,6 +1,6 @@
 ---
 name: v1-to-v2-upgrade
-description: bos upgrade --from v1 — audit an everything-dev v1 child app for upgrade readiness (mount conformance gate, config surface, legacy imports) and apply the deterministic v2 transforms (authored descriptor, bun→pnpm catalog migration, consumerized refs, import rewrites, obsolete-file deletion, plugin dep declarations). State-aware post-upgrade behavior plus re-runnable maintenance steps (port-route-guards, db-topology, i18n-seam, compose-seam). Use when upgrading a v1 child to the v2 train, auditing upgrade readiness, or re-running post-upgrade regression guards after bos sync.
+description: bos upgrade --from v1 — audit an everything-dev v1 child app for upgrade readiness (mount conformance gate, config surface, legacy imports) and apply the deterministic v2 transforms (authored descriptor, bun→pnpm catalog migration, consumerized refs, import rewrites, obsolete-file deletion, plugin dep declarations). State-aware post-upgrade behavior plus re-runnable maintenance steps (port-route-guards, db-topology, i18n-seam, compose-seam). Use when upgrading a v1 child to the v2 train, auditing upgrade readiness, or re-running post-upgrade regression guards after bos upgrade.
 metadata:
   sources: "packages/everything-dev/src/services/scaffold/upgrade-audit/index.ts,packages/everything-dev/src/services/scaffold/upgrade-audit/audit.ts,packages/everything-dev/src/services/scaffold/upgrade-audit/apply.ts,packages/everything-dev/src/services/scaffold/upgrade-audit/checks,packages/everything-dev/src/services/scaffold/upgrade-audit/steps,packages/everything-dev/src/handlers/upgrade.ts,packages/everything-dev/src/cli/commands/scaffold.ts"
 ---
@@ -19,7 +19,7 @@ the tree is already on the v2 train and the run exits cleanly with
 "Already upgraded · v2 — nothing to do" (the audit is a v1-state precondition —
 after the v2 upgrade the `bos.config.json` it reads is intentionally replaced
 by the authored descriptor). On a v2 tree, drive changes from
-`bos sync` / `bos upgrade` instead.
+`bos upgrade` instead.
 
 ## Audit (write nothing)
 
@@ -48,7 +48,7 @@ Apply steps (each logged with wrote/deleted/note lines):
    framework release that doesn't publish it needs the shim)
 4. **apply-manifest** — consumerized refs, legacy import rewrites, obsolete-file deletion, plugin dep declarations
 
-After apply: `pnpm install && bos types gen && bos sync`.
+After apply: `pnpm install && bos types gen && bos upgrade`.
 
 ## Post-upgrade maintenance (re-runnable regression guards)
 
@@ -74,8 +74,8 @@ bos upgrade --from v1 --maintain compose-seam
   public-schema topology for the api workspace (`slug === "api" → undefined
   schemaName`). Under the upstream template the api's migrations land in
   `plugin_api`, drift goes `drift-manual`, and the api plugin refuses to boot
-  (every `/api/*` route 503s). `bos sync` restores the template until the
-  upstream fix lands — re-run this after syncs.
+  (every `/api/*` route 503s). `bos upgrade` restores the template until the
+  upstream fix lands — re-run this after upgrades.
 - **i18n-seam** — wires the shared i18n runtime into the core UI
   (`ui/src/i18n/catalogs.ts` + `ui/src/i18n/runtime.tsx`, mounted in the root
   route). Only the app's own UI can provide `@lingui/*` to the federation
