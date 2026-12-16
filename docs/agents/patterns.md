@@ -142,3 +142,60 @@ When the `outlayer` CLI is on PATH, `bos login --custody` also links the wallet 
 `bos logout` deliberately leaves outlayer credentials alone. The same `wk_` credential
 pays for agent compute (payment keys, connectors); no binding to the user's named
 account is ever created.
+
+## Runtime config usage
+
+Authored configuration lives in `bos.app.ts` (committed) — the canonical form,
+preferred over a legacy `bos.config.json` when both exist. The resolved config
+materializes at `.bos/bos.resolved-config.json` (gitignored, never committed). The UI
+reads `window.__RUNTIME_CONFIG__` to get account, gateway, API base URL, etc. The host
+uses the same config to wire Module Federation remotes, auth, plugins, and SSR.
+
+**What a `local:` target means across `extends` boundaries (#584):** a
+`development: "local:<path>"` ref is workspace-relative — it resolves only in the repo
+that declares the workspace. The authoring surface keeps it (that repo's own `bos dev`
+needs it); the published payload strips it, so `extends` never hands a child a `local:`
+ref.
+
+Use these helpers from `@/app`:
+
+- `getAppName()` — active runtime title (falls back to account)
+- `getAccount()` — NEAR account from config
+- `getRepository()` — repository URL from config
+- `getActiveComposition()` — active runtime info (accountId, gatewayId, title)
+- `getRuntimeConfig()` — full client config
+
+Tenant model and the fixed-core host rules (the detail lives in
+[the book](../book/12-tenancy-and-direction.md)):
+
+- `extends` is the lineage edge between compositions; `account` is the tenant namespace
+  root for the active composition; `domain` is the public ingress. A composition can extend
+  another and still become a new tenant root on its own domain.
+- The shared host boots once from one base composition snapshot; a child composition
+  must extend the active BOS composition.
+- A pinned child composes the **release composition** (ADR 0034): inherited remotes
+  stamp at resolution with the authored release's pins — parent deploys move nothing
+  the child's release does not name; `bos upgrade` is the release mover.
+- Supported request-scoped overrides are `ui` and existing `plugins.<id>.ui`. Tenant
+  SSR is gated per tenant by the `allowSsr` column; the host's BindingResolver reads
+  permissions from the API's `GET /api/tenants/bindings` endpoint (cached for 30s).
+- The code is in `host/src/services/tenant-runtime.ts`, `host/src/program.ts`, and
+  `host/src/services/federation/`.
+
+## Scoped resources in plugins
+
+`initialize` returns an Effect `Layer` — the runtime builds it against the plugin's
+lifecycle scope, so scoped resources (database pools, repository layers, caches,
+publishers) release when the plugin shuts down. Compose dependent layers with
+`Layer.mergeAll(...).pipe(Layer.provide(dep))` and return the result. When a service
+instance is needed outside the Effect context (as the auth plugin does for its Better
+Auth instance), build it against the same scope with `buildScoped(tag, layer)` /
+`buildScopedContext(layer)` from `"every-plugin"` — and still return a Layer. Do not
+use `Effect.provide(Tag, Layer.effect(...))` for persistent dependencies — it creates a
+transient scope that releases the resource immediately. Handlers access services via
+the injected oRPC context: `yield* Tag` in `.effect()` generator handlers, or
+`Context.get(context["effect/context"], Tag)` in plain async and streaming handlers.
+Services use `Context.Service<Self, Shape>()("id")` class tags (Effect 4 removed
+`Context.Tag`). `shutdown` is gone — teardown lives in Layer finalizers. To expose
+services to the host (outside oRPC), set `servicesTag` on the plugin definition.
+More shapes: [Effect patterns](effect-patterns.md).
