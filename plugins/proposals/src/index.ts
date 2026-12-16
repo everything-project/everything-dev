@@ -308,7 +308,10 @@ export default createPlugin({
         signal,
         lastEventId,
       }) {
-        const publisher = Context.get(context["effect/context"], ProposalPublisher);
+        const effectContext = context["effect/context"] as Context.Context<
+          ProposalPluginConfig | ProposalService | ProposalPublisher
+        >;
+        const publisher = Context.get(effectContext, ProposalPublisher);
         const iterator = publisher.subscribe("proposal", {
           signal,
           lastEventId,
@@ -318,9 +321,8 @@ export default createPlugin({
           if (input.entityId && event.entityId !== input.entityId) continue;
           if (
             !(await Effect.runPromise(
-              // oxlint-disable-next-line effecttsgo/missing-effect-context -- canReadProposal's context resolves as any under the plugin's loose handler typing
               canReadProposal(context, event.pluginId, event.entityId).pipe(
-                Effect.provide(context["effect/context"]),
+                Effect.provide(effectContext),
               ),
             ))
           ) {

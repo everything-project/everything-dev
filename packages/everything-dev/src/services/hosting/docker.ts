@@ -24,7 +24,14 @@
 
 import * as Docker from "@alchemy.run/docker";
 import * as Alchemy from "alchemy";
-import { AlchemyContext, AlchemyContextLive, AuthProviders, Stack, Stage } from "alchemy";
+import {
+  AlchemyContext,
+  AlchemyContextLive,
+  AuthProviders,
+  RandomProvider,
+  Stack,
+  Stage,
+} from "alchemy";
 import { AdoptPolicy } from "alchemy/AdoptPolicy";
 import { ArtifactStore, createArtifactStore } from "alchemy/Artifacts";
 import * as Deploy from "alchemy/Deploy";
@@ -232,14 +239,24 @@ export const dockerHostingAdapterLayer = (options: DockerHostingOptions = {}) =>
             stackName(descriptor.stage),
             {
               // eslint-disable-next-line effecttsgo/any-unknown-in-error-context -- alchemy's Docker.providers types its layer R as any
-              providers: Docker.providers(),
+              providers: Layer.mergeAll(Docker.providers(), RandomProvider()),
               state: State.localState(),
             },
             Effect.gen(function* () {
+              const stageSecret = descriptor.identityEnv.BETTER_AUTH_SECRET
+                ? undefined
+                : yield* Effect.map(Alchemy.Random("auth-secret"), (rand) => rand.text);
               const container = yield* Docker.Container("runtime", {
                 image: descriptor.image,
                 name,
-                environment: { ...descriptor.identityEnv },
+                environment: {
+                  ...descriptor.identityEnv,
+                  ...(descriptor.identityEnv.AUTH_DATABASE_URL ||
+                  descriptor.identityEnv.AUTH_ALLOW_PGLITE_DEFAULT
+                    ? {}
+                    : { AUTH_ALLOW_PGLITE_DEFAULT: "1" }),
+                  ...(stageSecret ? { BETTER_AUTH_SECRET: stageSecret } : {}),
+                },
                 labels: { "bos.hosting/stage": descriptor.stage },
                 ports: [{ external: 0, internal: containerPort }],
                 start: true,

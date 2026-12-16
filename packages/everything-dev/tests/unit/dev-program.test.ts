@@ -2,6 +2,7 @@ import { Effect, Layer } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DevOptions, PhaseTiming } from "../../src/contract";
 import { ProjectEnv } from "../../src/env/project-env";
+import { PortAllocatorLive } from "../../src/infra/ports";
 import {
   type BootstrapDeps,
   DevConfigMissing,
@@ -74,9 +75,8 @@ const makeSession = (root: string, account = "fixture.near"): ResolutionSession 
 const runBootstrap = (deps: BootstrapDeps) => {
   const timings: PhaseTiming[] = [];
   const outcome = Effect.runPromise(
-    // oxlint-disable-next-line effecttsgo/missing-effect-context -- devBootstrap's PortAllocator requirement is satisfied inside the bootstrap path, not by this stub
     devBootstrap(deps, { remotePlugins: [] } as DevOptions, timings).pipe(
-      Effect.provide(projectEnvStub),
+      Effect.provide(Layer.mergeAll(projectEnvStub, PortAllocatorLive)),
     ),
   ).then(
     () => "resolved" as const,

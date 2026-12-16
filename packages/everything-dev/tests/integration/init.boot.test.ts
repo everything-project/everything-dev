@@ -100,7 +100,7 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
     let child!: Scaffolded;
     let booted!: BootEvidence;
     reports = await Effect.runPromise(
-      // oxlint-disable-next-line effecttsgo/missing-effect-context -- runLane's gate effects are untyped (any context) at the test seam
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- tsgo's missing-effect-context doesn't see Effect.scoped closing a helper's declared R=Scope (upstream rule bug; direct Effect.scoped passes)
       Effect.scoped(
         runLane([
           {
