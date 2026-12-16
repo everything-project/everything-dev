@@ -85,6 +85,11 @@ describe("generateStarterCanvas", () => {
     expect(index).toContain("/skill.md");
     expect(index).not.toContain("The open runtime for composable apps");
     expect(index).not.toContain("Compose apps over");
+    expect(index).toContain("Check the API");
+    expect(index).toContain('data-testid="canvas.ping"');
+    expect(index).toContain("</section>");
+    expect(index).toContain("</PublicShell>");
+    expect(index.trimEnd().endsWith("}")).toBe(true);
 
     const header = readFileSync(join(dir, "ui/src/components/layout/public-header.tsx"), "utf-8");
     expect(header).not.toContain("/about");
