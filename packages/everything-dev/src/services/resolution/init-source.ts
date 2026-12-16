@@ -1,6 +1,15 @@
-import { createWriteStream, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { execa } from "execa";
 import { extract as tarExtract } from "tar";
@@ -211,9 +220,64 @@ export function sourcePackageVersion(sourceDir: string): string | undefined {
   }
 }
 
+export function templateCacheDir(): string {
+  return join(homedir(), ".cache", "everything-dev", "templates");
+}
+
+const templateCacheFile = (ref: string, cacheDir?: string): string =>
+  join(cacheDir ?? templateCacheDir(), `${ref.replace(/[^a-zA-Z0-9._-]/g, "-")}.tar.gz`);
+
+const readCachedTemplateSha = (tarballPath: string): string | undefined => {
+  try {
+    const sha = readFileSync(`${tarballPath}.sha`, "utf-8").trim();
+    return /^[0-9a-f]{40}$/.test(sha) ? sha : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+async function extractTemplateCache(
+  ref: string,
+  cacheDir?: string,
+): Promise<{
+  dir: string;
+  resolvedSha: string | undefined;
+  cleanup: () => Promise<void>;
+} | null> {
+  const tarballPath = templateCacheFile(ref, cacheDir);
+  if (!existsSync(tarballPath)) {
+    return null;
+  }
+  try {
+    const dir = await extractTarball(tarballPath);
+    return {
+      dir,
+      resolvedSha: readCachedTemplateSha(tarballPath),
+      cleanup: async () => {
+        rmSync(dir, { recursive: true, force: true });
+      },
+    };
+  } catch {
+    rmSync(tarballPath, { force: true });
+    rmSync(`${tarballPath}.sha`, { force: true });
+    return null;
+  }
+}
+
+async function extractTarball(tarballPath: string): Promise<string> {
+  const extractDir = mkTmpDir("bos-init-extract-");
+  try {
+    await tarExtract({ cwd: extractDir, file: tarballPath, strip: 1 });
+  } catch {
+    await execCommand("tar", ["-xzf", tarballPath, "--strip-components=1", "-C", extractDir]);
+  }
+  return extractDir;
+}
+
 export async function downloadTarball(
   repoUrl: string,
   ref?: string | string[],
+  cacheOpts?: { cacheDir?: string },
 ): Promise<{
   dir: string;
   cleanup: () => Promise<void>;
@@ -226,10 +290,20 @@ export async function downloadTarball(
   }
 
   const { owner, repo } = parsed;
+  const candidates = ref ? (Array.isArray(ref) ? [...ref] : [ref]) : ["main", "master"];
+
+  if (ref !== undefined) {
+    for (const candidateRef of candidates) {
+      const hit = await extractTemplateCache(candidateRef, cacheOpts?.cacheDir);
+      if (hit) {
+        return { ...hit, resolvedRef: candidateRef };
+      }
+    }
+  }
+
   let response: Response | null = null;
   let resolvedRef: string | undefined;
 
-  const candidates = ref ? (Array.isArray(ref) ? [...ref] : [ref]) : ["main", "master"];
   for (const candidateRef of candidates) {
     const candidate = await fetchResponse(
       `https://api.github.com/repos/${owner}/${repo}/tarball/${encodeURIComponent(candidateRef)}`,
@@ -265,21 +339,43 @@ export async function downloadTarball(
 
   const resolvedSha = response.url.match(/\/([0-9a-f]{40})(?:\.tar\.gz)?\b/)?.[1];
 
-  const tmpDir = mkTmpDir("bos-init-tarball-");
-  const tarballPath = join(tmpDir, "source.tar.gz");
+  const downloadDir = mkTmpDir("bos-init-tarball-");
+  const tarballPath = join(downloadDir, "source.tar.gz");
 
   const fileStream = createWriteStream(tarballPath);
   const reader = response.body as unknown as NodeJS.ReadableStream;
   await pipeline(reader, fileStream);
 
-  const extractDir = mkTmpDir("bos-init-extract-");
-  try {
-    await tarExtract({ cwd: extractDir, file: tarballPath, strip: 1 });
-  } catch {
-    await execCommand("tar", ["-xzf", tarballPath, "--strip-components=1", "-C", extractDir]);
+  const cachePath =
+    ref !== undefined && resolvedRef !== undefined
+      ? templateCacheFile(resolvedRef, cacheOpts?.cacheDir)
+      : undefined;
+  let extractedFrom = tarballPath;
+  if (cachePath) {
+    const staging = `${cachePath}.${process.pid}.tmp`;
+    try {
+      mkdirSync(dirname(cachePath), { recursive: true });
+      rmSync(staging, { force: true });
+      renameSync(tarballPath, staging);
+      renameSync(staging, cachePath);
+      if (resolvedSha) {
+        writeFileSync(`${cachePath}.sha`, `${resolvedSha}\n`, "utf-8");
+      }
+      extractedFrom = cachePath;
+    } catch {
+      rmSync(staging, { force: true });
+    }
   }
 
-  rmSync(tmpDir, { recursive: true, force: true });
+  let extractDir: string;
+  try {
+    extractDir = await extractTarball(extractedFrom);
+  } catch (error) {
+    rmSync(downloadDir, { recursive: true, force: true });
+    throw error;
+  }
+
+  rmSync(downloadDir, { recursive: true, force: true });
 
   return {
     dir: extractDir,
