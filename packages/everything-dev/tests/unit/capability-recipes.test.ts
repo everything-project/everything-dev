@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatCapabilityLine, runCapabilityAdd } from "../../src/services/capability-recipes";
-import { DeployTrainService } from "../../src/services/deploy/train";
+import { PublishService } from "../../src/services/deploy/publish/pipeline";
 import { formatCompositionDelta } from "../../src/services/plugin-composition";
 import { PluginAdminService } from "../../src/services/plugins-admin";
 import * as initSource from "../../src/services/resolution/init-source";
@@ -287,11 +287,11 @@ const sessionOf = async (dir: string, parent: unknown): Promise<ResolutionSessio
   return session;
 };
 
-const fakeTrain = DeployTrainService.of({
+const fakePublish = PublishService.of({
   publish: () => Effect.succeed({ status: "published" as const, registryUrl: "" }),
 });
 const adminLive = PluginAdminService.Live.pipe(
-  Layer.provide(Layer.succeed(DeployTrainService, fakeTrain)),
+  Layer.provide(Layer.succeed(PublishService, fakePublish)),
 );
 
 const composerOf = (session: ResolutionSession) => (key: string) =>

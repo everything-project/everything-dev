@@ -1,10 +1,10 @@
-import * as p from "@clack/prompts";
 import { formatCapabilityLine } from "../../services/capability-recipes";
 import { formatCompositionDelta } from "../../services/plugin-composition";
 import { colors, frames, gradients, icons } from "../../utils/theme";
 import { exitCodeFor } from "../exit-codes";
-import { failedDeployLegs, renderDeployLegs, renderTrainFailure } from "../render/deploy";
-import { renderBuildWarnings } from "../render/deploy-train";
+import { promptSelect } from "../prompts";
+import { failedDeploySteps, renderDeploySteps, renderPublishFailure } from "../render/deploy";
+import { renderBuildWarnings } from "../render/publish";
 import type { CommandContext, ResultRenderer } from "./context";
 
 export const rollbackPreCall = async (ctx: CommandContext): Promise<void> => {
@@ -28,10 +28,16 @@ export const rollbackPreCall = async (ctx: CommandContext): Promise<void> => {
       console.error(listing.error ?? "No publish history found");
       process.exit(1);
     }
+    if (!ctx.promptEnvironment) {
+      console.error(
+        "bos rollback needs a terminal to pick a publish — pass --version or --previous instead",
+      );
+      process.exit(1);
+    }
     console.log();
-    const selection = await p.select({
+    const selection = await promptSelect<string>(ctx.promptEnvironment, {
       message: "Roll back to which publish?",
-      options: listing.history.map(
+      choices: listing.history.map(
         (entry: {
           blockHeight: number;
           blockTimestamp: string;
@@ -39,15 +45,12 @@ export const rollbackPreCall = async (ctx: CommandContext): Promise<void> => {
           summary: string;
         }) => ({
           value: String(entry.blockHeight),
-          label: `${entry.blockTimestamp}  (block ${entry.blockHeight})`,
-          hint: entry.summary,
+          title: `${entry.blockTimestamp}  (block ${entry.blockHeight})`,
+          description: entry.summary,
         }),
       ),
     });
-    if (p.isCancel(selection)) {
-      return;
-    }
-    rollbackInput.version = selection as string;
+    rollbackInput.version = selection;
   }
 };
 
@@ -191,7 +194,7 @@ export const publishRenderers: Record<string, ResultRenderer> = {
     }
 
     if (exitCodeFor(result) === 1) {
-      renderTrainFailure(result);
+      renderPublishFailure(result);
       process.exit(1);
     }
 
@@ -327,7 +330,7 @@ export const publishRenderers: Record<string, ResultRenderer> = {
     }
 
     if (deployResult.status === "error") {
-      renderTrainFailure(deployResult);
+      renderPublishFailure(deployResult);
       process.exit(1);
     }
 
@@ -357,13 +360,13 @@ export const publishRenderers: Record<string, ResultRenderer> = {
           deployResult.deployResults as Array<{ key: string; warnings?: string[] }>,
         );
       }
-      renderDeployLegs(deployResult.legs);
+      renderDeploySteps(deployResult.legs);
       console.log();
       return;
     }
 
     if (deployResult.status === "published") {
-      const failedLegs = failedDeployLegs(deployResult.legs);
+      const failedLegs = failedDeploySteps(deployResult.legs);
       console.log();
       console.log(
         colors.yellow(
@@ -379,7 +382,7 @@ export const publishRenderers: Record<string, ResultRenderer> = {
       if (deployResult.error) {
         console.log(`  ${colors.dim("Error:")} ${deployResult.error}`);
       }
-      renderDeployLegs(deployResult.legs);
+      renderDeploySteps(deployResult.legs);
       console.log();
       process.exit(1);
     }

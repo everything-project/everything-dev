@@ -32,7 +32,7 @@ import {
   toPlainFinding,
 } from "../services/scaffold/upgrade-audit";
 import { renderCause, UpgradePhaseFailure } from "../services/scaffold/upgrade-phases";
-import { selectWorkspaceTargets } from "../services/workspace/build-train";
+import { selectWorkspaceTargets } from "../services/workspace/build";
 import { readWorkspaceCatalog } from "../services/workspace/catalog";
 import { findWorkspaceRoot } from "../services/workspace/workspace";
 import type { BosConfig, RuntimeConfig } from "../types";

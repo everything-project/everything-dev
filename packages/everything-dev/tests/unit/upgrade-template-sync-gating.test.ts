@@ -3,8 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { findCommandDescriptor } from "../../src/cli/catalog";
-import { parseCommandInput } from "../../src/cli/parse";
 import * as platformManifestModule from "../../src/services/platform/manifest";
 import * as resolutionModule from "../../src/services/registry/resolution";
 import * as initSourceModule from "../../src/services/resolution/init-source";
@@ -351,27 +349,24 @@ describe("upgradeTemplate template-sync gating (ADR 0032/0034)", () => {
     expect(vi.mocked(spawnSync)).not.toHaveBeenCalled();
   });
 
-  it("the re-exec'd child args parse through the real CLI parser (the #505 regression)", () => {
-    const args = ["upgrade", "--migrations-only", "--no-install", "--json"];
-    const found = findCommandDescriptor(args);
-    if (!found) throw new Error("upgrade command missing from the CLI catalog");
-    const input = parseCommandInput(found.descriptor, args.slice(found.consumed)) as Record<
-      string,
-      unknown
-    >;
-    expect(input).toMatchObject({ migrationsOnly: true, noInstall: true, json: true });
+  it("the re-exec'd child args parse through the real CLI parser (the #505 regression)", async () => {
+    const { probeCommandInput } = await import("../helpers/cli-probe");
+    const probe = await probeCommandInput("upgrade", [
+      "upgrade",
+      "--migrations-only",
+      "--no-install",
+      "--json",
+    ]);
+    expect(probe.outcome).toBe("success");
+    expect(probe.captured).toMatchObject({ migrationsOnly: true, noInstall: true, json: true });
 
     // The regression the old re-exec shipped: it carried the pre-upgrade
     // framework version through `--from` — the same flag the v1 train
     // narrowed to enum(["v1"]) — and the child crashed parsing it
     // (invalid_value on from). Unless the v1 selector changes shape, a
     // version string must stay off that flag.
-    const withFrom = ["upgrade", "--migrations-only", "--from", "^2.0.0"];
-    const fromFound = findCommandDescriptor(withFrom);
-    if (!fromFound) throw new Error("upgrade command missing from the CLI catalog");
-    expect(() =>
-      parseCommandInput(fromFound.descriptor, withFrom.slice(fromFound.consumed)),
-    ).toThrow();
+    const refused = await probeCommandInput("upgrade", ["upgrade", "--from", "^2.0.0"]);
+    expect(refused.outcome).toBe("failure");
   });
 });
 

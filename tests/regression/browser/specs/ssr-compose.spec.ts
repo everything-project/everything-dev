@@ -49,6 +49,11 @@ test.describe("SSR compose", () => {
       [...manifestNames].some((name) => name.includes("docs")),
       "payload must embed the docs plugin-ui manifest",
     ).toBe(true);
+    const coreRemote = config.ui?.compose?.remotes?.find((remote) => remote.key === "ui");
+    expect(
+      coreRemote,
+      "compose payload must include the core ui remote — its absence is the 2026-11 mixed-generation incident shape (#1460)",
+    ).toBeTruthy();
     // Dev stacks serve the fixed dev entry; pinned (start) stacks serve the
     // content-hashed entry derived from the slot's version manifest.
     expect(authRemote?.entry, "auth remote must point at a remoteEntry").toMatch(

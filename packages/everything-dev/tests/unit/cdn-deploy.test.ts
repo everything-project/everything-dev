@@ -314,7 +314,7 @@ describe("probeStorageOrigin", () => {
 
   const originFetch =
     (routes: Record<string, Response | Error>) => async (input: RequestInfo | URL) => {
-      const url = String(input);
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const method = "POST";
       const key = url.endsWith("/api/storage/bundles") ? `${method} ${url}` : url;
       const route = routes[key];

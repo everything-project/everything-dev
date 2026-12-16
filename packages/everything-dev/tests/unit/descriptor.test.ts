@@ -292,6 +292,17 @@ describe("authored release (ADR 0034)", () => {
     expect(input.release).toBeUndefined();
   });
 
+  it("keeps declared types, null omissions included, through the authored↔config round-trip", () => {
+    const types = { "everything.dev/profile@1": {}, "everything.dev/link@1": null };
+    const input = toConfigInput(App({ name: "child", types }));
+    expect(input.types).toEqual(types);
+    expect(configInputToDescriptor(input).types).toEqual(types);
+  });
+
+  it("refuses a types key that isn't a type ID", () => {
+    expect(() => App({ name: "child", types: { "Profile@1": {} } })).toThrow(/not a type ID/);
+  });
+
   it("keeps the authoring-only starter level through the save-path round-trip (#565)", () => {
     const input = toConfigInput(App({ name: "child", starter: "advanced" }));
     expect(input.starter).toBe("advanced");

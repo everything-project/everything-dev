@@ -11,7 +11,7 @@ import { keyPathOf, type RegistryKey } from "./keys";
  * only authority.
  *
  * States: Pending → Indexed (the tx is visible in the registry's history;
- * the cheap probe) → Verified (every leg reads back deep-equal) | TimedOut
+ * the cheap probe) → Verified (every phase reads back deep-equal) | TimedOut
  * (deadline; the unverified legs are named). Two provisions carry over from
  * the polling loop this replaces: the history probe is informative only —
  * after two informative-but-absent probes, or any history failure, the
@@ -24,7 +24,7 @@ import { keyPathOf, type RegistryKey } from "./keys";
  * the codeless namespace and that is success).
  */
 
-export type ConfirmLegKind = "runtimeConfig" | "manifest" | "version";
+export type ConfirmEntryKind = "runtimeConfig" | "manifest" | "version" | "types";
 
 /** The submit's transaction as the chain sees it, from the `txStatus` seam.
  * `invalid` is explicit rejection (stale nonce, expired); `unknown` means no
@@ -32,8 +32,8 @@ export type ConfirmLegKind = "runtimeConfig" | "manifest" | "version";
  * treated as informative-only, never proof of anything. */
 export type TxStatus = "included" | "invalid" | "unknown" | "unreachable";
 
-export interface ConfigConfirmLeg {
-  readonly kind: ConfirmLegKind;
+export interface ConfigConfirmEntry {
+  readonly kind: ConfirmEntryKind;
   readonly key: RegistryKey;
   /** The expected value — the exact publish payload (deep-equality via
    * JSON compare; the registry serves the written value verbatim). */
@@ -45,13 +45,13 @@ export interface ConfigConfirmLeg {
   readonly read?: () => Promise<unknown>;
 }
 
-export type ConfirmLeg = ConfigConfirmLeg;
+export type ConfirmEntry = ConfigConfirmEntry;
 
 export type ConfirmVerdict =
-  | { readonly ok: true; readonly verified: readonly ConfirmLegKind[] }
+  | { readonly ok: true; readonly verified: readonly ConfirmEntryKind[] }
   | {
       readonly ok: false;
-      readonly unverified: readonly ConfirmLegKind[];
+      readonly unverified: readonly ConfirmEntryKind[];
       readonly lastError?: string;
       /** The transaction reached a terminal-unapplied outcome — rejected on-chain
        * or dropped at broadcast (most often a stale nonce). The registry was
@@ -61,7 +61,7 @@ export type ConfirmVerdict =
     };
 
 export interface ConfirmOptions {
-  readonly legs: readonly ConfirmLeg[];
+  readonly legs: readonly ConfirmEntry[];
   /** The submit's tx hash (#430) — enables the indexed-probe fast path. */
   readonly txHash?: string;
   readonly timeoutMs?: number;
@@ -93,7 +93,7 @@ export const TX_UNKNOWN_GRACE_MS = 30_000;
 const terminalVerdict = (
   txHash: string,
   reason: string,
-  unverified: readonly ConfirmLegKind[],
+  unverified: readonly ConfirmEntryKind[],
 ): Extract<ConfirmVerdict, { ok: false }> => ({
   ok: false,
   unverified: [...unverified],
@@ -110,9 +110,9 @@ export async function confirmPublish(opts: ConfirmOptions): Promise<ConfirmVerdi
   const now = opts.now ?? Date.now;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 
-  const verified = new Set<ConfirmLegKind>();
+  const verified = new Set<ConfirmEntryKind>();
   const pending = () => opts.legs.filter((leg) => !verified.has(leg.kind));
-  const lastErrors = new Map<ConfirmLegKind, string>();
+  const lastErrors = new Map<ConfirmEntryKind, string>();
 
   // The tx probe is informative only: after TX_PROBE_SKIP_LIMIT
   // informative-but-absent probes — or any probe failure — the machine
@@ -209,7 +209,7 @@ export async function confirmPublish(opts: ConfirmOptions): Promise<ConfirmVerdi
 /** The train-facing failure message — the wire form of `TimedOut` (#422's
  * confirm channel): the legs' actual wire keys, named. */
 export function describeConfirmTimeout(
-  legs: readonly ConfirmLeg[],
+  legs: readonly ConfirmEntry[],
   verdict: Extract<ConfirmVerdict, { ok: false }>,
 ): string {
   const unverifiedKeys = legs

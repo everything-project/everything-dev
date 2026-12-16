@@ -7,9 +7,11 @@ import type {
   AnyPluginConstructor,
   InitializedPlugin,
   LoadedPlugin,
+  PinnedRemote,
   PluginInstance,
   PluginMetadata,
   PluginRegistry,
+  PluginRegistryEntry,
 } from "../../types";
 import type { PluginWarningInfo } from "../errors";
 import { PluginRuntimeError, toPluginRuntimeError } from "../errors";
@@ -55,10 +57,12 @@ export class PluginMapTag extends Context.Service<
 >()("PluginMap") {}
 
 export interface RegistryServiceShape {
-  get: (
-    pluginId: string,
-  ) => Effect.Effect<
-    { constructor: (new () => AnyPlugin) | null; metadata: PluginMetadata },
+  get: (pluginId: string) => Effect.Effect<
+    {
+      constructor: (new () => AnyPlugin) | null;
+      metadata: PluginMetadata;
+      pinned?: PinnedRemote;
+    },
     PluginRuntimeError
   >;
   getModule: (pluginId: string) => Effect.Effect<AnyPluginConstructor | null>;
@@ -67,6 +71,13 @@ export interface RegistryServiceShape {
 export class RegistryService extends Context.Service<RegistryService, RegistryServiceShape>()(
   "RegistryService",
 ) {}
+
+const remoteRefOf = (entry: PluginRegistryEntry): { remoteUrl: string; pinned?: PinnedRemote } => {
+  const remote = "remote" in entry ? entry.remote : undefined;
+  return typeof remote === "string" || remote === undefined
+    ? { remoteUrl: remote ?? "" }
+    : { remoteUrl: remote.url, pinned: remote };
+};
 
 export const RegistryServiceDefault = Layer.effect(
   RegistryService,
@@ -87,24 +98,28 @@ export const RegistryServiceDefault = Layer.effect(
             });
           }
 
+          const { remoteUrl, pinned } = remoteRefOf(entry);
+
           if ("module" in entry) {
             return {
               constructor: entry.module,
               metadata: {
-                remoteUrl: entry.remote || "",
+                remoteUrl,
                 version: entry.version,
                 description: entry.description,
               } as PluginMetadata,
+              pinned,
             };
           }
 
           return {
             constructor: null,
             metadata: {
-              remoteUrl: entry.remote,
+              remoteUrl,
               version: entry.version,
               description: entry.description,
             } as PluginMetadata,
+            pinned,
           };
         }),
 
@@ -155,6 +170,7 @@ export const PluginLoaderServiceDefault = Layer.effect(
             return {
               ctor: entry.constructor,
               metadata: entry.metadata,
+              pinned: entry.pinned,
             } satisfies LoadedPlugin;
           }
 
@@ -170,17 +186,23 @@ export const PluginLoaderServiceDefault = Layer.effect(
           const resolvedUrl = resolveUrl(url);
 
           const candidates = remoteCandidates(resolvedUrl);
+          const pinned = entry.pinned;
           const loadFrom = Effect.fn("loadFrom")(function* (candidate: string) {
             const isLast = candidate === candidates[candidates.length - 1];
             const logFailure = isLast ? Effect.logError : Effect.logWarning;
-            yield* moduleFederationService.registerRemote(pluginId, candidate).pipe(
-              Effect.tapError((error) =>
-                logFailure(`Plugin ${pluginId} failed during register-remote: ${String(error)}`),
-              ),
-              Effect.mapError((error) =>
-                toPluginRuntimeError(error, pluginId, undefined, "register-remote"),
-              ),
-            );
+            yield* moduleFederationService
+              .registerRemote(
+                pluginId,
+                pinned ? { url: candidate, integrity: pinned.integrity } : { url: candidate },
+              )
+              .pipe(
+                Effect.tapError((error) =>
+                  logFailure(`Plugin ${pluginId} failed during register-remote: ${String(error)}`),
+                ),
+                Effect.mapError((error) =>
+                  toPluginRuntimeError(error, pluginId, undefined, "register-remote"),
+                ),
+              );
 
             yield* Effect.logDebug("Loading plugin from remote", { pluginId, url: candidate });
 
@@ -210,6 +232,7 @@ export const PluginLoaderServiceDefault = Layer.effect(
           return {
             ctor,
             metadata: entry.metadata,
+            pinned: entry.pinned,
           } satisfies LoadedPlugin;
         }),
 

@@ -1,6 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { buildAgentPrompt, resolveMcpOrigin } from "./agent-handoff";
 import type {
   CompositionMapData,
   RuntimeWindowConfig,
@@ -25,12 +26,32 @@ const STATUS_TEXT: Record<WindowStatus, string> = {
 const MENU_ITEM_CLASS =
   "flex w-full flex-col items-start rounded-sm px-2 py-1.5 text-left transition-colors hover:bg-muted";
 
-function pageHandoffPrompt(origin: string, pathname: string): string {
-  return [
-    `Read ${origin}/llms.txt and connect to ${origin}/api/mcp.`,
-    `The current page is ${origin}${pathname}. Help me understand and customize it.`,
-    "Use bos login when needed; ask before publishing or spending.",
-  ].join("\n");
+function CloseGlyph() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      className="size-3"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+    >
+      <path d="M4 4l8 8M12 4l-8 8" />
+    </svg>
+  );
+}
+
+function pageHandoffPrompt(
+  runtimeConfig: RuntimeWindowConfig | undefined,
+  pathname: string,
+): string {
+  const origin = originOf(runtimeConfig);
+  return buildAgentPrompt({
+    origin,
+    mcpEndpoint: `${resolveMcpOrigin(runtimeConfig) || origin}/api/mcp`,
+    page: `${origin}${pathname}`,
+  });
 }
 
 function originOf(runtimeConfig?: RuntimeWindowConfig): string {
@@ -114,7 +135,7 @@ export function HostSurface({ children, runtimeConfig, compositionMap }: HostSur
   }, [menuOpen, introOpen]);
 
   const copyHandoff = useCallback(async () => {
-    const text = pageHandoffPrompt(originOf(runtimeConfig), pathname);
+    const text = pageHandoffPrompt(runtimeConfig, pathname);
     try {
       await navigator.clipboard.writeText(text);
       setCopiedHandoff(true);
@@ -126,7 +147,7 @@ export function HostSurface({ children, runtimeConfig, compositionMap }: HostSur
 
   return (
     <div
-      className="host-window relative flex min-h-svh w-full flex-col bg-background text-foreground"
+      className="host-window relative flex h-svh w-full flex-col overflow-hidden bg-background text-foreground"
       data-host-surface=""
     >
       <div
@@ -135,29 +156,51 @@ export function HostSurface({ children, runtimeConfig, compositionMap }: HostSur
         data-testid="host-surface.frame"
       />
       <header
-        className="host-toolbar sticky top-0 z-30 flex h-7 shrink-0 items-center justify-end border-b border-border/60 pr-2 pt-[env(safe-area-inset-top,0px)] backdrop-blur-sm"
+        className="host-toolbar relative z-50 flex h-7 shrink-0 items-center border-b border-border/60 pr-2 pt-[env(safe-area-inset-top,0px)]"
         data-testid="host-surface.toolbar"
       >
+        <div className="min-w-0 flex-1 pl-3">
+          <span
+            className="block truncate text-xs font-medium text-muted-foreground"
+            data-testid="host-surface.title"
+          >
+            {runtimeConfig?.composition?.title ?? runtimeConfig?.account ?? ""}
+          </span>
+        </div>
         <div className="relative z-50">
           <button
             ref={sphereRef}
             type="button"
-            aria-label="Inspect runtime"
-            aria-expanded={menuOpen}
+            aria-label={inspecting ? "Close inspector" : "Inspect runtime"}
+            aria-expanded={inspecting ? undefined : menuOpen}
             data-testid="host-surface.sphere"
             data-status={status}
+            data-inspecting={inspecting || undefined}
             onClick={() => {
+              if (inspecting) {
+                closeInspector();
+                return;
+              }
               setIntroOpen(false);
               setMenuOpen((open) => !open);
             }}
             className="host-sphere relative z-50 flex size-7 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
-            <span
-              aria-hidden
-              className="host-sphere-ring flex size-4 items-center justify-center rounded-full"
-            >
-              <span className="host-sphere-orb size-3.5 rounded-full" />
-            </span>
+            {inspecting ? (
+              <span
+                aria-hidden
+                className="host-sphere-ring host-sphere-close flex size-4 items-center justify-center rounded-full"
+              >
+                <CloseGlyph />
+              </span>
+            ) : (
+              <span
+                aria-hidden
+                className="host-sphere-ring flex size-4 items-center justify-center rounded-full"
+              >
+                <span className="host-sphere-orb size-3.5 rounded-full" />
+              </span>
+            )}
           </button>
           {(menuOpen || introOpen) && (
             <div
@@ -282,7 +325,13 @@ export function HostSurface({ children, runtimeConfig, compositionMap }: HostSur
           )}
         </div>
       </header>
-      {children}
+      <div
+        className="host-content flex min-h-0 flex-1 flex-col overflow-y-auto"
+        data-scroll-restoration-id="host-window-content"
+        data-testid="host-surface.content"
+      >
+        {children}
+      </div>
       {inspecting && (
         <Inspector
           runtimeConfig={runtimeConfig}

@@ -13,7 +13,7 @@ import type { BosConfig, RuntimePluginConfig } from "../types";
 import { formatUnknownError } from "../utils/errors";
 import { saveBosConfig } from "../utils/save-config";
 import { generateCodeArtifacts } from "./codegen/artifacts";
-import { DeployTrainService } from "./deploy/train";
+import { PublishService } from "./deploy/publish/pipeline";
 import { freezeCompositionLock } from "./lockfile/freeze";
 import {
   entryMountsAndSecrets,
@@ -32,7 +32,7 @@ import { openResolution, type ResolutionSession } from "./resolution/session";
 import { renameLegacyDevOverlay } from "./scaffold/dev-overlay-migration";
 import { runPnpmInstall } from "./scaffold/init";
 import { ensureWorkspacePackageGlob } from "./scaffold/workspace-packages";
-import { getPluginRef } from "./workspace/build-train";
+import { getPluginRef } from "./workspace/build";
 
 export class PluginAdminError extends Data.TaggedError("PluginAdminError")<{
   readonly message: string;
@@ -95,7 +95,7 @@ export class PluginAdminService extends Context.Service<
 >()("bos/PluginAdminService") {
   static Live = Layer.effect(
     PluginAdminService,
-    Effect.map(DeployTrainService, (train) =>
+    Effect.map(PublishService, (publish) =>
       PluginAdminService.of({
         add: (session, input) =>
           Effect.gen(function* () {
@@ -147,10 +147,10 @@ export class PluginAdminService extends Context.Service<
                   root,
                   authored
                     ? scope === "app"
-                      ? { ...authored, app: { ...(authored.app ?? {}), auth: entry } }
+                      ? { ...authored, app: { ...authored.app, auth: entry } }
                       : {
                           ...authored,
-                          plugins: { ...(authored.plugins ?? {}), [key]: entry },
+                          plugins: { ...authored.plugins, [key]: entry },
                         }
                     : scope === "app"
                       ? { ...config, app: { ...config.app, auth: entry } }
@@ -547,7 +547,7 @@ export class PluginAdminService extends Context.Service<
               };
             }
 
-            const result = yield* train
+            const result = yield* publish
               .publish({
                 bosConfig: session.config,
                 runtimeConfig: session.runtime,
@@ -558,9 +558,7 @@ export class PluginAdminService extends Context.Service<
                 verbose: false,
                 packages: input.key,
               })
-              .pipe(
-                Effect.catchTag("PublishTrainError", (error) => Effect.succeed(error.toResult())),
-              );
+              .pipe(Effect.catchTag("PublishError", (error) => Effect.succeed(error.toResult())));
             if (result.status === "error") {
               return {
                 status: "error" as const,

@@ -208,42 +208,11 @@ tenancy tiers (root, shared-host tenant, own-domain child, sandbox) are in
 
 ### Runtime Config
 
-Authored configuration lives in `bos.app.ts` (committed) — the canonical form,
-preferred over a legacy `bos.config.json` when both exist. The resolved config
-materializes at `.bos/bos.resolved-config.json` (gitignored, never committed). The UI
-reads `window.__RUNTIME_CONFIG__` to get account, gateway, API base URL, etc. The host
-uses the same config to wire Module Federation remotes, auth, plugins, and SSR.
-
-**What a `local:` target means across `extends` boundaries (#584):** a
-`development: "local:<path>"` ref is workspace-relative — it resolves only in the repo
-that declares the workspace. The authoring surface keeps it (that repo's own `bos dev`
-needs it); the published payload strips it, so `extends` never hands a child a `local:`
-ref.
-
-Use these helpers from `@/app`:
-
-- `getAppName()` — active runtime title (falls back to account)
-- `getAccount()` — NEAR account from config
-- `getRepository()` — repository URL from config
-- `getActiveComposition()` — active runtime info (accountId, gatewayId, title)
-- `getRuntimeConfig()` — full client config
-
-Tenant model and the fixed-core host rules (the detail lives in
-[the book](docs/book/12-tenancy-and-direction.md)):
-
-- `extends` is the lineage edge between compositions; `account` is the tenant namespace
-  root for the active composition; `domain` is the public ingress. A composition can extend
-  another and still become a new tenant root on its own domain.
-- The shared host boots once from one base composition snapshot; a child composition
-  must extend the active BOS composition.
-- A pinned child composes the **release composition** (ADR 0034): inherited remotes
-  stamp at resolution with the authored release's pins — parent deploys move nothing
-  the child's release does not name; `bos upgrade` is the release mover.
-- Supported request-scoped overrides are `ui` and existing `plugins.<id>.ui`. Tenant
-  SSR is gated per tenant by the `allowSsr` column; the host's BindingResolver reads
-  permissions from the API's `GET /api/tenants/bindings` endpoint (cached for 30s).
-- The code is in `host/src/services/tenant-runtime.ts`, `host/src/program.ts`, and
-  `host/src/services/federation/`.
+Authored configuration lives in `bos.app.ts` (committed); the resolved config
+materializes at `.bos/bos.resolved-config.json` (gitignored). Usage patterns — the
+`@/app` config helpers, `local:` ref semantics across `extends`, the tenant model and
+fixed-core host rules — are in [common patterns](docs/agents/patterns.md) and
+[the book](docs/book/12-tenancy-and-direction.md).
 
 For full per-request host/plugin/auth/api swapping, see `docs/plans/` for design docs.
 
@@ -261,38 +230,14 @@ For full per-request host/plugin/auth/api swapping, see `docs/plans/` for design
 no-op. Remote ui sessions keep the CSR shell (production does the same for
 unpinned remotes) and say so in a startup notice.
 
-**Seeding:** declare a `seed` block (`version`, `auth.ownerAdmin`, idempotent `steps`)
-in `bos.app.ts` — `bos dev` seeds automatically before services spawn (marker-gated,
-version-bump re-runs); production is explicit only: `bos seed --env production`.
-See [the seed phase](docs/seed-phase.md).
-
-### Debugging Issues
-
-**API not responding:**
-
-- Check `bos ps` to see if the API process is running
-- Check `.bos/logs/api.log` for errors
-
-**UI not loading:**
-
-- Verify the host is running: `bos ps`
-- Check the browser console for Module Federation errors
-- Clear the browser cache and retry
-
-**Type errors:**
-
-- Run `pnpm run typecheck`
-- Effect-rule diagnostics (floating effects, tag Self mismatches, …) come from
-  `pnpm run lint:effect` — run it when `tsc` is clean but Effect lint flags something
-- Ensure `api/src/contract.ts` is in sync with UI usage
+**Seeding:** declare a `seed` block in `bos.app.ts` — `bos dev` seeds before services
+spawn; production is explicit only (`bos seed --env production`). Detail:
+[the seed phase](docs/seed-phase.md).
 
 ### Self-Deployed Development
 
-You do not need to wait for a PR to merge and run through CI/CD to see your changes in
-production: publish your own config on-chain under your own NEAR account and run your
-own host instance, all while inheriting the base platform via `extends`. Local dev
-(`pnpm run dev`) needs no NEAR account. The step-by-step guide — account, publish key,
-`bos deploy`, the universal image's environment variables — is
+Self-hosting without waiting for CI: publish your own config under your own NEAR
+account while inheriting the base platform via `extends`. Guide:
 [Self-deployed production](docs/self-deploy.md).
 
 ## Code Changes
@@ -349,14 +294,11 @@ plugins. For the api shell:
 2. Implement in `api/src/index.ts` — the `createPlugin` router
 3. Use in UI via `apiClient` from `useApiClient()` in `@/app`
 
-**Handler convention (required for new routes):** write handlers as Effect-native
-`.effect(function* ...)` generators (see `plugins/_template/src/index.ts`) and access
-services with `yield* Tag` — the tag must be exposed from the plugin's returned
-`initialize` layer. Auth checks fail with `return yield* Effect.fail(errors.UNAUTHORIZED(...))`
-or `errors.FORBIDDEN(...)` inside the generator, passing `message` as the template
-does. Do not introduce new plain `.handler(async)` routes with inline `Context.get`
-service access. `Context.get(context["effect/context"], Tag)` is reserved for streaming
-(async-generator) handlers.
+**Handler convention (required for new routes):** Effect-native `.effect(function* ...)`
+generators — services via `yield* Tag`, auth failures via `return yield* Effect.fail(errors.UNAUTHORIZED(...))`;
+follow `plugins/_template/src/index.ts`. Streaming routes use async generators. The
+prohibition on plain `.handler(async)` routes is lint-enforced (`pnpm run lint:handlers`,
+ADR 0077).
 
 ### Plugin Architecture
 
@@ -383,21 +325,9 @@ Each plugin is self-contained with its own:
   the framework composes the standard rspack stack from `package.json` (ADR 0002), and
   builds run through the `every-plugin` CLI (ADR 0003)
 
-**Scoped resources**: `initialize` returns an Effect `Layer` — the runtime builds it
-against the plugin's lifecycle scope, so scoped resources (database pools, repository
-layers, caches, publishers) release when the plugin shuts down. Compose dependent layers
-with `Layer.mergeAll(...).pipe(Layer.provide(dep))` and return the result. When a
-service instance is needed outside the Effect context (as the auth plugin does for its
-Better Auth instance), build it against the same scope with `buildScoped(tag, layer)` /
-`buildScopedContext(layer)` from `"every-plugin"` — and still return a Layer. Do not use
-`Effect.provide(Tag, Layer.effect(...))` for persistent dependencies — it creates a
-transient scope that releases the resource immediately. Handlers access services via the
-injected oRPC context: `yield* Tag` in `.effect()` generator handlers, or
-`Context.get(context["effect/context"], Tag)` in plain async and streaming handlers.
-Services use `Context.Service<Self, Shape>()("id")` class tags (Effect 4 removed
-`Context.Tag`). `shutdown` is gone — teardown lives in Layer finalizers. To expose
-services to the host (outside oRPC), set `servicesTag` on the plugin definition.
-Patterns: [Effect patterns](docs/agents/effect-patterns.md).
+**Scoped resources, service tags, `buildScoped`, `servicesTag`:** the shapes live in
+[common patterns](docs/agents/patterns.md#scoped-resources-in-plugins) and
+[Effect patterns](docs/agents/effect-patterns.md).
 
 ### Plugin Client (pluginsClient)
 
@@ -464,54 +394,14 @@ pnpm run changeset
 # Follow prompts to select packages and describe changes
 ```
 
-**Release flow — one train owns `main` (#575):**
-
-- `release.yml` has one role: on every push to `main` with pending changesets it
-  opens or updates the `chore: version packages` PR. It never publishes.
-- **The version PR is the release lever and merges by hand.** Merging it is an ordinary
-  push to `main`, which the deploy train classifies as a release because npm owes the
-  new version. Automation must not merge it: auto-merge with `GITHUB_TOKEN` performs
-  the merge as `app/github-actions`, GitHub's event-recursion guard swallows that
-  token's push events, and the release silently strands until an unrelated merge fires
-  the workflow (the Nov-03 stranding). Parking a release = leaving the version PR
-  unmerged.
-- `deploy.yml` is the train: gate → owed-work (the release decision, read from the npm
-  registry and the FastKV pointer) → regression (release legs only) → npm (only when
-  owed, only after the regression is green) → image (pushed before anything is
-  published) → `bos deploy --smoke` → post-train invariant → skill-drift dispatch. The
-  stage-by-stage account is "The single train" in `.github/workflows/README.md`.
-  Recovery is re-dispatch from `HEAD`; every leg is idempotent.
-- **Prerelease mode never consumes changesets.** While `.changeset/pre.json` is active,
-  pending changesets roll into each rc (hundreds may sit in `.changeset/` — expected);
-  they are consumed only when the stable release exits pre mode. Between version-PR
-  merges, deploys run `main` code under the released `frameworkVersion`: the deploy
-  classifies as non-release and no manifest keys or version image tags move.
-- **Image tags** mirror `computeImageTags`/`conditionImageTags` in
-  `packages/everything-dev/src/services/deploy/image.ts`: on release legs `latest` is
-  held during prereleases (so `:latest` keeps serving the last stable image) and `:rc`
-  tracks the prerelease train; non-release deploys push the `sha-<short>` tag alone, so
-  version tags stay append-only.
-- **Deploy's preflight npm gate** waits for a missing version to reach npm (bounded,
-  15-minute budget) instead of refusing in the registry-propagation window; a timeout
-  keeps the fail-loud ship-ahead-of-registry refusal.
-- **Smoke before promote:** `bos deploy --smoke` boots the pinned image identity-driven
-  against the just-published config (health/SSR/OpenAPI, in-image `mf check`, the
-  platform-manifest self-description) and only a green smoke promotes to Railway
-  (pull-only, image-backed; the train repoints the service to `ref@sha256:<digest>` —
-  a workspace-scoped `RAILWAY_API_TOKEN` is required, ADR 0021). A red smoke rolls the
-  config back to the previous FastKV snapshot before failing, so the
-  new-config/old-image window never survives the run. Nothing is committed back — the
-  runtime fetches the published config from FastKV. Without a pre-pushed digest (local
-  runs) `bos deploy` still builds and pushes the image itself when docker is available.
-- **Generated child repos** have a simpler flow: their CI runs `bos deploy`; the image
-  ref derives from the platform release manifest (`release:`), the Railway leg repoints
-  the service to that pin and redeploys, and the smoke gate boots the pinned digest
-  when the consumer-deploy `smoke` input is set.
+The release flow — the version-PR-is-the-lever rule (#575), the train's leg order,
+prerelease mode, image-tag policy, smoke-before-promote, and the child-deploy flow —
+is [the release train](docs/agents/release-train.md).
 
 ## Testing & Quality
 
 **Local hooks (T0):** `pnpm run setup` installs lefthook — Biome checks staged files on
-commit; `typecheck` + `lint:effect` + `lint:comments` run on push. Bypass deliberately
+commit; `typecheck`, `lint:effect`, and the budget ratchets run on push. Bypass deliberately
 with `LEFTHOOK=0 git push`; CI still gates the PR.
 
 **Test tiers:** the full regression matrix runs only where a decision is made — in the
@@ -523,7 +413,7 @@ table in [the testing doctrine](docs/agents/testing.md).
 ```bash
 pnpm run test        # ui, api, host e2e and the three framework packages (plugin suites and tests/regression run through their own scripts)
 pnpm run typecheck   # Type check all packages (TS 7 native; regenerates types first)
-pnpm run lint        # Biome format/style + Effect rules (lint:effect) + the comment budget (lint:comments)
+pnpm run lint        # Biome format/style + Effect rules (lint:effect) + the comment/handler/context budget ratchets
 ```
 
 Host tests specifically use vitest via the workspace script:
@@ -539,297 +429,35 @@ testing doctrine](docs/agents/testing.md).
 
 ## Effect DevTools
 
-The repo standardizes on the Effect v4 dev toolchain:
-
-- **TypeScript 7 (native, Go port) + Effect LSP** — `typescript` is `^7` in the catalog.
-  `@effect/tsgo` is a root devDependency; `prepare` runs
-  `effect-tsgo patch --oxlint`, which patches the native `tsc` and Oxlint with Effect
-  diagnostics (and `pnpm run setup` runs `prepare`). Every workspace tsconfig enables
-  the language-service plugin with `diagnostics: false` (Oxlint reports Effect rules to
-  avoid duplication; `tsc --noEmit` still surfaces them as regular TS diagnostics).
-- **Effect lint** — `pnpm run lint` = Biome (format/style) + `pnpm run lint:effect`
-  (`oxlint --type-aware`, Effect rules from `@effect/tsgo`'s recommended preset in
-  `.oxlintrc.json`; CI runs the same script) + `pnpm run lint:comments`. "Effect parity"
-  rules that demand rewriting imperative code (`node-builtin-import`, `async-function`,
-  `global-console`, `process-env`, `global-date`, `global-fetch`, `new-promise`,
-  `crypto-random-uuid`, `global-timers`, `global-random`) are intentionally off — this
-  is a mixed Effect/non-Effect codebase. Note `node-builtin-import`, `async-function`,
-  and `new-promise` have no `-in-effect` variants in the preset, so turning them off
-  removes even in-Effect coverage for those. Rules that are **errors** must be fixed in
-  code, not suppressed.
-- **Toolchain gate** — `scripts/ensure-effect-toolchain.mjs` no-ops when the vendored
-  clone and the patch markers are healthy. Two invocations, one stated permission:
-  the default (what `pnpm run prepare` runs) checks then repairs — clone and patch
-  allowed; `--verify` (what the pre-push typecheck and Effect lint hooks run) checks
-  only and fails loud with `pnpm install && pnpm run prepare` — the repair path is
-  unreachable in verify mode, so a hook can never fetch.
-- **CI** — because CI installs with `--ignore-scripts`, the `lint-and-typecheck` job
-  runs `pnpm run prepare` explicitly before lint/typecheck.
-- **Lockstep** — `oxlint` and `oxlint-tsgolint` are version-locked to `@effect/tsgo`
-  (e.g. tsgo 0.45.0 supports exactly oxlint 1.81/1.82 and oxlint-tsgolint 7.0.2001).
-  Bump all three **together** (the Renovate rule groups them); a PR bumping one alone
-  breaks the `prepare` patch and must be rejected.
-- **Editor** — install the Effect VS Code/Cursor extension
-  (`effectful-tech.effect-vscode`, recommended in `.vscode/extensions.json`) for fiber
-  inspection and pause-on-defect. The language service requires the **workspace**
-  TypeScript version, not the editor-bundled one.
-- When adding Effect code, follow the enforced conventions: `Context.Service<TagName, Shape>()`
-  tags; `return yield* new SomeTaggedError({...})` for definitive failure exits inside
-  `Effect.gen` (tagged errors are yieldable directly; `Effect.fail` is reserved for
-  plain/untagged errors).
-
-## Vendored Repositories
-
-This project vendors the Effect v4 monorepo (the tag matching the `effect` catalog pin)
-under `repos/effect` as a **gitignored local clone**, restored by `pnpm run prepare`
-(safe to re-run; skips the clone when it exists).
-
-- Treat `repos/effect` as **read-only reference material**: never edit it, never import from it — application code imports from package dependencies.
-- Read `repos/effect/LLMS.md` before writing Effect code; for idiomatic v4 patterns treat `repos/effect/packages/effect/src` and its tests as the source of truth over documentation or web search.
-- The vendored clone is **read-only reference material** (`LLMS.md`, the Effect source of truth) — nothing in the lint or typecheck toolchain resolves from it: `oxlint-tsgolint` is an npm package, and the patched binaries ship as prebuilt artifacts inside `@effect/tsgo-<platform>-<arch>` (verified 2026-11-29: the `effect-tsgo patch --oxlint` patcher has zero references to the unpublished `@effect/oxc`). Deleting `repos/` without re-running `prepare` only loses the reference material; `pnpm run lint` still works.
-- Bumping the `effect` catalog pin means moving the clone: `git -C repos/effect fetch --tags && git -C repos/effect checkout effect@<new-tag>`, or delete `repos/` and re-run `prepare` (adjust the tag in the `prepare` script).
-- Pattern references live in [Effect patterns](docs/agents/effect-patterns.md).
-
-## TypeScript configuration (TS 7)
-
-Parent-owned workspace tsconfigs (`host/`, `packages/*`) extend the root
-`tsconfig.base.json` (strict flags, `module`/`target` ESNext, `moduleResolution: bundler`,
-and the `@effect/language-service` plugin entry). **Scaffolded tsconfigs** — `ui/`,
-`api/`, `plugins/*` — are copied verbatim into generated child projects by `bos init`
-and `bos upgrade`, so they must stay **self-contained** (no `extends` into the parent
-repo; the child has no parent base file). Rules that keep the repo TS 7-compatible:
-
-- **`extends` does not merge arrays** — a child that declares its own `plugins` or `types` array replaces the base's entirely. Parent-owned tsconfigs must not redefine `plugins`; `types` is intentionally per-workspace (TS 7 no longer auto-includes `@types/*`, so every workspace that touches Node globals declares `"types": ["node"]` explicitly).
-- **`baseUrl` is removed in TS 7** — never use it; `paths` entries resolve relative to the tsconfig file.
-- **Emitting configs** (`outDir`/`emitDeclarationOnly`) must set an explicit `rootDir` — TS 7 no longer infers the common source directory — and an explicit `types`. Emitting configs must not use `paths` that point at sibling workspaces' **sources** (pulls files outside `rootDir`); resolve sibling packages through their `exports` map / built declarations instead. Source-mapped `paths` are only allowed in `noEmit` typecheck configs.
-- **Stray build artifacts are guarded** — `scripts/stray-artifacts-guard.mjs` (CI, after the lint-and-typecheck builds) fails on untracked declaration/JS files appearing in any `src/` tree. If the guard trips, fix the emitting build step, then `git clean` the files (#923).
-- A prototype tree that a plan creates under `docs/plans/prototypes` pins its own TypeScript 5 and is exempt.
+The repo standardizes on the Effect v4 dev toolchain — TypeScript 7 (native) with the
+patched tsc/Oxlint Effect diagnostics, the lint chain (`lint:effect` rules that are
+**errors** must be fixed in code, not suppressed), the toolchain gate, checker
+lockstep, and the TS 7 tsconfig rules. Detail: [the Effect + TS 7
+toolchain](docs/agents/effect-toolchain.md) — including the vendored Effect source
+under `repos/effect` (read-only reference, fetched on demand with `pnpm run effect:repo`). When
+adding Effect code, follow the enforced conventions: `Context.Service<TagName, Shape>()`
+tags; `return yield* new SomeTaggedError({...})` for definitive failure exits inside
+`Effect.gen`; `Effect.fail` is reserved for plain/untagged errors.
 
 ## Common Patterns
 
-### Authentication Check (UI)
-
-Routes that require a session live under `ui/src/routes/_authenticated/`; the layout
-`ui/src/routes/_authenticated.tsx` carries the gate and children inherit it:
-
-```typescript
-import { createFileRoute } from "@tanstack/react-router";
-import { requireSession } from "@/app";
-
-export const Route = createFileRoute("/_authenticated")({
-  beforeLoad: requireSession,
-});
-```
-
-Admin routes live under `_admin/`. A plugin cannot ship a route that escapes its mount's
-gate — the host owns the route graph (ADR 0008).
-
-The auth client is never constructed ad hoc: `everything-dev/ui/auth` owns the factory.
-On the browser there is exactly one client — `authClient()` from `@/app` (a page
-singleton); components read the same instance with `useAuthClient()`, which the router
-context carries (request-scoped on the server, the singleton on the client).
-`authClientFromContext` is the framework-internal plumbing those routers mint through —
-not an app surface.
-
-### Server-side auth in a handler
-
-```typescript
-createRouter: (builder) => ({
-  list: builder.list.effect(function* ({ input, context, errors }) {
-    if (!context.userId) return yield* Effect.fail(errors.UNAUTHORIZED());
-    const votes = yield* VotesService;
-    return yield* votes.list(input, context.userId);
-  }),
-}),
-```
-
-For declared middlewares, `createAuthMiddleware` from `everything-dev/api` returns
-oRPC middlewares — `requireAuth`, `requireAuthOrApiKey`, `requireRole`, `requireAdmin`,
-`requireOrganization`, `requireOrgRole`, `requireApiKey`, `requirePermission(resource, action)`.
-They narrow the request context (no non-null assertions needed) and compose with
-`.use()` only when given the handler context's type explicitly:
-
-```typescript
-import { createAuthMiddleware } from "everything-dev/api";
-
-const { requireAuth, requireAdmin } = createAuthMiddleware<YourHandlerContext>(builder);
-```
-
-(`YourHandlerContext` is the plugin's handler-context type — see how
-`plugins/auth/src/handlers/admin-users.ts` passes its own.)
-
-None of them gate on organization status — approval is application policy, not auth.
-Pass an optional Zod schema for org metadata: `createAuthMiddleware(builder, { orgMetaSchema })`.
-
-### API Client Usage
-
-```typescript
-import { useApiClient } from "@/app";
-
-function MyComponent() {
-  const apiClient = useApiClient();
-  const { data } = await apiClient.ping();
-  const { data: apps } = await apiClient.registry.listRegistryApps({ limit: 24 });
-}
-```
-
-Query options are built only in `ui/src/lib/queries/*` modules (one per domain, keys on
-a domain query-keys object) — routes and components consume factories
-(`useQuery(thingsListQueryOptions(apiClient))`), never inline `useQuery({...})` literals.
-One-off `useMutation` calls may stay inline; shared ones get factories beside their queries.
-
-### App Name in UI
-
-```typescript
-import { getAppName } from "@/app";
-import { useClientValue } from "@/hooks";
-
-// In a component (client-side only)
-const appName = useClientValue(() => getAppName(), "app");
-
-// In a head() function (server-side, from loaderData)
-const { runtimeConfig } = Route.useLoaderData();
-const appName = getActiveComposition(runtimeConfig)?.title ?? getAccount(runtimeConfig);
-```
-
-### Gasless writes: session gas keys first, relayer fallback
-
-Two sponsorship models share one funded account — the ephemeral relayer account. As
-the **Sponsor** it funds Session Gas Keys; as the **relayer** it submits signed NEP-366
-delegate actions. See ADR 0017 and the "Gasless transactions" vocabulary in `GLOSSARY.md`.
-
-- **Relayer (NEP-366).** Configured by `siwn.relayer.<network>` with
-  `whitelistedContracts`, `maxGasPerTransaction` and `maxDepositPerTransaction`. Without
-  an `accountId` it runs in **ephemeral mode**: on first startup the server generates an
-  ED25519 keypair per network, derives its implicit account, and encrypts the private
-  key with `BETTER_AUTH_SECRET` (HKDF-SHA256 → AES-256-GCM) into the `relayerKey` table —
-  the same keypair recovers on every restart. **Fund that account with NEAR**: it pays
-  gas for relayed delegates and for gas-key top-ups. Explicit mode: set the network's
-  `accountId` and the matching secret, `NEAR_RELAYER_PRIVATE_KEY_MAINNET` or
-  `NEAR_RELAYER_PRIVATE_KEY_TESTNET`. Routes: `POST /v1/near/relay`,
-  `GET /v1/near/relay-status/{txHash}`, `POST /v1/near/relayer-info` (account, mode,
-  balance), `GET /v1/near/relay-history`.
-- **Session gas keys (NEP-611, primary by design).** Configured by
-  `siwn.sessionGasKey.<network>`. The client, the browser key store (IndexedDB, per
-  `network:account` — nothing server-side) and the routes ship in `better-near-auth`
-  (`gas-key-client.ts`, `gas-key-store.ts`); a wallet qualifies when its manifest
-  advertises `gasKeys`. With a gas key installed, the browser signs platform writes
-  locally (`sendWithGasKey`) — no relayer on the hot path. The core UI does not yet
-  expose the opt-in.
-- **Protocol rules:** a gas key cannot sign NEP-366 delegate actions, and
-  `WithdrawFromGasKey` is refused inside a delegate — the two paths never compose.
-  Deleting a gas key **burns** any remaining balance (`DeleteKey` refuses above 1 NEAR),
-  so drain with `WithdrawFromGasKey` before deleting. A cleared browser cache means a
-  new key is bootstrapped.
-
-The legacy sub-account relayer-FCAK config (`addRelayerFCAK`/`relayerFCAK`) was removed;
-session gas keys are the only key-sponsorship mechanism. The wallet connector is
-`@hot-labs/near-connect`, installed from the gas-key-capable fork pinned in the
-workspace catalog.
-
-### Custody publish (publish.auth = "custody")
-
-`bos login --custody` registers an OutLayer Agent Custody wallet (TEE-held keys, one per
-user and NEAR network, stored encrypted in the auth plugin's `custody_wallet` table and
-re-fetchable on every re-login). The wallet's implicit hex account is the deploy's
-**machine identity**: under `publish.auth = "custody"` the authored config's `account`
-must equal `custodyWallet.nearAccountId`, and the FastKV write is submitted through
-OutLayer's coordinator (`/wallet/v1/call` → `__fastdata_kv`). Same ADR 0001 semantics as
-every other signing path: the write is action-indexed, a chain-side execution revert
-(`onchain_tx_failed`) still counts as submitted, and the FastKV read-back stays the
-authoritative check. The coordinator charges prepaid gas against the wallet's own
-balance (`wallet_underfunded` at 402 carries the exact cost) — fund it via the OutLayer
-dashboard link surfaced at login, in the deploy preflight (a non-throwing balance probe
-fails the deploy before the build train with the funding link), and in publish errors.
-When the `outlayer` CLI is on PATH, `bos login --custody` also links the wallet into it
-(`outlayer login <network> --wallet-key`), so one login serves both toolchains;
-`bos logout` deliberately leaves outlayer credentials alone. The same `wk_` credential
-pays for agent compute (payment keys, connectors); no binding to the user's named
-account is ever created.
+The load-bearing code shapes — the UI auth gate and the single `authClient()`,
+server-side auth in handlers (`createAuthMiddleware`), the API client and query-option
+factories, app-name resolution, gasless writes (session gas keys first, relayer
+fallback), and custody publish — live in [common patterns](docs/agents/patterns.md).
 
 ## Security
 
-### Shared Singleton Trust Model
-
-Module Federation shares React, TanStack Query, TanStack Router, and Sonner as singletons
-across remotes (ADR 0037 — the Toaster lives in the core ui, so remotes must resolve the
-same sonner instance for their `toast()` calls to render). A compromise of these packages
-affects all remotes simultaneously. Defense:
-
-- **Catalog pinning** — versions are locked in the `pnpm-workspace.yaml` catalog. Bump versions deliberately, not reactively.
-- **Renovate `minimumReleaseAge`** — 3 days general, 5 days for `@tanstack/*`. Malicious versions detected within hours are blocked from auto-merge.
-- **Minor bumps never automerged** — supply chain attacks typically ship as minor version bumps. All minor updates require manual review.
-
-### Dependency Security
-
-- **Renovate** manages dependency updates for this parent repo (not Dependabot). Config: `.github/renovate.json`. New generated child repos do not scaffold that config by default.
-- **`--ignore-scripts`** — all CI workflows use `pnpm install --frozen-lockfile --ignore-scripts`. Lifecycle scripts (the TanStack attack vector) never execute during install.
-- **Renovate `vulnerabilityAlerts`** — enabled in `.github/renovate.json`, opens PRs for dependencies with known vulnerabilities.
-- **`pnpm audit`** runs in `ci.yml` on pull requests and manual dispatch. It fails the build on critical/high findings only when the `AUDIT_STRICT=true` GitHub secret is set; otherwise it emits a warning.
-- **GitHub Actions pinned to commit SHAs** — all `uses:` references are SHA-pinned to prevent tag-hijacking attacks (e.g. tj-actions).
-
-The policy and the reporting channel are in [SECURITY.md](SECURITY.md).
-
-### Supply chain incidents and CI hygiene
-
-If a dependency is compromised: the catalog pin protects every remote at once (one
-version secures everything); a compromised remote is contained by updating its URL in
-the authored config and publishing (no host rebuild); the published config is
-auditable on chain (`apps/<account>/<gateway>/bos.config.json`); and remotes run in
-separate processes, so a compromised UI dep cannot reach API database secrets or auth
-keys. The reporting channel and the response policy are in [SECURITY.md](SECURITY.md).
-
-When writing or reviewing a workflow: no `pull_request_target` (the "Pwn Request"
-cache-poisoning pattern); secrets scoped to individual steps, not job-level env;
-`id-token: write` only where explicitly needed; `permissions:` set to the minimum on
-every workflow.
+The posture: catalog-pinned shared singletons, Renovate with `minimumReleaseAge`,
+`--ignore-scripts` everywhere, SHA-pinned workflows; the reporting channel is
+[SECURITY.md](SECURITY.md). Operational detail — supply-chain incident response,
+workflow hygiene rules — is [security operations](docs/agents/security-ops.md).
 
 ## Troubleshooting
 
-**Process won't start:**
-
-```bash
-bos kill        # Kill all tracked processes
-pnpm run setup  # Ensure dependencies and toolchain
-pnpm run dev    # Restart
-```
-
-**Module Federation errors:**
-
-- Check the config URLs (authored config / FastKV) are accessible
-- Verify shared dependency versions match in package.json
-- Clear the browser cache
-
-**Browser regression tests time out on `page.waitForURL` after clicking a `<Link>`:**
-TanStack Router uses client-side navigation (`history.pushState`). `page.waitForURL`
-defaults to `waitUntil: "load"`, which never fires for client-side nav and produces a
-10 s `TimeoutError` even though the URL already matches. Always pass
-`{ waitUntil: "commit" }` (or `{ waitUntil: "domcontentloaded" }`) when waiting for a
-route change triggered by a TanStack `<Link>` click.
-
-**Browser regression tests break when interface text changes:**
-Prefer `data-testid` over `getByRole("heading", { name: ... })` / `getByText("...")`
-selectors for interface text (page headings, buttons, links in nav/sidebar/forms). The
-convention:
-
-- `<PageHeader headerTestId="<page>.heading">` — page h1 region
-- `<SectionHeader sectionTestId="<section>">` — section h2 region
-- Interactives: `data-testid="<area>-<purpose>"` (e.g., `settings-tab-api-keys`, `near.signin-button`, `account.signout-menuitem`, `sidebar-nav-my-node`).
-
-See `tests/regression/browser/specs/settings-api-keys.spec.ts` for examples.
-
-**Plugin fails to load with `ModuleFederationError` / `__webpack_modules__[e].call`:**
-
-- The plugin's deployed `mf-manifest.json` may report a `metaData.pluginVersion` older than the host's. Each plugin bundle is built against a specific `@module-federation/runtime`; the host and each plugin must agree on that version, and the plugin's bundle must provide every `shared[]` dependency the host requires (`requiredVersion: ^X.Y.Z`).
-- Run `bos mf check` to see which plugin is behind. Redeploy it via `cd plugins/<key> && bos plugin publish <key>` (the same train as `bos deploy`, scoped to the one plugin: preflight → build → upload → version-manifest pin → FastKV publish; or `bos deploy` from the repo root), then re-run `bos mf check`.
-- See the `everything-dev#publish-sync` skill for the full failure mode and the recovery workflow.
-
-**Database issues:**
-
-```bash
-pnpm run db:push     # Push schema changes (needs a postgres:// URL)
-bos db studio        # Open Drizzle Studio
-```
+`bos status` first; then [troubleshooting](docs/agents/troubleshooting.md) — process
+starts, Module Federation failures (`bos mf check`), database issues, and the browser
+regression-test conventions (`waitUntil: "commit"`, `data-testid` naming).
 
 ## Environment
 
@@ -848,44 +476,17 @@ The host exposes several surfaces for programmatic agent access:
 | REST/OpenAPI | `GET/POST/... /api/{path}` | `x-api-key` header or session cookie | Standard REST; Scalar docs at `GET /api`, spec at `GET /api/spec.json` |
 | oRPC RPC | `POST /api/rpc/{procedure}` | `x-api-key` header or session cookie | Typed JSON-RPC for all API procedures |
 | Plugin RPC | `POST /api/rpc/{plugin}/{procedure}` | `x-api-key` header or session cookie | Per-plugin RPC (e.g. `/api/rpc/auth/getSession`) |
-| MCP discovery | `GET /.well-known/mcp.json` | None | JSON descriptor with server name, endpoint, and auth scheme |
+| MCP discovery | `GET /.well-known/mcp.json` | None | JSON descriptor with server name, endpoint, and auth scheme — plus a catalog summary (tool count + estimated `tools/list` size in tokens; names stay behind auth) |
 
-### Authentication for agents
-
-Every API surface — including MCP `tools/list` — requires a session or API key;
-anonymous requests get `401`.
-
-1. Sign in with your NEAR wallet (SIWN) at the website — or run `bos login` from a machine with a browser (credentials persist in `.bos/session.json`, gitignored).
-2. Navigate to **Settings → API Keys** at `/settings/api-keys`.
-3. Create a new key — the full secret (`api_...`) is shown once. Copy it immediately.
-4. Pass it on every request: `x-api-key: api_your_key_here`
-
-The `x-api-key` header works for all API surfaces. The session middleware resolves the
-key via Better Auth `getContext()`, populating `context.apiKey` with
-`{ id, name, permissions }`. The deep-dive brief agents load on any auth refusal is the
-`everything-dev#talk-to-the-app` skill.
-
-### MCP tool generation
-
-The MCP server (`host/src/services/mcp.ts`) registers an `McpRegistrar`
-(`@orpc/mcp`) over the composed API router. The base API router composes all
-plugin routes via `pluginsClient`, so every API operation — including auth,
-NEAR SIWN, relay, and API key management — becomes an MCP tool. Auth context is
-handed to each tool call per request: the route stores it in a `WeakMap` keyed
-on the request, and the MCP handler resolves it and attaches the serving
-generation's effect context. Tool calls follow the live serving cell, the same
-way `/api/rpc` does (#1141).
-
-### Agent entry points (URL-served)
-
-- `/llms.txt` — LLM overview (links to `/skill.md`)
-- `/skill.md` — full agent skill prompt (two modes: talk via MCP, clone & modify)
-- `/skill` — HTML rendering of skill.md
-- `/.well-known/mcp.json` — MCP discovery descriptor
-- `/docs` — the documentation map: what the repository is and where every document lives (`docs/README.md`)
-- `/docs/book` — the manual, by concept (ADR 0055); `/docs/adr` — the decision ledger. The docs read API (`/api/docs`, `/api/docs/{slug}`) serves both as raw markdown
-- `/api` — Scalar OpenAPI docs
-- `/api/spec.json` — OpenAPI JSON spec
+Every surface — including MCP `tools/list` — requires a session or API key; anonymous
+requests get `401`. Authenticate with `x-api-key: api_...` (create at **Settings → API
+Keys** after SIWN sign-in, or `bos login`); on any refusal load the
+`everything-dev#talk-to-the-app` skill. MCP tools derive from the composed router and
+follow the serving generation (#1141); the server also registers `catalog_search`
+(ADR 0076) — ranked, paged tool search with token-size estimates, so agents budget
+discovery instead of pulling every schema. URL-served entry points (`/llms.txt`,
+`/skill.md`, `/.well-known/mcp.json`, `/docs`, `/api/spec.json`) are tabled in
+[the book's reference](docs/book/14-reference.md).
 
 ## Agent skills
 

@@ -30,14 +30,14 @@ export interface HydrationBrowser {
   open(): Promise<{ page: HydrationPage; close: () => Promise<void> }>;
 }
 
-export interface HydrationLegOptions {
+export interface HydrationCheckOptions {
   readonly baseUrl: string;
   readonly document: string;
   readonly requireSmoke?: boolean;
   readonly browser?: HydrationBrowser;
 }
 
-export interface HydrationLegResult {
+export interface HydrationCheckResult {
   readonly status: "passed" | "failed" | "skipped";
   readonly detail: string;
 }
@@ -184,6 +184,46 @@ export function discoverPluginRoute(compose: unknown): RouteDiscovery {
   return { status: "ok", route: best.route };
 }
 
+export interface RemotesVerdict {
+  status: "ok" | "failed";
+  detail: string;
+}
+
+export function evaluateComposePayloadRemotes(compose: unknown): RemotesVerdict {
+  if (!isRecord(compose) || !Array.isArray(compose.remotes)) {
+    return {
+      status: "failed",
+      detail: "the compose payload carries no remotes map",
+    };
+  }
+  const remoteKeys = compose.remotes
+    .filter(
+      (remote): remote is Record<string, unknown> & { key: string } =>
+        isRecord(remote) && typeof remote.key === "string",
+    )
+    .map((remote) => remote.key);
+  if (!remoteKeys.includes(CORE_UI_PLUGIN_KEY)) {
+    return {
+      status: "failed",
+      detail: `the compose payload's remotes map is missing the core ui entry ("${CORE_UI_PLUGIN_KEY}") — the mixed-generation incident shape; see docs/plans/108-byo-agent.md`,
+    };
+  }
+  const pluginManifestNames = (Array.isArray(compose.manifests) ? compose.manifests : [])
+    .filter(isPluginManifestRecord)
+    .map((manifest) => manifest.name);
+  const served = pluginManifestNames.filter((name) => remoteKeys.includes(name));
+  if (pluginManifestNames.length > 0 && served.length === 0) {
+    return {
+      status: "failed",
+      detail: `the compose payload's remotes map names none of the plugin manifests that serve ui (${pluginManifestNames.join(", ")}) — the core-only fallback incident shape`,
+    };
+  }
+  return {
+    status: "ok",
+    detail: `remotes map carries: ${remoteKeys.join(", ")}`,
+  };
+}
+
 function mountScore(mount: string): number {
   const position = MOUNT_PREFERENCE.indexOf(mount);
   return position === -1 ? MOUNT_PREFERENCE.length : position;
@@ -263,7 +303,9 @@ interface HydrationSettle {
   readonly error?: string;
 }
 
-export async function runHydrationLeg(options: HydrationLegOptions): Promise<HydrationLegResult> {
+export async function runHydrationCheck(
+  options: HydrationCheckOptions,
+): Promise<HydrationCheckResult> {
   const discovery = discoverPluginRoute(extractComposePayload(options.document));
   if (discovery.status === "skip") return { status: "skipped", detail: discovery.reason };
   const route = discovery.route;
@@ -297,7 +339,7 @@ export async function runHydrationLeg(options: HydrationLegOptions): Promise<Hyd
     } catch (error) {
       return {
         status: "failed",
-        detail: `hydration leg failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): the page did not load — ${
+        detail: `hydration check failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): the page did not load — ${
           error instanceof Error ? error.message : String(error)
         }`,
       };
@@ -314,7 +356,7 @@ export async function runHydrationLeg(options: HydrationLegOptions): Promise<Hyd
     } catch (error) {
       return {
         status: "failed",
-        detail: `hydration leg failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): the page could not be evaluated — ${
+        detail: `hydration check failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): the page could not be evaluated — ${
           error instanceof Error ? error.message : String(error)
         }`,
       };
@@ -327,25 +369,25 @@ export async function runHydrationLeg(options: HydrationLegOptions): Promise<Hyd
     if (settle.state === "rejected") {
       return {
         status: "failed",
-        detail: `hydration leg failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): the hydrate bootstrap threw — ${settle.error ?? "unknown error"}`,
+        detail: `hydration check failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): the hydrate bootstrap threw — ${settle.error ?? "unknown error"}`,
       };
     }
     if (matched.length > 0) {
       return {
         status: "failed",
-        detail: `hydration leg failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): matched compose/facade failure signatures ${matched.map((s) => `"${s}"`).join(", ")} — evidence: ${evidence.slice(0, 3).join(" | ") || "(collected above)"}`,
+        detail: `hydration check failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): matched compose/facade failure signatures ${matched.map((s) => `"${s}"`).join(", ")} — evidence: ${evidence.slice(0, 3).join(" | ") || "(collected above)"}`,
       };
     }
     if (settle.state === "absent") {
       return {
         status: "failed",
-        detail: `hydration leg failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): the hydrate bootstrap never ran within ${HYDRATE_APPEAR_TIMEOUT_MS / 1000}s — the client compose never started`,
+        detail: `hydration check failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): the hydrate bootstrap never ran within ${HYDRATE_APPEAR_TIMEOUT_MS / 1000}s — the client compose never started`,
       };
     }
     if (settle.state === "timeout") {
       return {
         status: "failed",
-        detail: `hydration leg failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): hydration did not settle within the leg budget`,
+        detail: `hydration check failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): hydration did not settle within the check budget`,
       };
     }
     return {
@@ -361,11 +403,11 @@ function escalateEnvironmentalSkip(
   requireSmoke: boolean,
   reason: string,
   route: DiscoveredPluginRoute,
-): HydrationLegResult {
+): HydrationCheckResult {
   if (requireSmoke) {
     return {
       status: "failed",
-      detail: `hydration leg skipped for ${route.path} but the gate was required (--require-smoke): ${reason}`,
+      detail: `hydration check skipped for ${route.path} but the gate was required (--require-smoke): ${reason}`,
     };
   }
   return { status: "skipped", detail: reason };

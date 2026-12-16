@@ -100,7 +100,6 @@ const main = async () => {
       "start",
       "--config-path",
       configPath,
-      "--no-interactive",
       "--port",
       String(hostPort),
     ],

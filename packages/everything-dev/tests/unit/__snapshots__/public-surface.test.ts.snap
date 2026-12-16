@@ -351,6 +351,18 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "kind": "reexport",
     "name": "convergenceVerdictFromVersion",
   },
+  {
+    "kind": "reexport",
+    "name": "healthWireOf",
+  },
+  {
+    "kind": "reexport",
+    "name": "hostHealthDegradedOf",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "HostHealthSummary",
+  },
 ]
 `;
 
@@ -509,6 +521,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport",
     "name": "collectRemoteDescriptors",
+  },
+  {
+    "kind": "function",
+    "name": "formatPinFailures",
   },
   {
     "kind": "interface",
@@ -780,15 +796,23 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "function",
-    "name": "formatLogLine",
-  },
-  {
-    "kind": "function",
     "name": "isDebug",
   },
   {
     "kind": "interface",
     "name": "LogEvent",
+  },
+  {
+    "kind": "type",
+    "name": "LogEventInput",
+  },
+  {
+    "kind": "type",
+    "name": "LogKind",
+  },
+  {
+    "kind": "type",
+    "name": "LogLevel",
   },
   {
     "kind": "interface",
@@ -800,7 +824,7 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "function",
-    "name": "normalizeLines",
+    "name": "parseLogFileText",
   },
   {
     "kind": "function",
@@ -812,7 +836,7 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "function",
-    "name": "readDevLatestLog",
+    "name": "readDevLatestEvents",
   },
   {
     "kind": "function",
@@ -928,6 +952,14 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "class",
     "name": "DeployFailed",
+  },
+  {
+    "kind": "interface",
+    "name": "HealthBodyVerdict",
+  },
+  {
+    "kind": "const",
+    "name": "healthFromBody",
   },
   {
     "kind": "class",
@@ -1055,15 +1087,15 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "reexport-type",
-    "name": "ConfigConfirmLeg",
+    "name": "ConfigConfirmEntry",
   },
   {
     "kind": "reexport-type",
-    "name": "ConfirmLeg",
+    "name": "ConfirmEntry",
   },
   {
     "kind": "reexport-type",
-    "name": "ConfirmLegKind",
+    "name": "ConfirmEntryKind",
   },
   {
     "kind": "reexport-type",
@@ -1120,6 +1152,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport-type",
     "name": "ExtendsChainWalk",
+  },
+  {
+    "kind": "reexport",
+    "name": "fetchRemoteKeys",
   },
   {
     "kind": "reexport",
@@ -1248,6 +1284,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport",
     "name": "RegistryRefError",
+  },
+  {
+    "kind": "reexport",
+    "name": "remoteKeyEntries",
   },
   {
     "kind": "reexport-type",
@@ -1659,6 +1699,18 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "RemoteDigestPairSchema",
   },
   {
+    "kind": "interface",
+    "name": "RemotePin",
+  },
+  {
+    "kind": "const",
+    "name": "remotePinOf",
+  },
+  {
+    "kind": "type",
+    "name": "RemotePinSource",
+  },
+  {
     "kind": "type",
     "name": "RuntimeConfig",
   },
@@ -1725,6 +1777,39 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "const",
     "name": "STRICT_CONFIG_PATHS",
+  },
+  {
+    "kind": "const",
+    "name": "TypeDeclarationsSchema",
+  },
+]
+`;
+
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./ui/agent-handoff 1`] = `
+[
+  {
+    "kind": "interface",
+    "name": "AgentPromptInput",
+  },
+  {
+    "kind": "function",
+    "name": "buildAgentPrompt",
+  },
+  {
+    "kind": "const",
+    "name": "DEV_FALLBACK_HOST_ORIGIN",
+  },
+  {
+    "kind": "interface",
+    "name": "McpOriginSource",
+  },
+  {
+    "kind": "function",
+    "name": "resolveMcpOrigin",
+  },
+  {
+    "kind": "const",
+    "name": "SAFETY_LINE",
   },
 ]
 `;

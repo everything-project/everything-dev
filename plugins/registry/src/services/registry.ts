@@ -279,7 +279,7 @@ async function mapWithConcurrency<T, R>(
   limit: number,
   worker: (item: T) => Promise<R>,
 ): Promise<Array<PromiseSettledResult<R>>> {
-  const results: Array<PromiseSettledResult<R>> = new Array(items.length);
+  const results: Array<PromiseSettledResult<R>> = Array.from({ length: items.length });
   let cursor = 0;
   const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
     for (;;) {

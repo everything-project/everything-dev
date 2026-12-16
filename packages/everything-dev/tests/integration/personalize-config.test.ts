@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
+import { loadManifestNormalizationSpec } from "../../src/services/release/manifest-normalizer";
 import {
   buildInitPatterns,
   copyFilteredFiles,
   PNPM_PACKAGE_MANAGER,
   personalizeConfig,
-} from "../../src/cli/init";
-import { loadManifestNormalizationSpec } from "../../src/services/release/manifest-normalizer";
+} from "../../src/services/scaffold/init";
 import { loadParentConfigFixture, writeChildConfigFixture } from "../helpers/parent-config";
 
 const REPO_ROOT = join(import.meta.dirname, "../../../../");

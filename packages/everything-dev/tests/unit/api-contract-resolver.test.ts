@@ -10,10 +10,10 @@ import {
   ApiContractResolver,
   disposeApiContractResolver,
   fetchApiPluginManifest,
-  remotePinOf,
 } from "../../src/services/codegen/api-contract";
 import { clearRemoteVersionCache } from "../../src/services/deploy/version-manifest";
 import { computeSri as sri } from "../../src/services/verify/engine";
+import { remotePinOf } from "../../src/types";
 import { clearHttpCache } from "../../src/utils/http-client";
 import { versionManifestFetcher } from "../helpers/version-manifests";
 
@@ -424,11 +424,25 @@ export type AuthOrganization = { id: string };
 });
 
 describe("remotePinOf", () => {
-  it("leaves a call-only attachment unpinned, so its contract comes from contractUrl", () => {
+  it("pins a call-only attachment at its contract origin, not its traffic endpoint", () => {
+    const digest = { manifest: "versions/abc.json", integrity: "sha384-abc" };
+    const contractDigest = { manifest: "versions/def.json", integrity: "sha384-def" };
+
+    expect(
+      remotePinOf({
+        url: "https://app.example",
+        digest,
+        contractUrl: "https://p.cdn/api",
+        contractDigest,
+      }),
+    ).toEqual({ base: "https://p.cdn/api", digest: contractDigest });
+  });
+
+  it("leaves a call-only attachment unpinned when its contract origin carries no digest", () => {
     const digest = { manifest: "versions/abc.json", integrity: "sha384-abc" };
 
     expect(
-      remotePinOf({ url: "https://app.example", digest, contractUrl: "http://p.cdn/" }),
+      remotePinOf({ url: "https://app.example", digest, contractUrl: "https://p.cdn/api" }),
     ).toBeUndefined();
   });
 });

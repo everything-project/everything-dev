@@ -4,7 +4,7 @@ import { parseKey, parsePublicKey } from "near-kit";
 import { SignatureInvalid } from "../verify/engine";
 
 /**
- * Manifest attribution (ADR 0056): the deploy train signs each
+ * Manifest attribution (ADR 0056): the deploy pipeline signs each
  * slot's version manifest with the runtime's existing publish identity, and
  * the chain walker verifies the signature against the key record published
  * in the on-chain config (`publish.verification.publicKey`). The payload is
@@ -47,7 +47,7 @@ export function verifyManifestSignature(
   if (signature.algorithm !== "ed25519") {
     throw new SignatureInvalid({
       url,
-      reason: `unsupported signature algorithm ${signature.algorithm}`,
+      reason: `unsupported signature algorithm ${String(signature.algorithm)}`,
     });
   }
   const expected = nearKeyString(expectedPublicKey);

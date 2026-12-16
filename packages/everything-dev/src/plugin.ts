@@ -4,7 +4,7 @@ import * as p from "@clack/prompts";
 import { Context, Effect, Layer } from "effect";
 import { buildScoped, buildScopedContext, createPlugin } from "every-plugin";
 import { z } from "zod";
-import { cliDeployTrainRender } from "./cli/render/deploy-train";
+import { cliDeployRender } from "./cli/render/publish";
 import { cliWorkspaceBuildRender } from "./cli/render/workspace-build";
 import { bosContract } from "./contract";
 import { DatabaseBindings, makeDatabaseBindings } from "./db/bindings";
@@ -34,6 +34,7 @@ import { registerSeed } from "./handlers/seed";
 import { registerSmoke } from "./handlers/smoke";
 import { registerStage } from "./handlers/stage";
 import { registerTypesGen } from "./handlers/types-gen";
+import { registerTypesPublish } from "./handlers/types-publish";
 import { registerUpgrade } from "./handlers/upgrade";
 import { registerVerify } from "./handlers/verify";
 import { DeviceLoginService } from "./services/auth/device-login";
@@ -41,17 +42,19 @@ import { SessionStore } from "./services/auth/session-store";
 import { SignerService } from "./services/auth/signer";
 import { SiteClient } from "./services/auth/site-client";
 import { DbOpsService } from "./services/db/ops";
+import { DeployService } from "./services/deploy/deploy";
 import { BundleStorage, PreflightService, RegistryStore } from "./services/deploy/deps";
-import { DeployTrainRenderService } from "./services/deploy/render";
-import { DeployTrainService } from "./services/deploy/train";
+import { PublishService } from "./services/deploy/publish/pipeline";
+import { DeployRenderService } from "./services/deploy/render";
 import { DevFlowService } from "./services/dev/flow";
 import { OpsService } from "./services/ops";
 import { ManifestService } from "./services/platform/manifest";
 import { PluginAdminService } from "./services/plugins-admin";
 import { ProcessesService } from "./services/processes/service";
+import { RegistryClient } from "./services/registry/client";
 import { openResolution, ResolutionSessionService } from "./services/resolution/session";
 import { InitFlowService } from "./services/scaffold/init-flow";
-import { BuildTrainService, WorkspaceBuildRenderService } from "./services/workspace/build-train";
+import { BuildService, WorkspaceBuildRenderService } from "./services/workspace/build";
 import { regenerationRemedy } from "./utils/checkout-bootstrap";
 import { formatUnknownError } from "./utils/errors";
 
@@ -65,11 +68,11 @@ const buildRenderLayer = Layer.succeed(
 );
 
 const deployRenderLayer = Layer.succeed(
-  DeployTrainRenderService,
-  DeployTrainRenderService.of(cliDeployTrainRender),
+  DeployRenderService,
+  DeployRenderService.of(cliDeployRender),
 );
 
-const buildTrainLayer = BuildTrainService.Live.pipe(Layer.provide(buildRenderLayer));
+const buildServiceLayer = BuildService.Live.pipe(Layer.provide(buildRenderLayer));
 
 export default createPlugin({
   variables: z.object({
@@ -124,18 +127,19 @@ export default createPlugin({
         Context.get(services, DatabaseBindings),
       );
       const drizzleKitLayer = Layer.succeed(DrizzleKit, Context.get(services, DrizzleKit));
-      const deployTrainLayer = DeployTrainService.Live.pipe(
+      const publishLayer = PublishService.Live.pipe(
         Layer.provide(
           Layer.mergeAll(
             BundleStorage.Live,
             RegistryStore.Live,
             SignerService.Live,
             PreflightService.Live,
-            buildTrainLayer,
+            buildServiceLayer,
           ),
         ),
       );
 
+      const deployStageLayer = DeployService.Live.pipe(Layer.provide(publishLayer));
       return Layer.mergeAll(
         Layer.succeed(ResolutionSessionService, session),
         dbBindingsLayer,
@@ -145,15 +149,19 @@ export default createPlugin({
         SessionStore.Live,
         DeviceLoginService.Live.pipe(Layer.provide(SiteClient.Live)),
         buildRenderLayer,
-        buildTrainLayer,
-        deployTrainLayer,
+        buildServiceLayer,
+        publishLayer,
+        deployStageLayer,
         deployRenderLayer,
         OpsService.Live,
         DbOpsService.Live.pipe(Layer.provide(Layer.mergeAll(dbBindingsLayer, drizzleKitLayer))),
-        PluginAdminService.Live.pipe(Layer.provide(deployTrainLayer)),
+        PluginAdminService.Live.pipe(Layer.provide(publishLayer)),
         DevFlowService.Live,
         InitFlowService.Live,
         ManifestService.Live,
+        SignerService.Live,
+        PreflightService.Live,
+        RegistryClient.Live,
       );
     }),
   createRouter: (builder) => ({
@@ -177,6 +185,7 @@ export default createPlugin({
     ...registerCompose(builder),
     ...registerInfo(builder),
     ...registerTypesGen(builder),
+    ...registerTypesPublish(builder),
     ...registerVerify(builder),
     ...registerSeed(builder),
     ...registerStage(builder),

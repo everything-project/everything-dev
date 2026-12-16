@@ -6,28 +6,31 @@ import {
   type CompositionAuditLine,
 } from "../services/resolution/composition-audit";
 import { ResolutionSessionService } from "../services/resolution/session";
-import { colors } from "../utils/theme";
 import type { BosBuilder } from "./shared";
 
-const renderAuditLines = (lines: readonly CompositionAuditLine[]): void => {
+const renderAuditLines = (lines: readonly CompositionAuditLine[]): string[] => {
+  const rendered: string[] = [];
   const divergences = lines.filter((line) => line.kind !== "uncomposed");
   const notes = lines.filter((line) => line.kind === "uncomposed");
   if (divergences.length > 0) {
-    console.log(`\n  ${divergences.length} release-composition divergence(s) in the composition:`);
+    rendered.push(
+      `\n  ${divergences.length} release-composition divergence(s) in the composition:`,
+    );
     for (const line of divergences) {
-      console.log(`  - ${line.message}`);
+      rendered.push(`  - ${line.message}`);
     }
-    console.log("\n  The runtime survived on its pinned bytes — realign before shipping.\n");
+    rendered.push("\n  The runtime survived on its pinned bytes — realign before shipping.\n");
   }
   if (notes.length > 0) {
-    console.log(
+    rendered.push(
       `\n  ${notes.length} recorded remote(s) this config does not compose (informational):`,
     );
     for (const line of notes) {
-      console.log(`  - ${line.message}`);
+      rendered.push(`  - ${line.message}`);
     }
-    console.log("");
+    rendered.push("");
   }
+  return rendered;
 };
 
 export function registerDev(builder: BosBuilder) {
@@ -36,27 +39,26 @@ export function registerDev(builder: BosBuilder) {
       const session = yield* ResolutionSessionService;
       const flow = yield* DevFlowService;
       const result = yield* flow.dev(session, input);
+      const notices: string[] = [];
       if (result.status === "started" && session) {
-        const notice = chainHeadPinLagNotice(
+        const pinLag = chainHeadPinLagNotice(
           session.releaseManifest?.frameworkVersion,
           session.rawConfig?.release,
         );
-        if (notice) console.log(`\n  ${notice}\n`);
+        if (pinLag) notices.push(`\n  ${pinLag}\n`);
         const audit = yield* Effect.tryPromise({
           try: () => auditSessionComposition(session),
           catch: (error) => new Error(error instanceof Error ? error.message : String(error)),
         });
         if (audit instanceof Error) {
-          console.log(
-            colors.dim(
-              `  … composition audit skipped — ${audit.message} (the stack itself is unaffected)`,
-            ),
+          notices.push(
+            `\n  … composition audit skipped — ${audit.message} (the stack itself is unaffected)\n`,
           );
         } else if (audit.length > 0) {
-          renderAuditLines(audit);
+          notices.push(...renderAuditLines(audit));
         }
       }
-      return result;
+      return { ...result, notices: [...(result.notices ?? []), ...notices] };
     }),
 
     start: builder.start.effect(function* (_opts, input) {

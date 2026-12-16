@@ -6,13 +6,13 @@ import { create as tarCreate } from "tar";
 import { listWorkspaceSubtreeFiles } from "../../utils/workspace-subtree";
 import { computeSriHash } from "./integrity";
 
-/** Temp directory for a source archive leg (caller passes it as `outDir`). */
+/** Temp directory for a source archive step (caller passes it as `outDir`). */
 export function makeSourceArchiveTempDir(prefix = "bos-source-archive-"): string {
   return mkdtempSync(join(tmpdir(), prefix));
 }
 
 /**
- * A per-workspace source archive built for the deploy train (#406): the
+ * A per-workspace source archive built for the deploy pipeline (#406): the
  * workspace subtree tar'd under repo-root-relative paths, content-addressed
  * by the sha256 of its own bytes, and paired with the local SRI used for
  * client-side dedupe (the manifest field itself carries the server SRI).

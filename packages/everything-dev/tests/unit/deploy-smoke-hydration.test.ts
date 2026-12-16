@@ -3,11 +3,12 @@ import { type DockerAdapter, type DockerResult, runSmoke } from "../../src/servi
 import {
   BrowserUnavailableError,
   discoverPluginRoute,
+  evaluateComposePayloadRemotes,
   extractComposePayload,
   type HydrationBrowser,
   type HydrationPage,
   matchHydrationFailureSignatures,
-  runHydrationLeg,
+  runHydrationCheck,
 } from "../../src/services/deploy/smoke-hydration";
 
 const ok = (stdout = "", stderr = ""): DockerResult => ({ status: 0, stdout, stderr });
@@ -95,7 +96,15 @@ function documentWithCompose(): string {
   return ssrDocumentOf({
     hostUrl: "https://smoke.test",
     rpcBase: "https://smoke.test/rpc",
-    ui: { compose: composePayload },
+    ui: {
+      compose: {
+        ...composePayload,
+        remotes: [
+          ...composePayload.remotes,
+          { key: "ui", name: "uiRemote", entry: "https://cdn.test/ui/remoteEntry.js" },
+        ],
+      },
+    },
   });
 }
 
@@ -170,6 +179,84 @@ describe("extractComposePayload", () => {
     });
     const compose = extractComposePayload(document) as { digest?: string };
     expect(compose?.digest).toBe("d</script><script>x");
+  });
+});
+
+describe("evaluateComposePayloadRemotes", () => {
+  it("fails on the 2026-11 incident shape — remotes without the core ui entry", () => {
+    expect(composePayload.manifests.some((m) => m.name === "ui")).toBe(true);
+    const verdict = evaluateComposePayloadRemotes(composePayload);
+    expect(verdict.status).toBe("failed");
+    if (verdict.status === "failed") {
+      expect(verdict.detail).toContain("missing the core ui entry");
+      expect(verdict.detail).toContain("docs/plans/108-byo-agent.md");
+    }
+  });
+
+  it("passes when the core ui remote joins the same payload", () => {
+    const remediated = {
+      ...composePayload,
+      remotes: [
+        ...composePayload.remotes,
+        { key: "ui", name: "uiRemote", entry: "https://cdn.test/ui/remoteEntry.js" },
+      ],
+    };
+    const verdict = evaluateComposePayloadRemotes(remediated);
+    expect(verdict.status).toBe("ok");
+    if (verdict.status === "ok") {
+      expect(verdict.detail).toContain("votes");
+      expect(verdict.detail).toContain("ui");
+    }
+  });
+
+  it("fails when the compose payload carries no remotes array", () => {
+    const verdict = evaluateComposePayloadRemotes({
+      digest: "abc123",
+      manifests: composePayload.manifests,
+    });
+    expect(verdict.status).toBe("failed");
+    if (verdict.status === "failed") {
+      expect(verdict.detail).toContain("no remotes map");
+    }
+  });
+
+  it("fails when no plugin manifest has a remote — the core-only fallback shape", () => {
+    const verdict = evaluateComposePayloadRemotes({
+      digest: "abc123",
+      remotes: [{ key: "ui", name: "uiRemote", entry: "https://cdn.test/ui/remoteEntry.js" }],
+      manifests: composePayload.manifests,
+    });
+    expect(verdict.status).toBe("failed");
+    if (verdict.status === "failed") {
+      expect(verdict.detail).toContain("none of the plugin manifests");
+    }
+  });
+
+  it("passes when at least one plugin manifest carries a remote beside the core ui", () => {
+    const verdict = evaluateComposePayloadRemotes({
+      digest: "abc123",
+      remotes: [
+        { key: "ui", name: "uiRemote", entry: "https://cdn.test/ui/remoteEntry.js" },
+        {
+          key: "votes",
+          name: "votesRemote",
+          entry: "https://cdn.test/votes/remoteEntry.js",
+        },
+      ],
+      manifests: composePayload.manifests,
+    });
+    expect(verdict.status).toBe("ok");
+  });
+
+  it("passes a core-only composition — the ui remote alone satisfies the gate", () => {
+    const verdict = evaluateComposePayloadRemotes({
+      digest: "abc123",
+      remotes: [{ key: "ui", name: "uiRemote", entry: "https://cdn.test/ui/remoteEntry.js" }],
+      manifests: [
+        { name: "ui", manifestVersion: 2, routes: [{ id: "__root", type: "route", path: "/" }] },
+      ],
+    });
+    expect(verdict.status).toBe("ok");
   });
 });
 
@@ -319,12 +406,12 @@ describe("matchHydrationFailureSignatures", () => {
   });
 });
 
-describe("runHydrationLeg", () => {
+describe("runHydrationCheck", () => {
   const document = documentWithCompose();
 
   it("passes one clean plugin page load", async () => {
     vi.stubGlobal("window", cleanWindow());
-    const result = await runHydrationLeg({
+    const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       browser: fakeBrowser(),
@@ -336,7 +423,7 @@ describe("runHydrationLeg", () => {
 
   it("fails on a compose/facade console error", async () => {
     vi.stubGlobal("window", cleanWindow());
-    const result = await runHydrationLeg({
+    const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       browser: fakeBrowser({
@@ -356,7 +443,7 @@ describe("runHydrationLeg", () => {
     const windowStub = cleanWindow();
     windowStub.__CLIENT_PROGRESS__ = ["degraded compose: votes dropped — client-render"];
     vi.stubGlobal("window", windowStub);
-    const result = await runHydrationLeg({
+    const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       browser: fakeBrowser(),
@@ -372,7 +459,7 @@ describe("runHydrationLeg", () => {
       __EVERYTHING_DEV_HYDRATE_PROMISE__: rejection,
       __CLIENT_PROGRESS__: [],
     });
-    const result = await runHydrationLeg({
+    const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       browser: fakeBrowser(),
@@ -390,7 +477,7 @@ describe("runHydrationLeg", () => {
       tick += 5_000;
       return base + tick;
     });
-    const result = await runHydrationLeg({
+    const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       browser: fakeBrowser(),
@@ -401,7 +488,7 @@ describe("runHydrationLeg", () => {
   });
 
   it("skips green when the deploy composes no plugin ui — no browser is opened", async () => {
-    const result = await runHydrationLeg({
+    const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document: "<html><body></body></html>",
       browser: unavailableBrowser("should never be opened"),
@@ -414,14 +501,14 @@ describe("runHydrationLeg", () => {
     const browser = unavailableBrowser(
       "the playwright chromium browser is not available — run `pnpm exec playwright install chromium`",
     );
-    const lenient = await runHydrationLeg({
+    const lenient = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       browser,
     });
     expect(lenient.status).toBe("skipped");
     expect(lenient.detail).toContain("chromium");
-    const strict = await runHydrationLeg({
+    const strict = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document,
       requireSmoke: true,

@@ -231,7 +231,7 @@ describe("RegistryClient — read semantics", () => {
     let seen: string | undefined;
     await registryClientShape.read(manifestKey, {
       fetchImpl: async (input) => {
-        seen = String(input);
+        seen = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         return jsonResponse({ entries: [{ value: { ok: true } }] });
       },
     });
@@ -283,5 +283,14 @@ describe("pointer plane derives through the key model", () => {
 
   it("the discovery key pins the index/ wire form", () => {
     expect(keyPathOf({ kind: "discovery", ref })).toBe("index/a.near/app.dev.json");
+  });
+
+  it("the type keys pin the types/ wire form: an immutable record per minor, a tag per major", () => {
+    expect(keyPathOf({ kind: "typeRecord", ref, name: "profile", major: 1, minor: 3 })).toBe(
+      "types/a.near/app.dev/profile/1.3.json",
+    );
+    expect(keyPathOf({ kind: "typeTag", ref, name: "profile", major: 1 })).toBe(
+      "types/a.near/app.dev/profile/1.json",
+    );
   });
 });

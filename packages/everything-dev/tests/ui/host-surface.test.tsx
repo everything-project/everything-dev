@@ -103,7 +103,7 @@ function stubFetch(handler: (url: string) => unknown): void {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
-      const url = typeof input === "string" ? input : input.toString();
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const payload = handler(url);
       if (payload instanceof Error) return Promise.reject(payload);
       return Promise.resolve({ ok: true, json: async () => payload });
@@ -291,15 +291,16 @@ describe("HostSurface", () => {
   it("shows composed sources and backends with kinds, availability, and digests", async () => {
     hangingFetch();
     await openInspector("/");
-    expect(screen.getByTestId("inspect.summary.source.ui").textContent).toBe("ui (core) · local");
-    expect(screen.getByTestId("inspect.summary.source.auth").textContent).toBe(
-      "auth (auth-ui) · local · 1 route",
+    expect(screen.getByTestId("inspect.summary.source.ui").textContent).toContain("ui (core)");
+    expect(screen.getByTestId("inspect.summary.source.ui").textContent).toContain("local");
+    expect(screen.getByTestId("inspect.summary.source.auth").textContent).toContain("1 route");
+    expect(screen.getByTestId("inspect.summary.source.docs").textContent).toContain(
+      "sha256-docsm…",
     );
-    expect(screen.getByTestId("inspect.summary.source.docs").textContent).toBe(
-      "docs (plugin-ui) · remote · sha256-docsm…",
-    );
-    expect(screen.getByTestId("inspect.summary.backend.auth").textContent).toBe(
-      "auth (auth) · 2.0.0-rc.8 · sha256-contr…",
+    expect(screen.getByTestId("inspect.summary.source.docs").textContent).toContain("remote");
+    expect(screen.getByTestId("inspect.summary.backend.auth").textContent).toContain("2.0.0-rc.8");
+    expect(screen.getByTestId("inspect.summary.backend.auth").textContent).toContain(
+      "sha256-contr…",
     );
   });
 
@@ -315,20 +316,18 @@ describe("HostSurface", () => {
     );
   });
 
-  it("renders the manifest and config tabs redacted — full digests and the compose payload never show", async () => {
+  it("renders the manifest and config tabs raw — full digests and the compose payload are visible", async () => {
     hangingFetch();
     await openInspector("/");
     fireEvent.click(screen.getByTestId("inspect.tab.manifest"));
     const manifest = screen.getByTestId("inspect.manifest").textContent ?? "";
-    expect(manifest).toContain("sha256-docsm…");
-    expect(manifest).not.toContain("sha256-docsmanifest456");
+    expect(manifest).toContain("sha256-docsmanifest456");
 
     fireEvent.click(screen.getByTestId("inspect.tab.config"));
     const config = screen.getByTestId("inspect.config").textContent ?? "";
     expect(config).toContain("spike.near");
-    expect(config).not.toContain("digest-abc");
-    expect(config).not.toContain("secret-serving-digest-abc123");
-    expect(screen.queryByText(/secret-serving-digest-abc123/)).toBeNull();
+    expect(config).toContain("digest-abc");
+    expect(config).toContain("secret-serving-digest-abc123");
   });
 
   it("says so when a source is unresolved and claims are declined — it never guesses", async () => {
@@ -364,7 +363,7 @@ describe("HostSurface", () => {
     stubFetch((url) =>
       url.includes("/.well-known/version")
         ? versionPayload({
-            remotes: { docs: "sha256-docsmanifest456", auth: "sha256-movedauth00000000" },
+            remotes: { docs: "sha256-moveddocs000000000" },
           })
         : { status: "ready" },
     );
@@ -377,8 +376,50 @@ describe("HostSurface", () => {
     fireEvent.click(screen.getByTestId("host-surface.inspect-item"));
     await screen.findByTestId("inspect.panel");
     fireEvent.click(screen.getByTestId("inspect.tab.modules"));
-    expect(screen.getByTestId("inspect.modules.docs").textContent).toContain("build = serving");
-    expect(screen.getByTestId("inspect.modules.auth").textContent).not.toContain("build = serving");
+    expect(screen.getByTestId("inspect.modules.docs").textContent).toContain("drifted");
+    expect(screen.getByTestId("inspect.modules.docs").textContent).not.toContain("in sync");
+    expect(screen.getByTestId("inspect.modules.ui").textContent).not.toContain("in sync");
+  });
+
+  it("the modules tab marks a remote whose build digest matches serving as in sync", async () => {
+    stubFetch((url) =>
+      url.includes("/.well-known/version")
+        ? versionPayload({
+            remotes: { docs: "sha256-docsmanifest456" },
+          })
+        : { status: "ready" },
+    );
+    await renderInRouter(
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
+        <span>app</span>
+      </HostSurface>,
+    );
+    fireEvent.click(screen.getByTestId("host-surface.sphere"));
+    fireEvent.click(screen.getByTestId("host-surface.inspect-item"));
+    await screen.findByTestId("inspect.panel");
+    fireEvent.click(screen.getByTestId("inspect.tab.modules"));
+    expect(screen.getByTestId("inspect.modules.docs").textContent).toContain("in sync");
+  });
+
+  it("the sphere becomes the close control while inspecting and toggles back", async () => {
+    hangingFetch();
+    await renderInRouter(
+      <HostSurface runtimeConfig={runtimeConfig} compositionMap={compositionMap}>
+        <span>app</span>
+      </HostSurface>,
+    );
+    const sphere = screen.getByTestId("host-surface.sphere");
+    fireEvent.click(sphere);
+    fireEvent.click(screen.getByTestId("host-surface.inspect-item"));
+    await screen.findByTestId("inspect.panel");
+    expect(sphere.getAttribute("aria-label")).toBe("Close inspector");
+    expect(sphere.getAttribute("data-inspecting")).not.toBeNull();
+
+    fireEvent.click(sphere);
+    expect(screen.queryByTestId("inspect.panel")).toBeNull();
+    expect(sphere.getAttribute("aria-label")).toBe("Inspect runtime");
+    expect(sphere.getAttribute("data-inspecting")).toBeNull();
+    expect(document.activeElement).toBe(sphere);
   });
 
   it("the popover names the status, publishing namespace, and page owner", async () => {

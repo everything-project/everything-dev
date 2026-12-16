@@ -87,6 +87,14 @@
     inset -1px -1px 0 var(--window-bevel-shadow);
 }
 
+.host-window {
+  --host-chrome-offset: calc(var(--spacing, 0.25rem) * 7 + env(safe-area-inset-top, 0px));
+}
+
+.host-content {
+  scroll-padding-top: calc(var(--spacing, 0.25rem) * 2);
+}
+
 .host-toolbar {
   background: linear-gradient(to bottom, var(--window-toolbar-top), var(--window-toolbar-bottom));
 }
@@ -136,6 +144,30 @@
   box-shadow: 0 0 0 2.5px var(--window-sphere-ring);
 }
 
+.host-sphere[data-inspecting] {
+  --window-sphere-ring: color-mix(in oklab, var(--destructive) 55%, transparent);
+}
+
+.host-sphere[data-inspecting]:hover {
+  --window-sphere-ring: color-mix(in oklab, var(--destructive) 75%, transparent);
+}
+
+.host-sphere-close {
+  color: var(--destructive);
+  animation: host-sphere-swap 150ms var(--ease-out);
+}
+
+@keyframes host-sphere-swap {
+  from {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 .host-sphere:active .host-sphere-orb {
   transform: translateY(1px);
   box-shadow:
@@ -147,6 +179,10 @@
   .host-sphere-ring,
   .host-sphere-orb {
     transition: none;
+  }
+
+  .host-sphere-close {
+    animation: none;
   }
 
   .host-sphere:active .host-sphere-orb {

@@ -35,7 +35,7 @@ shipped.
    `active`; the stage deploy refuses external domains without an active
    mapping. Own-zone hostnames are operator-controlled and auto-active.
 5. **TLS is a resource, not an edge.** A stage's `BASE_URL` is the
-   declaration: the stack publishes the DNS record (Cloudflare DNS adapter —
+   declaration: the stack publishes the DNS record (Cloudflare DNS API —
    zone inferred from the hostname) and declares the Fly ACME certificate.
    Unset → `*.fly.dev`. The zone wildcard (`*.zone` via ACME DNS-01) is the
    node-pattern end state, with `fly-replay` routing once the zone host runs

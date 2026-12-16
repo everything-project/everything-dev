@@ -26,17 +26,23 @@ export interface PublishSectionRender {
 }
 
 /**
- * The deploy train's presentation seam (#431): sections render through this
+ * The deploy pipeline's presentation seam (#431): sections render through this
  * interface — Build reuses `WorkspaceBuildRender`, Upload/Publish flow through
  * here — so services never print and parallel units can never interleave.
  */
-export interface DeployTrainRender {
+export interface DeployRender {
   cdnBanner?(storageOrigin: string): void;
   uploadOutcome?(outcome: UploadOutcomeRender): void;
   publish?(info: PublishSectionRender): void;
+  phase(title: string, detail?: string): void;
+  stepOk(message: string): void;
+  stepFail(message: string): void;
+  running(message: string): void;
+  line(text: string): void;
+  blank(): void;
+  errorLine(text: string): void;
 }
 
-export class DeployTrainRenderService extends Context.Service<
-  DeployTrainRenderService,
-  DeployTrainRender
->()("everything-dev/deploy/render") {}
+export class DeployRenderService extends Context.Service<DeployRenderService, DeployRender>()(
+  "everything-dev/deploy/render",
+) {}

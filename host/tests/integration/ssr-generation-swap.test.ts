@@ -109,7 +109,7 @@ describe("SSR head liveness across a federation generation swap", () => {
       remotes: [{ name: "ui", entry: entryA, alias: "ui" }],
     });
     patchManifestFetchForSsrPublicPath(mf as never);
-    await mf.initializeSharing("default");
+    void mf.initializeSharing("default");
 
     const modA = await (
       mf as never as { loadRemote: (id: string, o: object) => Promise<{ default: unknown }> }

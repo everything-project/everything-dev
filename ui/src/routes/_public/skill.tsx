@@ -136,7 +136,7 @@ function SkillPage() {
           <>
             <Button
               data-testid="skill.copy"
-              onClick={() => void copy("prompt", agentConnectorPrompt(origin))}
+              onClick={() => void copy("prompt", agentConnectorPrompt(origin, runtimeConfig))}
             >
               {copied === "prompt" ? <CheckIcon /> : <CopyIcon />}
               {copied === "prompt" ? "Copied" : "Copy prompt"}

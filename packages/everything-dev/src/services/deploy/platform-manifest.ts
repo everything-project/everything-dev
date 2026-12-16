@@ -1,12 +1,12 @@
 /**
  * The deploy-side half of the platform release manifest (ADR 0034 pt 1/2):
  * wires the framework repo's release inputs into the pure composer and shapes
- * the registry entry that rides the train's atomic FastKV write. Framework-
+ * the registry entry that rides the publish pipeline's atomic FastKV write. Framework-
  * rooted deploys only — a child deploy publishes no release manifest.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parse as parseYaml } from "yaml";
+import { parseAllDocuments } from "yaml";
 import { compareSemver, satisfiesConstraint } from "../../utils/semver";
 import { frameworkImageRef } from "../framework-home";
 import { readInstalledFrameworkVersion } from "../framework-version";
@@ -37,7 +37,7 @@ export interface ReleaseRemoteRef extends RemoteRecord {
  * the same path shape the release-remote stamping writes back — `app.auth`,
  * `app.auth.ui`, `plugins.votes.ui`, …) with a production URL and an
  * immutable version-manifest pin in the release's publish payload. The
- * release leg records them in the release manifest so pinned children can
+ * release step records them in the release manifest so pinned children can
  * re-point inherited remotes at these bytes.
  */
 export function collectReleaseRemoteDigests(config: Record<string, unknown>): ReleaseRemoteRef[] {
@@ -94,7 +94,7 @@ function readLockfileResolvedVersions(configDir: string): Map<string, string> {
   const lockPath = join(configDir, "pnpm-lock.yaml");
   if (!existsSync(lockPath)) return new Map();
   try {
-    const lock = parseYaml(readFileSync(lockPath, "utf-8")) as {
+    const lock: {
       importers?: Record<
         string,
         {
@@ -103,7 +103,13 @@ function readLockfileResolvedVersions(configDir: string): Map<string, string> {
           optionalDependencies?: Record<string, { version?: string }>;
         }
       >;
-    };
+    } = { importers: {} };
+    for (const doc of parseAllDocuments(readFileSync(lockPath, "utf-8"))) {
+      const value = doc.toJS() as typeof lock | null;
+      for (const [importerKey, importer] of Object.entries(value?.importers ?? {})) {
+        lock.importers![importerKey] ??= importer;
+      }
+    }
     const versions = new Map<string, string>();
     for (const importerKey of Object.keys(lock.importers ?? {}).sort()) {
       const importer = lock.importers?.[importerKey];
@@ -265,13 +271,13 @@ export function platformTruthViolations(
 }
 
 /**
- * The compat-window freshness gate for **non-release** legs (#573-class):
+ * The compat-window freshness gate for **non-release** steps (#573-class):
  * when the pointer doesn't move, the pinned children keep resolving the
  * published manifest's `sharedDeps` — a chain that moved mid-version (a
  * catalog bump without a version bump) would land skew on every child while
- * every in-train version stamp agrees. Compares the embedded build versions
+ * every in-pipeline version stamp agrees. Compares the embedded build versions
  * against the **published bytes** (not the composed manifest — on a release
- * leg the composed manifest IS the publish and needn't obey the old bytes).
+ * step the composed manifest IS the publish and needn't obey the old bytes).
  * Same `satisfiesConstraint` semantics as `platformTruthViolations`; absent
  * pins and unpinned names comparison is skipped. Returns human-readable
  * violations; empty = clean.
@@ -289,7 +295,7 @@ export function compatWindowViolations(
       if (pin && !satisfiesConstraint(version, pin.version)) {
         violations.push(
           `${workspace} was built against ${name}@${version}, the pinned release manifest serves ${pin.version} — ` +
-            `the compat window moved mid-version: commit a version PR so the release leg repins the window with the chain`,
+            `the compat window moved mid-version: commit a version PR so the release step repins the window with the chain`,
         );
       }
     }
@@ -302,7 +308,7 @@ export function compatWindowViolations(
  * manifest resolves, a runtime's image ref derives as `ref@v<version>` —
  * never hand-pinned. Digest resolution rides the registry and arrives as
  * `digest` when the caller can fetch it; the deploy preflight consumer is
- * `resolveChildImagePin` (`services/deploy/legs.ts`), which resolves the
+ * `resolveChildImagePin` (`services/deploy/post-publish.ts`), which resolves the
  * tag's digest and repoints the Railway service source.
  */
 export async function deriveImageRefFromPlatformManifest(opts: {

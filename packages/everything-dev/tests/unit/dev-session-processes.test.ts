@@ -102,6 +102,7 @@ const makeRuntimeConfig = (hostPort: number, apiPort: number, uiPort: number): R
 const noopHandle = () => ({
   updateProcess: () => {},
   addLog: () => {},
+  exportSummary: () => {},
   unmount: () => {},
 });
 

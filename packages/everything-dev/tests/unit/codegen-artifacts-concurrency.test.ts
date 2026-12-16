@@ -129,7 +129,9 @@ describe("codegen artifact generation under concurrent boots", () => {
           runtimeConfig,
           apiBaseUrl: "http://localhost:3001",
         }),
-        writeResolvedConfig(projectDir, CONFIG, "development", ["bos://parent.near/app"]),
+        Promise.resolve(
+          writeResolvedConfig(projectDir, CONFIG, "development", ["bos://parent.near/app"]),
+        ),
       ]);
 
       const resolved = JSON.parse(

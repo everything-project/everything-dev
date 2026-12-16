@@ -1230,15 +1230,18 @@ function toRelativeImportPath(fromPath: string, toPath: string): string {
 export async function runPnpmInstall(
   destination: string,
   opts?: {
+    frozen?: boolean;
     spinner?: { message: (msg: string) => void };
   },
 ): Promise<void> {
   await runWithProgress(
     "pnpm",
-    ["install", "--ignore-scripts"],
+    opts?.frozen
+      ? ["install", "--frozen-lockfile", "--ignore-scripts"]
+      : ["install", "--ignore-scripts"],
     destination,
     opts?.spinner,
-    "Installing dependencies",
+    opts?.frozen ? "Installing dependencies (frozen)" : "Installing dependencies",
   );
 }
 
@@ -1653,7 +1656,7 @@ parent composition via \`extends\`.
 ## Quick commands
 
 \`\`\`bash
-pnpm run setup    # Fresh clone: install + prepare + generated types + a fast verify
+bos install       # Fresh clone bootstrap: deps + generated types + drift check
 pnpm run dev      # UI :3003, API :3001 — creates .env on first run; local data persists in .bos/db (PGlite, no docker)
 bos ps            # Tracked dev processes (PID, role, ports, age)
 bos status        # Project health check
@@ -1738,7 +1741,8 @@ export function buildChildLlmsTxt(title: string): string {
 ## MCP
 
 - [MCP server](/api/mcp): Model Context Protocol server (Streamable HTTP, stateless). Auto-generates tools from the API's OpenAPI spec.
-- [MCP discovery](/.well-known/mcp.json): JSON descriptor with server name, endpoint URL, and auth scheme.
+- \`catalog_search\`: a tool on the MCP server itself — search every tool by name and description with per-tool token-size estimates, before pulling the full \`tools/list\`. Call it via MCP \`tools/call\`; omit \`query\` to page the whole catalog.
+- [MCP discovery](/.well-known/mcp.json): JSON descriptor with server name, endpoint URL, and auth scheme — plus a catalog summary (tool count and estimated \`tools/list\` size in tokens, populated after the first MCP request; tool names stay behind auth).
 
 ## Auth
 
@@ -1782,6 +1786,8 @@ POST /api/mcp
 
 Transport: Streamable HTTP (stateless). Connect your MCP client to \`{origin}/api/mcp\` to discover all available tools automatically.
 
+Before pulling the full \`tools/list\`, you can call the server's own \`catalog_search\` tool (via MCP \`tools/call\`) — it ranks tools by name and description and reports each tool's token-size estimate, so you can pick the right call without loading every schema. Omit \`query\` to page the whole catalog. \`GET /.well-known/mcp.json\` carries the same budget as a summary (tool count + estimated \`tools/list\` size).
+
 ### Authentication
 
 Every API surface (REST, RPC, MCP) requires a session or an API key — anonymous
@@ -1816,7 +1822,7 @@ API keys, troubleshooting refusals).
 ### TanStack Intent
 
 - Registry entry: \`https://tanstack.com/intent/registry/everything-dev\`
-- Load with TanStack Intent: \`npx @tanstack/intent@latest load everything-dev\`
+- Load with TanStack Intent: \`pnpm dlx @tanstack/intent@latest load everything-dev#<skill>\` — \`pnpm exec intent list\` shows the installed skills and their ids
 
 ### Read AGENTS.md first
 
@@ -1828,7 +1834,7 @@ The repo ships agent workflow skills in \`.agents/skills/\` — start with \`eve
 
 ### Architecture note
 
-Remotes in \`bos.app.ts\` are **not hosted APIs** — they are code bundles loaded via Module Federation at runtime. Everything runs in the same host process.
+Remotes in \`bos.app.ts\` are code bundles loaded via Module Federation — the host serves the UI and the API process composes the API plugins in-process. In \`bos dev\` each unit runs in its own child process; remotes never share a process with your database secrets.
 
 ### Run locally
 

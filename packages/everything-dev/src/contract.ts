@@ -21,7 +21,7 @@ export const DevOptionsSchema = Schema.Struct({
   remotePlugins: Schema.optional(
     described(
       Schema.Array(Schema.String),
-      "Comma-separated plugin IDs to force remote (e.g. --remote-plugins auth,registry)",
+      "Repeatable: pass --remote-plugins <id> per plugin to force remote",
     ),
   ),
 
@@ -37,7 +37,6 @@ export const DevOptionsSchema = Schema.Struct({
   uiPort: Schema.optional(Schema.Finite),
   authPort: Schema.optional(Schema.Finite),
   pluginPortStart: Schema.optional(Schema.Finite),
-  interactive: Schema.optional(Schema.Boolean),
   verbose: defaulted(
     described(
       Schema.Boolean,
@@ -59,11 +58,16 @@ export const DevResultSchema = Schema.Struct({
   processes: Schema.Array(Schema.String),
   timings: Schema.optional(Schema.Array(PhaseTimingSchema)),
   session: devSession,
+  notices: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
+      "Loud follow-ups the CLI prints after the spinner stops",
+    ),
+  ),
 });
 
 export const StartOptionsSchema = Schema.Struct({
   port: Schema.optional(Schema.Finite),
-  interactive: Schema.optional(Schema.Boolean),
   verbose: defaulted(
     described(
       Schema.Boolean,
@@ -890,19 +894,19 @@ export const InitOptionsSchema = Schema.Struct({
   plugins: Schema.optional(
     described(
       Schema.Array(Schema.String),
-      "Comma-separated plugin keys to include (requires --overrides=plugins)",
+      "Repeatable: pass --plugins <key> per plugin (requires --overrides plugins)",
     ),
   ),
   compose: Schema.optional(
     described(
       Schema.Array(Schema.String),
-      "Comma-separated plugin keys the child composes, written as the declared plugins map (ADR 0057); omit to use the level default (simple: none, advanced: the starter set)",
+      "Repeatable: pass --compose <key> per plugin the child composes, written as the declared plugins map (ADR 0057); omit to use the level default (simple: none, advanced: the starter set)",
     ),
   ),
   overrides: Schema.optional(
     described(
       Schema.Array(OverrideSectionSchema),
-      "Comma-separated sections to customize locally: ui,api,host,plugins",
+      "Repeatable: pass --overrides <section> per section (ui, api, host, plugins)",
     ),
   ),
   level: Schema.optional(
@@ -1292,7 +1296,7 @@ export const TypesGenOptionsSchema = Schema.Struct({
   remotePlugins: Schema.optional(
     described(
       Schema.Array(Schema.String),
-      "Comma-separated plugin IDs to fetch contract types remotely (e.g. --remote-plugins auth,registry)",
+      "Repeatable: pass --remote-plugins <id> per plugin to fetch contract types remotely",
     ),
   ),
 });
@@ -1303,6 +1307,43 @@ export const TypesGenResultSchema = Schema.Struct({
   fetched: Schema.Array(Schema.String),
   skipped: Schema.Array(Schema.String),
   failed: Schema.Array(Schema.String),
+  error: Schema.optional(Schema.String),
+});
+
+export const TypesPublishOptionsSchema = Schema.Struct({
+  file: described(
+    Schema.String,
+    "Module whose exported Effect schemas declare type IDs (annotate with identifier)",
+  ),
+  env: defaulted(
+    described(Schema.Literals(["production", "staging"]), "Environment: production or staging"),
+    "production",
+  ),
+  dryRun: defaulted(described(Schema.Boolean, "Check and plan the publish without writing"), false),
+  network: Schema.optional(
+    described(Schema.Literals(["mainnet", "testnet"]), "NEAR network: mainnet or testnet"),
+  ),
+  privateKey: Schema.optional(Schema.String),
+  registry: Schema.optional(
+    described(
+      Schema.String,
+      "Override FastKV registry contract account (defaults: dev.everything.near / dev.allthethings.testnet)",
+    ),
+  ),
+});
+
+export const TypesPublishResultSchema = Schema.Struct({
+  status: Schema.Literals(["published", "dry-run", "unchanged", "error"]),
+  account: Schema.optional(Schema.String),
+  types: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      minor: Schema.Int,
+      integrity: Schema.String,
+      status: Schema.Literals(["first", "minor", "unchanged"]),
+    }),
+  ),
+  txHash: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
 });
 
@@ -1542,6 +1583,7 @@ export const InfoResultSchema = Schema.Struct({
     "lockstep",
     "restart-pending",
     "adopt-failing",
+    "host-degraded",
     "digest-mismatch",
     "pointer-unreadable",
     "client-events-degraded",
@@ -1939,6 +1981,15 @@ export const StageDeployOptionsSchema = Schema.Struct({
   ),
 });
 
+export const StageFailureKindSchema = Schema.Literals([
+  "deploy-failed",
+  "health-timeout",
+  "hosting-error",
+  "instance-not-found",
+]);
+
+export type StageFailureKind = (typeof StageFailureKindSchema)["Type"];
+
 export const StageDeployResultSchema = Schema.Struct({
   status: Schema.Literals(["deployed", "error"]),
   stage: Schema.optional(Schema.String),
@@ -1947,6 +1998,8 @@ export const StageDeployResultSchema = Schema.Struct({
   generatedSecret: Schema.optional(Schema.String),
   warning: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  kind: Schema.optional(StageFailureKindSchema),
+  hint: Schema.optional(Schema.String),
 });
 
 export const StageStatusOptionsSchema = StageRefSchema;
@@ -1957,6 +2010,8 @@ export const StageStatusResultSchema = Schema.Struct({
   url: Schema.optional(Schema.String),
   image: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  kind: Schema.optional(StageFailureKindSchema),
+  hint: Schema.optional(Schema.String),
 });
 
 export const StageStopOptionsSchema = StageRefSchema;
@@ -1965,6 +2020,8 @@ export const StageStopResultSchema = Schema.Struct({
   status: Schema.Literals(["stopped", "error"]),
   stage: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  kind: Schema.optional(StageFailureKindSchema),
+  hint: Schema.optional(Schema.String),
 });
 
 export const StageDestroyOptionsSchema = Schema.Struct({
@@ -1977,6 +2034,8 @@ export const StageDestroyResultSchema = Schema.Struct({
   stage: Schema.optional(Schema.String),
   warning: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  kind: Schema.optional(StageFailureKindSchema),
+  hint: Schema.optional(Schema.String),
 });
 
 export const StageListResultSchema = Schema.Struct({
@@ -1996,6 +2055,52 @@ export const StageListResultSchema = Schema.Struct({
       }),
     ),
   ),
+  error: Schema.optional(Schema.String),
+});
+
+const StageCredentialProviderSchema = Schema.Literals(["fly", "neon", "cloudflare"]);
+
+export const StageCredentialsOptionsSchema = Schema.Struct({
+  mint: defaulted(
+    described(
+      Schema.Boolean,
+      "Mint the missing fly and neon credentials through their CLIs (flyctl, neon) — cloudflare is always printed as a manual alchemy command",
+    ),
+    false,
+  ),
+  name: defaulted(
+    described(Schema.String, "Token name recorded at the provider (fly token name, neon key name)"),
+    "bos-stages",
+  ),
+  org: Schema.optional(
+    described(
+      Schema.String,
+      "Fly organization slug for the minted org token (default: FLY_ORG, else flyctl's picker)",
+    ),
+  ),
+});
+
+export const StageCredentialsResultSchema = Schema.Struct({
+  status: Schema.Literals(["assembled", "error"]),
+  checks: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        provider: StageCredentialProviderSchema,
+        ok: Schema.Boolean,
+        detail: Schema.optional(Schema.String),
+      }),
+    ),
+  ),
+  env: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        key: Schema.String,
+        value: Schema.optional(Schema.String),
+        source: Schema.Literals(["environment", "minted"]),
+      }),
+    ),
+  ),
+  manual: Schema.optional(Schema.Array(Schema.String)),
   error: Schema.optional(Schema.String),
 });
 
@@ -2026,6 +2131,7 @@ export const commandOptionSchemas = {
   upgrade: UpgradeOptionsSchema,
   typecheck: TypecheckOptionsSchema,
   typesGen: TypesGenOptionsSchema,
+  typesPublish: TypesPublishOptionsSchema,
   mfCheck: MfCheckOptionsSchema,
   composeStatus: ComposeStatusOptionsSchema,
   composeLog: ComposeLogOptionsSchema,
@@ -2047,6 +2153,7 @@ export const commandOptionSchemas = {
   stageList: StageListResultSchema,
   stageStop: StageStopOptionsSchema,
   stageDestroy: StageDestroyOptionsSchema,
+  stageCredentials: StageCredentialsOptionsSchema,
 } satisfies Partial<Record<keyof typeof bosContract, Schema.ConstraintDecoder<unknown>>>;
 
 export const bosContract = oc.router({
@@ -2154,6 +2261,10 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/types/gen" })
     .input(standardSchema(TypesGenOptionsSchema))
     .output(standardSchema(TypesGenResultSchema)),
+  typesPublish: oc
+    .route({ method: "POST", path: "/types/publish" })
+    .input(standardSchema(TypesPublishOptionsSchema))
+    .output(standardSchema(TypesPublishResultSchema)),
   dbStudio: oc
     .route({ method: "POST", path: "/db/studio" })
     .input(standardSchema(DbStudioOptionsSchema))
@@ -2194,6 +2305,10 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/stage/destroy" })
     .input(standardSchema(StageDestroyOptionsSchema))
     .output(standardSchema(StageDestroyResultSchema)),
+  stageCredentials: oc
+    .route({ method: "POST", path: "/stage/credentials" })
+    .input(standardSchema(StageCredentialsOptionsSchema))
+    .output(standardSchema(StageCredentialsResultSchema)),
   typecheck: oc
     .route({ method: "POST", path: "/typecheck" })
     .input(standardSchema(TypecheckOptionsSchema))
@@ -2310,6 +2425,8 @@ export type UpgradeResult = DeepMutable<(typeof UpgradeResultSchema)["Type"]>;
 export type StatusResult = DeepMutable<(typeof StatusResultSchema)["Type"]>;
 export type TypesGenOptions = DeepMutable<(typeof TypesGenOptionsSchema)["Type"]>;
 export type TypesGenResult = DeepMutable<(typeof TypesGenResultSchema)["Type"]>;
+export type TypesPublishOptions = DeepMutable<(typeof TypesPublishOptionsSchema)["Type"]>;
+export type TypesPublishResult = DeepMutable<(typeof TypesPublishResultSchema)["Type"]>;
 export type DbStudioOptions = DeepMutable<(typeof DbStudioOptionsSchema)["Type"]>;
 export type DbStudioResult = DeepMutable<(typeof DbStudioResultSchema)["Type"]>;
 export type DbDoctorOptions = DeepMutable<(typeof DbDoctorOptionsSchema)["Type"]>;
@@ -2333,6 +2450,8 @@ export type StageStopOptions = DeepMutable<(typeof StageStopOptionsSchema)["Type
 export type StageStopResult = DeepMutable<(typeof StageStopResultSchema)["Type"]>;
 export type StageDestroyOptions = DeepMutable<(typeof StageDestroyOptionsSchema)["Type"]>;
 export type StageDestroyResult = DeepMutable<(typeof StageDestroyResultSchema)["Type"]>;
+export type StageCredentialsOptions = DeepMutable<(typeof StageCredentialsOptionsSchema)["Type"]>;
+export type StageCredentialsResult = DeepMutable<(typeof StageCredentialsResultSchema)["Type"]>;
 export type TypecheckOptions = DeepMutable<(typeof TypecheckOptionsSchema)["Type"]>;
 export type TypecheckResult = DeepMutable<(typeof TypecheckResultSchema)["Type"]>;
 export type TypecheckWorkspaceResult = DeepMutable<(typeof TypecheckWorkspaceResultSchema)["Type"]>;
@@ -2534,8 +2653,16 @@ export const cliCommandMeta = {
   },
   typesGen: {
     commandPath: ["types", "gen"],
-    summary: "Generate type definitions from configured API and plugin contracts",
+    summary: "Generate types from the API and plugin contracts and the composed types",
     interactive: false,
+  },
+  typesPublish: {
+    commandPath: ["types", "publish"],
+    summary: "Publish the type IDs a schema module declares to the registry (plan 113)",
+    interactive: false,
+    fields: {
+      file: { positional: true },
+    },
   },
   typecheck: {
     commandPath: ["typecheck"],
@@ -2698,5 +2825,11 @@ export const cliCommandMeta = {
     fields: {
       stage: { positional: true },
     },
+  },
+  stageCredentials: {
+    commandPath: ["stage", "credentials"],
+    summary:
+      "Assemble the hosting credentials the stage orchestrator deploys with (FLY_API_TOKEN, NEON_API_KEY, Cloudflare) — probes the provider CLIs, --mint mints fly/neon tokens, prints a paste-ready env block",
+    interactive: false,
   },
 } as const satisfies Record<string, CliCommandMeta>;

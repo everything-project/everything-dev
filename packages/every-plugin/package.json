@@ -1,6 +1,6 @@
 {
   "name": "every-plugin",
-  "version": "3.0.0-rc.20",
+  "version": "3.0.0-rc.21",
   "type": "module",
   "publishConfig": {
     "access": "public"
@@ -34,6 +34,19 @@
       "types": "./dist/client.d.mts",
       "import": "./dist/client.mjs",
       "require": "./dist/client.cjs"
+    },
+    "./logging": {
+      "bun": {
+        "types": "./src/logging.ts",
+        "import": "./src/logging.ts"
+      },
+      "development": {
+        "types": "./src/logging.ts",
+        "import": "./src/logging.ts"
+      },
+      "types": "./dist/logging.d.mts",
+      "import": "./dist/logging.mjs",
+      "require": "./dist/logging.cjs"
     },
     "./program": {
       "bun": {

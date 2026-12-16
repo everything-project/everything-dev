@@ -1,9 +1,39 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { MISSING_CONFIG_MESSAGE } from "../config";
 import type { LockResult } from "../contract";
-import { lockfileOf, writeLockfile } from "../services/lockfile/schema";
+import { checkCompositionLock } from "../services/lockfile/freeze";
+import {
+  type LockWriteResult,
+  lockfileOf,
+  readLockfileIfExists,
+  writeLockfile,
+} from "../services/lockfile/schema";
 import { ResolutionSessionService } from "../services/resolution/session";
+import {
+  declaredTypeIds,
+  localTypeSources,
+  pinDeclaredTypes,
+  typeBindingsOf,
+} from "../services/schema-artifacts/pins";
 import type { BosBuilder } from "./shared";
+
+const lockWrite = (write: () => Promise<LockWriteResult>) =>
+  Effect.tryPromise({
+    try: write,
+    catch: (error) => ({
+      status: "error" as const,
+      path: "",
+      error: error instanceof Error ? error.message : String(error),
+    }),
+  }).pipe(
+    Effect.map(
+      (result) =>
+        ({
+          ...result,
+          ...(result.status === "drift" ? { code: 1 as const } : {}),
+        }) satisfies LockResult,
+    ),
+  );
 
 export function registerLock(builder: BosBuilder) {
   return {
@@ -20,24 +50,33 @@ export function registerLock(builder: BosBuilder) {
           error: `authored config for ${resolved.account} has no domain — the lockfile freezes a runtime ref (bos://<account>/<gateway>)`,
         };
       }
-      const lock = lockfileOf({
-        account: resolved.account,
-        gateway: resolved.domain,
-        config: resolved,
-        release: resolved.release ?? null,
-      });
-      const result = yield* Effect.tryPromise({
-        try: () => writeLockfile(lock, session.root, { check: input.check }),
-        catch: (error) => ({
-          status: "error" as const,
-          path: "",
-          error: error instanceof Error ? error.message : String(error),
+      const composition = { ...resolved, domain: resolved.domain };
+      if (input.check) {
+        return yield* lockWrite(() =>
+          checkCompositionLock(composition, session.chain, session.root),
+        );
+      }
+      const existing = yield* Effect.promise(() => readLockfileIfExists(session.root));
+      const pinned = yield* Effect.result(
+        pinDeclaredTypes({
+          declared: declaredTypeIds(composition),
+          bindings: typeBindingsOf(composition, session.chain),
+          existing: existing?.types,
+          local: new Set(localTypeSources(composition).keys()),
         }),
+      );
+      if (Result.isFailure(pinned)) {
+        const { id, detail } = pinned.failure;
+        return { status: "error" as const, path: "", error: `${id}: ${detail}` };
+      }
+      const lock = lockfileOf({
+        account: composition.account,
+        gateway: composition.domain,
+        config: composition,
+        release: composition.release ?? null,
+        types: pinned.success,
       });
-      return {
-        ...result,
-        ...(result.status === "drift" ? { code: 1 as const } : {}),
-      } satisfies LockResult;
+      return yield* lockWrite(() => writeLockfile(lock, session.root));
     }),
   };
 }

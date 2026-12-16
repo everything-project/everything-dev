@@ -7,7 +7,12 @@ import { pgliteDefaultUrlForSlug } from "../../db/binding";
 import { DEFAULT_HOST_PORT } from "../../infra/ports";
 import { REGISTRY_NAMESPACE_MAINNET } from "../registry/client";
 import { formatElapsed, stepFail, stepOk } from "./output";
-import { type HydrationBrowser, runHydrationLeg } from "./smoke-hydration";
+import {
+  evaluateComposePayloadRemotes,
+  extractComposePayload,
+  type HydrationBrowser,
+  runHydrationCheck,
+} from "./smoke-hydration";
 
 /**
  * The runtime-image boot gate: boots a runtime image the way production
@@ -23,7 +28,7 @@ import { type HydrationBrowser, runHydrationLeg } from "./smoke-hydration";
  * dev-session finalizer flushes its pending log lines on SIGTERM) and
  * capturing the full container stdout and session logs to `.bos/logs/smoke`.
  *
- * As the post-publish leg of `bos deploy --smoke`, this is the lockstep gate
+ * As the post-publish step of `bos deploy --smoke`, this is the lockstep gate
  * between the published config and the Railway promotion: an image that
  * cannot boot against its own bundles never reaches production.
  */
@@ -81,7 +86,7 @@ async function fetchStatusOk(url: string): Promise<Response> {
   return response;
 }
 
-async function pollUntil<T>(
+async function pollUntil<T extends string>(
   name: string,
   check: () => Promise<T>,
   deadlineMs = BOOT_DEADLINE_MS,
@@ -265,13 +270,28 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
     const bootChecks = Promise.all([
       pollUntil("health", () =>
         fetchStatusOk(`${baseUrl}/health`).then(async (r) => {
-          const health = (await r.json()) as { snapshot?: { booted?: boolean } };
+          const health = (await r.json()) as {
+            status?: string;
+            snapshot?: { booted?: boolean };
+            error?: string;
+            failures?: string[];
+            warning?: string;
+          };
           if (health.snapshot?.booted) {
             throw new Error(
               "/health reports snapshot provenance on a registry-sourced boot — the degraded rung triggered on a healthy publish",
             );
           }
-          return `status ${r.status}`;
+          if (typeof health.status === "string" && health.status !== "ready") {
+            const detail =
+              [health.error, health.failures?.join("; "), health.warning]
+                .filter((entry) => typeof entry === "string" && entry.length > 0)
+                .join("; ") || "no failure detail served";
+            throw new Error(
+              `/health reports ${health.status} (HTTP ${r.status}) — the gate reads the body, not the status code: ${detail}`,
+            );
+          }
+          return `status ${r.status}${health.status ? ` (${health.status})` : ""}`;
         }),
       ),
       pollUntil("ssr page", async () => {
@@ -329,8 +349,22 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
     }
     console.log(`  ℹ surface: ${surface}`);
 
+    console.log(`  … compose payload remotes`);
+    const compose = extractComposePayload(document);
+    if (compose === undefined) {
+      console.log(
+        "  ⚠ compose remotes — the served document embeds no compose payload — plugin-free deployment, nothing to assert",
+      );
+    } else {
+      const remotesVerdict = evaluateComposePayloadRemotes(compose);
+      if (remotesVerdict.status === "failed") {
+        throw new Error(`compose remotes gate failed — ${remotesVerdict.detail}`);
+      }
+      console.log(`  ℹ compose remotes: ${remotesVerdict.detail}`);
+    }
+
     console.log(`  … plugin page hydration (#1461)`);
-    const hydration = await runHydrationLeg({
+    const hydration = await runHydrationCheck({
       baseUrl,
       document,
       requireSmoke: options.requireSmoke ?? false,

@@ -5,13 +5,13 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  type ContentLegDeps,
-  type ContentLegInput,
+  type ContentDeps,
+  type ContentInput,
   contentSourcesTargets,
-  realContentLegDeps,
-  runContentSourcesLeg,
+  realContentDeps,
+  runContentSources,
   wireContentSources,
-} from "../../src/services/deploy/content-leg";
+} from "../../src/services/deploy/content";
 import type { BosConfigInput } from "../../src/types";
 
 const workdirs: string[] = [];
@@ -53,7 +53,7 @@ const remoteDocsConfig = (extra: Record<string, unknown> = {}): BosConfigInput =
     },
   }) as BosConfigInput;
 
-const legInput = (overrides: Partial<ContentLegInput> = {}): ContentLegInput => {
+const contentInput = (overrides: Partial<ContentInput> = {}): ContentInput => {
   const dir = makeContentRepo();
   return {
     configDir: dir,
@@ -68,8 +68,8 @@ const legInput = (overrides: Partial<ContentLegInput> = {}): ContentLegInput => 
   };
 };
 
-const compileDeps = (): ContentLegDeps => ({
-  ...realContentLegDeps,
+const compileDeps = (): ContentDeps => ({
+  ...realContentDeps,
   uploadBundle: vi.fn(async () => ({
     stored: 1,
     totalBytes: 10,
@@ -128,11 +128,11 @@ describe("wireContentSources", () => {
   });
 });
 
-describe("runContentSourcesLeg", () => {
+describe("runContentSources", () => {
   it("compiles, uploads under the plugin's slot, and wires the artifact URL", async () => {
     const deps = compileDeps();
     const notes: string[] = [];
-    const wirings = await runContentSourcesLeg(legInput({ notes, deps }));
+    const wirings = await runContentSources(contentInput({ notes, deps }));
     const artifactPath = (deps.uploadBundle as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]
       ?.files[0]?.path as string;
     expect(wirings).toEqual([
@@ -159,8 +159,8 @@ describe("runContentSourcesLeg", () => {
   it("keeps the artifact URL stable for unchanged content and moves it when content changes", async () => {
     const dir = makeContentRepo();
     const runOn = () =>
-      runContentSourcesLeg(
-        legInput({ configDir: dir, deps: compileDeps(), localWorkspaceOf: () => null }),
+      runContentSources(
+        contentInput({ configDir: dir, deps: compileDeps(), localWorkspaceOf: () => null }),
       );
     const first = await runOn();
     const second = await runOn();
@@ -182,8 +182,8 @@ describe("runContentSourcesLeg", () => {
   it("skips entries with a local workspace (the plugin build owns content)", async () => {
     const deps = compileDeps();
     const notes: string[] = [];
-    const wirings = await runContentSourcesLeg(
-      legInput({
+    const wirings = await runContentSources(
+      contentInput({
         notes,
         deps,
         localWorkspaceOf: (key) => (key === "docs" ? "/repo/plugins/docs" : null),
@@ -201,7 +201,7 @@ describe("runContentSourcesLeg", () => {
       variables: { sources: [{ name: "app", url: "https://elsewhere.test/docs.json" }] },
     }) as BosConfigInput;
     const notes: string[] = [];
-    const wirings = await runContentSourcesLeg(legInput({ rawConfig: config, notes, deps }));
+    const wirings = await runContentSources(contentInput({ rawConfig: config, notes, deps }));
     expect(wirings).toEqual([]);
     expect(notes.join(" ")).toContain("authored variables.sources win");
     expect(deps.uploadBundle).not.toHaveBeenCalled();
@@ -211,25 +211,25 @@ describe("runContentSourcesLeg", () => {
     const dir = mkdtempSync(join(tmpdir(), "bos-content-empty-"));
     workdirs.push(dir);
     await expect(
-      runContentSourcesLeg(legInput({ configDir: dir, deps: compileDeps() })),
+      runContentSources(contentInput({ configDir: dir, deps: compileDeps() })),
     ).rejects.toThrow(/no content found/);
   });
 
   it("wraps upload failures with the plugin key", async () => {
-    const deps: ContentLegDeps = {
-      ...realContentLegDeps,
+    const deps: ContentDeps = {
+      ...realContentDeps,
       uploadBundle: vi.fn(async () => {
         throw new Error("storage down");
       }),
     };
-    await expect(runContentSourcesLeg(legInput({ deps }))).rejects.toThrow(
+    await expect(runContentSources(contentInput({ deps }))).rejects.toThrow(
       /docs: storage down|storage down/,
     );
   });
 
   it("fails loud when storage would be memory-backed", async () => {
-    const deps: ContentLegDeps = {
-      ...realContentLegDeps,
+    const deps: ContentDeps = {
+      ...realContentDeps,
       uploadBundle: vi.fn(async () => ({
         stored: 1,
         totalBytes: 10,
@@ -237,6 +237,6 @@ describe("runContentSourcesLeg", () => {
         storage: "memory" as const,
       })),
     };
-    await expect(runContentSourcesLeg(legInput({ deps }))).rejects.toThrow(/memory/);
+    await expect(runContentSources(contentInput({ deps }))).rejects.toThrow(/memory/);
   });
 });

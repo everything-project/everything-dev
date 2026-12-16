@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { warnIfOutdated } from "../../src/cli/status";
+import { warnIfOutdated } from "../../src/cli/runtime";
 import * as configModule from "../../src/config";
 import * as stalenessModule from "../../src/infra/staleness";
 import * as platformManifest from "../../src/services/platform/manifest";

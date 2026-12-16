@@ -2,7 +2,8 @@ import "@orpc/experimental-effect/extensions/effect";
 import "@orpc/openapi/extensions/route";
 
 import { createRouterClient } from "@orpc/server";
-import { Cause, Effect, Exit, ManagedRuntime, Option } from "effect";
+import { Cause, Effect, Exit, Layer, ManagedRuntime, Option } from "effect";
+import { Logging } from "../logging";
 import type {
   AnyPlugin,
   AnyPluginConstructor,
@@ -312,7 +313,12 @@ export class PluginRuntime<R = RegisteredPlugins> {
     this.pluginCache.delete(cacheKey);
     this.routerCache.delete(cacheKey);
 
-    const remoteUrl = entry && !("module" in entry) ? entry.remote : undefined;
+    const remoteUrl =
+      entry && !("module" in entry)
+        ? typeof entry.remote === "string"
+          ? entry.remote
+          : entry.remote?.url
+        : undefined;
     if (remoteUrl) {
       const purge = Effect.gen(function* () {
         const pluginService = yield* PluginService;
@@ -426,7 +432,10 @@ export function createPluginRuntime<TRegistry extends Record<string, PluginRegis
   const secrets = config.secrets || {};
   const pluginMap = extractPluginMap(config.registry);
 
-  const layer = PluginServiceLive(config.registry, secrets, pluginMap);
+  const layer = Layer.mergeAll(
+    PluginServiceLive(config.registry, secrets, pluginMap),
+    Logging.layer(),
+  );
   const runtime = ManagedRuntime.make(layer);
 
   return new PluginRuntime(runtime, config.registry) as PluginRuntime<

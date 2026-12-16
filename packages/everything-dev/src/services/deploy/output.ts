@@ -1,8 +1,8 @@
 import { colors, icons } from "../../utils/theme";
 
 /**
- * The deploy output vocabulary: one grammar for every leg — `▶` phase
- * headers, `…` running lines, `✓` steps, `✗` failures — so the train reads
+ * The deploy output vocabulary: one grammar for every phase — `▶` phase
+ * headers, `…` running lines, `✓` steps, `✗` failures — so the publish pipeline reads
  * as a scannable story (phases in order, one line per fact, times not
  * attempt counts). Services print through these helpers; formats that only
  * a renderer should decide stay in cli/render.

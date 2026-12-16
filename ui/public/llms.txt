@@ -7,7 +7,7 @@
 - [Documentation map](/docs): what this repository is, where every document lives, and where to start.
 - [The book](/docs/book): the manual — the model, authoring, running, publishing, and trusting a runtime. Short chapters, each citing its decisions.
 - [Decisions](/docs/adr): Architecture Decision Records — context, decision, consequences. The reasoning behind every statement in the book.
-- Machine-readable: `GET /api/docs` lists every page, `GET /api/docs/{slug}` returns one as raw markdown (e.g. `/api/docs/book/01-the-model`).
+- Machine-readable: `GET /api/docs` lists every page (entries carry `bytes`; ÷4 ≈ tokens), `GET /api/docs/{slug}` returns one as markdown.
 
 ## Skills
 
@@ -39,7 +39,8 @@
 ## MCP
 
 - [MCP server](/api/mcp): Model Context Protocol server (Streamable HTTP, stateless). Auto-generates tools from the API's OpenAPI spec. Connect your MCP client to discover and call all API operations.
-- [MCP discovery](/.well-known/mcp.json): JSON descriptor with server name, endpoint URL, and auth scheme.
+- `catalog_search`: a tool on the MCP server itself — search every tool by name and description with per-tool token-size estimates, before pulling the full `tools/list`. Call it via MCP `tools/call` with `{"query", "limit", "offset"}`; omit `query` to page the whole catalog.
+- [MCP discovery](/.well-known/mcp.json): JSON descriptor with server name, endpoint URL, and auth scheme — plus a catalog summary (tool count and estimated `tools/list` size in tokens, populated after the first MCP request; tool names stay behind auth).
 - [Version](/.well-known/version): deployed snapshot fingerprint, per-remote version-manifest digests, and the last watch-tick outcome — self-serve deploy state for agents.
 
 ## Auth

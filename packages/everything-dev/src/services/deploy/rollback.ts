@@ -2,13 +2,11 @@ import type { BosConfigInput } from "../../types";
 import { collectPinnedRemotes, digestOf, verifyChain } from "../verify/chain";
 
 /**
- * Rollback safety gate: before republishing a historical
- * snapshot, every pinned remote's version manifest must still serve and match
- * its SRI — Phase A made bytes additive and retention is keep-everything, so
- * a verify failure means the pointer is broken, never publishable. Snapshots
- * from before the pin existed cannot be verified this way; they are allowed
- * only with an explicit force (their bytes were overwritten in place), with
- * the caller expected to warn loudly.
+ * Rollback safety gate: before republishing a historical snapshot, every pinned
+ * remote's version manifest must still serve and match its SRI — a verify failure
+ * means the pointer is broken, never publishable. Pre-pin snapshots are allowed
+ * only with an explicit force (their bytes were overwritten in place), with the
+ * caller expected to warn loudly.
  */
 
 export interface RollbackRemoteCheck {
@@ -81,4 +79,14 @@ export function buildRollbackPayload<T extends object>(
   rolledBackFrom: string,
 ): T & { rolledBackFrom: string } {
   return { ...targetConfig, rolledBackFrom };
+}
+
+/** The per-remote refusal lines for a failed pin verification. */
+export function formatPinFailures(pinVerification: {
+  remotes: ReadonlyArray<{ remote: string; ok: boolean; reason?: string }>;
+}): string {
+  return pinVerification.remotes
+    .filter((check) => !check.ok)
+    .map((check) => `    ${check.remote}: ${check.reason}`)
+    .join("\n");
 }

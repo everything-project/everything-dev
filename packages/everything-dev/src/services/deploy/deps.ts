@@ -4,7 +4,7 @@ import { fetchBosConfigFromFastKv, fetchConfigHistory } from "../registry/fastkv
 import type { PreflightDeps } from "./preflight";
 import { buildSourceArchive } from "./source-archive";
 import { collectDistFiles, uploadBundle, uploadWorkspaceDist } from "./storage";
-import type { StorageLegDeps } from "./upload-leg";
+import type { StorageDeps } from "./upload";
 import {
   composeWorkspaceVersionManifest,
   readBuildReport,
@@ -12,13 +12,13 @@ import {
 } from "./version-manifest";
 
 /**
- * The train's I/O surfaces as Context.Service tags (ticket #422): storage,
+ * The publish pipeline's I/O surfaces as Context.Service tags (ticket #422): storage,
  * registry reads, and signing are injectable — tests provide fake layers,
- * the CLI composes the real ones in plugin.ts. The train core receives them
- * as a `TrainDeps` struct; `DeployTrainService.Live` resolves the tags.
+ * the CLI composes the real ones in plugin.ts. The publish pipeline core receives them
+ * as a `PublishDeps` struct; `PublishService.Live` resolves the tags.
  */
 
-export class BundleStorage extends Context.Service<BundleStorage, StorageLegDeps>()(
+export class BundleStorage extends Context.Service<BundleStorage, StorageDeps>()(
   "everything-dev/deploy/storage",
 ) {
   static readonly Live = Layer.succeed(

@@ -122,6 +122,7 @@ export function toConfigInput(descriptor: AppDescriptor): BosConfigInput {
       "cdn",
       "publish",
       "seed",
+      "types",
     ]),
   };
 
@@ -303,6 +304,7 @@ export function configInputToDescriptor(input: BosConfigInput): AppDescriptor {
     "cdn",
     "publish",
     "seed",
+    "types",
   ] as const) {
     if (source[field] !== undefined) descriptor[field] = source[field];
   }

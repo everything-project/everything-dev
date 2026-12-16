@@ -2,7 +2,7 @@
 name: init-upgrade
 description: bos init, bos import, and bos upgrade workflows — template download, snapshot-based conflict detection, workspace import from upstream repos with divergence reporting, release pin movement (ADR 0034), and how init/upgrade select and own files. Use when scaffolding new projects, importing a workspace subtree from another repo, or upgrading framework packages.
 metadata:
-  sources: "packages/everything-dev/src/cli/init.ts,packages/everything-dev/src/services/scaffold/init-flow.ts,packages/everything-dev/src/services/scaffold/sync.ts,packages/everything-dev/src/services/scaffold/import.ts,packages/everything-dev/src/handlers/import.ts,packages/everything-dev/src/services/scaffold/upgrade.ts,packages/everything-dev/src/services/scaffold/snapshot.ts,packages/everything-dev/src/cli/commands/scaffold.ts,packages/everything-dev/src/services/resolution/merge.ts"
+  sources: "packages/everything-dev/src/cli/commands/init.ts,packages/everything-dev/src/services/scaffold/init-flow.ts,packages/everything-dev/src/services/scaffold/sync.ts,packages/everything-dev/src/services/scaffold/import.ts,packages/everything-dev/src/handlers/import.ts,packages/everything-dev/src/services/scaffold/upgrade.ts,packages/everything-dev/src/services/scaffold/snapshot.ts,packages/everything-dev/src/cli/commands/scaffold.ts,packages/everything-dev/src/services/resolution/merge.ts"
 ---
 
 > **Config form:** the authored config is `bos.app.ts` (canonical, preferred when both exist). A legacy `bos.config.json` is still supported for older children. Where this doc says `bos.config.json` for the *local authored file*, read "the authored config". The published artifact on FastKV keeps the key name `bos.config.json`.
@@ -16,7 +16,7 @@ Creates a new project from a published template:
 ```bash
 bos init                                                  # Interactive
 bos init -a my.near --domain my.dev --noInteractive       # Skip prompts
-bos init --overrides ui,api,host                          # Include host locally
+bos init --overrides ui --overrides api --overrides host   # Include host locally
 bos init --level simple --compose docs                    # Declare the composed set
 ```
 
@@ -46,7 +46,7 @@ Every `bos init` produces one of two shapes; the flags choose:
   brand, and SSR all follow the parent runtime it extends. Pick this when the
   app should look and behave like the platform it extends. Tune the composed
   plugin set with `--level simple|advanced` and `--compose`.
-- **Own ui/api/host (standalone shell).** `--overrides ui,api,host` (any subset)
+- **Own ui/api/host (standalone shell).** `--overrides ui --overrides api --overrides host` (any subset)
   scaffolds those workspaces locally: a ui-override child owns its own routes
   and shell; an api-override child gets the slim generic shell, never the
   parent's domain API. Pick this when the app must look or behave independently
@@ -99,7 +99,7 @@ extend the app in three places:
 - **A new plugin** — create `plugins/<key>/` (copy `plugins/_template/`) and
   register it in the authored config's `plugins` map.
 - **Owned workspaces** — only sections overridden at init
-  (`--overrides ui,api,host`): route files under `ui/src/routes/`, contract
+  (`--overrides ui --overrides api --overrides host`): route files under `ui/src/routes/`, contract
   routes in `api/src/contract.ts`, and so on. Sections the child does not own
   live upstream; extend them through a plugin, not by adding files.
 - **CI** — `.github/workflows/ci-child.yml` is the blessed child-owned
@@ -124,7 +124,7 @@ Use this pattern when you want one deployed host runtime and separate descendant
 Create the app that owns the shared host, auth, API, and base plugin list:
 
 ```bash
-bos init --overrides ui,api,host
+bos init --overrides ui --overrides api --overrides host
 ```
 
 This base runtime is the app the host boots from.
@@ -238,7 +238,7 @@ Port <workspace> to the ADR 0033 database seam:
 
 ## bos upgrade
 
-Children are **pinned snapshots** (ADR 0034): init derives the child's release pin (`release:`) from the parent's resolved release manifest, the authored config records it, and only `bos upgrade` moves it. There is no `bos sync` — everyday work never touches framework-owned files.
+Children are **pinned snapshots** (ADR 0034): init derives the child's release pin (`release:`) from the parent's resolved release manifest, the authored config records it, and only `bos upgrade` moves it. The old template-sync command is retired (#541) — everyday work never touches framework-owned files.
 
 ```bash
 bos upgrade              # Re-pin to the parent's latest release + reconcile the template
@@ -328,7 +328,7 @@ bos upgrade --dry-run    # Preview without making changes
 2. Update root `package.json` workspaces.catalog
 3. Update all workspace `package.json` to use `catalog:` references
 4. `pnpm install` + `bos types gen`
-5. Run `bos sync` to pull template updates matching new version
+5. Reconcile framework-owned files from the parent template (the template wins; your prior copies back up under `.bos/sync-backup/`)
 6. Rewrite legacy UI imports (e.g., `from "@/auth"` → `from "@/app"`)
 7. Remove obsolete files
 
@@ -442,4 +442,4 @@ Unknown keys go after known keys. See `everything-dev#extends-config` for full o
 | my file is never touched by upgrade | app-owned files are never touched; framework-owned files only reconcile at a framework version change (ADR 0032) |
 | import exits 1 listing files | unresolvable conflicts (or a held migration chain) — read `.bos/import-report.md`, then re-run with `--yes` to apply upstream (local copies land in `.bos/import-backup/`), or port local changes manually first |
 | `Circular extends detected while resolving upgrade source` | the upgrade source's extends chain loops — resolve from a non-cyclic parent |
-| init copies fewer files than expected | `buildInitPatterns` filters to the selected plugins + their routes; pass `--overrides ui,api,host` to widen the scaffold |
+| init copies fewer files than expected | `buildInitPatterns` filters to the selected plugins + their routes; pass `--overrides ui --overrides api --overrides host` to widen the scaffold |

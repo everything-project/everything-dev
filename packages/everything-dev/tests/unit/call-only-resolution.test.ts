@@ -11,6 +11,7 @@ const originalFetch = globalThis.fetch;
 const CONTRACT_PRODUCTION =
   "https://cdn.everything.dev/bundles/nearbuilding.near/feedback.nearbuilders.org/api";
 const PROXY_ORIGIN = "https://feedback.nearbuilders.org";
+const INVENTORY_DIGEST = { manifest: "versions/abc.json", integrity: "sha384-abc" };
 const INVENTORY_PRODUCTION =
   "https://cdn.everything.dev/bundles/nearbuilding.near/feedback.nearbuilders.org/inventory";
 
@@ -30,7 +31,10 @@ vi.mock("../../src/services/registry/fastkv", async (importOriginal) => {
             },
             api: { production: CONTRACT_PRODUCTION },
           },
-          plugins: { inventory: { production: INVENTORY_PRODUCTION } },
+          plugins: {
+            inventory: { production: INVENTORY_PRODUCTION, digest: INVENTORY_DIGEST },
+            ledger: { production: INVENTORY_PRODUCTION, digest: { manifest: "versions/x.json" } },
+          },
         };
       }
       throw new Error(`No config found for ${bosUrl}`);
@@ -104,6 +108,19 @@ describe("call-only plugin resolution (#848)", () => {
     expect(feedback?.secrets).toEqual(["FEEDBACK_API_KEY"]);
     expect(feedback?.localPath).toBeUndefined();
     expect(feedback?.targetKey).toBeUndefined();
+    expect(feedback?.contractDigest).toBeUndefined();
+  });
+
+  it("refuses a locator whose target carries a malformed digest instead of dropping the pin", async () => {
+    await expect(
+      buildRuntimePluginsForConfig(
+        callOnlyConfig({
+          contract: "bos://nearbuilding.near/feedback.nearbuilders.org#plugins.ledger",
+        }),
+        "/tmp",
+        "development",
+      ),
+    ).rejects.toThrow(/malformed digest/);
   });
 
   it("records the target's plugin key when the locator targets one of its plugins", async () => {
@@ -116,6 +133,7 @@ describe("call-only plugin resolution (#848)", () => {
     );
     expect(plugins?.feedback?.contractUrl).toBe(INVENTORY_PRODUCTION);
     expect(plugins?.feedback?.targetKey).toBe("inventory");
+    expect(plugins?.feedback?.contractDigest).toEqual(INVENTORY_DIGEST);
   });
 
   it("refuses a call-only entry without a contract locator", async () => {

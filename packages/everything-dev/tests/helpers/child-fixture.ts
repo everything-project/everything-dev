@@ -312,9 +312,10 @@ export const upgradeCheckChild = (child: Installed): Effect.Effect<GateReport, G
     return { gate: "upgrade-check", ok: true };
   });
 
-const LOCAL_FRAMEWORK_PACKAGES: Array<[name: string, dir: string]> = [
+export const LOCAL_FRAMEWORK_PACKAGES: Array<[name: string, dir: string]> = [
   ["everything-dev", "packages/everything-dev"],
   ["every-plugin", "packages/every-plugin"],
+  ["better-near-auth", "packages/better-near-auth"],
 ];
 
 /** Everything-dev's build needs its prerequisites' dists too (the train's
@@ -419,7 +420,6 @@ export const bootChild = (
     killStaleBootPorts(ports);
     const devArgs = [
       "dev",
-      "--no-interactive",
       "--port",
       String(ports.host),
       "--api-port",

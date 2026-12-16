@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { DocNotFoundError, type DocRecord, DocsService, fileOfSlug } from "../../src/service";
 
-const doc = (over: Partial<DocRecord> & { slug: string }): DocRecord => ({
+const doc = ({ bytes, ...over }: Partial<DocRecord> & { slug: string }): DocRecord => ({
   source: "app",
   path: over.slug,
   file: `docs/${over.slug}.md`,
@@ -11,6 +11,7 @@ const doc = (over: Partial<DocRecord> & { slug: string }): DocRecord => ({
   order: 100,
   raw: `# ${over.slug}`,
   ...over,
+  bytes: bytes ?? Buffer.byteLength(`# ${over.slug}`, "utf8"),
 });
 
 const fixtures: DocRecord[] = [
@@ -47,6 +48,14 @@ describe("DocsService.list", () => {
       "agents/domain",
       "self-deploy",
     ]);
+  });
+
+  it("reports byte sizes for budgeted fetches (ADR 0076's estimate: bytes/4 ≈ tokens)", async () => {
+    const { data } = await Effect.runPromise(service().list({ limit: 10 }));
+    for (const doc of data) {
+      expect(doc.bytes).toBe(Buffer.byteLength(doc.raw, "utf8"));
+      expect(doc.bytes).toBeGreaterThan(0);
+    }
   });
 
   it("filters by tag", async () => {

@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { loginHref, useSession } from "@/app";
 import { Button } from "@/components";
 import { PageContainer, PageHeader } from "@/components/app-components";
-import { agentConnectorPrompt } from "@/lib/agent-handoff";
+import { agentConnectorPrompt, resolveMcpOrigin } from "@/lib/agent-handoff";
 import { pageTitle } from "@/lib/page-title";
 import { shareOrCopy } from "@/lib/share";
 import { useRuntimeOrigin } from "@/lib/use-runtime-origin";
@@ -25,17 +25,17 @@ const CLIENT_FORMATS: { id: ClientFormat; label: string }[] = [
   { id: "json", label: "Generic MCP JSON" },
 ];
 
-function claudeSnippet(origin: string): string {
-  return `claude mcp add --transport http everything-dev ${origin}/api/mcp --header "x-api-key: api_..."`;
+function claudeSnippet(mcpOrigin: string): string {
+  return `claude mcp add --transport http everything-dev ${mcpOrigin}/api/mcp --header "x-api-key: api_..."`;
 }
 
-function jsonSnippet(origin: string): string {
+function jsonSnippet(mcpOrigin: string): string {
   return JSON.stringify(
     {
       mcpServers: {
         "everything-dev": {
           type: "http",
-          url: `${origin}/api/mcp`,
+          url: `${mcpOrigin}/api/mcp`,
           headers: { "x-api-key": "api_..." },
         },
       },
@@ -71,6 +71,7 @@ function ConnectPage() {
   const signedIn = !!session?.user;
 
   const origin = useRuntimeOrigin(runtimeConfig);
+  const mcpOrigin = resolveMcpOrigin(runtimeConfig) || origin;
   const [format, setFormat] = useState<ClientFormat>("claude");
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -78,7 +79,7 @@ function ConnectPage() {
   const apiKeysHref = `/settings/api-keys?create=1&redirect=${encodeURIComponent(apiKeyReturn)}`;
   const loginUrl = loginHref({ redirect: apiKeysHref });
 
-  const snippet = format === "claude" ? claudeSnippet(origin) : jsonSnippet(origin);
+  const snippet = format === "claude" ? claudeSnippet(mcpOrigin) : jsonSnippet(mcpOrigin);
 
   const copy = async (id: string, text: string) => {
     try {
@@ -129,13 +130,13 @@ function ConnectPage() {
             className="min-w-0 flex-1 truncate font-mono text-sm text-foreground"
             data-testid="connect.endpoint"
           >
-            {origin}/api/mcp
+            {mcpOrigin}/api/mcp
           </code>
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label="Copy endpoint"
-            onClick={() => void copy("endpoint", `${origin}/api/mcp`)}
+            onClick={() => void copy("endpoint", `${mcpOrigin}/api/mcp`)}
           >
             {copied === "endpoint" ? <CheckIcon /> : <CopyIcon />}
           </Button>
@@ -257,7 +258,9 @@ function ConnectPage() {
             <ArrowUpRightIcon className="size-3.5" />
           </a>
         </div>
-        <p className="text-xs text-muted-foreground">{agentConnectorPrompt(origin)}</p>
+        <p className="text-xs text-muted-foreground">
+          {agentConnectorPrompt(origin, runtimeConfig)}
+        </p>
       </section>
     </PageContainer>
   );

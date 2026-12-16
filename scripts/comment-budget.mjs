@@ -58,7 +58,7 @@ const listFiles = () => {
     .filter(Boolean);
   return tracked.filter(
     (file) =>
-      EXTENSIONS.has(extname(file)) && !isSkipped(file) && !/\/types\/contract\.d\.ts$/.test(file),
+      EXTENSIONS.has(extname(file)) && !isSkipped(file) && !file.endsWith("/types/contract.d.ts"),
   );
 };
 
@@ -288,7 +288,13 @@ const runEstimate = () => {
   }
 };
 
-const [mode = "--check", ...rest] = process.argv.slice(2);
+const [fallback = "--check", ...rest] = process.argv.slice(2);
+const MODES = ["--check", "--update", "--list", "--estimate"];
+const mode =
+  process.argv
+    .slice(2)
+    .filter((arg) => MODES.includes(arg))
+    .pop() ?? fallback;
 if (mode === "--check") runCheck();
 else if (mode === "--update") runUpdate();
 else if (mode === "--list") runList(rest);

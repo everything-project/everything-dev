@@ -5,7 +5,8 @@ import type { KillResult, LogsResult, StatusResult } from "../contract";
 import { WELL_KNOWN_VERSION_PATH } from "../contract-strings";
 import { ownerOfPort } from "../infra/port-ownership";
 import { probePortBindable } from "../infra/ports";
-import { readDevLatestLog, resolveDevLatestFile } from "./dev/logs";
+import { formatEvent } from "./dev/log-format";
+import { readDevLatestEvents, resolveDevLatestFile } from "./dev/logs";
 import { killProcessGroupEscalating, reapGroup } from "./processes/kill";
 import { isPidAlive, readRegistry, unregisterPid } from "./processes/registry";
 import { pointerDigest } from "./registry/digest";
@@ -63,16 +64,14 @@ export class OpsService extends Context.Service<
       logs: (input, configDir) =>
         Effect.tryPromise({
           try: async () => {
-            const text = await readDevLatestLog(configDir, { tail: input.tail });
+            const events = await readDevLatestEvents(configDir, { tail: input.tail });
             const service = input.service;
-            const lines = text
-              .split("\n")
-              .filter((line) => line.length > 0)
-              .filter((line) => {
+            const lines = events
+              .filter((event) => {
                 if (!service) return true;
-                const match = /\] \[([^\]]+)\] \[(?:OUT|ERR)\] /.exec(line);
-                return match?.[1] === service || match?.[1] === `plugin:${service}`;
-              });
+                return event.source === service || event.source === `plugin:${service}`;
+              })
+              .map((event) => formatEvent(event, "terminal"));
             return {
               logFile: resolveDevLatestFile(configDir),
               lines,
@@ -190,7 +189,7 @@ async function deployedVersionStatus(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return computeDeployedVersionStatus({
-      servedError: /^No config found for/.test(message)
+      servedError: message.startsWith("No config found for")
         ? "nothing published yet"
         : `published config unreachable — ${message}`,
     });

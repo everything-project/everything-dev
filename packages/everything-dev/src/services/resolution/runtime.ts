@@ -418,7 +418,7 @@ async function deriveVersionManifestFields(
     if (slotConfig?.production !== undefined) return slotConfig;
     const pin = published?.pins[key];
     if (!pin) return slotConfig;
-    return { ...(slotConfig ?? {}), production: pin.url, digest: pin.digest };
+    return { ...slotConfig, production: pin.url, digest: pin.digest };
   };
 
   const derive = async (
@@ -814,7 +814,7 @@ const resolveCallOnlyEntry = Effect.fn("resolveCallOnlyEntry")(function* (
     });
   }
 
-  const { contractUrl, targetKey } = yield* Effect.tryPromise({
+  const { contractUrl, contractDigest, targetKey } = yield* Effect.tryPromise({
     try: () => resolveContractOrigin(source.contract!, baseDir, env),
     catch: (cause) =>
       new ConfigExtendsError({
@@ -837,6 +837,7 @@ const resolveCallOnlyEntry = Effect.fn("resolveCallOnlyEntry")(function* (
       port: parsePort(proxyUrl),
       proxy: proxyUrl,
       contractUrl,
+      ...(contractDigest ? { contractDigest } : {}),
       ...(targetKey ? { targetKey } : {}),
       secrets: normalizeStringArray(source.secrets),
       connectSrc: normalizeStringArray(source.connectSrc),

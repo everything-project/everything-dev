@@ -1,5 +1,6 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { ComposePayloadSchema } from "every-plugin/ui/manifest";
+import { parseTypeId } from "./services/schema-artifacts/type-id";
 
 type JsonPrimitive = string | number | boolean | null;
 export interface JsonObject {
@@ -375,12 +376,33 @@ const runtimePluginConfigFields = {
   /** Call-only attachment: traffic endpoint is `url` (authored `proxy`),
    * types locator is `contractUrl` — the contract ref's stamped production. */
   contractUrl: Schema.optional(Schema.String),
+  contractDigest: Schema.optional(digestSchema),
   targetKey: Schema.optional(Schema.String),
   dev: Schema.optional(devModeSchema),
 };
 const RuntimePluginConfigStruct = Schema.Struct(runtimePluginConfigFields);
 export const RuntimePluginConfigSchema = RuntimePluginConfigStruct;
 export type RuntimePluginConfig = DeepMutable<(typeof RuntimePluginConfigStruct)["Type"]>;
+
+export interface RemotePin {
+  base: string;
+  digest: RemoteDigest;
+}
+
+export type RemotePinSource = Pick<
+  Partial<RuntimePluginConfig>,
+  "url" | "digest" | "contractUrl" | "contractDigest"
+>;
+
+export const remotePinOf = (source: RemotePinSource | null | undefined): RemotePin | undefined => {
+  if (source?.contractUrl) {
+    return source.contractDigest
+      ? { base: source.contractUrl, digest: source.contractDigest }
+      : undefined;
+  }
+  if (!source?.url || !source.digest) return undefined;
+  return { base: source.url, digest: source.digest };
+};
 
 const runtimeDependencyNodeFields = {
   key: Schema.String,
@@ -502,6 +524,18 @@ type BosStaging = DeepMutable<(typeof stagingSchema)["Type"]>;
 
 type BosConfigInputAppEntry = Record<string, unknown>;
 
+const TypeDeclarationSchema = Schema.Struct({ source: Schema.optionalKey(Schema.String) });
+
+export const TypeDeclarationsSchema = Schema.Record(
+  Schema.String,
+  Schema.NullOr(TypeDeclarationSchema),
+).check(
+  Schema.makeFilter((declarations) => {
+    const invalid = Object.keys(declarations).filter((id) => Option.isNone(parseTypeId(id)));
+    return invalid.length === 0 || `not a type ID: ${invalid.join(", ")}`;
+  }),
+);
+
 const nullOr = <S extends Schema.Constraint>(schema: S) => Schema.optional(Schema.NullOr(schema));
 
 export const BosConfigInputSchema = Schema.Struct({
@@ -534,6 +568,7 @@ export const BosConfigInputSchema = Schema.Struct({
    * BosPluginRef-shaped soup the merge carries and the door validates on
    * the resolved shape. */
   plugins: nullOr(Schema.Record(Schema.String, Schema.Unknown)),
+  types: nullOr(TypeDeclarationsSchema),
   publish: nullOr(
     Schema.Struct({
       auth: Schema.optional(Schema.Literals(["session", "key", "custody"])),
@@ -657,6 +692,7 @@ export const BosConfigSchema = Schema.Struct({
   plugins: Schema.optional(
     Schema.Record(pluginKeySchema, Schema.Union([Schema.String, BosPluginRefSchema])),
   ),
+  types: Schema.optional(TypeDeclarationsSchema),
   app: Schema.Struct({
     host: HostConfigSchema,
     ui: uiSlotSchema,

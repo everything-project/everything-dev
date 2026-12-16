@@ -41,7 +41,21 @@ export type RegistryKey =
   | { readonly kind: "version"; readonly ref: CompositionRef; readonly version: string }
   | { readonly kind: "deployRecord"; readonly ref: CompositionRef; readonly ts: string }
   | { readonly kind: "appMetadata"; readonly ref: CompositionRef }
-  | { readonly kind: "discovery"; readonly ref: CompositionRef };
+  | { readonly kind: "discovery"; readonly ref: CompositionRef }
+  | { readonly kind: "remote"; readonly ref: CompositionRef; readonly path: readonly string[] }
+  | {
+      readonly kind: "typeRecord";
+      readonly ref: CompositionRef;
+      readonly name: string;
+      readonly major: number;
+      readonly minor: number;
+    }
+  | {
+      readonly kind: "typeTag";
+      readonly ref: CompositionRef;
+      readonly name: string;
+      readonly major: number;
+    };
 
 export class RegistryRefError extends Error {
   constructor(message: string) {
@@ -70,6 +84,11 @@ export function compositionRefOfString(bosUrl: string): CompositionRef {
  * `path: ["team", "app"]`); a `#fragment` is stripped. Throws
  * `RegistryRefError` on any malformed ref.
  */
+export function remotesPrefixOf(ref: CompositionRef): string {
+  const { accountId, gatewayId } = parseCompositionRef(ref);
+  return ["apps", accountId, gatewayId, "remotes", ""].join("/");
+}
+
 export function parseCompositionRef(
   ref: CompositionRef | string,
 ): CompositionRefParts & { path: string[] } {
@@ -94,7 +113,7 @@ export function parseCompositionRef(
   return { accountId: match[1]!, gatewayId, path };
 }
 
-const ACCOUNT_ID = String.raw`[a-z0-9]+(?:[-_][a-z0-9]+)*(?:\.[a-z0-9]+(?:[-_][a-z0-9]+)*)*`;
+export const ACCOUNT_ID = String.raw`[a-z0-9]+(?:[-_][a-z0-9]+)*(?:\.[a-z0-9]+(?:[-_][a-z0-9]+)*)*`;
 const REGISTRY_KEY_TEXT = new RegExp(
   `^(?<namespace>${ACCOUNT_ID})/(?<accountId>${ACCOUNT_ID})/(?<gatewayId>[^/]+)/(?<section>app|plugins)/(?<id>[^/]+)(?<ui>/ui)?$`,
 );
@@ -167,6 +186,28 @@ export function keyPathOf(key: RegistryKey): string {
       return ["apps", accountId, gatewayId, "meta.json"].join("/");
     case "discovery":
       return ["index", accountId, `${gatewayId}.json`].join("/");
+    case "remote": {
+      const segments = key.path.map((segment) => singleSegment(segment, "remote path"));
+      if (segments.length === 0)
+        throw new RegistryRefError("Invalid registry key: empty remote path");
+      return `${["apps", accountId, gatewayId, "remotes", ...segments].join("/")}.json`;
+    }
+    case "typeRecord":
+      return [
+        "types",
+        accountId,
+        gatewayId,
+        singleSegment(key.name, "type name"),
+        `${key.major}.${key.minor}.json`,
+      ].join("/");
+    case "typeTag":
+      return [
+        "types",
+        accountId,
+        gatewayId,
+        singleSegment(key.name, "type name"),
+        `${key.major}.json`,
+      ].join("/");
   }
 }
 

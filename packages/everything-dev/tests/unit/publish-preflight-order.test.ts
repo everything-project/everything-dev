@@ -52,8 +52,8 @@ const {
   fetchRegistryKeyMock: vi.fn(async () => null),
 }));
 
-vi.mock("../../src/services/workspace/build-train", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/workspace/build-train")>();
+vi.mock("../../src/services/workspace/build", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/services/workspace/build")>();
   return { ...actual, buildWorkspaceTargets: buildWorkspaceTargetsMock };
 });
 
@@ -112,9 +112,9 @@ vi.mock("../../src/services/deploy/cdn", async (importOriginal) => {
 });
 
 import { writeSessionHandle } from "../../src/services/auth/session";
-import { publishToFastKv, realTrainDeps, type TrainDeps } from "../../src/services/deploy/train";
 import { RegistryError } from "../../src/services/registry/client";
 import { stripLocalDevelopmentTargets } from "../../src/services/resolution/merge";
+import { runPublish } from "../helpers/publish";
 
 const bosConfig = {
   account: "dev.everything.near",
@@ -144,12 +144,7 @@ const baseInput = {
   privateKey: "ed25519:0000000000000000000000000000000000000000000000000000000000000000",
 };
 
-/** #783: the preflight key-health probe is an injected seam — the fake keeps
- * the suite hermetic without a module-level near-signer mock. */
-const hermeticTrainDeps: TrainDeps = {
-  ...realTrainDeps,
-  preflight: { checkPublishKeyHealth: checkPublishKeyHealthMock },
-};
+const hermeticPreflight = { checkPublishKeyHealth: checkPublishKeyHealthMock };
 
 /** A minimal real dist file — the merged SRI map is built from actual dist files. */
 const HOST_DIST_FILE = {
@@ -167,7 +162,7 @@ const hostDeployEntry = {
   integrityField: "app.host.integrity",
 } as const;
 
-function setupDeployTrain(): void {
+function setupPublishPipeline(): void {
   process.env.BOS_BUNDLE_CDN_ORIGIN = "https://cdn.example.test";
   process.env.BOS_STORAGE_API_KEY = "api_ci_key";
   process.env.BOS_STORAGE_ORIGIN = "https://upload.example.test";
@@ -193,7 +188,7 @@ function setupDeployTrain(): void {
   platformUrlDeployEntriesMock.mockReturnValue([hostDeployEntry]);
 }
 
-describe("publishToFastKv preflight ordering", () => {
+describe("runPublish preflight ordering", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     probeStorageOriginMock.mockResolvedValue(undefined);
@@ -267,7 +262,7 @@ describe("publishToFastKv preflight ordering", () => {
     process.env.BOS_STORAGE_ORIGIN = "https://upload.example.test";
     fetchBosConfigFromFastKvMock.mockRejectedValue(new Error("No config found"));
 
-    const result = await publishToFastKv({ ...baseInput, configDir }, hermeticTrainDeps);
+    const result = await runPublish({ ...baseInput, configDir }, hermeticPreflight);
 
     expect(result.status).toBe("error");
     expect(result.error).toContain("CDN deploy requires bundle-upload credentials");
@@ -288,7 +283,7 @@ describe("publishToFastKv preflight ordering", () => {
         "re-mint with `bos login --key` and update NEAR_PRIVATE_KEY",
     });
 
-    const result = await publishToFastKv({ ...baseInput, configDir }, hermeticTrainDeps);
+    const result = await runPublish({ ...baseInput, configDir }, hermeticPreflight);
 
     expect(result.status).toBe("error");
     expect(result.error).toContain("the signing key ed25519:deadbeef is not an access key");
@@ -321,14 +316,14 @@ describe("publishToFastKv preflight ordering", () => {
 
     // No explicit key and publish.auth pinned to the session: the session
     // guard fires (an implicit mismatched session would fall through to key).
-    const result = await publishToFastKv(
+    const result = await runPublish(
       {
         ...baseInput,
         bosConfig: { ...bosConfig, publish: { auth: "session" } } as BosConfig,
         privateKey: undefined,
         configDir,
       },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
 
     expect(result.status).toBe("error");
@@ -343,7 +338,7 @@ describe("publishToFastKv preflight ordering", () => {
     buildWorkspaceTargetsMock.mockResolvedValue({ built: [], skipped: [], deployResults: [] });
     fetchBosConfigFromFastKvMock.mockResolvedValue(JSON.parse(JSON.stringify(bosConfig)));
 
-    const result = await publishToFastKv({ ...baseInput, configDir }, hermeticTrainDeps);
+    const result = await runPublish({ ...baseInput, configDir }, hermeticPreflight);
 
     expect(result.status).toBe("published");
     expect(buildWorkspaceTargetsMock).toHaveBeenCalledTimes(1);
@@ -363,9 +358,9 @@ describe("publishToFastKv preflight ordering", () => {
       }),
     );
 
-    const result = await publishToFastKv(
+    const result = await runPublish(
       { ...baseInput, configDir, packages: "all" },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
 
     expect(result.status).toBe("error");
@@ -394,9 +389,9 @@ describe("publishToFastKv preflight ordering", () => {
       });
     });
 
-    const result = await publishToFastKv(
+    const result = await runPublish(
       { ...baseInput, configDir, packages: "all" },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
 
     expect(result.status).toBe("error");
@@ -434,9 +429,9 @@ describe("publishToFastKv preflight ordering", () => {
       return fetchCalls === 1 ? bosConfig : JSON.parse(JSON.stringify(bosConfig));
     });
 
-    const result = await publishToFastKv(
+    const result = await runPublish(
       { ...baseInput, configDir, packages: "all" },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
 
     expect(result.status).toBe("published");
@@ -476,9 +471,9 @@ describe("publishToFastKv preflight ordering", () => {
     }));
     fetchBosConfigFromFastKvMock.mockResolvedValue(JSON.parse(JSON.stringify(bosConfig)));
 
-    const result = await publishToFastKv(
+    const result = await runPublish(
       { ...baseInput, configDir, packages: "votes" },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
 
     expect(result.status).toBe("published");
@@ -520,9 +515,9 @@ describe("publishToFastKv preflight ordering", () => {
     }));
     fetchBosConfigFromFastKvMock.mockResolvedValue(JSON.parse(JSON.stringify(bosConfig)));
 
-    const result = await publishToFastKv(
+    const result = await runPublish(
       { ...baseInput, configDir, packages: "all" },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
 
     expect(result.status).toBe("error");
@@ -547,9 +542,9 @@ describe("publishToFastKv preflight ordering", () => {
     });
     fetchBosConfigFromFastKvMock.mockResolvedValue(JSON.parse(JSON.stringify(bosConfig)));
 
-    const result = await publishToFastKv(
+    const result = await runPublish(
       { ...baseInput, configDir, packages: "all" },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
 
     expect(result.status).toBe("error");
@@ -583,9 +578,9 @@ describe("publishToFastKv preflight ordering", () => {
     }));
     fetchBosConfigFromFastKvMock.mockResolvedValue(JSON.parse(JSON.stringify(bosConfig)));
 
-    const result = await publishToFastKv(
+    const result = await runPublish(
       { ...baseInput, configDir, packages: "all" },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
 
     expect(result.status).toBe("published");
@@ -605,10 +600,7 @@ describe("publishToFastKv preflight ordering", () => {
     buildWorkspaceTargetsMock.mockResolvedValue({ built: [], skipped: [], deployResults: [] });
     fetchBosConfigFromFastKvMock.mockResolvedValue(JSON.parse(JSON.stringify(bosConfig)));
 
-    const result = await publishToFastKv(
-      { ...baseInput, configDir, build: false },
-      hermeticTrainDeps,
-    );
+    const result = await runPublish({ ...baseInput, configDir, build: false }, hermeticPreflight);
 
     expect(result.status).toBe("published");
     expect(generateCodeArtifactsMock).not.toHaveBeenCalled();
@@ -658,10 +650,7 @@ describe("publishToFastKv preflight ordering", () => {
     openResolutionMock.mockResolvedValue({ config: bosConfig, rawConfig: authored } as never);
     submitRegistryWriteMock.mockResolvedValue({ success: true, txHash: "tx-1" });
 
-    const result = await publishToFastKv(
-      { ...baseInput, configDir, build: false },
-      hermeticTrainDeps,
-    );
+    const result = await runPublish({ ...baseInput, configDir, build: false }, hermeticPreflight);
 
     expect(result.status).toBe("published");
     expect(result.publishConfig?.title).toBe("Edited Title");
@@ -693,10 +682,7 @@ describe("publishToFastKv preflight ordering", () => {
     openResolutionMock.mockResolvedValue({ config: bosConfig, rawConfig: raw } as never);
     submitRegistryWriteMock.mockResolvedValue({ success: true, txHash: "tx-1" });
 
-    const result = await publishToFastKv(
-      { ...baseInput, configDir, build: false },
-      hermeticTrainDeps,
-    );
+    const result = await runPublish({ ...baseInput, configDir, build: false }, hermeticPreflight);
 
     expect(result.status).toBe("published");
   }, 120_000);
@@ -710,10 +696,7 @@ describe("publishToFastKv preflight ordering", () => {
       rawConfig: JSON.parse(JSON.stringify(bosConfig)),
     } as never);
 
-    const result = await publishToFastKv(
-      { ...baseInput, configDir, build: false },
-      hermeticTrainDeps,
-    );
+    const result = await runPublish({ ...baseInput, configDir, build: false }, hermeticPreflight);
 
     expect(result.status).toBe("error");
     expect(result.error).toContain("Cannot read the currently published config");
@@ -723,7 +706,7 @@ describe("publishToFastKv preflight ordering", () => {
   it("deploy write-back stays off the authoring surface for TS-form", async () => {
     rmSync(join(configDir, "bos.config.json"));
     writeFileSync(join(configDir, "bos.app.ts"), "export default {};");
-    setupDeployTrain();
+    setupPublishPipeline();
     // order-independence: the submit mock is cleared (implementations leak
     // across clearAllMocks) — set it explicitly instead of relying on a
     // previous test having done so
@@ -739,9 +722,9 @@ describe("publishToFastKv preflight ordering", () => {
         : JSON.parse(JSON.stringify(merged));
     });
 
-    const result = await publishToFastKv(
+    const result = await runPublish(
       { ...baseInput, configDir, packages: "all" },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
 
     expect(result.status).toBe("published");
@@ -750,7 +733,7 @@ describe("publishToFastKv preflight ordering", () => {
   }, 120_000);
 
   it("deploy write-back still records pipeline state in bos.config.json for JSON-form", async () => {
-    setupDeployTrain();
+    setupPublishPipeline();
     const merged = applyDeployResults(bosConfig as unknown as Record<string, unknown>, [
       hostDeployEntry,
     ]);
@@ -762,9 +745,9 @@ describe("publishToFastKv preflight ordering", () => {
         : JSON.parse(JSON.stringify(merged));
     });
 
-    const result = await publishToFastKv(
+    const result = await runPublish(
       { ...baseInput, configDir, packages: "all" },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
 
     expect(result.status).toBe("published");
@@ -778,15 +761,15 @@ describe("publishToFastKv preflight ordering", () => {
     process.env.BOS_BUNDLE_CDN_ORIGIN = "https://cdn.example.test";
     process.env.BOS_STORAGE_API_KEY = "api_ci_key";
     process.env.BOS_STORAGE_ORIGIN = "https://upload.example.test";
-    setupDeployTrain();
+    setupPublishPipeline();
     const drifted = JSON.parse(JSON.stringify(bosConfig)) as Record<string, unknown>;
     delete (drifted.app as Record<string, unknown>).api;
     openResolutionMock.mockResolvedValue({ config: bosConfig, rawConfig: drifted } as never);
     fetchBosConfigFromFastKvMock.mockResolvedValue(JSON.parse(JSON.stringify(bosConfig)));
 
-    const result = await publishToFastKv(
+    const result = await runPublish(
       { ...baseInput, configDir, packages: "all" },
-      hermeticTrainDeps,
+      hermeticPreflight,
     );
 
     expect(result.status).toBe("error");

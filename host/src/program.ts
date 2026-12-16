@@ -15,6 +15,7 @@ import {
   Option,
   References,
 } from "effect";
+import { Logging } from "every-plugin/logging";
 import { convergenceVerdict } from "everything-dev/convergence";
 import { suppressPgQueryQueueDeprecation } from "everything-dev/db";
 import { pointerDigest, remoteDigests } from "everything-dev/digest";
@@ -302,6 +303,16 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
             ? yield* coordinator.value.pendingRestart
             : [];
           const events = clientEventTally();
+          const health = {
+            api:
+              apiProxyMode || (plugins.api?.router && plugins.status.available)
+                ? ("ready" as const)
+                : ("unavailable" as const),
+            auth: plugins.auth ? ("ready" as const) : ("unavailable" as const),
+            ssr: compositionHealth.status,
+            pluginFailures: plugins.status.failures.length,
+            pluginWarnings: plugins.status.warnings.length,
+          };
           const verdict = convergenceVerdict({
             servedPointerDigest: state.pointer ? pointerDigest(state.pointer as never) : null,
             watchLastOutcome: lastOutcome ?? null,
@@ -313,9 +324,11 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
               composePayloadMalformed: events.composePayloadMalformed,
               facadeFailures: events.facadeFailures,
             },
+            hostHealth: health,
           });
           return {
             verdict,
+            health,
             clientEvents: {
               total: events.total,
               overflow: events.overflow,
@@ -582,6 +595,7 @@ export const runServer = (input: ServerInput): ServerHandle => {
     Layer.provideMerge(CoordinatorLive, SnapshotLive),
     WatchLive,
     ReconcilerLive,
+    Logging.layer({ source: "host" }),
     Layer.succeed(References.MinimumLogLevel, minimumLogLevel()),
   );
 

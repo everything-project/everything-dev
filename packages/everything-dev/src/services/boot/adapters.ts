@@ -24,6 +24,12 @@ export interface SupervisorInputs {
 /** The live supervisor, parameterized by the bootstrap's env outputs (the
  * same data `DevRuntimeConfigLive`/`DevGeneratedEnvLive` consume). Env tiers
  * are captured once at layer build; child spawn input carries them forward. */
+export const devSessionGeneratedEnv = (
+  envGenerated: Record<string, string>,
+  env: string | undefined,
+): Record<string, string> =>
+  env === "development" ? { ...envGenerated, BOS_DEV_SERVER: "1" } : { ...envGenerated };
+
 export const SupervisorLive = (inputs: SupervisorInputs): Layer.Layer<Supervisor> =>
   Layer.effect(
     Supervisor,
@@ -41,6 +47,7 @@ export const SupervisorLive = (inputs: SupervisorInputs): Layer.Layer<Supervisor
         ),
         Effect.orDie,
       );
+      const generatedEnv = devSessionGeneratedEnv(inputs.generatedEnv, inputs.runtimeConfig.env);
       const bridgeContext = yield* Effect.context<never>();
       const fail = (unit: UnitSpec, cause: unknown) =>
         new SupervisorError({
@@ -61,7 +68,7 @@ export const SupervisorLive = (inputs: SupervisorInputs): Layer.Layer<Supervisor
                 cwd: payload.cwd,
                 env: payload.env ?? {},
                 port: payload.port,
-                generatedEnv: inputs.generatedEnv,
+                generatedEnv,
                 shellTier: inputs.shellTier,
                 runtimeConfigEnv,
               }).pipe(Effect.mapError((cause) => fail(unit, cause)));

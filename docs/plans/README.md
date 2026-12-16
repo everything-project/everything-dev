@@ -82,8 +82,13 @@ Execute in this order unless a plan's dependencies say otherwise.
 | [109](./109-prompt-to-app-path.md) | The prompt→app path — agent-entry slimming (Intent pull model, one-page child contract, scratch-dir convention), custody-first headless publish, auto-funded custody design spike, and the entry-context A/B · #1452–#1456 | P1 | 088 (WS3), WS1+WS2 (WS5) | TODO |
 | [111](./111-one-verdict-one-wire.md) | One verdict, one wire — the serving-plane sensors reshaped ([ADR 0074](../adr/0074-one-verdict-one-wire.md)): verdict-as-a-service, the composition-events write half, the thin watchdog · #1481/#1482 | P1 | 109 P1 (#1480 landed, #1449 landed) | TODO |
 | [110](./110-building-blocks-split.md) | The building-blocks split — `every-remote`, `every-plugin`, `everything-dev`, one runtime ([ADR 0072](../adr/0072-building-blocks-three-packages.md)) | P2 | 109 (P2) | TODO |
-| [112](./112-managed-effect-units.md) | The managed unit model — plugins as Effect-native units on managed carriers: oRPC contracts stay, siblings become required tags, carriers become layers, `CurrentFeature` metering + the supervisor/dashboard (design-first spike; includes the outputs-comparison vs the current locator shape and a reviewed production app) | P1 | — | IN PROGRESS — prototype green, GO verdict recorded; review decisions applied; ADR 0076 drafted (renumbered — main took 0075 for validate-only-walk) + PR #1536 (review artifact): Plugin constructor, deployments proof, defineDatabase + the database option sweeping /db boilerplate from template/proposals/votes/agent-connect (auth deferred), every-plugin/program run() |
-| [113](./113-schema-artifacts.md) | Schema artifacts — publish, compose and pin data types: closed documents in a `types/` family, `extends`-layered declarations, lockfile pins, build-time codegen (proposes candidate b for #1440's types-registry decision) | P2 | 110 (homes); #348 (L3) | BLOCKED — awaits the types-registry pattern choice (#1440, candidate a vs b); plan decisions D1–D4 |
+| [112](./112-train-legs-as-effect-services.md) | The deploy train as two deep modules — `PublishService` + `DeployService` (issue #1469): the declarative leg pipelines, the `TrainReason` error sum, one poll engine + TestClock, the render split, the #1495 leg seam · #1469 | P1 | — | IN PROGRESS — L1/L2/L3.1/L3.2/L4/L5/L6.1 + the vocabulary sweep merged (#1541–#1556, #1572/#1573); #1495 implemented against the landed seam (#1562/#1567); remaining: L6.2 (preflight/smoke/delegate-signer + the data-driven formatters), the terminal-tx resubmit |
+| [114](./114-always-running-gates-see-the-ui-entry.md) | The always-running gates see the ui entry — the deploy smoke asserts the compose payload's core ui remote, the per-PR compose specs assert it too, and the version wire's fields are pinned (2026-12-15 journey audit T1–T3) | P1 | — | DONE — [#1600](https://github.com/everything-project/everything-dev/pull/1600) |
+| [115](./115-stage-tier-honest.md) | The stage tier is honest — the health gates read the /health body, stage failures carry cause + kind + next action, non-TTY destroys require consent (audit S1/S3/T4) | P1 | — | DONE — [#1601](https://github.com/everything-project/everything-dev/pull/1601) |
+| [116](./116-briefs-stop-lying.md) | The briefs stop lying — the child ships its setup script, the MCP endpoints resolve to the host origin, retired commands and the process-model note are corrected, `bos stage deploy` + custody enter the briefs, the prompt builders single-source · #1593 #1594 #1595 #1596 | P1 | — | DONE — [#1602](https://github.com/everything-project/everything-dev/pull/1602) (P1 adapted: the `pnpm run setup` line was already healed to `bos install` on main in #1592 — the plan's drift guard now pins every quick command against the CLI registry) |
+| [117](./117-verdict-tells-the-truth.md) | The verdict tells the truth — an integrity failure is a representable watch outcome, the verdict reads the host's own /health, the watchdog exits nonzero on replacement-due and host-degraded (audit S4/F1/F4; settles the plan-111 L3.1 drift) | P1 | — | DONE — [#1603](https://github.com/everything-project/everything-dev/pull/1603) (stacked on #1600) |
+| [118](./118-managed-effect-units.md) | The managed unit model — plugins as Effect-native units on managed carriers: oRPC contracts stay, siblings become required tags, carriers become layers, `CurrentFeature` metering + the supervisor/dashboard (design-first spike; includes the outputs-comparison vs the current locator shape and a reviewed production app) | P1 | — | IN PROGRESS — prototype green, GO verdict recorded; review decisions applied; ADR 0078 drafted (renumbered twice — main took 0075 and 0076/0077) + PR #1536 (review artifact): Plugin constructor with the runtime-handed builder, defineDatabase + the database option sweeping /db boilerplate from template/proposals/votes/agent-connect (auth deferred), every-plugin/program run() |
+| [113](./113-schema-artifacts.md) | Schema artifacts — publish, compose and pin data types: closed documents in a `types/` family, `extends`-layered declarations, lockfile pins, build-time codegen (candidate b, chosen on #1440) | P2 | 110 (homes); #348 (L3) | TODO — #1440 chose candidate b and decided D1–D4 |
 
 Dependency notes:
 
@@ -127,6 +132,26 @@ Dependency notes:
 - **089 depends on 084** — the index listing must target the corrected
   namespace-wide address.
 - **091's substrate spike is superseded** ([#1437](https://github.com/everything-project/everything-dev/issues/1437), [ADR 0073](../adr/0073-agent-surface-positioning.md)) — the harness owns the loop; the platform ships no agent loop and `plugins/agent-loop` is removed. 080's one-prompt contract is unchanged — its loop runs harness-side, and [108](./108-byo-agent.md) owns the journey. The finding is kept: 091's loop ran entirely over `/api/mcp` with a per-session scoped key ([#1310](https://github.com/everything-project/everything-dev/pull/1310)), evidence the agent surface is sufficient.
+
+Journey-audit plans (2026-12-15, findings vetted against `d3932d21`; the
+prompt→app journey's reliability, observability, and briefs):
+
+- **114 before 115 on `smoke.ts`** — both touch the smoke gate; 114's
+  surface-phase assertion and 115's health-leg body check are independent
+  hunks, but land in that order to keep rebases trivial. 114 and 116 are
+  fully parallel-safe; 115 and 116 are parallel-safe.
+- **117 rebases over 114** if both are in flight — 117 widens the
+  verdict/status unions and 114 adds the info-wire exit-code test the widened
+  statuses flow through.
+- **118 is independent** but deliberate sequencing with plan 112's L6.2
+  (preflight as an Effect service) is required — 118 pins the npm-gate
+  invariant as tests so the rewrite cannot silently drop it; land 118 first.
+- **116 feeds #1462** — its single-source prompt builders
+  (`everything-dev/ui/agent-handoff`) are the module the `/start` route's
+  constant should compose from; build #1462 on top of it, not beside it.
+- The audit's evidence for the supervisor-blind self-replacement (S2) was
+  posted on [#1480](https://github.com/everything-project/everything-dev/issues/1480),
+  which owns the replacement path — it is not a separate plan.
 
 ### #1105 phase-3 lead verdicts (spawn gate, 2026-12-08)
 
@@ -193,6 +218,60 @@ Deliberately not planned in the 093–100 campaign; pick up as separate plans/is
   relaxing `slot()`'s pathless-entry drop (stamping authoring intent is correct);
   a generated-file ownership registry (one writer per file set today — verified;
   revisit only when a second writer appears).
+
+## Considered and deferred (journey audit, 2026-12-15)
+
+Vetted findings from the prompt→app journey audit deliberately not planned;
+pick up as issues/plans when their trigger lands:
+
+- **Per-route client-event entries dropped on the version wire** (host
+  computes `entries` per type/route/signature; `program.ts` returns counters
+  only) — S; fold into the #1482 beacon/version-wire work.
+- **Incident-mode caps undelivered** (ADR 0074 §3 decides verdict-aware
+  sampling caps; `MAX_PER_TYPE_PER_SESSION = 3` is a fixed constant) — M;
+  plan 111's remaining TODO owns it.
+- **The composition-map console re-derives its own drift predicate**
+  (`inspect.tsx:56-64` compares digests locally instead of rendering the
+  materialized verdict — the copy-and-drift ADR 0074 forbids) — S; land after
+  117's union widening so the console renders the new statuses too.
+- **The deploys console is provenance-only** (no promote/adoption verdict
+  persisted anywhere user-visible) — M; needs the design decision of where a
+  train verdict persists (on-chain record vs probe record) before building.
+- **No tenant/domain attribution on shared-host client-event counters** — M,
+  MED confidence; single-composition deployments (the dominant case) are
+  unaffected.
+- **Dev-session logs are heuristic-classified prose without correlation ids**
+  (the one-tail file works; this is quality-of-life) — M.
+- **`PublishContext` declares six members the pipeline never assigns**
+  (hidden by an `as unknown as` cast) — S; sweep during plan 112's L6.2
+  rewrite of the walk.
+- **`"held"` classified unhealthy + the outer catch labeling every late
+  publish failure `_tag: "sign"`** — S each; publish-polish after 115/118.
+- **`stageList` network failure dies as a defect** (`Effect.promise` instead
+  of the handler's error shape) — S; folds into 115's handler family on the
+  next touch.
+- **The Fly hosting adapter has zero hermetic coverage** (suite skipped
+  without live credentials) — M; the docker-test fake-endpoint pattern is
+  proven; land with the next `fly.ts` touch (115 counts).
+- **Three error idioms in the publish walk** (throw-channel pipeline vs
+  Effect-native wrappers vs bare-string preflight) — L; plan 112's
+  Effect-service rewrite is the vehicle, not a standalone plan.
+- **The journey measurement ledger (plan 109 WS5)** — no per-journey outcome
+  instrumentation exists (only the weekly synthetic CI probe); a design spike
+  under plan 109, respecting the inform-don't-manage invariant.
+
+## Considered and rejected (journey audit, 2026-12-15)
+
+- **Auto-destroy of stage resources on deploy failure** — the safer contract
+  is the hint (115) plus an opt-in flag decided later; auto-teardown can
+  delete a stage that was about to go healthy (blue/green warmup).
+- **Reading the smoke hydration's non-signature `pageerror`s as failures**
+  (audit T5/R10) — deferred: failing on any console error trips benign
+  warnings and needs an allowlist design; T1/T2's structural assertions close
+  the incident class first.
+- **Extending the host-degraded arm to a per-plugin status breakdown** — the
+  compact summary (117) satisfies "the verdict reads /health"; per-plugin
+  detail belongs to the runtime map's own surface, not the verdict.
 
 ## Direction
 
@@ -265,7 +344,7 @@ decision is; everything else is history.
 |---|---|---|
 | `ssr-pin`, 078 | SSR as a composition pin (retired 2026-12-02) — the design (collapse the four-plane SSR gate into pin presence, ratified 2026-12-01) and its implementation (measure → pin gate → always-emit → the flip #472 → tenant collapse); all phases merged (#1204/#1211/#1221/#1226/#1227) | [ADR 0063](../adr/0063-ssr-composition-pin.md); phase-0 re-baseline bench numbers are in the deleted files — `git show 5f8548ae:docs/plans/078-ssr-composition-pin-implementation.md` |
 | 001, 002, 015, 021, 023 | buildScoped helper; effect-bridge dedupe; orchestrator characterization; landing the PR train; typed mount contract | `packages/every-plugin/src/effect-helpers.ts`; ADR 0007, 0008, 0048; `packages/everything-dev/tests/unit/dev-session-processes.test.ts` |
-| 003, 006, 007, 010, 011, 012, 039, 040, 041, 042 (watcher kill), 061 | SRI fetch hook; stale-surface purge; auth-middleware consolidation; shared-deps unification; CLI help; sync codemod (moot); security hardening; verification and speed; CLI hygiene; watcher kill escalation; `bos verify` | ADR 0036, 0046; `packages/everything-dev/src/api/auth-middleware.ts`, `packages/everything-dev/src/cli/help.ts`; `packages/every-plugin/src/dev/watch-kill.ts`; the package CHANGELOGs |
+| 003, 006, 007, 010, 011, 012, 039, 040, 041, 042 (watcher kill), 061 | SRI fetch hook; stale-surface purge; auth-middleware consolidation; shared-deps unification; CLI help; sync codemod (moot); security hardening; verification and speed; CLI hygiene; watcher kill escalation; `bos verify` | ADR 0036, 0046; `packages/everything-dev/src/api/auth-middleware.ts`, `packages/everything-dev/src/cli/main.ts`; `packages/every-plugin/src/dev/watch-kill.ts`; the package CHANGELOGs |
 | 005, 022, 038 | UI cast fixes; framework UI client factories; env and port truth | ADR 0006, 0012; `packages/everything-dev/tests/unit/origin-truth.test.ts` |
 | 008, 017, 027, 036, 037, 043 | migrate consolidation; database layer in everything-dev; DB receipt; port leases; dev-session stabilization; image-native artifacts | ADR 0011, 0012, 0019, 0020, 0021, 0033, 0045, 0048 |
 | 024, 025, 026, 033, 034 | the manifest-composition rework (auth UI carve-out, landing carve-out, shell into host, prototype, rework) | ADR 0007 (appendix), 0008 (appendix) |

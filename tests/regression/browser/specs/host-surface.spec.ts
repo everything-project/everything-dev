@@ -48,9 +48,15 @@ test.describe("Host surface", () => {
         await page.goto(path, { waitUntil: "domcontentloaded" });
         await waitForApp(page);
 
-        const overflow = await page.evaluate(
-          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        );
+        const overflow = await page.evaluate(() => {
+          const region = document.querySelector(
+            "[data-scroll-restoration-id='host-window-content']",
+          );
+          const documentOverflow =
+            document.documentElement.scrollWidth - document.documentElement.clientWidth;
+          const regionOverflow = region ? region.scrollWidth - region.clientWidth : 0;
+          return Math.max(documentOverflow, regionOverflow);
+        });
         expect(overflow, `${path} overflows horizontally at ${width}px`).toBeLessThanOrEqual(1);
       }
 
@@ -133,28 +139,27 @@ test.describe("Host surface", () => {
     await page.goto("/docs", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
 
+    const region = page.locator("[data-scroll-restoration-id='host-window-content']");
+    const scrollTop = () => region.evaluate((el) => el.scrollTop);
+
     await page.getByTestId("docs.list").getByTestId("docs.item").first().click();
     await expect(page.getByTestId("docs.reader-title")).toBeVisible({ timeout: 15000 });
 
-    await page.evaluate(() => window.scrollTo({ top: 800, behavior: "instant" }));
-    await expect
-      .poll(() => page.evaluate(() => window.scrollY), { timeout: 10000 })
-      .toBeGreaterThan(400);
+    await region.evaluate((el) => el.scrollTo({ top: 800, behavior: "instant" }));
+    await expect.poll(scrollTop, { timeout: 10000 }).toBeGreaterThan(400);
 
     await page.getByTestId("docs.next").click();
     await expect(page.getByTestId("docs.reader-title")).toBeVisible({ timeout: 15000 });
-    await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 10000 }).toBe(0);
+    await expect.poll(scrollTop, { timeout: 10000 }).toBe(0);
 
     await page.goBack();
     await expect(page.getByTestId("docs.reader-title")).toBeVisible({ timeout: 15000 });
-    await expect
-      .poll(() => page.evaluate(() => window.scrollY), { timeout: 10000 })
-      .toBeGreaterThan(400);
+    await expect.poll(scrollTop, { timeout: 10000 }).toBeGreaterThan(400);
 
     expectNoHydrationFailure(pageErrors);
   });
 
-  test("deep-linked heading anchors land below the sticky header", async ({ page }) => {
+  test("deep-linked heading anchors land below the window chrome", async ({ page }) => {
     await page.goto("/docs/plugins/docs-plugin", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
 
@@ -181,7 +186,7 @@ test.describe("Host surface", () => {
       (id) => document.getElementById(id)?.getBoundingClientRect().top ?? -1,
       headingId,
     );
-    expect(settledTop).toBeGreaterThan(64);
+    expect(settledTop).toBeGreaterThan(24);
 
     expectNoHydrationFailure(pageErrors);
   });

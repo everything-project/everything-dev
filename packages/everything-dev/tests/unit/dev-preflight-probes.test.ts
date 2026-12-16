@@ -173,20 +173,34 @@ describe("probePluginWorkspaces", () => {
 });
 
 describe("probeDeclaredSecrets", () => {
-  it("surfaces declared non-database secrets with the slot named and never values", () => {
+  it("groups a slot's unset secrets into one finding that names them, never values", () => {
     const findings = probeDeclaredSecrets(
-      [{ slot: "plugin:ai", secrets: ["AI_API_KEY", "AI_DATABASE_URL"] }],
+      [{ slot: "plugin:ai", secrets: ["AI_API_KEY", "AI_DATABASE_URL", "AI_WEBHOOK_SECRET"] }],
       { OTHER_SECRET: "super-secret-value" },
     );
     expect(findings).toEqual([
       {
         error:
-          "plugin:ai declares secret AI_API_KEY but it is not set — features depending on it run disabled",
-        remediation: "add AI_API_KEY to .env (secret names are checked, never their values)",
+          "plugin:ai declares 2 unset secrets — features depending on them run disabled: AI_API_KEY, AI_WEBHOOK_SECRET",
+        remediation:
+          "add AI_API_KEY, AI_WEBHOOK_SECRET to .env (secret names are checked, never their values)",
         blocking: false,
       },
     ]);
     expect(JSON.stringify(findings)).not.toContain("super-secret-value");
+  });
+
+  it("groups per slot — two slots produce two findings", () => {
+    const findings = probeDeclaredSecrets(
+      [
+        { slot: "plugin:ai", secrets: ["AI_API_KEY"] },
+        { slot: "plugin:votes", secrets: ["VOTES_SIGNER_SECRET"] },
+      ],
+      {},
+    );
+    expect(findings).toHaveLength(2);
+    expect(findings[0]?.error).toContain("plugin:ai declares 1 unset secret");
+    expect(findings[1]?.error).toContain("plugin:votes declares 1 unset secret");
   });
 
   it("never reports database urls — the pglite default and the api fallback cover them", () => {
@@ -327,7 +341,7 @@ describe("collectDevPreflightFindings", () => {
     );
     expect(findings.map((f) => f.error)).toEqual([
       expect.stringContaining('plugin votes has no "dev" package script'),
-      expect.stringContaining("plugin:votes declares secret AI_API_KEY"),
+      expect.stringContaining("plugin:votes declares 1 unset secret"),
       expect.stringContaining("the core ui workspace cannot resolve"),
       expect.stringContaining("the votes plugin ui workspace cannot resolve"),
     ]);

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Schema } from "effect";
+import { Result, Schema } from "effect";
 import { LOCAL_PREFIX, resolveApp, toConfigInput } from "../../descriptor/resolve";
 import {
   type AppDescriptor,
@@ -10,7 +10,13 @@ import {
   decodeAppDescriptorOverlay,
   isAppDescriptor,
 } from "../../descriptor/schema";
-import type { BosConfig, BosConfigInput, BosPluginRef } from "../../types";
+import {
+  type BosConfig,
+  type BosConfigInput,
+  type BosPluginRef,
+  type RemoteDigest,
+  RemoteDigestPairSchema,
+} from "../../types";
 import { fetchBosConfigFromFastKv } from "../registry/fastkv";
 import { type BosEnv, bosConfigMerger, isPlainObject, resolveExtendsRef } from "./merge";
 
@@ -440,6 +446,8 @@ export function getConfigBaseDir(configPath: string, baseDir: string): string {
   return dirname(isAbsolute(configPath) ? configPath : resolve(baseDir, configPath));
 }
 
+const decodeRemoteDigest = Schema.decodeUnknownResult(RemoteDigestPairSchema);
+
 /**
  * Resolve a call-only attachment's `contract` locator to the contract origin —
  * the targeted entry's stamped production (the artifact origin whose
@@ -454,7 +462,7 @@ export async function resolveContractOrigin(
   baseDir: string,
   env: BosEnv,
   defaultTargetPath = "app.api",
-): Promise<{ contractUrl: string; targetKey?: string }> {
+): Promise<{ contractUrl: string; contractDigest?: RemoteDigest; targetKey?: string }> {
   const parsed = parseExtendsTarget(ref);
   if (!parsed.configPath.startsWith("bos://")) {
     throw new ConfigExtendsError({
@@ -478,8 +486,19 @@ export async function resolveContractOrigin(
     });
   }
   const contractUrl = production.replace(/\/$/, "");
+  const digest = entry.digest === undefined ? undefined : decodeRemoteDigest(entry.digest);
+  if (digest && Result.isFailure(digest)) {
+    throw new ConfigExtendsError({
+      message: `contract locator "${ref}" (${targetPath}) carries a malformed digest — its types can't be pinned`,
+      cause: digest.failure,
+    });
+  }
   const targetKey = pluginKeyOf(targetPath);
-  return targetKey === undefined ? { contractUrl } : { contractUrl, targetKey };
+  return {
+    contractUrl,
+    ...(digest ? { contractDigest: digest.success } : {}),
+    ...(targetKey === undefined ? {} : { targetKey }),
+  };
 }
 
 const pluginKeyOf = (targetPath: string): string | undefined => {

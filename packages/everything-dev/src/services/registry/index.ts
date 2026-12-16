@@ -55,9 +55,9 @@ export {
   registryNamespaceForNetwork,
 } from "./client";
 export type {
-  ConfigConfirmLeg,
-  ConfirmLeg,
-  ConfirmLegKind,
+  ConfigConfirmEntry,
+  ConfirmEntry,
+  ConfirmEntryKind,
   ConfirmOptions,
   ConfirmVerdict,
   TxStatus,
@@ -85,6 +85,7 @@ export {
   versionsPrefixOf,
 } from "./keys";
 export { resolveRegistryKey } from "./registry-key";
+export { fetchRemoteKeys, remoteKeyEntries } from "./remote-keys";
 export type {
   DeadEndContext,
   ExtendsChainNode,

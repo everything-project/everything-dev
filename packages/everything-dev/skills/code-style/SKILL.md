@@ -2,7 +2,7 @@
 name: code-style
 description: Code style conventions for everything-dev projects — component file naming (kebab-case, lowercase), CSS (semantic Tailwind only, no hardcoded colors), no comments in implementation, import/export conventions, and following neighboring file patterns.
 metadata:
-  sources: "AGENTS.md,ui/src/components/ui/,packages/everything-dev/src/cli/init.ts"
+  sources: "AGENTS.md,ui/src/components/ui/,packages/everything-dev/src/cli/commands/init.ts"
 ---
 
 # Code Style

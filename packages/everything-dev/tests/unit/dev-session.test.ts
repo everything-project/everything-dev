@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => {
       updateProcess: vi.fn(),
       addLog: vi.fn(),
       setServiceTimings: vi.fn(),
+      exportSummary: vi.fn(),
       unmount: vi.fn(() => {
         state.sequence.push("unmount");
       }),
@@ -402,4 +403,32 @@ describe("the remote-ui CSR startup notice (plan 078 phase 3)", () => {
     const exit = await exitPromise;
     expect(Exit.isSuccess(exit)).toBe(true);
   });
+});
+
+describe("a lapsed readiness deadline", () => {
+  beforeEach(() => {
+    mocks.view.addLog.mockClear();
+  });
+
+  it("names the probe URL and the last answer instead of only giving up", async () => {
+    const { program, getHandle } = runSession({ readinessDeadlineMs: 250 });
+    const exitPromise = Effect.runPromiseExit(program);
+    try {
+      await vi.waitFor(
+        () => {
+          const deadlineLog = mocks.view.addLog.mock.calls.find(([, line]) =>
+            String(line).includes("Readiness deadline exceeded"),
+          );
+          expect(deadlineLog).toBeTruthy();
+          expect(String(deadlineLog?.[1])).toContain(`http://127.0.0.1:${mocks.httpPort}/`);
+          expect(String(deadlineLog?.[1])).toContain("last probe:");
+        },
+        { timeout: 10_000 },
+      );
+    } finally {
+      getHandle().shutdown("graceful");
+    }
+    const exit = await exitPromise;
+    expect(Exit.isSuccess(exit)).toBe(true);
+  }, 30_000);
 });

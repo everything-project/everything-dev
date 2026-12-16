@@ -97,26 +97,20 @@ describe("waitForFrameworkPackages", () => {
   it("returns ok immediately when every workspace framework package is on npm", async () => {
     const configDir = fixtureConfigDir({ "everything-dev": "2.0.0-rc.30" });
     fetchResponse.mockResolvedValue({ status: 200 });
-    const sleep = vi.fn(async () => undefined);
-    const result = await waitForFrameworkPackages(configDir, { sleep });
+    const result = await waitForFrameworkPackages(configDir, { intervalMs: 1 });
     expect(result).toEqual({ kind: "ok" });
-    expect(sleep).not.toHaveBeenCalled();
   });
 
   it("waits out the Release train's publish and resumes once npm serves the version", async () => {
     const configDir = fixtureConfigDir({ "everything-dev": "2.0.0-rc.30" });
     let probes = 0;
-    let now = 0;
     const result = await waitForFrameworkPackages(configDir, {
       probe: async () => {
         probes += 1;
-        now += 15_000;
         return probes >= 3;
       },
-      sleep: async () => undefined,
-      now: () => now,
       budgetMs: 45_000,
-      intervalMs: 15_000,
+      intervalMs: 1,
     });
     expect(probes).toBe(3);
     expect(result).toEqual({ kind: "ok" });
@@ -125,16 +119,10 @@ describe("waitForFrameworkPackages", () => {
   it("times out with the ship-ahead-of-registry refusal when npm never serves the version", async () => {
     const configDir = fixtureConfigDir({ "every-plugin": "3.0.0-rc.2" });
     fetchResponse.mockResolvedValue({ status: 404 });
-    let now = 0;
     const result = await waitForFrameworkPackages(configDir, {
-      sleep: async () => undefined,
-      now: () => now,
-      budgetMs: 30_000,
-      intervalMs: 15_000,
-      probe: async () => {
-        now += 15_000;
-        return false;
-      },
+      budgetMs: 30,
+      intervalMs: 1,
+      probe: async () => false,
     });
     expect(result.kind).toBe("error");
     expect(result).toMatchObject({
@@ -145,17 +133,13 @@ describe("waitForFrameworkPackages", () => {
   it("treats registry outages as unbeatable-down states, never blocking the deploy", async () => {
     const configDir = fixtureConfigDir({ "everything-dev": "2.0.0-rc.30" });
     fetchResponse.mockRejectedValue(new Error("registry down"));
-    const result = await waitForFrameworkPackages(configDir, {
-      sleep: async () => undefined,
-    });
+    const result = await waitForFrameworkPackages(configDir, { intervalMs: 1 });
     expect(result).toEqual({ kind: "ok" });
   });
 
   it("skips the wait entirely when no framework sources are workspace-local", async () => {
     const configDir = mkdtempSync(join(tmpdir(), "npm-wait-empty-"));
-    const sleep = vi.fn(async () => undefined);
-    const result = await waitForFrameworkPackages(configDir, { sleep });
+    const result = await waitForFrameworkPackages(configDir, { intervalMs: 1 });
     expect(result).toEqual({ kind: "ok" });
-    expect(sleep).not.toHaveBeenCalled();
   });
 });

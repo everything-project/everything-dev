@@ -16,6 +16,7 @@ export const BOS_CONFIG_ORDER = [
   "seed",
   "app",
   "plugins",
+  "types",
   "rolledBackFrom",
 ] as const;
 
@@ -100,6 +101,19 @@ export function resolveExtendsRef(
   return extendsField[env] ?? extendsField.production ?? Object.values(extendsField).find(Boolean);
 }
 
+function layerTypes(parent: unknown, child: unknown): Record<string, unknown> | undefined {
+  if (!isPlainObject(parent) && !isPlainObject(child)) return undefined;
+  const layered: Record<string, unknown> = {};
+  for (const [id, declaration] of Object.entries(isPlainObject(parent) ? parent : {})) {
+    if (declaration !== null) layered[id] = declaration;
+  }
+  for (const [id, declaration] of Object.entries(isPlainObject(child) ? child : {})) {
+    if (declaration === null) delete layered[id];
+    else layered[id] = declaration;
+  }
+  return Object.keys(layered).length > 0 ? layered : undefined;
+}
+
 export function mergeBosConfigWithExtends(
   parent: BosConfigInput,
   child: BosConfigInput,
@@ -117,6 +131,13 @@ export function mergeBosConfigWithExtends(
   } else if (!patchPlugins) {
     delete (merged as Record<string, unknown>).plugins;
   }
+
+  const types = layerTypes(
+    (parent as Record<string, unknown>).types,
+    (child as Record<string, unknown>).types,
+  );
+  if (types === undefined) delete (merged as Record<string, unknown>).types;
+  else (merged as Record<string, unknown>).types = types;
 
   const mergedApp = (merged as Record<string, unknown>).app;
   if (omitAppAuth && isPlainObject(mergedApp)) {
@@ -217,6 +238,9 @@ export function mergeAuthoredOverPublished(
     string,
     unknown
   >;
+  const authoredTypes = (authored as Record<string, unknown>).types;
+  if (authoredTypes === undefined) delete merged.types;
+  else merged.types = authoredTypes;
   return rebuildOrderedConfig(merged) as BosConfigInput;
 }
 

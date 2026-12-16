@@ -4,7 +4,9 @@ import {
   type RuntimeStateSample,
   sampleRuntimeState,
   waitForPromotion,
+  waitForPromotionEffect,
 } from "../../src/services/deploy/promote-probe";
+import { runOnTestClock } from "../helpers/test-clock";
 
 const EXPECTED = "ptr-digest-train";
 const NOW = 1_000_000;
@@ -205,8 +207,6 @@ describe("waitForPromotion", () => {
       budgetMs: 60_000,
       intervalMs: 1,
       deps: {
-        sleep: async () => {},
-        now: () => NOW + index * 1000,
         sample: async () => observed[Math.min(index++, observed.length - 1)],
       },
     });
@@ -228,48 +228,45 @@ describe("waitForPromotion", () => {
     const before = sample({ processStartAt: NOW - 5 * 24 * 3600_000 });
     let index = 0;
     const starts = [NOW - 60_000, NOW - 120_000, NOW - 180_000, NOW - 240_000, NOW - 300_000];
-    const result = await waitForPromotion({
-      baseUrl: "https://a.test/",
-      expectedPointerDigest: EXPECTED,
-      before,
-      consecutive: 3,
-      budgetMs: 10_000,
-      intervalMs: 1,
-      deps: {
-        sleep: async () => {},
-        now: () => NOW + index * 1000,
-        sample: async () => {
-          index += 1;
-          return sample({ processStartAt: starts[(index - 1) % starts.length] });
+    const result = await runOnTestClock(
+      waitForPromotionEffect({
+        baseUrl: "https://a.test/",
+        expectedPointerDigest: EXPECTED,
+        before,
+        consecutive: 3,
+        budgetMs: 10_000,
+        intervalMs: 1,
+        deps: {
+          sample: async () => {
+            index += 1;
+            return sample({ processStartAt: starts[(index - 1) % starts.length] });
+          },
         },
-      },
-    });
+      }),
+    );
     expect(result.verified).toBe(false);
     expect(result.reason).toContain("waiting for a stable rotation");
   });
 
   it("expires the budget naming the trap when an old process keeps serving", async () => {
     const before = sample({ processStartAt: NOW - 5 * 24 * 3600_000 });
-    let index = 0;
-    const result = await waitForPromotion({
-      baseUrl: "https://a.test/",
-      expectedPointerDigest: EXPECTED,
-      before,
-      budgetMs: 5_000,
-      intervalMs: 1,
-      deps: {
-        sleep: async () => {},
-        now: () => {
-          index += 1000;
-          return NOW + index;
+    const index = 0;
+    const result = await runOnTestClock(
+      waitForPromotionEffect({
+        baseUrl: "https://a.test/",
+        expectedPointerDigest: EXPECTED,
+        before,
+        budgetMs: 5_000,
+        intervalMs: 1,
+        deps: {
+          sample: async () =>
+            sample({
+              processStartAt: before.processStartAt,
+              sampledAt: NOW + index * 1000,
+            }),
         },
-        sample: async () =>
-          sample({
-            processStartAt: before.processStartAt,
-            sampledAt: NOW + index * 1000,
-          }),
-      },
-    });
+      }),
+    );
     expect(result.verified).toBe(false);
     expect(result.reason).toContain("rotation did not happen");
     expect(result.samples).toBeGreaterThan(0);
@@ -291,8 +288,6 @@ describe("waitForPromotion", () => {
       budgetMs: 60_000,
       intervalMs: 1,
       deps: {
-        sleep: async () => {},
-        now: () => NOW + index * 1000,
         sample: async () => observed[Math.min(index++, observed.length - 1)],
       },
     });
@@ -309,7 +304,6 @@ describe("boot identity", () => {
         "/.well-known/version": { pointerDigest: "p1", bootId: "boot-2", startedAt: NOW - 2_000 },
         "/health": { status: "ready" },
       }),
-      now: () => NOW,
     });
     expect(sampleAt.bootId).toBe("boot-2");
     expect(sampleAt.startedAt).toBe(NOW - 2_000);
@@ -387,8 +381,6 @@ describe("boot identity", () => {
       windowStart,
       budgetMs: 60_000,
       deps: {
-        sleep: async () => {},
-        now: () => NOW + index * 1000,
         sample: async () => {
           index += 1;
           return sample({ bootId: "boot-2", sampledAt: NOW + index * 1000 });
@@ -408,8 +400,6 @@ describe("boot identity", () => {
       windowStart,
       budgetMs: 10_000,
       deps: {
-        sleep: async () => {},
-        now: () => NOW + index * 1000,
         sample: async () => {
           index += 1;
           return sample({ bootId: index % 2 === 0 ? "boot-1" : "boot-2" });

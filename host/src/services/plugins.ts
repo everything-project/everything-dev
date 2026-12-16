@@ -85,6 +85,24 @@ const pluginRemote = (config: RuntimePluginConfig, key: string): RemoteEntry => 
   name: key,
 });
 
+const ABSOLUTE_URL = /^https?:\/\//i;
+
+export const pluginRemoteEntryUrl = (
+  config: RuntimePluginConfig,
+  key: string,
+  env: BosEnv,
+): string => {
+  if (config.entryUrl) return config.entryUrl;
+  const remote = pluginRemote(config, key);
+  const base = (remote.publicUrl ?? remote.url ?? "").replace(/\/$/, "");
+  if (config.entry) {
+    return ABSOLUTE_URL.test(config.entry) || !base
+      ? config.entry
+      : `${base}/${config.entry.replace(/^\//, "")}`;
+  }
+  return entryUrls(remote, env).ui;
+};
+
 export interface InitializedPluginResult {
   effectContext: unknown;
   plugin?: { servicesTag?: unknown; id?: string };
@@ -618,7 +636,7 @@ export const loadPluginEntryEffect = Effect.fn("loadPluginEntryEffect")(function
   const args: [unknown, unknown?] = [{ variables, secrets }];
   if (pluginsClient) args.push(pluginsClient);
 
-  const remoteUrl = entryUrls(pluginRemote(entry.config, entry.key), env).ui;
+  const remoteUrl = pluginRemoteEntryUrl(entry.config, entry.key, env);
   const result = yield* loadRemoteWithRetry<Omit<HostPluginEntry, "key" | "name" | "warnings">>({
     label: entry.key,
     remoteUrl,
@@ -800,7 +818,7 @@ export const initializePlugins = Effect.fn("initializePlugins")(
           {
             registry: Object.fromEntries(
               allEntries.map((entry) => {
-                const remoteUrl = entryUrls(pluginRemote(entry.config, entry.key), config.env).ui;
+                const remoteUrl = pluginRemoteEntryUrl(entry.config, entry.key, config.env);
                 return [entry.runtimeId, { remote: remoteUrl }];
               }),
             ),

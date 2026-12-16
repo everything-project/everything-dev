@@ -53,7 +53,7 @@ credentials — a session or an `x-api-key` header:
 | Skill family | `/skills/<package>/<skill>/SKILL.md` | The task walkthroughs |
 | Docs | `/docs`, `/docs/book`, `/docs/adr` | The map, the manual, the ledger — as pages |
 | Docs read API | `/api/docs`, `/api/docs/{slug}`, `/api/docs/nav` | The same corpus as JSON, with raw markdown |
-| MCP | `POST /api/mcp` · `/.well-known/mcp.json` | Tools generated from the OpenAPI spec; the discovery descriptor |
+| MCP | `POST /api/mcp` · `/.well-known/mcp.json` | Tools generated from the OpenAPI spec; `catalog_search` sizes the catalog before `tools/list` (ADR 0076); the discovery descriptor |
 | OpenAPI | `/api`, `/api/spec.json` | Scalar docs; the machine-readable spec |
 | Typed RPC | `/api/rpc/{procedure}`, `/api/rpc/{plugin}/{procedure}` | Typed JSON-RPC |
 | Deployed state | `/.well-known/version` | Deployment digest and per-remote digests |

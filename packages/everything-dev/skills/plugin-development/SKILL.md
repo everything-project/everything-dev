@@ -122,18 +122,15 @@ export class TemplateService {
 }
 ```
 
-Use `Effect.runPromise(service.method())` to bridge Effect and async handlers in `createRouter`.
-
 ## Step 4: Wire with the `Plugin` constructor (`src/index.ts`)
 
-> **ADR 0076** (plan 112): units are authored with the Effectful Constructor —
-> the program receives the resolved config and the contract-typed oRPC
-> builder (the runtime constructs it; handlers never touch `implement` /
-> `$context` / `WithEffectContext`), builds its services with `Layer.build`
-> against the plugin's scope, closes over them in handlers, and returns what
-> the unit exposes. `createPlugin` (shown at the bottom of this section)
-> remains the migration shim for one rc window; the migrated `_template` is
-> the reference.
+> **ADR 0078** (plan 118): units are authored with the Effectful Constructor —
+> the program receives the resolved config and the runtime-constructed
+> contract-typed oRPC builder (plugin code never writes `implement` /
+> `$context` / `WithEffectContext`), builds services with `Layer.build` on
+> the plugin's scope, closes over them in handlers, and returns what the
+> unit exposes. `createPlugin` stays as the shim (Key Patterns below);
+> `_template` is the migrated reference.
 
 ```ts
 import { MemoryPublisher } from "@orpc/publisher/memory";
@@ -207,16 +204,6 @@ export default Plugin("template", {
 );
 ```
 
-The migration shim — same mechanics, options-record form (ADR 0076):
-
-```ts no-check
-export default createPlugin({
-  variables, secrets, context, contract,
-  initialize: (config) => Effect.gen(/* returns the services layer */),
-  createRouter: (builder) => ({ /* handlers via yield* Tag / effect/context */ }),
-});
-```
-
 ### Thing Provider Pattern
 
 When the API owns the registry but the plugin owns the payload, add a small provider surface to your contract (`createThing`/`getThing` with `thingId`, `payload`, and a plugin-derived `type`). In `service.ts`, keep the plugin-specific type derivation close to the data source:
@@ -232,9 +219,8 @@ createThing(thingId: string, payload: unknown) {
 ```
 
 Good practice:
-- Let the API store only `thingId`, `pluginId`, and timestamps.
-- Let the plugin decide the public `type` string and payload shape.
-- Use `pluginId` as the API routing key, not as a UI concern.
+- The API stores only `thingId`, `pluginId`, and timestamps; the plugin owns the public `type` string and payload shape.
+- `pluginId` is the API routing key, not a UI concern.
 - Keep `plugins-client.gen.ts` local to the plugin scaffold so sibling access stays typed.
 
 ### Key Patterns
@@ -243,8 +229,8 @@ Good practice:
 **`secrets`** — Private values from `process.env` (typed, dev defaults).  
 **`context`** — Per-request context injected by the host. See "Request Context Reference" below for all available fields.  
 **`initialize`** *(shim)* — Effect-based startup. Return an Effect `Layer`; the runtime builds it against the plugin's lifecycle scope. Use `buildScoped(tag, layer)` (or `buildScopedContext(layer)` for multi-service layers) from `"every-plugin"` to build scoped resources (DB pools, caches, repositories) that live for the plugin's lifetime.  
-**`createRouter`** *(shim)* — Maps contract procedures to handlers. Receives the value returned by `initialize` plus a pre-configured `builder`.  
-**`Plugin(id, options, program)`** *(v-next, ADR 0076)* — the constructor form shown in Step 4: the program receives the resolved config, builds services with `Layer.build` (they live on the plugin's scope), closes over them in handlers, and returns `{ rpc }`. The `database` option takes `defineDatabase({ schema, migrations })` — the runtime resolves the URL and provides a schema-typed `Database`.
+**`createRouter`** *(shim)* — Maps contract procedures to handlers; receives a pre-configured `builder`. The shim is the options-record form (`createPlugin({ variables, secrets, context, contract, initialize, createRouter })`) — the migration path off it, one rc window.  
+**`Plugin(id, options, program)`** *(v-next, ADR 0078)* — the constructor form from Step 4; `database` takes `defineDatabase({ schema, migrations })` and the runtime provides a schema-typed `Database`.
 
 ## Request Context
 
@@ -276,13 +262,9 @@ Add a plugin entry:
 }
 ```
 
-There is no `routes` list and no hand-declared `shared` map: mounts derive from the UI route files' `_`-prefixed segments (see [Plugin UI](#plugin-ui)), and shared singletons are wired by the build stack from the workspace catalog (`bos mf check` verifies them).
+There is no `routes` list and no hand-declared `shared` map: mounts derive from the UI route files' `_`-prefixed segments (see [Plugin UI](#plugin-ui)), and shared singletons are wired by the build stack from the workspace catalog (`bos mf check` verifies them). The CLI updates `bos.app.ts` automatically on `bos plugin add` / `bos plugin remove`.
 
-The CLI updates the authored config (`bos.app.ts`) automatically when you run `bos plugin add` / `bos plugin remove`.
-
-**Remote-only plugins:** The `development` key is optional. A plugin can be remote-only (just a `production` URL) — the host/API consume it via `pluginsClient` and HTTP, and types resolve from the deployed manifest. Plugin source does not need to live in the consuming repo. This is how plugins maintained in other repos are mounted.
-
-A plugin entry can also ship a `ui` remote — see [Plugin UI](#plugin-ui) below.
+**Remote-only plugins:** the `development` key is optional — a plugin can ship just a `production` URL; the host/API consume it via `pluginsClient` and HTTP, and types resolve from the deployed manifest. This is how plugins maintained in other repos are mounted. A plugin entry can also ship a `ui` remote — see [Plugin UI](#plugin-ui) below.
 
 ### Adding plugins from sources (`bos plugin add`)
 
@@ -485,10 +467,4 @@ Builds the plugin, pins the deterministic image-native production URL into the p
 
 ## What comes back when it fails
 
-| word | do |
-|---|---|
-| pool dead / connection released right after startup | a transient scope — you extracted the driver instead of building the service via `buildScoped(...)` inside `initialize`; rebuild it that way (see [database](references/database.md)) |
-| `ModuleFederationError` / `__webpack_modules__[e].call` in the browser | the deployed `mf-manifest.json` is older than the host's federation runtime — `bos mf check`, then `bos plugin publish <key>`, restart the host |
-| migration never runs | migrations execute inside `DatabaseLive`'s scoped layer at plugin boot — confirm the plugin booted and the `<YOU>_DATABASE_URL` secret resolves |
-| handler can't see `context.userId` | the context zod schema is a filter — declare every field you use or the host's value is stripped |
-| stale types in `plugins-client.gen.ts` | `bos types gen` (or `pnpm run typecheck`) after editing any contract |
+The failure-mode triage table lives in [references/failures.md](references/failures.md) — pool dead, `ModuleFederationError`, migrations that never run, stripped context fields, stale types.

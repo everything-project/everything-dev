@@ -220,6 +220,28 @@ describe("no-watch static slots (regression/CI shape)", () => {
     ]);
     expect(map.has("ui-static:plugin:widget")).toBe(false);
   });
+
+  it("ui builders carry no dev stamp — the session tier stamps every unit (#1597)", () => {
+    const watchMap = buildMapWithPlan(tmpRoot);
+    expect(watchMap.get("builder-ui:plugin:widget")!.env?.BOS_DEV_SERVER).toBeUndefined();
+    expect(watchMap.get("builder-ui:plugin:widget")!.env?.BOS_UI_SSR_BUILD).toBeDefined();
+
+    process.env.BOS_NO_WATCH = "1";
+    const noWatchMap = buildMapWithPlan(tmpRoot);
+    expect(noWatchMap.get("builder-ui:plugin:widget")!.env?.BOS_DEV_SERVER).toBeUndefined();
+    expect(noWatchMap.get("builder-ui:plugin:widget")!.env?.BOS_UI_SSR_BUILD).toBeDefined();
+  });
+
+  it("backend builders carry no dev stamp either — the stamp moved to the session tier (#1597)", () => {
+    const watchMap = buildMapWithPlan(tmpRoot);
+    expect(watchMap.get("builder:plugin:widget")!.env?.BOS_DEV_SERVER).toBeUndefined();
+    expect(watchMap.get("builder:api")!.env?.BOS_DEV_SERVER).toBeUndefined();
+
+    process.env.BOS_NO_WATCH = "1";
+    const noWatchMap = buildMapWithPlan(tmpRoot);
+    expect(noWatchMap.get("builder:plugin:widget")!.env?.BOS_DEV_SERVER).toBeUndefined();
+    expect(noWatchMap.get("builder:api")!.env?.BOS_DEV_SERVER).toBeUndefined();
+  });
 });
 
 describe("the static-slot plan is the single source for both consumers", () => {

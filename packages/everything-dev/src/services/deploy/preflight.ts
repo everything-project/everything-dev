@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { selectWorkspaceTargets } from "../../services/workspace/build-train";
+import { Duration, Effect, Option } from "effect";
+import { selectWorkspaceTargets } from "../../services/workspace/build";
 import type { BosConfig, PublishConfig } from "../../types";
 import { fetchResponse } from "../../utils/http-client";
 import { getNetworkIdForAccount } from "../../utils/network";
@@ -27,6 +28,7 @@ import {
 } from "../registry/fastkv";
 import { type CdnDeployInputs, probeStorageOrigin, resolveCdnDeployInputs } from "./cdn";
 import { phase, stepOk } from "./output";
+import { waitFor } from "./wait-for";
 
 export interface PreflightDeps {
   checkPublishKeyHealth: typeof checkPublishKeyHealth;
@@ -36,18 +38,18 @@ export const defaultPreflightDeps: PreflightDeps = { checkPublishKeyHealth };
 
 /**
  * Pure publish preflight (resolve, don't mutate) — every failure returns
- * before the build train runs (issue #287). Dry-run exits after the auth
+ * before the build service runs (issue #287). Dry-run exits after the auth
  * guards, before any signing (keychain/TTY side effects).
  *
  * The validated auth handles are captured on the plan (guards once per run,
- * ticket #422): the train's submit phase consumes `plan.custodyWallet` /
+ * ticket #422): the publish pipeline's submit phase consumes `plan.custodyWallet` /
  * `plan.credential` instead of re-reading and re-validating the session file.
  */
 
 export type PublishMode = "session" | "key" | "custody";
 
 /** The resolved signing identity — the preflight guards validate each arm
- * once (ticket #422); the train consumes the arm, never re-checks it. */
+ * once (ticket #422); the publish pipeline consumes the arm, never re-checks it. */
 export type PublishSigning =
   | { mode: "session"; credential: SessionCredential }
   | { mode: "custody"; custodyWallet: CustodyWalletRecord }
@@ -149,12 +151,8 @@ interface UnpublishedPackage {
 export interface FrameworkPublishWaitOptions {
   /** Poll cadence. Default 15s. */
   intervalMs?: number;
-  /** Total time to wait for the Release train's publish. Default 15 min. */
+  /** Total time to wait for the release pipeline's publish. Default 15 min. */
   budgetMs?: number;
-  /** Injectable sleep (unit tests fast-forward the wait). */
-  sleep?: (ms: number) => Promise<void>;
-  /** Injectable clock (unit tests drive the budget deterministically). */
-  now?: () => number;
   /** Injectable registry probe (unit tests bypass the network). */
   probe?: (name: string, version: string) => Promise<boolean | null>;
 }
@@ -181,67 +179,85 @@ export async function waitForFrameworkPackages(
   configDir: string,
   options: FrameworkPublishWaitOptions = {},
 ): Promise<FrameworkPublishWait> {
-  // Env overrides (mirroring the confirm loop's knobs) — the vitest setup
-  // pins the interval to milliseconds so train suites don't burn a 15s poll
-  // per test; production reads the defaults.
-  const intervalMs =
-    options.intervalMs ?? envMs("BOS_PUBLISH_WAIT_INTERVAL_MS") ?? DEFAULT_PUBLISH_WAIT.intervalMs;
-  const budgetMs =
-    options.budgetMs ?? envMs("BOS_PUBLISH_WAIT_BUDGET_MS") ?? DEFAULT_PUBLISH_WAIT.budgetMs;
-  const sleep =
-    options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
-  const now = options.now ?? Date.now;
-  const probe =
-    options.probe ?? ((name, version) => npmVersionPublished(name, version, { bustCache: true }));
-
-  const manifests = readFrameworkPackageManifests(configDir);
-  if (manifests.length === 0) return { kind: "ok" };
-
-  const listing = (packages: Array<UnpublishedPackage>) =>
-    packages.map((pkg) => `${pkg.name}@${pkg.version}`).join(", ");
-
-  const states = await probePackages(manifests, probe);
-  if (states.every((entry) => entry.state === true)) return { kind: "ok" };
-  let pending = states.filter((entry) => entry.state === false).map((entry) => entry.pkg);
-
-  console.log(
-    `  Waiting for the Release workflow to publish ${colors.cyan(listing(pending))} to npm ` +
-      `(polling every ${Math.round(intervalMs / 1000)}s, budget ${Math.round(budgetMs / 60_000)} min)`,
-  );
-
-  const startedAt = now();
-  const deadline = startedAt + budgetMs;
-  let lastProgressLog = startedAt;
-  while (true) {
-    await sleep(intervalMs);
-    const results = await probePackages(pending, probe);
-    for (const entry of results.filter((check) => check.state === true)) {
-      console.log(`  ✓ ${entry.pkg.name}@${entry.pkg.version} published`);
-    }
-    pending = results.filter((check) => check.state === false).map((check) => check.pkg);
-    if (pending.length === 0) {
-      console.log("  ✓ framework packages cleared the npm gate — resuming the deploy train");
-      return { kind: "ok" };
-    }
-    if (now() >= deadline) {
-      return {
-        kind: "error",
-        error:
-          `Framework package(s) ${listing(pending)} were not published to npm within ` +
-          `${Math.round(budgetMs / 60_000)} min — deploys must not ship bundles ahead of the ` +
-          "registry (child scaffolds and update checks read these versions). The Release " +
-          "workflow for this commit may still be publishing or may have failed — check its " +
-          "run, then re-run the deploy once the packages are on npm.",
-      };
-    }
-    if (now() - lastProgressLog >= 60_000) {
-      lastProgressLog = now();
-      console.log(
-        `  Still unpublished: ${listing(pending)} (${Math.round((now() - startedAt) / 1000)}s elapsed)`,
-      );
-    }
-  }
+  return Effect.runPromise(waitForFrameworkPackagesEffect(configDir, options));
 }
+
+export const waitForFrameworkPackagesEffect = (
+  configDir: string,
+  options: FrameworkPublishWaitOptions = {},
+): Effect.Effect<FrameworkPublishWait, never> =>
+  Effect.gen(function* () {
+    // Env overrides (mirroring the confirm loop's knobs) — the vitest setup
+    // pins the interval to milliseconds so publish suites don't burn a 15s poll
+    // per test; production reads the defaults.
+    const intervalMs =
+      options.intervalMs ??
+      envMs("BOS_PUBLISH_WAIT_INTERVAL_MS") ??
+      DEFAULT_PUBLISH_WAIT.intervalMs;
+    const budgetMs =
+      options.budgetMs ?? envMs("BOS_PUBLISH_WAIT_BUDGET_MS") ?? DEFAULT_PUBLISH_WAIT.budgetMs;
+    const probe =
+      options.probe ?? ((name, version) => npmVersionPublished(name, version, { bustCache: true }));
+
+    const manifests = readFrameworkPackageManifests(configDir);
+    if (manifests.length === 0) return { kind: "ok" };
+
+    const listing = (packages: Array<UnpublishedPackage>) =>
+      packages.map((pkg) => `${pkg.name}@${pkg.version}`).join(", ");
+
+    const states = yield* Effect.tryPromise({
+      try: () => probePackages(manifests, probe),
+      catch: (error: unknown) => error,
+    }).pipe(Effect.catch(() => Effect.succeed([])));
+    let pending = states.filter((entry) => entry.state === false).map((entry) => entry.pkg);
+
+    if (pending.length === 0) return { kind: "ok" };
+
+    yield* Effect.sync(() =>
+      console.log(
+        `  Waiting for the Release workflow to publish ${colors.cyan(listing(pending))} to npm ` +
+          `(polling every ${Math.round(intervalMs / 1000)}s, budget ${Math.round(budgetMs / 60_000)} min)`,
+      ),
+    );
+
+    return yield* waitFor({
+      budget: Duration.millis(budgetMs),
+      delay: () => Duration.millis(intervalMs),
+      sample: Effect.tryPromise({
+        try: () => probePackages(pending, probe),
+        catch: (error: unknown) => error,
+      }),
+      decide: (results) => {
+        for (const entry of results.filter((check) => check.state === true)) {
+          console.log(`  ✓ ${entry.pkg.name}@${entry.pkg.version} published`);
+        }
+        pending = results.filter((check) => check.state === false).map((check) => check.pkg);
+        if (pending.length === 0) {
+          console.log("  ✓ framework packages cleared the npm gate — resuming the deploy pipeline");
+          return Option.some({ kind: "ok" } satisfies FrameworkPublishWait);
+        }
+        return Option.none();
+      },
+    }).pipe(
+      Effect.catchTag("WaitForExpired", () =>
+        Effect.succeed({
+          kind: "error",
+          error:
+            `Framework package(s) ${listing(pending)} were not published to npm within ` +
+            `${Math.round(budgetMs / 60_000)} min — deploys must not ship bundles ahead of the ` +
+            "registry (child scaffolds and update checks read these versions). The Release " +
+            "workflow for this commit may still be publishing or may have failed — check its " +
+            "run, then re-run the deploy once the packages are on npm.",
+        } satisfies FrameworkPublishWait),
+      ),
+      Effect.catchTag("WaitForAbandoned", () =>
+        Effect.succeed({
+          kind: "error",
+          error: `Framework package(s) ${listing(pending)} could not be probed on npm — deploys must not ship bundles ahead of the registry.`,
+        } satisfies FrameworkPublishWait),
+      ),
+    );
+  });
 
 async function probePackages(
   packages: Array<UnpublishedPackage>,
@@ -264,6 +280,20 @@ async function probePackages(
   return results;
 }
 
+/** The account and gateway a publish writes under: the staging block's when
+ * publishing to staging, the authored config's otherwise. */
+export function publishTarget(
+  bosConfig: BosConfig,
+  env: "production" | "staging",
+): { account: string; gateway: string | undefined } {
+  return env === "staging"
+    ? {
+        account: bosConfig.staging?.account ?? bosConfig.account,
+        gateway: bosConfig.staging?.domain ?? bosConfig.domain,
+      }
+    : { account: bosConfig.account, gateway: bosConfig.domain };
+}
+
 interface PreflightInput {
   bosConfig: BosConfig;
   configDir: string;
@@ -284,8 +314,7 @@ export async function preflightPublish(
   const bosConfig = input.bosConfig;
 
   const isStaging = input.env === "staging";
-  const account = isStaging ? (bosConfig.staging?.account ?? bosConfig.account) : bosConfig.account;
-  const gateway = isStaging ? (bosConfig.staging?.domain ?? bosConfig.domain) : bosConfig.domain;
+  const { account, gateway } = publishTarget(bosConfig, input.env);
   if (!gateway) {
     return {
       kind: "error",
@@ -377,7 +406,7 @@ export async function preflightPublish(
   if (pendingSigning?.mode === "custody") {
     const { custodyWallet } = pendingSigning;
     // The custody wallet's gas balance gates the whole publish — checked
-    // here, before the build train, so an underfunded wallet fails in
+    // here, before the build service, so an underfunded wallet fails in
     // seconds with the funding link instead of after a full build/upload.
     const balance = await checkCustodyBalance(custodyWallet);
     if (!balance.ok) {
@@ -405,7 +434,7 @@ export async function preflightPublish(
       return fail(error instanceof Error ? error.message : "Unknown error");
     }
     signing = { mode: "key", strategy };
-    // The publish key's on-chain health is checked before the build train so a
+    // The publish key's on-chain health is checked before the build service so a
     // rotated or exhausted key fails in seconds with the repair hint instead
     // of surfacing after a full build as a broadcast that never appears
     // on-chain.
@@ -437,7 +466,7 @@ export async function preflightPublish(
     }
   }
 
-  // CDN deploy credentials (ADR 0020) — resolved before the build train so a
+  // CDN deploy credentials (ADR 0020) — resolved before the build service so a
   // missing bundle origin or BOS_STORAGE_API_KEY fails fast instead of after
   // the full build. Config-only publishes ship the committed config verbatim;
   // nothing is uploaded, so no deploy origins are required.

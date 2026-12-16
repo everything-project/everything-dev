@@ -1,3 +1,18 @@
+export {
+  buildAgentPrompt,
+  DEV_FALLBACK_HOST_ORIGIN,
+  type McpOriginSource,
+  resolveMcpOrigin,
+  SAFETY_LINE,
+} from "everything-dev/ui/agent-handoff";
+
+import {
+  buildAgentPrompt,
+  type McpOriginSource,
+  resolveMcpOrigin,
+  SAFETY_LINE,
+} from "everything-dev/ui/agent-handoff";
+
 export interface RuntimeOriginSource {
   hostUrl?: string | null;
 }
@@ -9,17 +24,18 @@ export function runtimeOrigin(runtimeConfig?: RuntimeOriginSource | null): strin
   return "";
 }
 
-export function agentConnectorPrompt(origin: string): string {
-  return [
-    `Read ${origin}/llms.txt and connect to ${origin}/api/mcp.`,
-    "Help me inspect, customize, and build on this runtime.",
-    "Use bos login when needed; ask before publishing or spending.",
-  ].join("\n");
+export function agentConnectorPrompt(
+  origin: string,
+  runtimeConfig?: McpOriginSource | null,
+): string {
+  return buildAgentPrompt({
+    origin,
+    mcpEndpoint: `${resolveMcpOrigin(runtimeConfig) || origin}/api/mcp`,
+    detail: "Help me inspect, customize, and build on this runtime.",
+  });
 }
 
 export type CustomizeTask = "change-page" | "swap-capability" | "tenant-variant";
-
-const SAFETY_LINE = "Use bos login when needed; ask before publishing or spending.";
 
 export function customizeTaskPrompt(task: CustomizeTask, origin: string): string {
   switch (task) {

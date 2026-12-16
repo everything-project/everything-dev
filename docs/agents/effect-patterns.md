@@ -1,7 +1,8 @@
 # Effect Patterns
 
 Effect v4 pattern reference for this repo. Vendored source of truth: `repos/effect/`
-(the tag matching the `effect` catalog pin; read-only — never edit or import from it). Consult this
+(the tag matching the `effect` catalog pin; read-only — never edit or import from it;
+opt-in clone — `pnpm run effect:repo` fetches it when absent). Consult this
 file first for the repo's conventions; when a signature is unclear, read the vendored
 source listed under [Pointers](#pointers) instead of guessing from Effect v3 docs.
 
@@ -211,5 +212,6 @@ Vendored source (read-only) under `repos/effect/packages/effect/src/`:
 
 Upstream examples: `repos/effect/packages/effect/test/` and
 `repos/effect/packages/platform/src/` (service definition + layer composition
-idioms). Repo helpers: `packages/every-plugin/src/effect-helpers.ts`. Read
-`repos/effect/LLMS.md` for the upstream overview before writing new Effect code.
+idioms). Repo helpers: `packages/every-plugin/src/effect-helpers.ts`. Fetch the
+clone with `pnpm run effect:repo` if absent, then read `repos/effect/LLMS.md`
+for the upstream overview before writing new Effect code.

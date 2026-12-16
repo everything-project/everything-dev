@@ -3,10 +3,14 @@ import { SmartCoercionHandlerPlugin, StandardJsonSchemaConverter } from "@orpc/j
 import { McpRegistrar } from "@orpc/mcp";
 import { ZodToJsonSchemaConverter } from "@orpc/zod";
 import type { Context, Hono } from "hono";
+import { z } from "zod";
 import type { AuthPluginContext, HonoEnv } from "../lib/auth";
 import { logger } from "../utils/logger";
 import { buildPluginContext } from "./auth";
 import type { RuntimeConfig } from "./config";
+import { buildCatalog, type CatalogEntry, searchCatalog } from "./mcp-catalog";
+
+export const CATALOG_TOOL_NAME = "catalog_search";
 
 export function isMcpRequestAuthorized(context: AuthPluginContext): boolean {
   return context.isAuthenticated === true;
@@ -17,6 +21,69 @@ const mcpAuthContexts = new WeakMap<Request, AuthPluginContext>();
 let mcpHandlerClose: (() => Promise<void>) | null = null;
 
 let mcpDescriptorConfig: RuntimeConfig | null = null;
+
+let mcpCatalogStats: { tools: number; approxListTokens: number } | null = null;
+
+const mcpCatalogs = new WeakMap<object, CatalogEntry[]>();
+
+const catalogForRouter = (
+  router: unknown,
+  tools: Record<string, CatalogEntrySource>,
+): CatalogEntry[] => {
+  const key = router as object;
+  const cached = mcpCatalogs.get(key);
+  if (cached) return cached;
+  const catalog = buildCatalog(tools);
+  mcpCatalogs.set(key, catalog);
+  mcpCatalogStats = {
+    tools: catalog.length,
+    approxListTokens: catalog.reduce((sum, entry) => sum + entry.tokens, 0),
+  };
+  return catalog;
+};
+
+interface CatalogEntrySource {
+  description?: string;
+  inputSchema?: unknown;
+  annotations?: { readOnlyHint?: boolean } | undefined;
+}
+
+function registerCatalogSearchTool(server: McpServer, catalog: CatalogEntry[]) {
+  server.registerTool(
+    CATALOG_TOOL_NAME,
+    {
+      title: "Search the tool catalog",
+      description:
+        "Search every tool on this server by name and description, with per-tool token-size estimates. Call this before tools/list to find tools or budget context — results carry names and sizes, not schemas. Execute a returned name with tools/call. Omit query to page the whole catalog.",
+      inputSchema: {
+        query: z
+          .string()
+          .optional()
+          .describe(
+            "Words to rank tools by — name segments rank first, then descriptions. Omit to list everything.",
+          ),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe("Page size (default 20, max 100)."),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe("Page offset — pass next from the previous result."),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ query, limit, offset }) => {
+      const result = searchCatalog(catalog, { query, limit, offset });
+      return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+    },
+  );
+}
 
 export function buildMcpDescriptor(origin: string): Record<string, unknown> | null {
   const config = mcpDescriptorConfig;
@@ -34,11 +101,22 @@ export function buildMcpDescriptor(origin: string): Record<string, unknown> | nu
     },
     docs: `${origin}/api`,
     spec: `${origin}/api/spec.json`,
+    ...(mcpCatalogStats
+      ? {
+          catalog: {
+            searchTool: CATALOG_TOOL_NAME,
+            tools: mcpCatalogStats.tools,
+            approxListTokens: mcpCatalogStats.approxListTokens,
+            note: "tools/list size estimate in tokens (4 chars/token). Use the searchTool to find tools by name without listing the full catalog. Tool names are disclosed only to authenticated callers.",
+          },
+        }
+      : {}),
   };
 }
 
 export function closeMcpServer(): Promise<void> {
   mcpDescriptorConfig = null;
+  mcpCatalogStats = null;
   return mcpHandlerClose?.() ?? Promise.resolve();
 }
 
@@ -81,9 +159,17 @@ export async function mountMcpRoute(
     if (!authContext) {
       throw new Error("Internal error: no auth context for MCP request");
     }
-    await registrarFor(getApiRouter()).register(server, {
+    const registered = await registrarFor(getApiRouter()).register(server, {
       context: { ...authContext, "effect/context": getEffectContext() },
     });
+    const catalog = catalogForRouter(getApiRouter(), registered.tools);
+    if (CATALOG_TOOL_NAME in registered.tools) {
+      logger.warn(
+        `[MCP] A procedure already claims the "${CATALOG_TOOL_NAME}" tool name; catalog search is unavailable.`,
+      );
+    } else {
+      registerCatalogSearchTool(server, catalog);
+    }
     return server;
   });
   mcpHandlerClose = () => handler.close();

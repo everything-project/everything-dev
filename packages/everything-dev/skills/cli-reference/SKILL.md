@@ -2,7 +2,7 @@
 name: cli-reference
 description: Quick reference for all bos CLI commands — flags, options, environment settings, and links to detailed guidance in related skills. Use when any bos command comes up or the user needs a CLI overview.
 metadata:
-  sources: "packages/everything-dev/src/contract.ts,packages/everything-dev/src/contract.meta.ts,packages/everything-dev/src/cli.ts,packages/everything-dev/src/cli/catalog.ts"
+  sources: "packages/everything-dev/src/contract.ts,packages/everything-dev/src/contract.meta.ts,packages/everything-dev/src/cli.ts,packages/everything-dev/src/cli/flags.ts,packages/everything-dev/src/services/hosting/fly.ts"
 ---
 
 > **Config form:** the authored config is `bos.app.ts` (canonical, preferred when both exist). A legacy `bos.config.json` is still supported for older children. Where this doc says `bos.config.json` for the *local authored file*, read "the authored config". The published artifact on FastKV keeps the key name `bos.config.json`.
@@ -37,7 +37,7 @@ bos dev                   # full local (all services)
 bos dev --api remote      # UI-only mode, use remote API
 bos dev --ui remote       # API-only mode, use remote UI
 bos dev --proxy           # local host proxies to remote API/UI
-bos dev --remote-plugins auth,registry  # force specific plugins remote
+bos dev --remote-plugins auth --remote-plugins registry  # force specific plugins remote (repeatable flag)
 ```
 
 A ui-local session renders through SSR without a flag (web + node build; +0.59s median per keystroke, measured — plan 078). `--no-ssr` opts out to a web-only build + CSR shell; `--ssr` is a compat no-op. Remote ui sessions keep the CSR shell — production renders unpinned remotes client-side too.
@@ -48,7 +48,7 @@ A ui-local session renders through SSR without a flag (web + node build; +0.59s 
 
 Start the production host. Loads the authored config (`bos.app.ts`), wires MF remotes, serves SSR.
 
-**Flags:** `--env <production|staging>` `--port <n>` `--account <id>` `--domain <domain>` `--no-interactive`
+**Flags:** `--env <production|staging>` `--port <n>` `--account <id>` `--domain <domain>`
 
 ```bash
 bos start                          # production, auto-detects env
@@ -120,7 +120,7 @@ Scaffold a new project from a deployed app or template. Interactive by default.
 bos init                                       # interactive wizard
 bos init mysite.everything.dev                 # quick scaffold (the positional is the domain)
 bos init --extends bos://account/gateway       # from a specific parent
-bos init --overrides ui,api,host,plugins       # customise local sections
+bos init --overrides ui --overrides api --overrides host --overrides plugins  # customise local sections
 bos init --source ./my-app --no-interactive    # from local source, skip prompts
 bos init --level simple --compose docs         # declare the composed plugin set (ADR 0057)
 bos init --directory ./my-app --no-interactive --json   # machine-readable result + phase timings
@@ -293,6 +293,32 @@ bos secrets remove AI_API_KEY   # confirmation prompt (skip with --yes)
 
 The vault is per-deployment: rows go to whichever deployment answers at the credential's site, keyed by the authored config's composition identity. Reserved names: `BOS_*` and `PORT` (the platform composes them into instance env). → plan 055 for the delivery model (reconciler assembles resolved values into `identityEnv`; ticket 13 swaps the KEK source).
 
+## Stages — share links
+
+Boot this composition on a hosted machine and get a shareable URL — the tier agents ship through before promoting to production.
+
+**Environment:** `FLY_API_TOKEN` (Fly Machines API) for the fly substrate · `NEON_API_KEY` when `--data neon`.
+
+```bash
+bos stage deploy preview --account me.testnet --gateway my-app --image ghcr.io/repo@sha256:...
+bos stage status preview
+bos stage list
+bos stage stop preview
+bos stage destroy preview          # non-interactive runs require --yes
+```
+
+### `bos stage deploy`
+
+Converge a runtime instance to a descriptor (idempotent — an unchanged descriptor is a no-op), then health-gate before returning the URL. The fly substrate boots one Fly app + machine; the docker substrate runs a local container (dev/CI only).
+
+**Flags:** `<stage>` (positional) `--account` `--gateway` `--image` (required) `--substrate <docker|fly>` `--region <fly-region>` (default `FLY_REGION`, else `iad`) `--domain <domain>` (custom domain: publishes DNS + cert + BASE_URL; default `*.fly.dev`) `--data <pglite|neon>` (pglite in-machine, or a Neon project with Api/Auth branches) `--env K=V,...` (extra identity env; `BOS_*` and `PORT` are reserved) `--secret <val>` (BETTER_AUTH_SECRET; generated and printed once when absent)
+
+The URL is `https://bos-<stage>-<hash>.fly.dev`. A failed deploy names its `kind` and the next action — a failed attempt can leave the Fly app/IP/cert allocated; `bos stage destroy <stage>` frees them. Health gates read the `/health` body (`status: "ready"`), not the status code.
+
+### `bos stage status` / `list` / `stop` / `destroy`
+
+`status` observes without mutating (running/stopped + URL + image); `list` needs a CLI credential (`bos login`) and reads the deployments of the logged-in runtime; `stop` stops the machine; `destroy` releases the app's machines, app, and DNS/cert — interactive runs confirm, non-interactive runs require `--yes`.
+
 ## Plugins
 
 ### `bos plugin add`
@@ -343,6 +369,23 @@ bos plugin publish my-plugin
 
 → [`plugin-development`](.) skill for build config (rspack.config.js), CLI lifecycle, and deploy workflow.
 
+## Stages
+
+The stage group (`bos stage deploy | status | list | stop | destroy`, see `bos stage --help`) converges named runtime stages on the hosting substrate — fly machines in production, docker locally (see `docs/self-deploy.md` → "Stage deploys").
+
+### `bos stage credentials`
+
+Assemble the hosting credentials the stage orchestrator signs with. Probes the provider CLIs (`flyctl`, `neon`), reports what is set on the environment, and prints a paste-ready env block for the runtime service; values are suppressed on non-interactive stdout (the `bos deploy` secret convention).
+
+**Flags:** `--mint` `--name <token-name>` `--org <fly-org>`
+
+```bash
+bos stage credentials          # probe + report; prints the manual mint commands
+bos stage credentials --mint   # also mint FLY_API_TOKEN (fly tokens create org) and NEON_API_KEY (neon api-keys create)
+```
+
+`--mint` drives the CLIs, which must be installed and signed in first (`flyctl auth login`, `neon auth`). Cloudflare is never minted automatically — the command prints `npx alchemy@latest provider cloudflare token` for you to run (it needs your Global API Key once and picks permission groups interactively). Set the assembled block on the service's environment; the deployments plugin warns at boot when a credential its substrate needs is missing.
+
 ## Types & DB
 
 ### `bos types gen`
@@ -355,10 +398,12 @@ Generate and fetch type definitions from configured API and plugin contracts. Ru
 bos types gen                     # development mode (local + remote sources)
 bos types gen --env production    # production mode (remote sources only)
 bos types gen --dry-run           # preview without writing files
-bos types gen --remote-plugins auth,registry   # fetch contract types remotely
+bos types gen --remote-plugins auth --remote-plugins registry  # fetch contract types remotely
 ```
 
 Generated files: `api-types.gen.ts`, `auth-types.gen.ts` (ui, api, host), `plugins-types.gen.ts`, plus the **composition map** — `.bos/generated/composition-map.json` + `ui/src/lib/composition-map.gen.ts` (the composition inventory: ui sources, backends incl. host/api/auth/plugins — remote ones carry the composed plugin version + contract hash — mounts, owned routes, shadowed claims). Route/service ownership questions ("who owns /settings?", "which auth-plugin version is composing?") are answered from the composition map — see `docs/agents/composition-map.md`; never by grepping `node_modules`. Uses `local:` sources in dev and production URLs in production mode.
+
+Composed types (plan 113): when the authored config declares `types`, it reads each declared type through its `bos.lock.json` pin and writes `.bos/generated/types/index.ts` (an Effect validator and TypeScript type per type ID, a `Types` map and a `Composed` union over the IDs) and `.bos/generated/types/schema.json` (JSON Schema with the same union as `oneOf`, extra properties allowed). A type that isn't pinned, or a pinned record that no longer matches its pin, is listed under `failed` and nothing is written — run `bos lock` first. Two declarations of one type, short and account-qualified, are refused: declare one. A declaration with `{ "source": "types/<name>.ts" }` under the composition's own domain compiles from that file, under the same checks `bos types publish` applies, until it is published and pinned; after that the pin wins, and `bos lock --check` fails until it is.
 
 **Runtime-map degradation:** strict in `bos types gen` — an unresolvable remote manifest fails the run so typecheck catches upstream renames; dev/build/train boots warn and continue. `BOS_MAP_ALLOW_UNRESOLVED=1` forces offline tolerance; `BOS_MAP_FETCH_TIMEOUT_MS` tunes the fetch timeout.
 
