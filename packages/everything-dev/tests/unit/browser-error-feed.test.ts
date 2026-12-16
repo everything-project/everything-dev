@@ -144,7 +144,7 @@ describe("startBrowserErrorFeed", () => {
     const lines: Array<{ line: string; level: string; url?: string }> = [];
     const feed = startBrowserErrorFeed({
       port,
-      onLine: (line, level, url) => lines.push({ line, level, url }),
+      onLine: (entry) => lines.push(entry),
     });
     await vi.waitFor(() => {
       expect(lines).toEqual([
@@ -174,7 +174,7 @@ describe("startBrowserErrorFeed", () => {
     const lines: Array<{ line: string; level: string; url?: string }> = [];
     const feed = startBrowserErrorFeed({
       port,
-      onLine: (line, level, url) => lines.push({ line, level, url }),
+      onLine: (entry) => lines.push(entry),
     });
     await vi.waitFor(() => {
       expect(lines).toEqual([
@@ -204,7 +204,7 @@ describe("startBrowserErrorFeed", () => {
     const feed = startBrowserErrorFeed({
       port,
       hostname: "127.0.0.1",
-      onLine: (line) => lines.push(line),
+      onLine: (entry) => lines.push(entry.line),
     });
     await vi.waitFor(() => {
       expect(lines).toEqual(["/counter: from the remote host"]);
@@ -233,7 +233,7 @@ describe("startBrowserErrorFeed", () => {
     const lines: Array<{ line: string; level: string }> = [];
     const feed = startBrowserErrorFeed({
       port,
-      onLine: (line, level) => lines.push({ line, level }),
+      onLine: (entry) => lines.push({ line: entry.line, level: entry.level }),
     });
     await vi.waitFor(() => {
       expect(lines).toEqual([
@@ -264,7 +264,7 @@ describe("startBrowserErrorFeed", () => {
     const lines: Array<{ line: string; level: string; url?: string }> = [];
     const feed = startBrowserErrorFeed({
       port,
-      onLine: (line, level, url) => lines.push({ line, level, url }),
+      onLine: (entry) => lines.push(entry),
       backlog: 3,
     });
     await vi.waitFor(() => {
@@ -296,8 +296,8 @@ describe("startBrowserErrorFeed", () => {
     const lines: string[] = [];
     const feed = startBrowserErrorFeed({
       port,
-      onLine: (line) => {
-        if (!line.includes("disconnected")) lines.push(line);
+      onLine: (entry) => {
+        if (!entry.line.includes("disconnected")) lines.push(entry.line);
       },
       reconnectDelayMs: 50,
       heartbeatTimeoutMs: 5_000,

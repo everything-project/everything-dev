@@ -1,6 +1,6 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
-import { recordDevError } from "../services/composition-events";
+import { DEV_ERROR_SOURCES, recordDevError } from "../services/composition-events";
 import { devErrorIngestEnabled } from "../services/dev-error-ingest";
 
 const MAX_ACCEPTED = 8192;
@@ -16,7 +16,7 @@ const devErrorPayloadSchema = z.object({
   url: truncated(),
   message: truncated(),
   stack: truncated().optional(),
-  source: z.enum(["error", "unhandledrejection", "console", "warn"]),
+  source: z.enum(DEV_ERROR_SOURCES),
   count: z.number().int().min(1).max(1000).optional(),
 });
 

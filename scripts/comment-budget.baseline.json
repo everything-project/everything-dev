@@ -255,6 +255,7 @@
     "packages/everything-dev/src/services/deploy/version-manifest.ts": 52,
     "packages/everything-dev/src/services/dev/adopt.ts": 62,
     "packages/everything-dev/src/services/dev/boot.ts": 10,
+    "packages/everything-dev/src/services/dev/browser-errors.ts": 2,
     "packages/everything-dev/src/services/dev/logs.ts": 17,
     "packages/everything-dev/src/services/dev/render.ts": 7,
     "packages/everything-dev/src/services/dev/service-descriptor.ts": 34,

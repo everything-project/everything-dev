@@ -18,6 +18,14 @@ const CLIENT_SCRIPT = `(function () {
     if (typeof value === "string") return value;
     try { return JSON.stringify(value); } catch (e) { return String(value); }
   }
+  function toParts(args) {
+    var parts = [];
+    for (var i = 0; i < args.length; i++) {
+      var argument = args[i];
+      parts.push(argument instanceof Error ? String(argument.message) : stringify(argument));
+    }
+    return parts;
+  }
   function report(source, message, stack) {
     if (!message) return;
     var key = source + ":" + message;
@@ -52,23 +60,14 @@ const CLIENT_SCRIPT = `(function () {
   });
   var originalConsoleError = console.error.bind(console);
   console.error = function () {
-    var parts = [];
-    for (var i = 0; i < arguments.length; i++) {
-      var argument = arguments[i];
-      parts.push(argument instanceof Error ? String(argument.message) : stringify(argument));
-    }
+    var parts = toParts(arguments);
     var error = arguments[0] instanceof Error ? arguments[0] : null;
     report("console", parts.join(" "), error && error.stack);
     originalConsoleError.apply(null, arguments);
   };
   var originalConsoleWarn = console.warn.bind(console);
   console.warn = function () {
-    var parts = [];
-    for (var i = 0; i < arguments.length; i++) {
-      var argument = arguments[i];
-      parts.push(argument instanceof Error ? String(argument.message) : stringify(argument));
-    }
-    report("warn", parts.join(" "));
+    report("warn", toParts(arguments).join(" "));
     originalConsoleWarn.apply(null, arguments);
   };
 })();`;

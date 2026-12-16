@@ -9,7 +9,10 @@ const DEFAULT_BACKLOG = 5;
 const DEFAULT_RECONNECT_MS = 2_000;
 const DEFAULT_HEARTBEAT_MS = 30_000;
 
-export type BrowserErrorSource = "error" | "unhandledrejection" | "console" | "warn";
+export const BROWSER_ERROR_SOURCES = ["error", "unhandledrejection", "console", "warn"] as const;
+// KEEP: seam twin of the host's DEV_ERROR_SOURCES (composition-events) — the
+// dev-error wire payload's source vocabulary; no import path crosses this seam.
+export type BrowserErrorSource = (typeof BROWSER_ERROR_SOURCES)[number];
 
 export interface BrowserErrorReport {
   url: string;
@@ -59,11 +62,17 @@ export interface BrowserErrorFeed {
   stop: () => void;
 }
 
+export interface BrowserErrorLine {
+  line: string;
+  level: "error" | "warn";
+  url?: string;
+}
+
 export interface BrowserErrorFeedOptions {
   port: number;
   hostname?: string;
   secure?: boolean;
-  onLine: (line: string, level: "error" | "warn", url?: string) => void;
+  onLine: (entry: BrowserErrorLine) => void;
   backlog?: number;
   reconnectDelayMs?: number;
   heartbeatTimeoutMs?: number;
@@ -129,7 +138,7 @@ export function startBrowserErrorFeed(options: BrowserErrorFeedOptions): Browser
     if (reconnectTimer !== null) return;
     if (everLive && !warnedDisconnect) {
       warnedDisconnect = true;
-      options.onLine("error feed disconnected — retrying", "warn");
+      options.onLine({ line: "error feed disconnected — retrying", level: "warn" });
     }
     reconnectTimer = setTimeout(connect, reconnectDelayMs);
     reconnectTimer.unref?.();
@@ -162,7 +171,7 @@ export function startBrowserErrorFeed(options: BrowserErrorFeedOptions): Browser
         let event = "";
         let data = "";
         let live = false;
-        let replayed: Array<{ line: string; level: "error" | "warn"; url?: string }> = [];
+        let replayed: BrowserErrorLine[] = [];
         const dispatch = () => {
           if (!event && !data) return;
           const parsed = parseFrame({ event, data });
@@ -173,14 +182,15 @@ export function startBrowserErrorFeed(options: BrowserErrorFeedOptions): Browser
             everLive = true;
             const tail = replayed.slice(-backlog);
             replayed = [];
-            for (const entry of tail) options.onLine(entry.line, entry.level, entry.url);
+            for (const entry of tail) options.onLine(entry);
             return;
           }
           if (!parsed) return;
           const line = formatBrowserErrorLine(parsed.report);
           const level = browserErrorLevel(parsed.report);
-          if (live) options.onLine(line, level, parsed.report.url);
-          else replayed.push({ line, level, url: parsed.report.url });
+          const entry: BrowserErrorLine = { line, level, url: parsed.report.url };
+          if (live) options.onLine(entry);
+          else replayed.push(entry);
         };
         res.on("data", (chunk: string) => {
           armHeartbeat();
@@ -260,13 +270,12 @@ export const attachBrowserErrorFeed = (input: {
       if (input.runtimeConfig.env !== "development") return null;
       const host = input.services.get("host");
       if (!host) return null;
-      const onLine: BrowserErrorFeedOptions["onLine"] = (line, level, url) => {
+      const onLine: BrowserErrorFeedOptions["onLine"] = (entry) => {
         input.pipeline.ingest({
           source: "browser",
-          line,
-          level,
-          kind: "browser",
-          ...(url === undefined ? {} : { url }),
+          line: entry.line,
+          level: entry.level,
+          ...(entry.url === undefined ? {} : { url: entry.url }),
         });
         input.pipeline.flushSource("browser");
       };
