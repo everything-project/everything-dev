@@ -4,18 +4,19 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { frameworkRepoUrl } from "../../src/services/framework-home";
 import {
-  buildChildAgentsMd,
   childSurfaceTitle,
-  extractSkillsBlock,
-  personalizeAgentSurfaces,
-  personalizeAgentsMd,
-} from "../../src/services/scaffold/init";
-import {
   driftedChildAgentSurfaces,
-  expectedChildAgentsMd,
   expectedChildLlmsTxt,
   expectedChildSkillMd,
-} from "../../src/services/scaffold/sync";
+  personalizeAgentSurfaces,
+  repairChildAgentSurfaces,
+} from "../../src/services/scaffold/child-agent-surfaces";
+import {
+  buildChildAgentsMd,
+  extractSkillsBlock,
+  personalizeAgentsMd,
+} from "../../src/services/scaffold/init";
+import { expectedChildAgentsMd } from "../../src/services/scaffold/sync";
 
 const SKILLS_BLOCK = "<!-- intent-skills:start -->\nblock\n<!-- intent-skills:end -->";
 const SOURCE_MD = `> routing header\n\n${SKILLS_BLOCK}\n\n# Parent\n`;
@@ -129,5 +130,24 @@ describe("child llms.txt/skill.md contract", () => {
     writeFileSync(join(projectDir, "ui", "public", "llms.txt"), "# child-local\n");
 
     expect(driftedChildAgentSurfaces(projectDir)).toEqual(["ui/public/skill.md"]);
+  });
+
+  it("a partial regeneration embeds the sibling's real byte size and leaves the child-local sibling untouched (#1490)", () => {
+    const projectDir = tempDir();
+    mkdirSync(join(projectDir, "ui", "public"), { recursive: true });
+    const childLocalSkillMd = "# hand-tuned skill doc\n\nwith extra paragraphs of its own\n";
+    writeFileSync(join(projectDir, "ui", "public", "skill.md"), childLocalSkillMd);
+    writeFileSync(
+      join(projectDir, "ui", "public", "llms.txt"),
+      `## Source\n\n- [Repository](${frameworkRepoUrl()}): clone and read AGENTS.md.\n`,
+    );
+
+    expect(repairChildAgentSurfaces(projectDir, APP)).toEqual(["ui/public/llms.txt"]);
+    expect(readFileSync(join(projectDir, "ui", "public", "skill.md"), "utf-8")).toBe(
+      childLocalSkillMd,
+    );
+    expect(readFileSync(join(projectDir, "ui", "public", "llms.txt"), "utf-8")).toBe(
+      expectedChildLlmsTxt(APP, Buffer.byteLength(childLocalSkillMd)),
+    );
   });
 });

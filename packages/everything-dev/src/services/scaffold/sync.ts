@@ -5,7 +5,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -14,7 +13,6 @@ import { parse as parseYaml } from "yaml";
 import type { SyncResult } from "../../contract";
 import { materializeViaLayer } from "../../infra/materializer";
 import { computeSnapshotHash as computeHash } from "../../utils/snapshot-hash";
-import { frameworkRepoUrl } from "../framework-home";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { type ResolvedPlatformManifest, resolvePlatformManifest } from "../platform/manifest";
 import { loadInProcessDescriptor } from "../resolution/load";
@@ -24,13 +22,13 @@ import { readWorkspaceCatalog } from "../workspace/catalog";
 import { syncResolvedSharedDeps } from "../workspace/shared-deps";
 import { findWorkspaceRoot } from "../workspace/workspace";
 import {
+  childAgentSurfaceApp,
+  driftedChildAgentSurfaces,
+  repairChildAgentSurfaces,
+} from "./child-agent-surfaces";
+import {
   buildChildAgentsMd,
-  buildChildLlmsTxt,
   buildChildRootScripts,
-  buildChildSkillMd,
-  type ChildAgentSurfaceApp,
-  childSurfaceRepository,
-  childSurfaceTitle,
   extractSkillsBlock,
   releaseRefCandidates,
   resolveSourceDir,
@@ -481,27 +479,6 @@ export function expectedChildAgentsMd(sourceDir: string): {
   return { content, hash: computeHash(content) };
 }
 
-const CHILD_AGENT_SURFACE_PATHS = ["ui/public/skill.md", "ui/public/llms.txt"] as const;
-
-export function expectedChildSkillMd(app: ChildAgentSurfaceApp): string {
-  return buildChildSkillMd(childSurfaceTitle(app), childSurfaceRepository(app.repository));
-}
-
-export function expectedChildLlmsTxt(app: ChildAgentSurfaceApp, skillMdBytes?: number): string {
-  return buildChildLlmsTxt(childSurfaceTitle(app), { skillMdBytes });
-}
-
-export function driftedChildAgentSurfaces(projectDir: string): string[] {
-  const frameworkUrl = frameworkRepoUrl();
-  const drifted: string[] = [];
-  for (const destPath of CHILD_AGENT_SURFACE_PATHS) {
-    const surfacePath = join(projectDir, destPath);
-    if (!existsSync(surfacePath)) continue;
-    if (readFileSync(surfacePath, "utf-8").includes(frameworkUrl)) drifted.push(destPath);
-  }
-  return drifted;
-}
-
 async function getSelectedChildPlugins(
   projectDir: string,
   localConfig: Record<string, unknown>,
@@ -710,11 +687,7 @@ export async function syncTemplate(
       plugins: withPlugins,
     });
 
-    const surfaceApp: ChildAgentSurfaceApp = {
-      title: typeof localConfig.title === "string" ? localConfig.title : undefined,
-      account: typeof localConfig.account === "string" ? localConfig.account : undefined,
-      repository: typeof localConfig.repository === "string" ? localConfig.repository : undefined,
-    };
+    const surfaceApp = childAgentSurfaceApp(localConfig);
 
     const destToSource = new Map<string, string>();
     for (const destPath of FRAMEWORK_OWNED_SYNC_FILES) {
@@ -946,21 +919,7 @@ export async function syncTemplate(
       newSnapshotFiles["AGENTS.md"] = agentsMd.hash;
     }
 
-    const driftedSurfaces = driftedChildAgentSurfaces(projectDir);
-    if (driftedSurfaces.length > 0) {
-      const skillMdPath = join(projectDir, "ui", "public", "skill.md");
-      if (driftedSurfaces.includes("ui/public/skill.md")) {
-        writeFileSync(skillMdPath, expectedChildSkillMd(surfaceApp));
-      }
-      if (driftedSurfaces.includes("ui/public/llms.txt")) {
-        const skillMdBytes = existsSync(skillMdPath) ? statSync(skillMdPath).size : undefined;
-        writeFileSync(
-          join(projectDir, "ui", "public", "llms.txt"),
-          expectedChildLlmsTxt(surfaceApp, skillMdBytes),
-        );
-      }
-      updated.push(...driftedSurfaces);
-    }
+    updated.push(...repairChildAgentSurfaces(projectDir, surfaceApp));
 
     await writeSnapshot(projectDir, {
       files: newSnapshotFiles,
