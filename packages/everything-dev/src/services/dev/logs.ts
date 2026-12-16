@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { appendFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { formatEvent } from "./log-format";
 
 const ESC = "\x1b";
 const BEL = "\x07";
@@ -8,18 +9,23 @@ const ANSI_RE = new RegExp(`${ESC}\\[[0-?]*[ -/]*[@-~]|${ESC}\\][^${BEL}]*${BEL}
 
 export const stripAnsi = (input: string): string => input.replace(ANSI_RE, "");
 
-type LogLevel = "error" | "warn" | "info" | "debug";
+export type LogLevel = "error" | "warn" | "info" | "debug";
 
 type LogCategory = "banner" | "build" | "db" | "mf" | "lifecycle" | "shutdown" | "other";
+
+/** The plane that authored the event. */
+export type LogKind = "unit" | "bos" | "host" | "browser";
 
 export interface RawLogLine {
   source: string;
   line: string;
   isError?: boolean;
   timestamp?: number;
-  /** Explicit level override — session-authored lines (not child stdout)
-   * set it so the default display level shows them. */
+  /** Explicit level override for session-authored lines. */
   level?: LogLevel;
+  kind?: LogKind;
+  stack?: string;
+  url?: string;
 }
 
 export interface LogEvent {
@@ -29,7 +35,16 @@ export interface LogEvent {
   isError: boolean;
   level: LogLevel;
   category: LogCategory;
+  kind: LogKind;
+  stack?: string;
+  url?: string;
 }
+
+const deriveKind = (source: string): LogKind => {
+  if (source === "bos") return "bos";
+  if (source === "browser") return "browser";
+  return "unit";
+};
 
 const LEVEL_RANK: Record<LogLevel, number> = { error: 0, warn: 1, info: 2, debug: 3 };
 
@@ -166,8 +181,7 @@ const WARN_RE = /(?:^|\s)WARN\b|\[WARN\]|(?:^|\s)\w*Warning:/i;
 const DEBUG_RE = /(?:^|\s)DEBUG\b|\[DEBUG\]/i;
 
 // rspack/rsbuild write the "Build error:" title to stderr with an empty
-// message and the actual diagnostics (`File: …`, `× …`) to stdout. Promote
-// those diagnostic lines so they pass the default warn display filter.
+// message and the real diagnostics to stdout; promote those lines to error.
 const BUILD_DIAGNOSTIC_RE = /^(?:File: |\s*[×✖]\s)/;
 
 const EXIT_LINE_RE =
@@ -266,6 +280,9 @@ export function classifyEvent(raw: RawLogLine): LogEvent {
     isError,
     level,
     category,
+    kind: raw.kind ?? deriveKind(raw.source),
+    stack: raw.stack,
+    url: raw.url,
   };
 }
 
@@ -301,8 +318,8 @@ interface LogPipelineSinks {
 
 export interface LogPipeline {
   ingest: (raw: RawLogLine) => void;
-  /** Drain one source's pending multi-line buffer immediately — the last
-   * event before a failure must never be lost to the one-line delay. */
+  /** Drain one source's pending buffer — the last event before a failure
+   * must never be lost to the one-line delay. */
   flushSource: (source: string) => void;
   flush: () => void;
 }
@@ -369,17 +386,14 @@ export function createLogPipeline(options: {
   };
 }
 
-interface LogEntry {
-  timestamp: number;
-  source: string;
-  line: string;
-  isError?: boolean;
-}
+/** Normalizes lenient entries at the persistence edge. */
+export type LogEventInput = Partial<Pick<LogEvent, "level" | "category" | "kind">> &
+  Pick<LogEvent, "timestamp" | "source" | "line" | "isError">;
 
 interface DevLogger {
   logFile: string;
   latestFile: string;
-  write: (entry: LogEntry) => Promise<void>;
+  write: (entry: LogEventInput) => Promise<void>;
   drain: () => Promise<void>;
   readLatest: (opts?: { tail?: number }) => Promise<string>;
 }
@@ -392,16 +406,6 @@ function getLogsDir(configDir: string): string {
   return join(getBosDir(configDir), "logs");
 }
 
-export function formatLogLine(entry: LogEntry): string {
-  const ts = new Date(entry.timestamp).toISOString();
-  const prefix = entry.isError ? "ERR" : "OUT";
-  const clean = stripAnsi(entry.line);
-  const head = `[${ts}] [${entry.source}] [${prefix}] `;
-  const pad = " ".repeat(head.length);
-  const [first, ...rest] = clean.split("\n");
-  return [`${head}${first}`, ...rest.map((line) => `${pad}${line}`)].join("\n");
-}
-
 const DATED_LOG_RE = /^dev-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(-\d+)?\.log$/;
 const LATEST_PID_RE = /^dev-latest-\d+\.log$/;
 const LATEST_LEGACY_RE = /^dev-latest\.log$/;
@@ -410,10 +414,7 @@ const REGRESSION_LOG_RE = /^regression-[\w-]+\.log$/;
 
 /** Dated session logs beyond the newest KEEP are pruned each boot, as is
  * anything older than MAX_AGE — bounded sediment, never unbounded growth.
- * The patterns cover every writer that lands in .bos/logs: the dev logger's
- * PID-suffixed names and its pre-#476 PID-less legacy names, the legacy
- * PID-less dev-latest.log, and the regression stack's framework-<port> /
- * regression-<mode> wrappers. */
+ * Covers every writer that lands in .bos/logs. */
 const PRUNE_KEEP = 20;
 const PRUNE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Files touched within this window are never pruned — a concurrent live
@@ -501,7 +502,13 @@ export async function createDevLogger(configDir: string, description: string): P
     latestFile,
     write: (entry) =>
       enqueue(async () => {
-        const line = `${formatLogLine(entry)}\n`;
+        const event: LogEvent = {
+          category: entry.category ?? "other",
+          kind: entry.kind ?? deriveKind(entry.source),
+          level: entry.level ?? (entry.isError ? "error" : "info"),
+          ...entry,
+        };
+        const line = `${JSON.stringify(event)}\n`;
         try {
           await appendRecovered(logFile, line);
           await appendRecovered(latestFile, line);
@@ -516,13 +523,65 @@ export async function createDevLogger(configDir: string, description: string): P
       await chain;
     },
     readLatest: async (opts) => {
-      const text = await readFile(latestFile, "utf8").catch(() => "");
-      const tail = opts?.tail;
-      if (!tail || tail <= 0) return text;
-      const lines = text.split("\n");
-      return lines.slice(Math.max(0, lines.length - tail)).join("\n");
+      const events = await readDevLatestEvents(configDir, opts);
+      return events.map((event) => formatEvent(event, "file")).join("\n");
     },
   };
+}
+
+const LEGACY_TEXT_LINE_RE = /^\[(\d{4}-\d{2}-\d{2}T[\d:.-]+Z)\] \[([^\]]+)\] \[(OUT|ERR)\] (.*)$/;
+
+const eventOf = (
+  parsed: Omit<LogEvent, "kind" | "category" | "level"> & Partial<LogEvent>,
+): LogEvent => ({
+  category: parsed.category ?? "other",
+  kind: parsed.kind ?? deriveKind(parsed.source),
+  level: parsed.level ?? (parsed.isError ? "error" : "info"),
+  ...parsed,
+});
+
+/** Reads NDJSON event lines (current) and the retired text layout (pre-wire
+ * files, within the pruning window). */
+export function parseLogFileText(text: string): LogEvent[] {
+  const events: LogEvent[] = [];
+  for (const line of text.split("\n")) {
+    if (!line || line.startsWith("#")) continue;
+    if (line.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(line) as Partial<LogEvent>;
+        if (
+          typeof parsed.timestamp === "number" &&
+          typeof parsed.source === "string" &&
+          typeof parsed.line === "string"
+        ) {
+          events.push(
+            eventOf({
+              ...parsed,
+              timestamp: parsed.timestamp,
+              source: parsed.source,
+              line: parsed.line,
+              isError: parsed.isError === true,
+            }),
+          );
+        }
+      } catch {
+        // a torn final line — skip it
+      }
+      continue;
+    }
+    const legacy = LEGACY_TEXT_LINE_RE.exec(line);
+    if (legacy) {
+      events.push(
+        eventOf({
+          timestamp: Date.parse(legacy[1]!),
+          source: legacy[2]!,
+          line: stripAnsi(legacy[4] ?? ""),
+          isError: legacy[3] === "ERR",
+        }),
+      );
+    }
+  }
+  return events;
 }
 
 export function resolveDevLatestFile(configDir: string): string {
@@ -544,14 +603,22 @@ export function resolveDevLatestFile(configDir: string): string {
   return candidates.length > 0 ? join(dir, candidates[0]!.name) : latestFile;
 }
 
+export async function readDevLatestEvents(
+  configDir: string,
+  opts?: { tail?: number },
+): Promise<LogEvent[]> {
+  const latestFile = resolveDevLatestFile(configDir);
+  const text = await readFile(latestFile, "utf8").catch(() => "");
+  const events = parseLogFileText(text);
+  const tail = opts?.tail;
+  if (!tail || tail <= 0) return events;
+  return events.slice(Math.max(0, events.length - tail));
+}
+
 export async function readDevLatestLog(
   configDir: string,
   opts?: { tail?: number },
 ): Promise<string> {
-  const latestFile = resolveDevLatestFile(configDir);
-  const text = await readFile(latestFile, "utf8").catch(() => "");
-  const tail = opts?.tail;
-  if (!tail || tail <= 0) return text;
-  const lines = text.split("\n");
-  return lines.slice(Math.max(0, lines.length - tail)).join("\n");
+  const events = await readDevLatestEvents(configDir, opts);
+  return events.map((event) => formatEvent(event, "file")).join("\n");
 }

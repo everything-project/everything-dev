@@ -6,6 +6,7 @@
     "paths": {
       "every-plugin": ["../every-plugin/src/index.ts"],
       "every-plugin/runtime": ["../every-plugin/src/runtime/index.ts"],
+      "every-plugin/log-wire": ["../every-plugin/src/log-wire.ts"],
       "every-plugin/normalize": ["../every-plugin/src/runtime/services/normalize.ts"],
       "every-plugin/errors": ["../every-plugin/src/errors.ts"],
       "every-plugin/types": ["../every-plugin/src/types.ts"],

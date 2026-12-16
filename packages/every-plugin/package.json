@@ -35,6 +35,19 @@
       "import": "./dist/client.mjs",
       "require": "./dist/client.cjs"
     },
+    "./log-wire": {
+      "bun": {
+        "types": "./src/log-wire.ts",
+        "import": "./src/log-wire.ts"
+      },
+      "development": {
+        "types": "./src/log-wire.ts",
+        "import": "./src/log-wire.ts"
+      },
+      "types": "./dist/log-wire.d.mts",
+      "import": "./dist/log-wire.mjs",
+      "require": "./dist/log-wire.cjs"
+    },
     "./identity": {
       "bun": {
         "types": "./src/identity.ts",

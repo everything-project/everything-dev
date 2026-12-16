@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { Data, Effect } from "effect";
 import type { DevOptions, PhaseTiming } from "../../contract";
 import defaults from "../../db/defaults.json";
-import { getProcessEnv, operatorEnvRecord, setProcessEnv } from "../../env/process-env";
+import { operatorEnvRecord, setProcessEnv } from "../../env/process-env";
 import {
   captureShellEnv,
   type EnvLoadError,
@@ -36,7 +36,6 @@ import { syncResolvedSharedDeps } from "../workspace/shared-deps";
 import { ensureFreshDeps, findWorkspaceRoot } from "../workspace/workspace";
 import { bootConformTrace } from "./boot-trace";
 import { devUiCoherenceFailures } from "./coherence";
-import { isDebug } from "./logs";
 import { collectDevPreflightFindings } from "./preflight-probes";
 import { timedPhase } from "./progress";
 import {
@@ -464,9 +463,7 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
 
     // The unit list is the spawnable set — the planner's phantom keys never ride.
     const packages = [...services.keys()];
-    if (isDebug(getProcessEnv("DEBUG"))) {
-      yield* Effect.logError(`[DEBUG dev] services keys: ${packages.join(", ")}`);
-    }
+    yield* Effect.logDebug(`[DEBUG dev] services keys: ${packages.join(", ")}`);
     const apiSvc = services.get("api");
     if (apiSvc?.proxy) {
       const proxyUrl = resolveProxyUrl(bosConfig);

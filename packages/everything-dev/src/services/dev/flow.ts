@@ -7,6 +7,7 @@ import { PortAllocatorLive } from "../../infra/ports";
 import { openResolution, type ResolutionSession } from "../resolution/session";
 import { startBootstrap } from "../start/boot";
 import { devBootstrap } from "./boot";
+import { armEffectLogCapture, disarmEffectLogCapture, setPipelineLogLevel } from "./effect-log";
 import { type LogLevelEnv, resolveLogLevel, toEffectLogLevel } from "./logs";
 
 const bootstrapLayers = Layer.mergeAll(ProjectEnvLive, PortAllocatorLive);
@@ -27,6 +28,9 @@ export class DevFlowService extends Context.Service<
       dev: (session, input) =>
         Effect.gen(function* () {
           const devTimings: PhaseTiming[] = [];
+          const resolvedLevel = resolveLogLevel(process.env as LogLevelEnv, input.logLevel);
+          setPipelineLogLevel(resolvedLevel);
+          armEffectLogCapture();
 
           const outcome = yield* devBootstrap({ session }, input, devTimings).pipe(
             Effect.provideService(
@@ -53,6 +57,7 @@ export class DevFlowService extends Context.Service<
           );
 
           if ("failed" in outcome) {
+            disarmEffectLogCapture();
             return {
               status: "error" as const,
               description: outcome.failed,
@@ -87,6 +92,9 @@ export class DevFlowService extends Context.Service<
             activeSession = override;
           }
 
+          setPipelineLogLevel(resolveLogLevel(process.env as LogLevelEnv, input.logLevel));
+          armEffectLogCapture();
+
           const outcome = yield* startBootstrap({ session: activeSession }, input).pipe(
             Effect.provideService(
               References.MinimumLogLevel,
@@ -114,6 +122,7 @@ export class DevFlowService extends Context.Service<
           );
 
           if ("failed" in outcome) {
+            disarmEffectLogCapture();
             return {
               status: "error" as const,
               url: "",

@@ -788,15 +788,23 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "function",
-    "name": "formatLogLine",
-  },
-  {
-    "kind": "function",
     "name": "isDebug",
   },
   {
     "kind": "interface",
     "name": "LogEvent",
+  },
+  {
+    "kind": "type",
+    "name": "LogEventInput",
+  },
+  {
+    "kind": "type",
+    "name": "LogKind",
+  },
+  {
+    "kind": "type",
+    "name": "LogLevel",
   },
   {
     "kind": "interface",
@@ -812,11 +820,19 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "function",
+    "name": "parseLogFileText",
+  },
+  {
+    "kind": "function",
     "name": "pruneDatedLogs",
   },
   {
     "kind": "interface",
     "name": "RawLogLine",
+  },
+  {
+    "kind": "function",
+    "name": "readDevLatestEvents",
   },
   {
     "kind": "function",
