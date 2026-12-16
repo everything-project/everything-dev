@@ -7,6 +7,15 @@ import { globSync } from "glob";
 
 const rootDir = join(import.meta.dirname, "..");
 
+const STARTER_LOCK_KEYS = [
+  "simple-ui",
+  "simple-ui+api",
+  "simple-full",
+  "advanced-ui",
+  "advanced-ui+api",
+  "advanced-full",
+];
+
 function run(command: string, args: string[]): void {
   execFileSync(command, args, { stdio: "inherit", cwd: rootDir });
 }
@@ -204,11 +213,19 @@ for (const { dir } of releaseDirs) {
 // hard-failing on `ref not found (v<version>)` until this tag was pushed by
 // hand — the release train now owns it.
 if (frameworkVersion) {
+  const locksDir = join(rootDir, ".bos", "starter-locks");
+  run("node", ["--import", "tsx", "scripts/generate-starter-locks.ts", "--out", locksDir]);
   ensureRelease(
     `v${frameworkVersion}`,
     frameworkVersion,
     `Framework release ${frameworkVersion} — the platform release tag release-scoped sync and child workflow refs pin (ADR 0034).`,
   );
+  const lockFiles = STARTER_LOCK_KEYS.map((key) => join(locksDir, `${key}.pnpm-lock.yaml`));
+  const missing = lockFiles.filter((file) => !existsSync(file));
+  if (missing.length > 0) {
+    throw new Error(`starter locks missing after generation: ${missing.join(", ")}`);
+  }
+  run("gh", ["release", "upload", `v${frameworkVersion}`, ...lockFiles, "--clobber"]);
 }
 
 console.log(`Published ${published} package(s) to npm.`);
