@@ -27,6 +27,7 @@ export const UNHEALTHY_WATCH_OUTCOMES: readonly string[] = [
   "swap-failed",
   "held",
   "pointer-unreachable",
+  "integrity-failed",
 ];
 
 export const isUnhealthyWatchOutcome = (outcome: string | undefined): outcome is string =>
