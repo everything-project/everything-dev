@@ -1,4 +1,12 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { execa } from "execa";
 import { glob } from "glob";
@@ -220,13 +228,15 @@ export function buildPluginRouteExclusions(
 }
 
 /**
- * Parent-only product surfaces, excluded at every starter level. Entries must
- * match real files in the template tree — the coherence assertion in
- * `init-route-exclusions.test.ts` fails any stale glob (drift in the
- * staleness direction: a glob outliving its route is deleted here, a new
- * product route is registered here).
+ * Parent-only product surfaces, excluded at every starter level (#1659).
  */
 export const STARTER_PRODUCT_EXCLUSIONS = [
+  "_public/index.tsx",
+  "_public/about.tsx",
+  "_public/connect.tsx",
+  "_public/customize.tsx",
+  "_public/skill.tsx",
+  "_public/start.tsx",
   "_public/$accountId.tsx",
   "_public/$accountId/**",
   // Parent-coupled surfaces: routes whose api/plugin dependencies no child
@@ -369,6 +379,234 @@ export function buildStarterRouteExclusions(
   }
 
   return [...excluded].map((entry) => `ui/src/routes/${entry}`);
+}
+
+/** `ui/src/routes/`-prefixed parent product routes (#1659). */
+const STARTER_CANVAS_ROUTES = [
+  "_public/index.tsx",
+  "_public/about.tsx",
+  "_public/connect.tsx",
+  "_public/customize.tsx",
+  "_public/skill.tsx",
+  "_public/start.tsx",
+] as const;
+
+export function buildCanvasIndexRoute(appTitle: string): string {
+  return `import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { getAppName } from "@/app";
+import { PublicShell } from "@/components/layout/public-shell";
+
+export const Route = createFileRoute("/_public/")({
+  component: CanvasHome,
+});
+
+function CanvasHome() {
+  const appTitle = getAppName();
+  const [ping, setPing] = useState<string | null>(null);
+
+  const checkApi = async () => {
+    try {
+      const response = await fetch("/api/spec.json");
+      setPing(response.ok ? "The API is serving." : \`The API responded with \${response.status}.\`);
+    } catch {
+      setPing("The API is not reachable yet — run bos dev.");
+    }
+  };
+
+  return (
+    <PublicShell>
+      <section className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-16 sm:px-8">
+        <h1 className="text-4xl font-semibold text-foreground sm:text-5xl">{appTitle}</h1>
+        <p className="text-lg text-muted-foreground">
+          A blank canvas on the everything.dev runtime — the composition lives in your{" "}
+          <code className="font-mono text-foreground">bos.app.ts</code>. Build what you want here.
+        </p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button
+            type="button"
+            onClick={() => void checkApi()}
+            className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            data-testid="canvas.ping"
+          >
+            Check the API
+          </button>
+          {ping && (
+            <span className="text-sm text-muted-foreground" data-testid="canvas.ping-result">
+              {ping}
+            </span>
+          )}
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Hand this app to your agent: it reads{" "}
+          <a
+            href="/skill.md"
+            className="text-foreground underline underline-offset-2 hover:no-underline"
+          >
+            skill.md
+          </a>
+          , and the workflow skills in{" "}
+          <code className="font-mono text-foreground">.agents/skills/</code> of the repository
+          (start with{" "}
+          <code className="font-mono text-foreground">everything-dev-app</code>). See{" "}
+          <code className="font-mono text-foreground">KEEP-OR-CUT.md</code> for what this scaffold
+          ships and what you can delete.
+        </p>
+      </section>
+    </PublicShell>
+  );
+}
+`;
+}
+
+export function buildNeutralPublicHeader(): string {
+  return `import { Link } from "@tanstack/react-router";
+
+import { Logo } from "@/components/logo";
+import { useAppTranslation } from "@/i18n/runtime";
+import { ThemeToggle } from "./theme-toggle";
+import { UserNav } from "./user-nav";
+
+interface PublicHeaderProps {
+  focused?: boolean;
+  showSignIn?: boolean;
+}
+
+export function PublicHeader({ focused = false, showSignIn = true }: PublicHeaderProps) {
+  const t = useAppTranslation();
+  return (
+    <header className="shrink-0 border-b border-border bg-background" data-testid="public-header">
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-2 pl-4 pr-20 sm:pl-8">
+        <Link
+          to="/"
+          aria-label={t("nav.home")}
+          data-testid="public-header-home"
+          className="mr-2 shrink-0 rounded-md sm:mr-6 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <Logo mark={false} size="lg" />
+        </Link>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <ThemeToggle />
+          <span className="ml-1">
+            <UserNav showSignIn={showSignIn} />
+          </span>
+        </div>
+      </div>
+    </header>
+  );
+}
+`;
+}
+
+export function buildNeutralPublicShell(): string {
+  return `import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { useAppTranslation } from "@/i18n/runtime";
+import { PublicHeader } from "./public-header";
+
+interface PublicShellProps {
+  children: ReactNode;
+  footer?: ReactNode;
+  focused?: boolean;
+  showSignIn?: boolean;
+}
+
+export function PublicShell({
+  children,
+  footer,
+  focused = false,
+  showSignIn = true,
+}: PublicShellProps) {
+  if (focused) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="public-shell">
+        <PublicHeader focused={focused} showSignIn={showSignIn} />
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex w-full flex-1 flex-col" data-testid="public-shell">
+      <PublicHeader focused={focused} showSignIn={showSignIn} />
+      <div className="flex flex-1 flex-col">{children}</div>
+      {footer && <footer className="shrink-0 border-t border-border">{footer}</footer>}
+    </div>
+  );
+}
+
+export function PublicShellFooter() {
+  const t = useAppTranslation();
+  return (
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-4 py-8 sm:px-8">
+      <p className="text-sm text-muted-foreground">
+        {t("footer.ecosystem", { project: "everything project" })}
+      </p>
+    </div>
+  );
+}
+`;
+}
+
+export function buildKeepOrCutDoc(appTitle: string): string {
+  return `# Keep or cut — what this scaffold ships
+
+\`${appTitle}\` was scaffolded as a **blank canvas**: the everything.dev parent's
+product surfaces are excluded, and \`init\` generated the minimal canvas in their
+place. Everything below is yours to keep, change, or delete — the born-healthy
+gates (\`pnpm run typecheck\`, \`bos dev\` boot, a browser render of the home page)
+stay green after any cut listed here.
+
+| Surface | Globs | What it is | Still passes after a cut |
+| --- | --- | --- | --- |
+| Landing canvas | \`ui/src/routes/_public/index.tsx\` | Generated proof of the wiring: app name, one API ping, agent pointers | Replace it freely — it is the floor, not the app |
+| Neutral chrome | \`ui/src/components/layout/public-header.tsx\`, \`public-shell.tsx\` | Header/shell without the parent nav links (those routes are excluded) | \`_public.tsx\` imports them; keep the exports or update the layout with them |
+| Agent surface | \`ui/public/skill.md\`, \`ui/public/llms.txt\`, \`AGENTS.md\` | Child-own agent entry points — regenerated by \`bos upgrade\` if deleted | Deleting them degrades agent onboarding, not the runtime |
+| Workflow skills | \`.agents/skills/\` | The ordered development flow (\`everything-dev-app\` first) | Referenced by \`AGENTS.md\`; cutting is safe, losing the map is on you |
+| Auth area | \`ui/src/routes/_authenticated/**\`, \`_admin/**\` (advanced level only) | Sign-in, dashboard, admin | Level \`simple\` never received them; \`advanced\` cuts require uncomposing the auth plugin too |
+| Parent product routes | \`_public/about\`, \`/connect\`, \`/customize\`, \`/skill\`, \`/start\`, \`$accountId\`, things | Excluded at every level — this scaffold never received them | Nothing to cut; reclaim per level via \`starter.levels[level].include\` in \`bos.app.ts\` |
+`;
+}
+
+/** Blank-canvas surfaces for the excluded routes (#1659). Init mode only. */
+export function generateStarterCanvas(
+  destination: string,
+  excluded: ReadonlySet<string>,
+  appTitle: string,
+): string[] {
+  const generated: string[] = [];
+
+  const indexPath = join(destination, "ui", "src", "routes", "_public", "index.tsx");
+  if (excluded.has("ui/src/routes/_public/index.tsx") && !existsSync(indexPath)) {
+    mkdirSync(dirname(indexPath), { recursive: true });
+    writeFileSync(indexPath, buildCanvasIndexRoute(appTitle));
+    generated.push("ui/src/routes/_public/index.tsx");
+  }
+
+  const anyProductRoute = STARTER_CANVAS_ROUTES.some((route) =>
+    excluded.has(`ui/src/routes/${route}`),
+  );
+  if (anyProductRoute) {
+    const headerPath = join(destination, "ui", "src", "components", "layout", "public-header.tsx");
+    mkdirSync(dirname(headerPath), { recursive: true });
+    writeFileSync(headerPath, buildNeutralPublicHeader());
+    const shellPath = join(destination, "ui", "src", "components", "layout", "public-shell.tsx");
+    writeFileSync(shellPath, buildNeutralPublicShell());
+    generated.push(
+      "ui/src/components/layout/public-header.tsx",
+      "ui/src/components/layout/public-shell.tsx",
+    );
+  }
+
+  if (excluded.size > 0) {
+    const docPath = join(destination, "KEEP-OR-CUT.md");
+    if (!existsSync(docPath)) {
+      writeFileSync(docPath, buildKeepOrCutDoc(appTitle));
+      generated.push("KEEP-OR-CUT.md");
+    }
+  }
+
+  return generated;
 }
 
 function extractPluginRoutes(entry: unknown): string[] | undefined {
@@ -684,6 +922,8 @@ export async function personalizeConfig(
     testnet?: string;
     staging?: unknown;
     starter?: StarterLevel;
+    /** Route globs the starter excluded (#1659). */
+    starterExclusions?: string[];
     /** The platform release's catalog (ADR 0034) — skips the local chain walk. */
     catalog?: Record<string, string>;
     /** The framework version to stamp as the authored release (ADR 0034) —
@@ -1137,14 +1377,28 @@ export async function personalizeConfig(
     }
 
     const appTitle = opts.title ?? opts.account ?? "app";
-    const llmsTxtPath = join(publicDir, "llms.txt");
-    if (!existsSync(llmsTxtPath)) {
-      writeFileSync(llmsTxtPath, buildChildLlmsTxt(appTitle));
-    }
-
     const skillMdPath = join(publicDir, "skill.md");
     if (!existsSync(skillMdPath)) {
       writeFileSync(skillMdPath, buildChildSkillMd(appTitle, opts.repository ?? ""));
+    }
+    const skillMdBytes = statSync(skillMdPath).size;
+
+    const llmsTxtPath = join(publicDir, "llms.txt");
+    if (!existsSync(llmsTxtPath)) {
+      writeFileSync(llmsTxtPath, buildChildLlmsTxt(appTitle, { skillMdBytes }));
+    }
+
+    if (opts.mode === "init" && opts.starterExclusions && opts.starterExclusions.length > 0) {
+      const generated = generateStarterCanvas(
+        destination,
+        new Set(opts.starterExclusions),
+        appTitle,
+      );
+      if (generated.length > 0) {
+        console.log(
+          `[init] blank canvas: generated ${generated.join(", ")} in place of the excluded parent product surfaces (#1659)`,
+        );
+      }
     }
 
     for (const agentFilePath of [llmsTxtPath, skillMdPath]) {
@@ -1715,14 +1969,17 @@ const WORKFLOW_SKILLS_NOTE = `
 ${WORKFLOW_SKILLS_SUMMARY} Start with \`/everything-dev-app\` to orient and pick the right next step. See \`AGENTS.md\` → Workflow Skills.
 `;
 
-export function buildChildLlmsTxt(title: string): string {
+export function buildChildLlmsTxt(title: string, sizes?: { skillMdBytes?: number }): string {
+  const skillMdSize = sizes?.skillMdBytes
+    ? ` (~${Math.max(1, Math.round(sizes.skillMdBytes / 1024))} kB)`
+    : "";
   return `# ${title}
 
 > Application running on the everything.dev runtime.
 
 ## Skills
 
-- [Skill](/skill.md): Agent-ready prompt for talking to, running, editing, and publishing this runtime.
+- [Skill](${`/skill.md`})${skillMdSize}: Agent-ready prompt for talking to, running, editing, and publishing this runtime.
 - [Connect your agent](/connect): MCP setup, API keys, and \`bos login\`.
 - [Customize](/customize): change a page, swap a capability, or create a tenant variant.
 - Workflow skills (in the repo): \`.agents/skills/\` — start with \`everything-dev-app\` for the ordered development flow.

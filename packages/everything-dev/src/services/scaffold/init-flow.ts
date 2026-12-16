@@ -504,6 +504,7 @@ export class InitFlowService extends Context.Service<
                     testnet: parentConfig?.testnet,
                     staging: parentConfig?.staging,
                     starter: level,
+                    starterExclusions,
                     catalog: platform?.manifest.catalog,
                     release: releaseStamp,
                     declaredPlugins,
