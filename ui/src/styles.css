@@ -136,9 +136,9 @@ code {
   --window-bevel-shadow: oklch(0 0 0 / 48%);
   --window-toolbar-top: oklch(0.22 0.012 250 / 92%);
   --window-toolbar-bottom: oklch(0.17 0.011 250 / 92%);
-  --window-sphere-core: oklch(0.11 0.01 250);
-  --window-sphere-highlight: oklch(0.72 0.01 250 / 38%);
-  --window-sphere-shadow: oklch(0 0 0 / 82%);
+  --window-sphere-core: oklch(0.94 0.004 250);
+  --window-sphere-highlight: oklch(1 0 0 / 90%);
+  --window-sphere-shadow: oklch(0.45 0.01 250 / 45%);
   --window-panel-shadow: oklch(0 0 0 / 40%);
 }
 
@@ -190,10 +190,6 @@ code {
   ::selection {
     @apply bg-brand-muted text-foreground;
   }
-
-  html {
-    scroll-padding-top: calc(var(--spacing) * 20);
-  }
 }
 
 @utility sticky-offset-header {
@@ -202,6 +198,10 @@ code {
 
 @utility top-sticky-offset {
   top: var(--sticky-offset, 0px);
+}
+
+@utility top-host-chrome {
+  top: var(--host-chrome-offset, 0px);
 }
 
 @utility safe-area-inset {

@@ -1,5 +1,6 @@
 import { useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   ComposedRoute,
   GeneratedCompositionMap,
@@ -131,29 +132,13 @@ export function matchRouteOwner(
 export const shortDigest = (digest: string): string =>
   digest.length > 12 ? `${digest.slice(0, 12)}…` : digest;
 
-const DIGEST_KEY = /digest|sha|integrity|pointer/i;
-
-function redactJson(value: unknown, omitKeys: string[], key?: string): unknown {
-  if (key !== undefined && DIGEST_KEY.test(key) && typeof value === "string")
-    return shortDigest(value);
-  if (Array.isArray(value)) return value.map((item) => redactJson(item, omitKeys));
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>)
-        .filter(([entryKey]) => !omitKeys.includes(entryKey))
-        .map(([entryKey, entryValue]) => [entryKey, redactJson(entryValue, omitKeys, entryKey)]),
-    );
-  }
-  return value;
-}
-
 function RuntimeRow({ label, value, testId }: { label: string; value: string; testId?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 truncate font-mono text-xs" data-testid={testId}>
+      <span className="shrink-0 text-muted-foreground">{label}</span>
+      <span className="min-w-0 truncate font-mono text-xs" data-testid={testId}>
         {value}
-      </dd>
+      </span>
     </div>
   );
 }
@@ -166,12 +151,96 @@ function SectionLabel({ children }: { children: string }) {
   );
 }
 
+function Card({
+  label,
+  children,
+  testId,
+}: {
+  label: string;
+  children: ReactNode;
+  testId?: string;
+}) {
+  return (
+    <div className="rounded-xl border border-border/60 bg-card/40 p-3" data-testid={testId}>
+      <SectionLabel>{label}</SectionLabel>
+      <div className="mt-2 flex flex-col gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+const PILL_TONES = {
+  muted: "bg-muted text-muted-foreground",
+  info: "bg-info-muted text-info-muted-foreground",
+  success: "bg-success-muted text-success-muted-foreground",
+  warning: "bg-warning-muted text-warning-muted-foreground",
+} as const;
+
+function Pill({
+  tone = "muted",
+  children,
+}: {
+  tone?: keyof typeof PILL_TONES;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center rounded-sm px-1.5 py-px text-xs font-medium ${PILL_TONES[tone]}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+function CopyButton({ value, testId }: { value: string; testId: string }) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    },
+    [],
+  );
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+          timerRef.current = window.setTimeout(() => setCopied(false), 1500);
+        } catch {
+          setCopied(false);
+        }
+      }}
+      className="rounded-md border border-border/60 px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+    >
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
+const STATUS_LABEL: Record<WindowStatus, string> = {
+  ok: "Serving",
+  pending: "Pending restart",
+  restart: "Restart required",
+  unknown: "Status unknown",
+};
+
+const STATUS_DOT: Record<WindowStatus, string> = {
+  ok: "bg-success",
+  pending: "bg-warning",
+  restart: "bg-destructive",
+  unknown: "bg-muted-foreground/50",
+};
+
 const TABS = [
   { id: "summary", label: "Summary" },
-  { id: "modules", label: "Modules" },
-  { id: "routes", label: "Routes" },
   { id: "manifest", label: "Manifest" },
   { id: "config", label: "Config" },
+  { id: "modules", label: "Modules" },
+  { id: "routes", label: "Routes" },
 ] as const;
 
 export type InspectorTab = (typeof TABS)[number]["id"];
@@ -207,8 +276,12 @@ export function Inspector({
 
   const ownership = matchRouteOwner(pathname, compositionMap?.routes ?? []);
   const routeCounts = new Map<string, number>();
+  const routesByOwner = new Map<string, NonNullable<CompositionMapData["routes"]>>();
   for (const route of compositionMap?.routes ?? []) {
     routeCounts.set(route.owner, (routeCounts.get(route.owner) ?? 0) + 1);
+    const owned = routesByOwner.get(route.owner) ?? [];
+    owned.push(route);
+    routesByOwner.set(route.owner, owned);
   }
   const sources = compositionMap?.sources ?? [];
   const remoteSources = sources.filter((source) => source.source === "remote");
@@ -217,54 +290,39 @@ export function Inspector({
     runtimeConfig?.deploymentDigest ?? compositionMap?.lockfile?.pointerDigest ?? null;
   const drifted = compositionMap?.lockfile?.drift.length ?? 0;
   const devGenerations = Object.keys(health?.devAdopt?.generations ?? {});
+  const manifestJson = JSON.stringify(compositionMap ?? {}, null, 2);
+  const configJson = JSON.stringify(runtimeConfig ?? {}, null, 2);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col bg-background text-foreground"
-      role="dialog"
-      aria-modal="true"
+    <section
+      className="fixed inset-x-0 bottom-0 top-[var(--host-chrome-offset,0px)] z-30 flex flex-col bg-background text-foreground"
       aria-label="Runtime inspector"
       data-testid="inspect.panel"
     >
-      <div className="shrink-0 border-b border-border/60 pt-[env(safe-area-inset-top,0px)]">
-        <div className="flex h-10 items-center justify-between gap-3 px-4">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">Inspector</span>
-            <span
-              className={`size-2 rounded-full ${
-                status === "ok"
-                  ? "bg-success"
-                  : status === "pending"
-                    ? "bg-warning"
-                    : status === "restart"
-                      ? "bg-destructive"
-                      : "bg-muted-foreground/50"
-              }`}
-              data-testid="inspect.status"
-              data-status={status}
-            />
-            {version?.bootId && (
-              <span
-                className="font-mono text-xs text-muted-foreground"
-                data-testid="inspect.boot-id"
-              >
-                boot {shortDigest(version.bootId)}
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            aria-label="Close inspector"
-            data-testid="inspect.close"
-            onClick={onClose}
-            className="rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+      <div className="shrink-0 border-b border-border/60">
+        <div className="flex h-10 items-center gap-2 px-3">
+          <span className="text-sm font-medium">Inspector</span>
+          <span
+            className="flex items-center gap-1.5"
+            data-testid="inspect.status"
+            data-status={status}
           >
-            Close
-          </button>
+            <span className={`size-2 rounded-full ${STATUS_DOT[status]}`} />
+            <span className="text-xs text-muted-foreground">{STATUS_LABEL[status]}</span>
+          </span>
+          <span className="flex-1" />
+          {version?.bootId && (
+            <span
+              className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground"
+              data-testid="inspect.boot-id"
+            >
+              boot {shortDigest(version.bootId)}
+            </span>
+          )}
         </div>
         {(version?.restartRequired?.length || version?.pendingRestart?.length) && (
           <div
-            className="border-t border-border/60 px-4 py-1.5 text-xs text-warning-foreground"
+            className="border-t border-border/60 px-3 py-1.5 text-xs text-warning-foreground"
             data-testid="inspect.restart-banner"
           >
             {version?.restartRequired?.length
@@ -272,7 +330,7 @@ export function Inspector({
               : "pendingRestart — a published generation is held; restart to serve UI and backends together"}
           </div>
         )}
-        <div className="flex items-center gap-1 border-t border-border/60 px-2" role="tablist">
+        <div className="flex items-center gap-0.5 px-2 pb-2" role="tablist">
           {TABS.map((entry) => (
             <button
               key={entry.id}
@@ -281,9 +339,9 @@ export function Inspector({
               aria-selected={tab === entry.id}
               data-testid={`inspect.tab.${entry.id}`}
               onClick={() => setTab(entry.id)}
-              className={`rounded-t-md px-3 py-1.5 text-sm ${
+              className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 tab === entry.id
-                  ? "border-b-2 border-primary text-foreground"
+                  ? "bg-muted text-foreground"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -295,8 +353,8 @@ export function Inspector({
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {tab === "summary" && (
-          <div className="flex flex-col gap-4" data-testid="inspect.summary">
-            <dl className="flex flex-col gap-2">
+          <div className="mx-auto flex max-w-3xl flex-col gap-3" data-testid="inspect.summary">
+            <Card label="Runtime">
               <RuntimeRow
                 label="Runtime"
                 value={runtimeConfig?.composition?.title ?? runtimeConfig?.account ?? "Unknown"}
@@ -317,7 +375,23 @@ export function Inspector({
                 value={compositionMap?.release ?? compositionMap?.env ?? "Unknown"}
                 testId="inspect.summary.release"
               />
-              {servingDigest && (
+            </Card>
+
+            <Card label="This page">
+              <RuntimeRow label="Path" value={pathname} testId="inspect.summary.path" />
+              <RuntimeRow
+                label="Owner"
+                value={
+                  ownership
+                    ? `${ownership.owner} (${ownership.mount}) — ${ownership.path}`
+                    : "core ui"
+                }
+                testId="inspect.summary.owner"
+              />
+            </Card>
+
+            <Card label="Deployment">
+              {servingDigest ? (
                 <RuntimeRow
                   label="Deploy"
                   value={
@@ -327,6 +401,8 @@ export function Inspector({
                   }
                   testId="inspect.summary.deploy"
                 />
+              ) : (
+                <p className="text-xs text-muted-foreground">No deployment digest available.</p>
               )}
               {version?.pointerDigest && version?.deploymentDigest && (
                 <RuntimeRow
@@ -339,20 +415,10 @@ export function Inspector({
                   testId="inspect.summary.parity"
                 />
               )}
-              <RuntimeRow label="Path" value={pathname} testId="inspect.summary.path" />
-              <RuntimeRow
-                label="Owner"
-                value={
-                  ownership
-                    ? `${ownership.owner} (${ownership.mount}) — ${ownership.path}`
-                    : "core ui"
-                }
-                testId="inspect.summary.owner"
-              />
-            </dl>
+              {health?.status && <RuntimeRow label="Health" value={health.status} />}
+            </Card>
 
-            <div className="flex flex-col gap-1.5">
-              <SectionLabel>Composed remotes</SectionLabel>
+            <Card label="Remotes">
               {(composed ?? []).length > 0 ? (
                 <ul className="flex flex-col gap-1">
                   {(composed ?? []).map((remote) => (
@@ -368,55 +434,62 @@ export function Inspector({
               ) : (
                 <p className="text-xs text-muted-foreground">No composed remotes.</p>
               )}
-            </div>
+            </Card>
 
-            <div className="flex flex-col gap-1.5">
-              <SectionLabel>Composed sources</SectionLabel>
+            <Card label="Sources">
               <ul className="flex flex-col gap-1">
                 {sources.map((source) => {
                   const routes = source.kind === "core" ? null : (routeCounts.get(source.key) ?? 0);
-                  const suffix =
-                    source.source === "remote"
-                      ? `remote${source.digest ? ` · ${shortDigest(source.digest)}` : ""}`
-                      : "local";
                   return (
                     <li
                       key={source.key}
-                      className="font-mono text-xs text-muted-foreground"
+                      className="flex items-center justify-between gap-3"
                       data-testid={`inspect.summary.source.${source.key}`}
                     >
-                      {source.key} ({source.kind}) · {suffix}
-                      {routes ? ` · ${routes} ${routes === 1 ? "route" : "routes"}` : ""}
+                      <span className="min-w-0 truncate font-mono text-xs">
+                        {source.key} <span className="text-muted-foreground">({source.kind})</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {routes ? (
+                          <span className="text-xs text-muted-foreground">
+                            {routes} {routes === 1 ? "route" : "routes"}
+                          </span>
+                        ) : null}
+                        <Pill tone={source.source === "remote" ? "info" : "muted"}>
+                          {source.source === "remote"
+                            ? `remote${source.digest ? ` · ${shortDigest(source.digest)}` : ""}`
+                            : "local"}
+                        </Pill>
+                      </span>
                     </li>
                   );
                 })}
               </ul>
-            </div>
+            </Card>
 
-            <div className="flex flex-col gap-1.5">
-              <SectionLabel>Backends</SectionLabel>
+            <Card label="Backends">
               <ul className="flex flex-col gap-1">
-                {(compositionMap?.backends ?? []).map((backend) => {
-                  const composed =
-                    backend.source === "remote"
-                      ? `${backend.pluginVersion ?? "unknown version"} · ${shortDigest(backend.contractSha256 ?? "")}`
-                      : "local";
-                  return (
-                    <li
-                      key={backend.key}
-                      className="font-mono text-xs text-muted-foreground"
-                      data-testid={`inspect.summary.backend.${backend.key}`}
-                    >
-                      {backend.key} ({backend.kind}) · {composed}
-                    </li>
-                  );
-                })}
+                {(compositionMap?.backends ?? []).map((backend) => (
+                  <li
+                    key={backend.key}
+                    className="flex items-center justify-between gap-3"
+                    data-testid={`inspect.summary.backend.${backend.key}`}
+                  >
+                    <span className="min-w-0 truncate font-mono text-xs">
+                      {backend.key} <span className="text-muted-foreground">({backend.kind})</span>
+                    </span>
+                    <Pill tone={backend.source === "remote" ? "info" : "muted"}>
+                      {backend.source === "remote"
+                        ? `${backend.pluginVersion ?? "unknown"} · ${shortDigest(backend.contractSha256 ?? "")}`
+                        : "local"}
+                    </Pill>
+                  </li>
+                ))}
               </ul>
-            </div>
+            </Card>
 
             {(compositionMap?.content?.length ?? 0) > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <SectionLabel>Content sources</SectionLabel>
+              <Card label="Content">
                 <ul className="flex flex-col gap-1">
                   {(compositionMap?.content ?? []).map((content) => (
                     <li key={content.name} className="font-mono text-xs text-muted-foreground">
@@ -424,13 +497,12 @@ export function Inspector({
                     </li>
                   ))}
                 </ul>
-              </div>
+              </Card>
             )}
 
             {(compositionMap?.declined?.length ?? 0) > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <SectionLabel>Declined claims</SectionLabel>
-                <ul className="flex flex-col gap-1" data-testid="inspect.summary.declined">
+              <Card label="Declined claims" testId="inspect.summary.declined">
+                <ul className="flex flex-col gap-1">
                   {(compositionMap?.declined ?? []).map((claim) => (
                     <li
                       key={claim.id + claim.owner}
@@ -440,12 +512,11 @@ export function Inspector({
                     </li>
                   ))}
                 </ul>
-              </div>
+              </Card>
             )}
 
             {(compositionMap?.unresolved?.length ?? 0) > 0 && (
-              <div className="flex flex-col gap-1.5" data-testid="inspect.summary.unresolved">
-                <SectionLabel>Unresolved sources</SectionLabel>
+              <Card label="Unresolved sources" testId="inspect.summary.unresolved">
                 <ul className="flex flex-col gap-1">
                   {(compositionMap?.unresolved ?? []).map((unresolved) => (
                     <li key={unresolved.key} className="font-mono text-xs text-warning-foreground">
@@ -453,12 +524,11 @@ export function Inspector({
                     </li>
                   ))}
                 </ul>
-              </div>
+              </Card>
             )}
 
             {devGenerations.length > 0 && (
-              <div className="flex flex-col gap-1.5" data-testid="inspect.summary.dev-generations">
-                <SectionLabel>Dev adopt generations</SectionLabel>
+              <Card label="Dev adopt generations" testId="inspect.summary.dev-generations">
                 <ul className="flex flex-col gap-1">
                   {devGenerations.map((key) => (
                     <li key={key} className="font-mono text-xs text-muted-foreground">
@@ -466,12 +536,11 @@ export function Inspector({
                     </li>
                   ))}
                 </ul>
-              </div>
+              </Card>
             )}
 
             {(repository || remoteSources.some((source) => source.manifestUrl)) && (
-              <div className="flex flex-col gap-1.5">
-                <SectionLabel>Links</SectionLabel>
+              <Card label="Links">
                 <ul className="flex flex-col gap-1">
                   {repository && (
                     <li>
@@ -501,7 +570,7 @@ export function Inspector({
                       </li>
                     ))}
                 </ul>
-              </div>
+              </Card>
             )}
 
             {(compositionMap?.routes?.length ?? 0) === 0 && (
@@ -513,28 +582,33 @@ export function Inspector({
         )}
 
         {tab === "modules" && (
-          <div className="flex flex-col gap-1" data-testid="inspect.modules">
+          <div className="mx-auto flex max-w-3xl flex-col" data-testid="inspect.modules">
             {sources.map((source) => {
               const serving = version?.remotes?.[source.key];
-              const parity =
-                source.digest && serving
-                  ? source.digest === serving
-                    ? "build = serving"
-                    : "build ≠ serving"
-                  : null;
+              const parity = (() => {
+                if (source.source !== "remote") return null;
+                if (source.digest && serving) return source.digest === serving ? "sync" : "drift";
+                if (source.digest) return "not-serving";
+                return "unknown";
+              })();
               return (
                 <div
                   key={source.key}
-                  className="flex items-baseline justify-between gap-3 border-b border-border/40 py-1.5 font-mono text-xs"
+                  className="flex items-center justify-between gap-3 border-b border-border/40 py-2"
                   data-testid={`inspect.modules.${source.key}`}
                 >
-                  <span>
-                    {source.key} ({source.kind}) · {source.source}
+                  <span className="min-w-0 truncate font-mono text-xs">
+                    {source.key} <span className="text-muted-foreground">({source.kind})</span>
                   </span>
-                  <span className="text-muted-foreground">
-                    {source.digest ? `build ${shortDigest(source.digest)}` : "build —"}
-                    {serving ? ` · serving ${shortDigest(serving)}` : ""}
-                    {parity ? ` · ${parity}` : ""}
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {source.digest ? shortDigest(source.digest) : "—"} →{" "}
+                      {serving ? shortDigest(serving) : "—"}
+                    </span>
+                    {parity === "sync" && <Pill tone="success">in sync</Pill>}
+                    {parity === "drift" && <Pill tone="warning">drifted</Pill>}
+                    {parity === "not-serving" && <Pill tone="warning">not serving</Pill>}
+                    {parity === "unknown" && <Pill tone="muted">no digest</Pill>}
                   </span>
                 </div>
               );
@@ -543,27 +617,36 @@ export function Inspector({
         )}
 
         {tab === "routes" && (
-          <div className="flex flex-col gap-1" data-testid="inspect.routes">
-            {(compositionMap?.routes ?? []).map((route) => {
-              const current = ownership?.path === route.path;
-              return (
-                <div
-                  key={route.id}
-                  className={`flex items-baseline justify-between gap-3 border-b border-border/40 py-1.5 font-mono text-xs ${
-                    current ? "text-foreground" : "text-muted-foreground"
-                  }`}
-                  data-testid={`inspect.routes.${route.id}`}
-                >
-                  <span>
-                    {route.path}
-                    {current ? " ·" + " you are here" : ""}
-                  </span>
-                  <span>
-                    {route.owner} ({route.mount})
+          <div className="mx-auto flex max-w-3xl flex-col gap-4" data-testid="inspect.routes">
+            {[...routesByOwner.entries()].map(([owner, ownerRoutes]) => (
+              <div key={owner} className="flex flex-col gap-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium">{owner}</span>
+                  <Pill tone="muted">{ownerRoutes[0]?.mount}</Pill>
+                  <span className="text-xs text-muted-foreground">
+                    {ownerRoutes.length} {ownerRoutes.length === 1 ? "route" : "routes"}
                   </span>
                 </div>
-              );
-            })}
+                {ownerRoutes.map((route) => {
+                  const current = ownership?.path === route.path;
+                  return (
+                    <div
+                      key={route.id}
+                      className={`flex items-baseline justify-between gap-3 rounded-md px-2 py-1 font-mono text-xs ${
+                        current ? "bg-brand-muted text-foreground" : "text-muted-foreground"
+                      }`}
+                      data-testid={`inspect.routes.${route.id}`}
+                    >
+                      <span className="min-w-0 truncate">
+                        {route.path}
+                        {current ? " · you are here" : ""}
+                      </span>
+                      <span className="shrink-0">{route.mount}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
             {(compositionMap?.routes?.length ?? 0) === 0 && (
               <p className="text-xs text-muted-foreground">No composed plugin routes.</p>
             )}
@@ -571,24 +654,36 @@ export function Inspector({
         )}
 
         {tab === "manifest" && (
-          <pre
-            className="overflow-x-auto rounded-md border border-border/60 bg-card p-3 font-mono text-xs"
-            data-testid="inspect.manifest"
-          >
-            {JSON.stringify(redactJson(compositionMap ?? {}, []), null, 2)}
-          </pre>
+          <div className="mx-auto flex max-w-3xl flex-col gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <SectionLabel>Composition map</SectionLabel>
+              <CopyButton value={manifestJson} testId="inspect.copy.manifest" />
+            </div>
+            <pre
+              className="overflow-x-auto rounded-lg border border-border/60 bg-card p-3 font-mono text-xs"
+              data-testid="inspect.manifest"
+            >
+              {manifestJson}
+            </pre>
+          </div>
         )}
 
         {tab === "config" && (
-          <pre
-            className="overflow-x-auto rounded-md border border-border/60 bg-card p-3 font-mono text-xs"
-            data-testid="inspect.config"
-          >
-            {JSON.stringify(redactJson(runtimeConfig ?? {}, ["compose"]), null, 2)}
-          </pre>
+          <div className="mx-auto flex max-w-3xl flex-col gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <SectionLabel>Composed runtime config</SectionLabel>
+              <CopyButton value={configJson} testId="inspect.copy.config" />
+            </div>
+            <pre
+              className="overflow-x-auto rounded-lg border border-border/60 bg-card p-3 font-mono text-xs"
+              data-testid="inspect.config"
+            >
+              {configJson}
+            </pre>
+          </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -611,12 +706,14 @@ export function InspectorLive({ version, health, composed }: InspectorLiveProps)
   const devGenerations = Object.entries(health?.devAdopt?.generations ?? {});
   const restartRequired = version?.restartRequired?.length || health?.restartRequired?.length;
   const pendingRestart = version?.pendingRestart?.length || health?.pendingRestart?.length;
+  const parityTone =
+    parity === "serving = pinned" ? "success" : parity === "unknown" ? "muted" : "warning";
 
   return (
-    <div className="flex flex-col gap-4" data-testid="composition-map">
+    <div className="flex flex-col gap-3" data-testid="composition-map">
       {(restartRequired || pendingRestart) && (
         <div
-          className="rounded-md border border-border/60 px-3 py-2 text-xs text-warning-foreground"
+          className="rounded-lg border border-border/60 px-3 py-2 text-xs text-warning-foreground"
           data-testid="composition-map.restart-banner"
         >
           {restartRequired
@@ -625,7 +722,7 @@ export function InspectorLive({ version, health, composed }: InspectorLiveProps)
         </div>
       )}
 
-      <dl className="flex flex-col gap-2">
+      <Card label="Serving generation">
         <RuntimeRow
           label="Generation"
           value={version?.bootId ? shortDigest(version.bootId) : "unknown"}
@@ -638,24 +735,33 @@ export function InspectorLive({ version, health, composed }: InspectorLiveProps)
             testId="composition-map.serving"
           />
         )}
-        <RuntimeRow label="Parity" value={parity} testId="composition-map.parity" />
+        <div className="flex items-center justify-between gap-4">
+          <span className="shrink-0 text-muted-foreground">Parity</span>
+          <span
+            className="flex min-w-0 items-center font-mono text-xs"
+            data-testid="composition-map.parity"
+          >
+            <Pill tone={parityTone}>{parity}</Pill>
+          </span>
+        </div>
         {health?.status && (
           <RuntimeRow label="Health" value={health.status} testId="composition-map.health" />
         )}
-      </dl>
+      </Card>
 
-      <div className="flex flex-col gap-1.5">
-        <SectionLabel>Remotes</SectionLabel>
+      <Card label="Remotes">
         {remoteKeys.length > 0 ? (
           <ul className="flex flex-col gap-1">
             {remoteKeys.map((slot) => (
               <li
                 key={slot}
-                className="font-mono text-xs text-muted-foreground"
+                className="flex items-center justify-between gap-3"
                 data-testid={`composition-map.remote-row.${slot}`}
               >
-                {slot}
-                {serving[slot] ? ` · serving ${shortDigest(serving[slot]!)}` : " · serving —"}
+                <span className="min-w-0 truncate font-mono text-xs">{slot}</span>
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                  {serving[slot] ? `serving ${shortDigest(serving[slot]!)}` : "serving —"}
+                </span>
               </li>
             ))}
           </ul>
@@ -664,19 +770,22 @@ export function InspectorLive({ version, health, composed }: InspectorLiveProps)
             No remotes in the composition or the serving pointer.
           </p>
         )}
-      </div>
+      </Card>
 
       {devGenerations.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <SectionLabel>Dev adopt generations</SectionLabel>
-          <ul className="flex flex-col gap-1" data-testid="composition-map.dev-generations">
+        <Card label="Dev adopt generations" testId="composition-map.dev-generations">
+          <ul className="flex flex-col gap-1">
             {devGenerations.map(([slot, generation]) => (
-              <li key={slot} className="font-mono text-xs text-muted-foreground">
-                {slot} → {generation}
+              <li
+                key={slot}
+                className="flex items-center justify-between gap-3 font-mono text-xs text-muted-foreground"
+              >
+                <span className="min-w-0 truncate">{slot}</span>
+                <span className="shrink-0">{generation}</span>
               </li>
             ))}
           </ul>
-        </div>
+        </Card>
       )}
     </div>
   );

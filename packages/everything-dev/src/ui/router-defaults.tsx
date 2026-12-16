@@ -8,7 +8,7 @@ import { QueryClient } from "@tanstack/react-query";
 
 export function defaultNotFoundComponent() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-6">
+    <div className="flex min-h-0 flex-1 items-center justify-center bg-background px-6">
       <div className="text-center">
         <h1 className="text-3xl font-semibold text-foreground">Not Found</h1>
         <p className="mt-2 text-muted-foreground">The requested page could not be found.</p>

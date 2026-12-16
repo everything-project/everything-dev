@@ -13,7 +13,7 @@ interface DocumentFallbackProps {
 export function DocumentFallback({ code, title, body, secondaryAction }: DocumentFallbackProps) {
   return (
     <div
-      className="flex min-h-dvh items-center justify-center bg-background px-4 text-foreground"
+      className="flex min-h-0 flex-1 items-center justify-center bg-background px-4 text-foreground"
       data-testid="document-fallback"
     >
       <div className="flex max-w-md flex-col items-center gap-6 text-center">

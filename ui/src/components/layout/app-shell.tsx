@@ -34,13 +34,12 @@ function AppShellFrame({ runtimeConfig, isAdmin = false, pluginNav, children }: 
   const items = useShellNav(isAdmin, pluginNav);
 
   return (
-    <SidebarProvider className="h-dvh">
+    <SidebarProvider className="h-full min-h-0">
       <AppSidebar items={items} appName={appName} pathname={pathname} />
-      <SidebarInset className="min-h-0 overflow-hidden">
+      <SidebarInset className="min-h-0">
         <div
-          className="sticky-offset-header flex min-h-0 flex-1 flex-col overflow-y-auto"
+          className="sticky-offset-header flex min-h-0 flex-1 flex-col"
           data-testid="app-shell-main"
-          data-scroll-restoration-id="app-shell-main"
         >
           <AppHeader runtimeConfig={runtimeConfig} />
           <div className="flex-1">{children ?? <Outlet />}</div>

@@ -33,10 +33,7 @@ export function PublicHeader({ focused = false, showSignIn = true }: PublicHeade
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const t = useAppTranslation();
   return (
-    <header
-      className="sticky top-0 z-20 shrink-0 border-b border-border bg-background/95 backdrop-blur-md supports-[backdrop-filter]:bg-background/85"
-      data-testid="public-header"
-    >
+    <header className="shrink-0 border-b border-border bg-background" data-testid="public-header">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-2 pl-4 pr-20 sm:pl-8">
         <Link
           to="/"
