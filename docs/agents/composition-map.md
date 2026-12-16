@@ -51,6 +51,26 @@ jq '.routes[] | select(.fullPath == "/settings")' .bos/generated/composition-map
 The TS surface is the typed version: `REMOTE_ROUTES` lists every non-core route (local
 plugin UIs included) with `id`, `path` (the full path), `owner`, `mount` and `type`.
 
+**"Why did a route test fail (a redirect, a gate, a bounce to sign-in)?"** — resolve the
+route's facts from the map **before** reading any source. Route-behavior failures in the
+regression suites attribute themselves by id and mount (`/deploys (_public/deploys, mount
+public): …`) — that attribution comes from the map, so look the route up there first:
+
+```sh
+jq '.routes[] | select(.fullPath == "/deploys")' .bos/generated/composition-map.json
+# → { "id": "_public/deploys", "owner": "deployments", "mount": "public", ... }
+```
+
+Then compare the **mount** with the route's actual **gate**. The recurring mismatch: a
+route mounted under a public layout (`_public/deploys` → `mount: "public"`) whose
+`beforeLoad` is `requireSession`. The map — and the route-explorer's public-route
+expectations (`admin`/`authenticated` mounts are authed-only; every other mount must
+render signed-out) — say public, while the router bounces the visitor to `/login`. Mount
+and gate must agree: move the route into an authed mount (`_authenticated/`) or make it
+genuinely public. Do not special-case the test. Remember route owners live outside the
+core ui too — `plugins/<id>/ui/src/routes/` — so a path grep over `ui/src` alone can
+come back empty while the route still composes.
+
 **"Why does my plugin route not render (or did my change just decline one)?"** — `DECLINED_CLAIMS` (and `.declined` in the JSON). Composition resolves competing claims by core-wins precedence (ADR 0010 decision #1); each declined claim names the loser (`owner`, `id`), the `cause` (`core-wins` — a core claim superseded it; `mount-not-declared` — its mount doesn't exist in this runtime, a level mismatch; `parent-declined` — cascaded), and a human `detail`. A plugin route that vanished is here — not deleted, declined.
 
 **"Which auth-plugin version am I actually composing?"** — the backend inventory:
