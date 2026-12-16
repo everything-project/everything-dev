@@ -24,7 +24,7 @@ import { keyPathOf, type RegistryKey } from "./keys";
  * the codeless namespace and that is success).
  */
 
-export type ConfirmEntryKind = "runtimeConfig" | "manifest" | "version";
+export type ConfirmEntryKind = "runtimeConfig" | "manifest" | "version" | "types";
 
 /** The submit's transaction as the chain sees it, from the `txStatus` seam.
  * `invalid` is explicit rejection (stale nonce, expired); `unknown` means no
