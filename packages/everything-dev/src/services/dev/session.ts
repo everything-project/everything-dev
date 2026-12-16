@@ -411,23 +411,26 @@ export const runDevSession = (
         if (shouldExportLogs) {
           const now = yield* Clock.currentTimeMillis;
           const startedMs = allLogs[0]?.timestamp || now;
-          yield* Effect.sync(() => {
-            console.log("");
-            console.log("═".repeat(70));
-            console.log(`  SESSION LOGS: ${orchestrator.description}`);
-            console.log(`  Started: ${DateTime.formatIso(DateTime.makeUnsafe(startedMs))}`);
-            console.log(`  Filtered entries: ${allLogs.length} (level: ${logLevel})`);
-            console.log("═".repeat(70));
-            console.log("");
-            for (const event of allLogs) {
-              console.log(formatEvent(event, "file"));
-            }
-            console.log("");
-            console.log("═".repeat(70));
-            console.log(`  Full logs saved to: ${logger.logFile}`);
-            console.log("═".repeat(70));
-            console.log("");
-          });
+          const summary: string[] = [
+            "",
+            "═".repeat(70),
+            `  SESSION LOGS: ${orchestrator.description}`,
+            `  Started: ${DateTime.formatIso(DateTime.makeUnsafe(startedMs))}`,
+            `  Filtered entries: ${allLogs.length} (level: ${logLevel})`,
+            "═".repeat(70),
+            "",
+          ];
+          for (const event of allLogs) {
+            summary.push(formatEvent(event, "file"));
+          }
+          summary.push(
+            "",
+            "═".repeat(70),
+            `  Full logs saved to: ${logger.logFile}`,
+            "═".repeat(70),
+            "",
+          );
+          view?.exportSummary(summary);
         }
       }),
     );

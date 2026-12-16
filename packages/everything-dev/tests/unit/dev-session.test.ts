@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => {
       updateProcess: vi.fn(),
       addLog: vi.fn(),
       setServiceTimings: vi.fn(),
+      exportSummary: vi.fn(),
       unmount: vi.fn(() => {
         state.sequence.push("unmount");
       }),

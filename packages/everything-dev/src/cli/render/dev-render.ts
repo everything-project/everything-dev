@@ -416,6 +416,9 @@ export function createDevRenderer(
         state.logs = [...state.logs, { source, line, isError, seq: nextLogSeq++ }];
         if (state.logs.length > 100) state.logs = state.logs.slice(-100);
       }),
+    exportSummary: (lines) => {
+      for (const line of lines) output.write(`${line}\n`);
+    },
     setServiceTimings: (timings) =>
       setState(() => {
         state.serviceTimings = timings;
