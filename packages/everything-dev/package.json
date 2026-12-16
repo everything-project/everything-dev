@@ -245,6 +245,15 @@
       "import": "./dist/ui/agent-handoff.mjs",
       "require": "./dist/ui/agent-handoff.cjs"
     },
+    "./ui/remix": {
+      "development": {
+        "types": "./src/ui/remix.ts",
+        "import": "./src/ui/remix.ts"
+      },
+      "types": "./dist/ui/remix.d.mts",
+      "import": "./dist/ui/remix.mjs",
+      "require": "./dist/ui/remix.cjs"
+    },
     "./ui/api": {
       "development": {
         "types": "./src/ui/api.ts",
