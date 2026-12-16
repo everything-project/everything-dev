@@ -46,13 +46,7 @@ describes the exhaustive permission matrix as pending while it exists.
   `fixtures/test-plugin/src/index.ts:167-199` — testing the fixture, not the
   framework.
 
-**Decision: PENDING**
-- Option A (recommended): keep ONE integration invalid-key test (proves the
-  wrap survives real module federation over the wire); collapse the five
-  `throwError` payload tests into ONE generic propagation test asserting code +
-  data pass-through without fixture constants. Unit stays the wrapper/classifier
-  contract's home.
-- Option B: keep as-is (the fixture constants double as fixture-drift guards).
+**Decision: A — thin the wire pin** (maintainer, 2026-12-16). Execute Option A.
 
 ### Item 2: `computeSriHashForUrl` — dead in-repo, published
 
@@ -67,13 +61,7 @@ describes the exhaustive permission matrix as pending while it exists.
   listed in the public-surface snapshot
   (`tests/unit/__snapshots__/public-surface.test.ts.snap:482`).
 
-**Decision: PENDING**
-- Option A (recommended): retire — delete the export, its 2 tests, and the
-  snapshot row in one PR; **requires a changeset** (`pnpm run changeset`,
-  everything-dev, removal of a published export) and regenerating the
-  public-surface snapshot per its test's documented workflow.
-- Option B: keep as public API — rename the 2 tests to state they pin the
-  public surface only (no in-repo consumer).
+**Decision: A — retire** (maintainer, 2026-12-16). Execute Option A.
 
 ### Item 3: permission-evidence pruning + the stale ledger row
 
@@ -99,11 +87,8 @@ evidence, dropping the "pending" clause. This upgrades the auth permission
 claim from "samples" to a guarantee — it is the honest statement of what
 already runs.
 
-**Decision (for the pruning itself): PENDING**
-- Option A (recommended): per-file pass over `plugins/auth/tests/integration/` —
-  strip only pure refusal assertions where the matrix probe is strictly
-  stronger; keep every behavioral/semantic assertion. M–L effort, MED risk.
-- Option B: keep the samples (defense in depth at the cost of double pins).
+**Decision: A — prune the samples** (maintainer, 2026-12-16). Execute Option A.
+The unconditional ledger-row fix (Step 1 of this plan) runs regardless.
 
 ### Item 4: `_template` two-layer CRUD pedagogy
 
@@ -113,12 +98,8 @@ already runs.
   create/read/list/delete + the CONFLICT error shape through the oRPC client.
 - The template ships to every `bos init` child as the scaffold lesson.
 
-**Decision: PENDING**
-- Option A (recommended): keep both layers and state why — add one comment line
-  to each file: the unit pins service semantics; the integration pins the oRPC
-  error-shape contract, and that pairing is the lesson (testing.md assigns
-  error shapes to the integration tier). No deletion.
-- Option B: drop the unit's conflict-path duplicate as redundant.
+**Decision: A — keep both, document why** (maintainer, 2026-12-16). Execute
+Option A: the two-layer pairing is the scaffold lesson.
 
 ## Commands you will need
 
