@@ -1,3 +1,9 @@
+export {
+  createDataTableColumnHelper,
+  DataTable,
+  type DataTableColumnDef,
+  type DataTableFeatures,
+} from "./data-table";
 export { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 export { Badge } from "./ui/badge";
 export {
