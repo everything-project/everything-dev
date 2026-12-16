@@ -41,6 +41,7 @@ describe("provider replacement — a child ui is the active provider (verdict 07
     let child!: Scaffolded;
     let evidence: BootEvidence | undefined;
     reports = await Effect.runPromise(
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- runLane's gate effects are untyped (any context) at the test seam
       Effect.scoped(
         runLane([
           {

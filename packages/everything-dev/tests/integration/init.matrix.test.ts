@@ -458,6 +458,7 @@ describe.each(INSTALL_CELLS)("init $level@$composition — born healthy (install
     let child!: Scaffolded;
     let typed!: Typed;
     reports = await Effect.runPromise(
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- runLane's gate effects are untyped (any context) at the test seam
       Effect.scoped(
         runLane([
           {

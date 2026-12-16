@@ -24,6 +24,7 @@ export default Alchemy.Stack(
     providers: Layer.mergeAll(Fly.providers(), Neon.providers(), Cloudflare.providers()),
     state: Alchemy.localState(),
   },
+  // oxlint-disable-next-line effecttsgo/missing-effect-context, effecttsgo/missing-effect-error -- alchemy's Stack callback types its service context and error channels as unknown
   Effect.gen(function* () {
     const bootAccount = yield* account;
     const bootGateway = yield* gateway;

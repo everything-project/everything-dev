@@ -74,6 +74,7 @@ const makeSession = (root: string, account = "fixture.near"): ResolutionSession 
 const runBootstrap = (deps: BootstrapDeps) => {
   const timings: PhaseTiming[] = [];
   const outcome = Effect.runPromise(
+    // oxlint-disable-next-line effecttsgo/missing-effect-context -- devBootstrap's PortAllocator requirement is satisfied inside the bootstrap path, not by this stub
     devBootstrap(deps, { remotePlugins: [] } as DevOptions, timings).pipe(
       Effect.provide(projectEnvStub),
     ),

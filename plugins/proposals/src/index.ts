@@ -318,6 +318,7 @@ export default createPlugin({
           if (input.entityId && event.entityId !== input.entityId) continue;
           if (
             !(await Effect.runPromise(
+              // oxlint-disable-next-line effecttsgo/missing-effect-context -- canReadProposal's context resolves as any under the plugin's loose handler typing
               canReadProposal(context, event.pluginId, event.entityId).pipe(
                 Effect.provide(context["effect/context"]),
               ),

@@ -46,6 +46,7 @@ const runProbe = async (root: unknown, args: ReadonlyArray<string>): Promise<Cli
   };
   try {
     const exit = await Effect.runPromiseExit(
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- probe passes `root as never`, so Command.runWith's context resolves as unknown
       Command.runWith(root as never, { version: "test", renderErrors: false })([...args]).pipe(
         Effect.provide(TestLayers(displayed)),
       ),
