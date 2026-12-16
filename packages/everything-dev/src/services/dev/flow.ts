@@ -7,7 +7,7 @@ import { PortAllocatorLive } from "../../infra/ports";
 import { openResolution, type ResolutionSession } from "../resolution/session";
 import { startBootstrap } from "../start/boot";
 import { devBootstrap } from "./boot";
-import { armEffectLogCapture, disarmEffectLogCapture, setPipelineLogLevel } from "./effect-log";
+import { captureEffectLog, setPipelineLogLevel } from "./effect-log";
 import { type LogLevelEnv, resolveLogLevel, toEffectLogLevel } from "./logs";
 
 const bootstrapLayers = Layer.mergeAll(ProjectEnvLive, PortAllocatorLive);
@@ -30,13 +30,10 @@ export class DevFlowService extends Context.Service<
           const devTimings: PhaseTiming[] = [];
           const resolvedLevel = resolveLogLevel(process.env as LogLevelEnv, input.logLevel);
           setPipelineLogLevel(resolvedLevel);
-          armEffectLogCapture();
+          captureEffectLog();
 
           const outcome = yield* devBootstrap({ session }, input, devTimings).pipe(
-            Effect.provideService(
-              References.MinimumLogLevel,
-              toEffectLogLevel(resolveLogLevel(process.env as LogLevelEnv, input.logLevel)),
-            ),
+            Effect.provideService(References.MinimumLogLevel, toEffectLogLevel(resolvedLevel)),
             Effect.provide(bootstrapLayers),
             Effect.catchTags({
               DevConfigMissing: () => Effect.succeed({ failed: MISSING_CONFIG_MESSAGE }),
@@ -57,7 +54,6 @@ export class DevFlowService extends Context.Service<
           );
 
           if ("failed" in outcome) {
-            disarmEffectLogCapture();
             return {
               status: "error" as const,
               description: outcome.failed,
@@ -93,7 +89,7 @@ export class DevFlowService extends Context.Service<
           }
 
           setPipelineLogLevel(resolveLogLevel(process.env as LogLevelEnv, input.logLevel));
-          armEffectLogCapture();
+          captureEffectLog();
 
           const outcome = yield* startBootstrap({ session: activeSession }, input).pipe(
             Effect.provideService(
@@ -122,7 +118,6 @@ export class DevFlowService extends Context.Service<
           );
 
           if ("failed" in outcome) {
-            disarmEffectLogCapture();
             return {
               status: "error" as const,
               url: "",

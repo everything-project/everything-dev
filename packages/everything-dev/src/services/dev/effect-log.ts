@@ -1,14 +1,5 @@
 import type { Layer } from "effect";
-import {
-  armCapture,
-  attachSink,
-  detachSink,
-  disarmCapture,
-  flushHeldOutput,
-  holdOutput,
-  Logging,
-  type LoggingEvent,
-} from "every-plugin/logging";
+import { Logging, type LoggingEvent } from "every-plugin/logging";
 import {
   classifyEvent,
   type EffectLogLevel,
@@ -36,23 +27,31 @@ export const attachEffectLogSink = (
   ingest: (raw: RawLogLine) => void,
   targets: EffectLogTargets,
 ): void => {
-  const asRaw = (event: LoggingEvent): RawLogLine => ({
-    source: event.source,
-    line: event.line,
-    level: event.level,
-    timestamp: event.timestamp,
-  });
-  attachSink((event) => ingest(asRaw(event)), {
-    file: (event) => targets.file(classifyEvent(asRaw(event))),
-    export: (event) => targets.export(classifyEvent(asRaw(event))),
-  });
+  const asLogEvent = (event: LoggingEvent): LogEvent =>
+    classifyEvent({
+      source: event.source,
+      line: event.line,
+      level: event.level,
+      timestamp: event.timestamp,
+    });
+  Logging.attachSink(
+    (event) =>
+      ingest({
+        source: event.source,
+        line: event.line,
+        level: event.level,
+        timestamp: event.timestamp,
+      }),
+    {
+      file: (event) => targets.file(asLogEvent(event)),
+      export: (event) => targets.export(asLogEvent(event)),
+    },
+  );
 };
 
-export const detachEffectLogSink: () => void = detachSink;
-export const disarmEffectLogCapture: () => void = disarmCapture;
-export const armEffectLogCapture: () => void = armCapture;
-export const holdEffectLogOutput: () => void = holdOutput;
-export const flushHeldEffectLogOutput: () => void = flushHeldOutput;
+export const detachEffectLogSink: () => void = Logging.detachSink;
+export const captureEffectLog: () => void = Logging.capture;
+export const flushCapturedEffectLog: () => void = Logging.flush;
 
 export const effectLogLayer = (minimum?: EffectLogLevel): Layer.Layer<never> =>
   Logging.layer({ source: "bos", minimum: minimum ?? "Info" });

@@ -1,11 +1,11 @@
 import { Effect, Exit, References } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  armEffectLogCapture,
   attachEffectLogSink,
+  captureEffectLog,
   detachEffectLogSink,
-  disarmEffectLogCapture,
   effectLogLayer,
+  flushCapturedEffectLog,
   pipelineEffectLogLayer,
   pipelineLogLevel,
   setPipelineLogLevel,
@@ -25,14 +25,16 @@ const runWithLayer = (
 
 describe("effect log wire", () => {
   beforeEach(() => {
-    disarmEffectLogCapture();
     detachEffectLogSink();
+    attachEffectLogSink(() => {}, { file: () => {}, export: () => {} });
+    detachEffectLogSink();
+    flushCapturedEffectLog();
     setPipelineLogLevel("warn");
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
-    disarmEffectLogCapture();
+    flushCapturedEffectLog();
     detachEffectLogSink();
   });
 
@@ -50,11 +52,13 @@ describe("effect log wire", () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it("an armed bootstrap warning prints immediately and buffers for the session", async () => {
+  it("while captured, warnings hold for the spinner and print at flush", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    armEffectLogCapture();
+    captureEffectLog();
     await runWithLayer(Effect.logWarning("preflight: stale deps"));
+    expect(log).not.toHaveBeenCalled();
 
+    flushCapturedEffectLog();
     expect(log).toHaveBeenCalledWith("[WARN] preflight: stale deps");
 
     const file: string[] = [];
@@ -69,11 +73,12 @@ describe("effect log wire", () => {
     expect(ingested).toEqual([]);
   });
 
-  it("an armed bootstrap info buffers without printing and is filed on attach", async () => {
+  it("while captured, infos buffer without printing and are filed on attach", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    armEffectLogCapture();
+    captureEffectLog();
     await runWithLayer(Effect.logInfo("[env] port drift applied"), "Debug");
 
+    flushCapturedEffectLog();
     expect(log).not.toHaveBeenCalled();
 
     const file: string[] = [];
@@ -83,7 +88,7 @@ describe("effect log wire", () => {
 
   it("after attach, Effect logs flow through the pipeline ingest like child output", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
-    armEffectLogCapture();
+    captureEffectLog();
     const ingested: Array<{ source: string; line: string; level?: string }> = [];
     attachEffectLogSink(
       (raw) => ingested.push({ source: raw.source, line: raw.line, level: raw.level }),
@@ -95,29 +100,28 @@ describe("effect log wire", () => {
     expect(ingested).toEqual([{ source: "bos", line: "unit adopt failed", level: "warn" }]);
   });
 
-  it("disarm clears the buffer — a failed boot never replays hidden infos", async () => {
+  it("a failed boot still surfaces held warnings at the flush boundary", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    armEffectLogCapture();
-    await runWithLayer(Effect.logInfo("[env] seeded auth database"), "Debug");
-    disarmEffectLogCapture();
-
-    const file: string[] = [];
-    attachEffectLogSink(() => {}, { file: (event) => file.push(event.line), export: () => {} });
-    expect(file).toEqual([]);
+    captureEffectLog();
+    await runWithLayer(Effect.logWarning("preflight: proxy unset"));
     expect(log).not.toHaveBeenCalled();
+
+    flushCapturedEffectLog();
+    expect(log).toHaveBeenCalledWith("[WARN] preflight: proxy unset");
   });
 
   it("the DEBUG diagnostics are absent at the default level and present at debug", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const sessionDebug = Effect.logDebug("[DEBUG session] orderedPackages: api, ui");
 
-    armEffectLogCapture();
+    captureEffectLog();
     await runWithLayer(sessionDebug);
+    flushCapturedEffectLog();
     expect(log).not.toHaveBeenCalled();
-    disarmEffectLogCapture();
 
-    armEffectLogCapture();
+    captureEffectLog();
     await runWithLayer(sessionDebug, "Debug");
+    flushCapturedEffectLog();
     expect(log).not.toHaveBeenCalled();
 
     const file: string[] = [];

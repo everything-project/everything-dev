@@ -55,7 +55,6 @@ import { attachBrowserErrorFeed } from "./browser-errors";
 import {
   attachEffectLogSink,
   detachEffectLogSink,
-  disarmEffectLogCapture,
   pipelineEffectLogLayer,
   pipelineLogLevel,
 } from "./effect-log";
@@ -403,7 +402,6 @@ export const runDevSession = (
 
         pipeline.flush();
         detachEffectLogSink();
-        disarmEffectLogCapture();
 
         yield* Effect.promise(() => logger.drain()).pipe(
           Effect.timeout("2 seconds"),

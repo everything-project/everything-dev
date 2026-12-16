@@ -1,6 +1,7 @@
 import type { DevOptions, DevResult, StartOptions, StartResult } from "../../contract";
 import { bootRuntime } from "../../services/boot/boot";
 import type { BootMode } from "../../services/boot/types";
+import { flushCapturedEffectLog } from "../../services/dev/effect-log";
 import { type ProgressEvent, pluginEvents } from "../../services/dev/progress";
 import type { DevSessionData } from "../../services/dev/session";
 import { phaseSpinner } from "../../utils/timing";
@@ -52,11 +53,13 @@ export const runDev = async (ctx: CommandContext): Promise<void> => {
 
   if (exitCodeFor(result) === 1) {
     devSpinner.stop("Failed");
+    flushCapturedEffectLog();
     console.error(`[CLI] ${result.description}`);
     process.exit(1);
   }
 
   devSpinner.stop();
+  flushCapturedEffectLog();
   clearSpinnerStopLine();
   if (input.verbose) printTimingSummary(result.timings);
   if (input.verbose) process.env.BOS_VERBOSE = "1";
@@ -100,11 +103,13 @@ export const runStart = async (ctx: CommandContext): Promise<void> => {
 
   if (exitCodeFor(result) === 1) {
     startSpinner.stop("Failed");
+    flushCapturedEffectLog();
     console.error(`[CLI] ${result.error || "Unknown error"}`);
     process.exit(1);
   }
 
   startSpinner.stop("Ready");
+  flushCapturedEffectLog();
 
   if (input.verbose) process.env.BOS_VERBOSE = "1";
 

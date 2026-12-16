@@ -2,4 +2,4 @@
 "every-plugin": minor
 ---
 
-New `every-plugin/logging` subpath: a shared Effect `Logger` wire (arm/buffer/attach/detach + `Logging.layer`) that routes `Effect.log*` into a host sink or prints it level-prefixed. The plugin runtime root now installs it, so handler-side `Effect.log*` can join an embedding process's log pipeline instead of bypassing it.
+New `every-plugin/logging` subpath: a shared Effect `Logger` route (`Logging.layer` plus the capture/flush/attach state it reads) that hands `Effect.log*` to an embedding process's log pipeline, or prints it level-prefixed. The plugin runtime root now installs it, so handler-side `Effect.log*` can join the host process's wire instead of bypassing it.
