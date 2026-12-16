@@ -60,7 +60,7 @@ describe("descriptor intent wiring", () => {
     const map = buildServiceDescriptorMap(devConfig("local"), { ssr: true });
 
     expect(map.get("ui")?.ssr).toBe(true);
-    expect(map.get("ui")?.env).toEqual({ BOS_DEV_SERVER: "1", BOS_UI_SSR_BUILD: "1" });
+    expect(map.get("ui")?.env).toEqual({ BOS_UI_SSR_BUILD: "1" });
     expect(map.get("host")?.env).toEqual({
       NODE_OPTIONS: "--conditions=development",
       BOS_DEV_SSR_INTENT: "1",
@@ -72,7 +72,7 @@ describe("descriptor intent wiring", () => {
     const map = buildServiceDescriptorMap(devConfig("local"), { ssr: false });
 
     expect(map.get("ui")?.ssr).toBe(false);
-    expect(map.get("ui")?.env).toEqual({ BOS_DEV_SERVER: "1", BOS_UI_SSR_BUILD: "0" });
+    expect(map.get("ui")?.env).toEqual({ BOS_UI_SSR_BUILD: "0" });
     expect(map.get("host")?.env).toEqual({
       NODE_OPTIONS: "--conditions=development",
       BOS_DEV_SSR_INTENT: "0",
