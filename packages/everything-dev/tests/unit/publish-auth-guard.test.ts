@@ -114,6 +114,10 @@ describe("runPublish publish.auth guard", () => {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+    delete process.env.BOS_CUSTODY_API_KEY;
+    delete process.env.BOS_CUSTODY_ACCOUNT;
+    delete process.env.BOS_CUSTODY_NETWORK;
+    delete process.env.BOS_CUSTODY_WALLET_ID;
     writeSessionGuardCleanup();
   });
 
@@ -193,6 +197,139 @@ describe("runPublish publish.auth guard", () => {
     expect(result.status).toBe("error");
     expect(result.error).toContain("custody");
     expect(result.error).toContain("bos login --custody");
+  });
+
+  it("an env-provided custody wallet passes the guard (headless custody)", async () => {
+    process.env.BOS_CUSTODY_API_KEY = "wk_test";
+    process.env.BOS_CUSTODY_ACCOUNT = "dev.everything.near";
+    const result = await runPublish(
+      {
+        ...baseInput,
+        bosConfig: { ...bosConfig, publish: { auth: "custody" } },
+        configDir,
+        dryRun: true,
+      },
+      hermeticPreflight,
+    );
+    expect(result.status).toBe("dry-run");
+  });
+
+  it("an env custody wallet defaults its network to the publish network", async () => {
+    process.env.BOS_CUSTODY_API_KEY = "wk_test";
+    process.env.BOS_CUSTODY_ACCOUNT = "dev.everything.near";
+    process.env.BOS_CUSTODY_NETWORK = "mainnet";
+    const result = await runPublish(
+      {
+        ...baseInput,
+        bosConfig: { ...bosConfig, publish: { auth: "custody" } },
+        configDir,
+        dryRun: true,
+      },
+      hermeticPreflight,
+    );
+    expect(result.status).toBe("dry-run");
+  });
+
+  it("an env custody wallet with a mismatched account fails the machine-identity check, naming the env var", async () => {
+    process.env.BOS_CUSTODY_API_KEY = "wk_test";
+    process.env.BOS_CUSTODY_ACCOUNT = "someone.else.near";
+    const result = await runPublish(
+      {
+        ...baseInput,
+        bosConfig: { ...bosConfig, publish: { auth: "custody" } },
+        configDir,
+        dryRun: true,
+      },
+      hermeticPreflight,
+    );
+    expect(result.status).toBe("error");
+    expect(result.error).toContain("BOS_CUSTODY_ACCOUNT");
+    expect(result.error).toContain("someone.else.near");
+    expect(result.error).toContain("dev.everything.near");
+  });
+
+  it("an env custody wallet with a network mismatch fails, naming the env var", async () => {
+    process.env.BOS_CUSTODY_API_KEY = "wk_test";
+    process.env.BOS_CUSTODY_ACCOUNT = "dev.everything.near";
+    process.env.BOS_CUSTODY_NETWORK = "testnet";
+    const result = await runPublish(
+      {
+        ...baseInput,
+        bosConfig: { ...bosConfig, publish: { auth: "custody" } },
+        configDir,
+        dryRun: true,
+      },
+      hermeticPreflight,
+    );
+    expect(result.status).toBe("error");
+    expect(result.error).toContain("BOS_CUSTODY_NETWORK");
+    expect(result.error).toContain("testnet");
+  });
+
+  it("an env custody wallet with an unknown network value fails loud", async () => {
+    process.env.BOS_CUSTODY_API_KEY = "wk_test";
+    process.env.BOS_CUSTODY_ACCOUNT = "dev.everything.near";
+    process.env.BOS_CUSTODY_NETWORK = "localnet";
+    const result = await runPublish(
+      {
+        ...baseInput,
+        bosConfig: { ...bosConfig, publish: { auth: "custody" } },
+        configDir,
+        dryRun: true,
+      },
+      hermeticPreflight,
+    );
+    expect(result.status).toBe("error");
+    expect(result.error).toContain('BOS_CUSTODY_NETWORK must be "mainnet" or "testnet"');
+  });
+
+  it("only BOS_CUSTODY_API_KEY set fails loud naming BOS_CUSTODY_ACCOUNT", async () => {
+    process.env.BOS_CUSTODY_API_KEY = "wk_test";
+    const result = await runPublish(
+      {
+        ...baseInput,
+        bosConfig: { ...bosConfig, publish: { auth: "custody" } },
+        configDir,
+        dryRun: true,
+      },
+      hermeticPreflight,
+    );
+    expect(result.status).toBe("error");
+    expect(result.error).toContain("BOS_CUSTODY_ACCOUNT");
+    expect(result.error).not.toContain("bos login --custody");
+  });
+
+  it("the session-file custody wallet wins over env credentials", async () => {
+    writeSessionHandle(configDir, {
+      version: 1,
+      credential: null,
+      publishKey: null,
+      delegateKey: null,
+      custodyWallet: {
+        apiKey: "wk_session",
+        walletId: "wallet-1",
+        nearAccountId: "2e6f1f3a9c8d4b2e1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b",
+        network: "mainnet",
+        handoffUrl: null,
+        registeredAt: new Date().toISOString(),
+      },
+    });
+    process.env.BOS_CUSTODY_API_KEY = "wk_env";
+    process.env.BOS_CUSTODY_ACCOUNT = "dev.everything.near";
+    const result = await runPublish(
+      {
+        ...baseInput,
+        bosConfig: {
+          ...bosConfig,
+          account: "2e6f1f3a9c8d4b2e1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b",
+          publish: { auth: "custody" },
+        },
+        configDir,
+        dryRun: true,
+      },
+      hermeticPreflight,
+    );
+    expect(result.status).toBe("dry-run");
   });
 
   it("a custody publish without a session credential still passes the guards (uploads use the minted key)", async () => {

@@ -43,6 +43,8 @@ Run `bos login`: one browser trip, by default to the base runtime's site (`--sit
 
 Approve with a different wallet, or none, and the publish key is not installed: sign with a key (step 6) or use custody instead. `bos login --custody` registers an OutLayer custody wallet. Publish with it by setting `publish: { auth: "custody" }` and making `account` the wallet's account — preflight fails on a mismatch, and checks the wallet's gas balance before any build.
 
+**Headless custody.** An agent or container that can't run `bos login --custody` can ingest an existing wallet's credential from the environment instead: fund the wallet once on OutLayer's dashboard, then set `BOS_CUSTODY_API_KEY` (the wallet's `wk_` credential), `BOS_CUSTODY_ACCOUNT` (the wallet's NEAR account — the authored config's `account` must equal it), and optionally `BOS_CUSTODY_NETWORK` (defaults to the publish network) plus `BOS_CUSTODY_WALLET_ID` (display only) in the container's secret store. The guard runs the same validations as the session path, and a `.bos/session.json` custody wallet wins when both are present.
+
 ## 4. Deploy
 
 ```bash

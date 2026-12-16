@@ -306,6 +306,61 @@ interface PreflightInput {
   registry?: string;
 }
 
+type EnvCustodyWallet =
+  | { ok: true; source: "env"; wallet: CustodyWalletRecord }
+  | { ok: false; error: string };
+
+const custodyWalletFromEnv = (network: NetworkId): EnvCustodyWallet => {
+  const apiKey = process.env.BOS_CUSTODY_API_KEY;
+  const envAccount = process.env.BOS_CUSTODY_ACCOUNT;
+  const envNetwork = process.env.BOS_CUSTODY_NETWORK;
+  if (!apiKey && !envAccount) {
+    return {
+      ok: false,
+      error:
+        'the authored config sets publish.auth = "custody", but no custody wallet is stored in ' +
+        ".bos/ and no BOS_CUSTODY_* credentials are set. Run `bos login --custody` first, or set " +
+        "BOS_CUSTODY_API_KEY and BOS_CUSTODY_ACCOUNT in the environment.",
+    };
+  }
+  if (!apiKey) {
+    return {
+      ok: false,
+      error:
+        "BOS_CUSTODY_ACCOUNT is set but BOS_CUSTODY_API_KEY is missing — a half-provided custody " +
+        "credential is a typo, not an absence. Set both, or neither.",
+    };
+  }
+  if (!envAccount) {
+    return {
+      ok: false,
+      error:
+        "BOS_CUSTODY_API_KEY is set but BOS_CUSTODY_ACCOUNT is missing — a half-provided custody " +
+        "credential is a typo, not an absence. Set both, or neither.",
+    };
+  }
+  if (envNetwork && envNetwork !== "mainnet" && envNetwork !== "testnet") {
+    return {
+      ok: false,
+      error: `BOS_CUSTODY_NETWORK must be "mainnet" or "testnet", got "${envNetwork}".`,
+    };
+  }
+  const walletNetwork: NetworkId =
+    envNetwork === "testnet" ? "testnet" : envNetwork === "mainnet" ? "mainnet" : network;
+  return {
+    ok: true,
+    source: "env",
+    wallet: {
+      apiKey,
+      walletId: process.env.BOS_CUSTODY_WALLET_ID ?? "",
+      nearAccountId: envAccount,
+      network: walletNetwork,
+      handoffUrl: null,
+      registeredAt: "",
+    },
+  };
+};
+
 export async function preflightPublish(
   input: PreflightInput,
   deps: PreflightDeps = defaultPreflightDeps,
@@ -374,24 +429,30 @@ export async function preflightPublish(
   }
 
   if (mode === "custody") {
-    const wallet = sessionFile?.custodyWallet;
-    if (!wallet) {
-      return fail(
-        'the authored config sets publish.auth = "custody", but no custody wallet is stored in ' +
-          ".bos/. Run `bos login --custody` first.",
-      );
+    const resolved = sessionFile?.custodyWallet
+      ? { ok: true as const, source: "session" as const, wallet: sessionFile.custodyWallet }
+      : custodyWalletFromEnv(network);
+    if (!resolved.ok) {
+      return fail(resolved.error);
     }
+    const { wallet, source } = resolved;
     if (wallet.network !== network) {
       return fail(
-        `The custody wallet was registered on ${wallet.network}, but this project publishes ` +
-          `on ${network}. Run \`bos login --custody\` from a ${network} account.`,
+        source === "env"
+          ? `BOS_CUSTODY_NETWORK is ${wallet.network}, but this project publishes on ${network}. ` +
+              `Set BOS_CUSTODY_NETWORK=${network} in the environment, or unset it to follow the publish network.`
+          : `The custody wallet was registered on ${wallet.network}, but this project publishes ` +
+              `on ${network}. Run \`bos login --custody\` from a ${network} account.`,
       );
     }
     if (wallet.nearAccountId !== account) {
       return fail(
-        `publish.auth = "custody" publishes under the custody wallet's account, but the configured ` +
-          `account is ${account} and the custody wallet account is ${wallet.nearAccountId}. ` +
-          "Set the authored config's account to the custody wallet account.",
+        source === "env"
+          ? `BOS_CUSTODY_ACCOUNT is ${wallet.nearAccountId}, but the configured account is ${account}. ` +
+              "The authored config's account must equal the custody wallet's account."
+          : `publish.auth = "custody" publishes under the custody wallet's account, but the configured ` +
+              `account is ${account} and the custody wallet account is ${wallet.nearAccountId}. ` +
+              "Set the authored config's account to the custody wallet account.",
       );
     }
     pendingSigning = { mode: "custody", custodyWallet: wallet };
