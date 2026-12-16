@@ -1,12 +1,31 @@
-import { Effect, Result } from "effect";
+import { Effect, Option, Result } from "effect";
 import { parseBosRef } from "../../utils/bos-ref";
 import type { TypeLockPin } from "../lockfile/schema";
-import { bindTypeId, resolveType, type TypeBinding } from "./resolve";
+import { bindTypeId, type ResolvedType, resolveType, type TypeBinding } from "./resolve";
+import { parseTypeId } from "./type-id";
 
 export function declaredTypeIds(config: {
   readonly types?: Readonly<Record<string, unknown>> | null;
 }): string[] {
   return Object.keys(config.types ?? {}).sort();
+}
+
+export function localTypeSources(composition: {
+  readonly account: string;
+  readonly domain: string;
+  readonly types?: Readonly<Record<string, unknown>> | null;
+}): ReadonlyMap<string, string> {
+  const sources = new Map<string, string>();
+  for (const [id, declaration] of Object.entries(composition.types ?? {})) {
+    const source = (declaration as { readonly source?: unknown } | null)?.source;
+    const parsed = parseTypeId(id);
+    if (typeof source !== "string" || Option.isNone(parsed)) continue;
+    const { account, gateway } = parsed.value;
+    if (gateway !== composition.domain) continue;
+    if (account !== undefined && account !== composition.account) continue;
+    sources.set(id, source);
+  }
+  return sources;
 }
 
 export function typeBindingsOf(
@@ -30,8 +49,10 @@ export function typePinDrift(
   declared: readonly string[],
   pinned: Readonly<Record<string, TypeLockPin>> | undefined,
   bindings: ReadonlyArray<TypeBinding>,
+  local: ReadonlySet<string> = new Set(),
 ): string[] {
-  const unpinned = declared.filter((id) => !pinned?.[id]);
+  const unpinned = declared.filter((id) => !pinned?.[id] && !local.has(id));
+  const unpublished = declared.filter((id) => !pinned?.[id] && local.has(id));
   const undeclared = Object.keys(pinned ?? {}).filter((id) => !declared.includes(id));
   const rebound = declared.flatMap((id) => {
     const pin = pinned?.[id];
@@ -42,19 +63,26 @@ export function typePinDrift(
       ? []
       : [`${id} now binds to ${bound.success.account}, pinned to ${pin.account}`];
   });
+  const lock = "run `bos lock` and commit the result";
   return [
-    ...(unpinned.length > 0 ? [`declared but not pinned: ${unpinned.join(", ")}`] : []),
-    ...(undeclared.length > 0
-      ? [`pinned but no longer declared: ${undeclared.sort().join(", ")}`]
+    ...(unpinned.length > 0 ? [`declared but not pinned: ${unpinned.join(", ")} — ${lock}`] : []),
+    ...(unpublished.length > 0
+      ? [
+          `local and not yet published: ${unpublished.join(", ")} — run \`bos types publish\`, then ${lock}`,
+        ]
       : []),
-    ...rebound,
-  ].map((problem) => `${problem} — run \`bos lock\` and commit the result`);
+    ...(undeclared.length > 0
+      ? [`pinned but no longer declared: ${undeclared.sort().join(", ")} — ${lock}`]
+      : []),
+    ...rebound.map((problem) => `${problem} — ${lock}`),
+  ];
 }
 
 export const pinDeclaredTypes = Effect.fn("pinDeclaredTypes")(function* (input: {
   readonly declared: readonly string[];
   readonly bindings: ReadonlyArray<TypeBinding>;
   readonly existing: Readonly<Record<string, TypeLockPin>> | undefined;
+  readonly local?: ReadonlySet<string>;
 }) {
   const pins: Record<string, TypeLockPin> = {};
   const unpinned: string[] = [];
@@ -66,10 +94,16 @@ export const pinDeclaredTypes = Effect.fn("pinDeclaredTypes")(function* (input: 
   const resolved = yield* Effect.forEach(
     unpinned,
     (id) =>
-      resolveType({ id, bindings: input.bindings }).pipe(Effect.map((type) => [id, type] as const)),
+      resolveType({ id, bindings: input.bindings }).pipe(
+        Effect.map((type): ReadonlyArray<readonly [string, ResolvedType]> => [[id, type]]),
+        Effect.catchIf(
+          (error) => error.reason === "absent" && (input.local?.has(id) ?? false),
+          () => Effect.succeed([]),
+        ),
+      ),
     { concurrency: 4 },
   );
-  for (const [id, type] of resolved) {
+  for (const [id, type] of resolved.flat()) {
     pins[id] = {
       account: type.account,
       minor: type.minor,

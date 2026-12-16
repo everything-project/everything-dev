@@ -1,6 +1,11 @@
 import type { BosConfig } from "../../types";
 import { openResolution } from "../resolution/session";
-import { declaredTypeIds, typeBindingsOf, typePinDrift } from "../schema-artifacts/pins";
+import {
+  declaredTypeIds,
+  localTypeSources,
+  typeBindingsOf,
+  typePinDrift,
+} from "../schema-artifacts/pins";
 import {
   type CompositionLockfile,
   type LockWriteResult,
@@ -67,6 +72,7 @@ export async function checkCompositionLock(
         declaredTypeIds(config),
         existing?.types,
         typeBindingsOf(config, chain),
+        new Set(localTypeSources(config).keys()),
       ),
     },
   );

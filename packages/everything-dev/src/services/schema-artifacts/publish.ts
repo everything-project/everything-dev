@@ -1,4 +1,4 @@
-import { Data, Effect, Option, type Schema, SchemaAST } from "effect";
+import { Data, Effect, Option, Result, type Schema, SchemaAST } from "effect";
 import { computeSri } from "every-plugin/integrity";
 import { stableStringify } from "every-plugin/version-manifest";
 import { classifyTransactionOutcome } from "../auth/near-signer";
@@ -51,11 +51,60 @@ export class TypePublishError extends Data.TaggedError("TypePublishError")<{
   readonly cause?: unknown;
 }> {}
 
+export const describeTypePublishError = (error: TypePublishError): string =>
+  [
+    `${error.id === undefined ? "" : `${error.id} `}${error.detail}`,
+    ...(error.violations ?? []).map((v) => `  ${v.path}: ${v.reason}`),
+  ].join("\n");
+
 export interface PlanTypePublishInput {
   readonly schemas: ReadonlyArray<Schema.Top>;
   readonly account: string;
   readonly gateway: string;
   readonly registry?: string;
+}
+
+export function declaredRecords(
+  schemas: ReadonlyArray<Schema.Top>,
+  gateway: string,
+): Result.Result<ReadonlyMap<string, TypeRecord>, TypePublishError> {
+  const fail = (
+    reason: TypePublishError["reason"],
+    detail: string,
+    extra: { id?: string; violations?: ReadonlyArray<Violation> } = {},
+  ) => Result.fail(new TypePublishError({ reason, detail, ...extra }));
+  const exported = new Set(schemas.map((schema) => SchemaAST.resolveIdentifier(schema.ast)));
+  const declared = new Map<string, TypeRecord>();
+  for (const schema of schemas) {
+    for (const [id, record] of typeRecords(schema, 0)) {
+      if (Option.getOrThrow(parseTypeId(id)).gateway !== gateway && !exported.has(id)) continue;
+      const seen = declared.get(id);
+      if (
+        seen !== undefined &&
+        stableStringify(seen.document) !== stableStringify(record.document)
+      ) {
+        return fail("conflict", "is declared twice with different shapes", { id });
+      }
+      declared.set(id, record);
+    }
+  }
+  if (declared.size === 0) {
+    return fail("noTypes", "no exported schema declares a type ID (annotate it with identifier)");
+  }
+  const sorted = [...declared].sort(([a], [b]) => a.localeCompare(b));
+  for (const [id, record] of sorted) {
+    const owner = Option.getOrThrow(parseTypeId(id)).gateway;
+    if (owner !== gateway) {
+      return fail("foreignGateway", `belongs to ${owner}; this composition publishes ${gateway}`, {
+        id,
+      });
+    }
+    const subset = closedSubsetViolations(documentOf(record));
+    if (subset.length > 0) {
+      return fail("closedSubset", "is outside the closed subset", { id, violations: subset });
+    }
+  }
+  return Result.succeed(new Map(sorted));
 }
 
 export const planTypePublish = Effect.fn("planTypePublish")(function* (
@@ -69,28 +118,8 @@ export const planTypePublish = Effect.fn("planTypePublish")(function* (
     extra: { id?: string; violations?: ReadonlyArray<Violation>; cause?: unknown } = {},
   ) => Effect.fail(new TypePublishError({ reason, detail, ...extra }));
 
-  const exported = new Set(input.schemas.map((schema) => SchemaAST.resolveIdentifier(schema.ast)));
-  const declared = new Map<string, TypeRecord>();
-  for (const schema of input.schemas) {
-    for (const [id, record] of typeRecords(schema, 0)) {
-      const { gateway } = Option.getOrThrow(parseTypeId(id));
-      if (gateway !== input.gateway && !exported.has(id)) continue;
-      const seen = declared.get(id);
-      if (
-        seen !== undefined &&
-        stableStringify(seen.document) !== stableStringify(record.document)
-      ) {
-        return yield* fail("conflict", "is declared twice with different shapes", { id });
-      }
-      declared.set(id, record);
-    }
-  }
-  if (declared.size === 0) {
-    return yield* fail(
-      "noTypes",
-      "no exported schema declares a type ID (annotate it with identifier)",
-    );
-  }
+  const checked = declaredRecords(input.schemas, input.gateway);
+  if (Result.isFailure(checked)) return yield* checked.failure;
 
   const ref = compositionRefOf({ accountId: input.account, gatewayId: input.gateway });
   const read = (id: string, key: Parameters<typeof client.read>[0]) =>
@@ -111,22 +140,8 @@ export const planTypePublish = Effect.fn("planTypePublish")(function* (
 
   const types: Array<PlannedType> = [];
   const writes: Array<TypeWrite> = [];
-  for (const [id, declaredRecord] of [...declared].sort(([a], [b]) => a.localeCompare(b))) {
-    const { gateway, name, major } = Option.getOrThrow(parseTypeId(id));
-    if (gateway !== input.gateway) {
-      return yield* fail(
-        "foreignGateway",
-        `belongs to ${gateway}; this composition publishes ${input.gateway}`,
-        { id },
-      );
-    }
-    const subset = closedSubsetViolations(documentOf(declaredRecord));
-    if (subset.length > 0) {
-      return yield* fail("closedSubset", "is outside the closed subset", {
-        id,
-        violations: subset,
-      });
-    }
+  for (const [id, declaredRecord] of checked.success) {
+    const { name, major } = Option.getOrThrow(parseTypeId(id));
 
     const tagKey = { kind: "typeTag", ref, name, major } as const;
     const tag = yield* read(id, tagKey);

@@ -1,16 +1,16 @@
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { Effect, Schema } from "effect";
+import { Effect } from "effect";
 import { MISSING_CONFIG_MESSAGE } from "../config";
 import type { TypesPublishResult } from "../contract";
 import { PreflightService } from "../services/deploy/deps";
 import { preflightPublish, publishTarget } from "../services/deploy/preflight";
 import { ResolutionSessionService } from "../services/resolution/session";
 import {
+  describeTypePublishError,
   planTypePublish,
   submitTypeWrites,
-  type TypePublishError,
 } from "../services/schema-artifacts/publish";
+import { loadSchemaModule } from "../services/schema-artifacts/source";
 import type { BosBuilder } from "./shared";
 
 type Failure = TypesPublishResult & { status: "error" };
@@ -21,23 +21,6 @@ const failure = (error: string, account?: string): Failure => ({
   error,
   ...(account === undefined ? {} : { account }),
 });
-
-const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
-
-const describePlanError = (error: TypePublishError): string =>
-  [
-    `${error.id === undefined ? "" : `${error.id} `}${error.detail}`,
-    ...(error.violations ?? []).map((v) => `  ${v.path}: ${v.reason}`),
-  ].join("\n");
-
-const loadSchemas = (file: string) =>
-  Effect.tryPromise({
-    try: async () => {
-      const module = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
-      return Object.values(module).filter((value): value is Schema.Top => Schema.isSchema(value));
-    },
-    catch: (cause) => failure(`could not load ${file}: ${messageOf(cause)}`),
-  });
 
 export function registerTypesPublish(builder: BosBuilder) {
   return {
@@ -50,9 +33,11 @@ export function registerTypesPublish(builder: BosBuilder) {
       const registryOpts = input.registry === undefined ? undefined : { registry: input.registry };
 
       const run = Effect.gen(function* () {
-        const schemas = yield* loadSchemas(resolve(session.root, input.file));
+        const schemas = yield* loadSchemaModule(resolve(session.root, input.file)).pipe(
+          Effect.mapError((error) => failure(`could not load ${error.file}: ${error.detail}`)),
+        );
         const plan = yield* planTypePublish({ schemas, account, gateway, ...registryOpts }).pipe(
-          Effect.mapError((error) => failure(describePlanError(error), account)),
+          Effect.mapError((error) => failure(describeTypePublishError(error), account)),
         );
         const types = [...plan.types];
         if (input.dryRun) return { status: "dry-run" as const, account, types };
@@ -90,7 +75,7 @@ export function registerTypesPublish(builder: BosBuilder) {
           configDir: session.root,
           ...(input.privateKey === undefined ? {} : { privateKey: input.privateKey }),
           ...registryOpts,
-        }).pipe(Effect.mapError((error) => failure(describePlanError(error), account)));
+        }).pipe(Effect.mapError((error) => failure(describeTypePublishError(error), account)));
         return {
           status: "published" as const,
           account,

@@ -39,7 +39,7 @@ const FIELD_COMMENTS: Record<string, string> = {
   plugins:
     "Attached plugins, keyed by registry key. `path` = local workspace, `extends` = published module.",
   types:
-    "Declared types, keyed by type ID (plan 113). Inherited down `extends`; `null` omits an inherited one.",
+    "Declared types, keyed by type ID (plan 113). Inherited down `extends`; `null` omits an inherited one; `{ source }` compiles one of this composition's own types from a local file until it is published.",
 };
 
 /**
