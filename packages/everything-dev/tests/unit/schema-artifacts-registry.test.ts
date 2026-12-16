@@ -9,6 +9,7 @@ import {
   type RegistryHistoryEntry,
 } from "../../src/services/registry/client";
 import { compositionRefOf, keyPathOf, type RegistryKey } from "../../src/services/registry/keys";
+import { pinDeclaredTypes, typeBindingsOf } from "../../src/services/schema-artifacts/pins";
 import {
   entriesOf,
   planTypePublish,
@@ -87,6 +88,10 @@ function fakeRegistry() {
     failTagReads: () => {
       tagReadFails = true;
     },
+    pin: (input: Omit<Parameters<typeof pinDeclaredTypes>[0], "bindings">) =>
+      Effect.runPromiseExit(
+        pinDeclaredTypes({ bindings: BINDINGS, ...input }).pipe(Effect.provide(layer)),
+      ),
     resolve: (input: Partial<ResolveTypeInput> = {}) =>
       Effect.runPromiseExit(
         resolveType({ id: ID, bindings: BINDINGS, ...input }).pipe(Effect.provide(layer)),
@@ -437,5 +442,55 @@ describe("bos types publish sends one batch and reads it back", () => {
     const exit = await registry.submit(writes, async () => ({ success: true }));
     expect(failureOf(exit)).toMatchObject({ reason: "unconfirmed" });
     expect(failureOf(exit).detail).toContain(keyPathOf(writes[0]!.key));
+  });
+});
+
+describe("bos lock pins declared types", () => {
+  const LINK = `${GATEWAY}/link@1`;
+  const kept = { account: ACCOUNT, minor: 0, integrity: "sha384-kept", blockHeight: 7 };
+
+  it("resolves a new ID to the exact write it names", async () => {
+    const registry = fakeRegistry();
+    const v0 = profile(V0, 0);
+    registry.publish(v0);
+    const exit = await registry.pin({ declared: [ID], existing: undefined });
+    expect(Exit.isSuccess(exit) && exit.value).toEqual({
+      [ID]: { account: ACCOUNT, minor: 0, integrity: typeRecordIntegrity(v0), blockHeight: 101 },
+    });
+  });
+
+  it("carries an existing pin forward without reading the registry, and drops undeclared ones", async () => {
+    const registry = fakeRegistry();
+    registry.failTagReads();
+    const exit = await registry.pin({ declared: [ID], existing: { [ID]: kept, [LINK]: kept } });
+    expect(Exit.isSuccess(exit) && exit.value).toEqual({ [ID]: kept });
+  });
+
+  it("keeps a pin even when a newer minor is published: a minor bump is explicit", async () => {
+    const registry = fakeRegistry();
+    registry.publish(profile(V0, 0));
+    registry.publish(profile(V1, 1));
+    const exit = await registry.pin({ declared: [ID], existing: { [ID]: kept } });
+    expect(Exit.isSuccess(exit) && exit.value).toEqual({ [ID]: kept });
+  });
+
+  it("fails with the resolution error when a new ID can't be resolved", async () => {
+    const exit = await fakeRegistry().pin({ declared: [ID], existing: undefined });
+    expect(failureOf(exit)).toEqual({
+      reason: "absent",
+      detail: `${ACCOUNT} has not published ${ID}`,
+    });
+  });
+
+  it("binds the composition's own gateway and each bos:// parent, never a local path", () => {
+    expect(
+      typeBindingsOf({ account: "child.near", domain: "child.dev" }, [
+        "bos://dev.everything.near/everything.dev",
+        "../parent/bos.app.ts",
+      ]),
+    ).toEqual([
+      { account: "child.near", gateway: "child.dev" },
+      { account: "dev.everything.near", gateway: "everything.dev" },
+    ]);
   });
 });

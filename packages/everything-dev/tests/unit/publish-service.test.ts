@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Layer } from "effect";
@@ -7,6 +7,12 @@ import { SignerService } from "../../src/services/auth/signer";
 import { BundleStorage, PreflightService, RegistryStore } from "../../src/services/deploy/deps";
 import { PublishError } from "../../src/services/deploy/errors";
 import { PublishService } from "../../src/services/deploy/publish/pipeline";
+import {
+  lockfileOf,
+  parseLockfile,
+  type TypeLockPin,
+  writeLockfileSync,
+} from "../../src/services/lockfile/schema";
 import type { BosConfig } from "../../src/types";
 
 const openResolutionMock = vi.hoisted(() => vi.fn());
@@ -155,7 +161,24 @@ describe("PublishService", () => {
     expect(result.registryUrl).toContain("v1.acct.near");
   });
 
-  it("routes registry reads and signing through the injected tags", async () => {
+  it("routes registry reads and signing through the injected tags, keeping the lockfile's type pins", async () => {
+    const typePins: Record<string, TypeLockPin> = {
+      "app.test/profile@1": {
+        account: "v1.acct.near",
+        minor: 0,
+        integrity: "sha384-p",
+        blockHeight: 9,
+      },
+    };
+    writeLockfileSync(
+      lockfileOf({
+        account: "v1.acct.near",
+        gateway: "app.test",
+        config: configReady,
+        types: typePins,
+      }),
+      configDir,
+    );
     const submitted: string[] = [];
     let registryReads = 0;
     const fakeRegistry = Layer.succeed(
@@ -233,5 +256,8 @@ describe("PublishService", () => {
     expect(submitted).toEqual(["v1.acct.near"]);
     expect(registryReads).toBeGreaterThanOrEqual(2);
     expect(keyHealthProbes).toEqual([{ account: "v1.acct.near" }]);
+    expect(parseLockfile(readFileSync(join(configDir, "bos.lock.json"), "utf8")).types).toEqual(
+      typePins,
+    );
   });
 });

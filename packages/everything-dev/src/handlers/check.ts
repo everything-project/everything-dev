@@ -8,7 +8,7 @@ import {
   checkUiCompositionCompat,
 } from "../services/federation/service";
 import { readInstalledFrameworkVersion } from "../services/framework-version";
-import { lockfileOf, writeLockfile } from "../services/lockfile/schema";
+import { checkCompositionLock } from "../services/lockfile/freeze";
 import { ManifestService } from "../services/platform/manifest";
 import { ResolutionSessionService } from "../services/resolution/session";
 import { readWorkspaceCatalog } from "../services/workspace/catalog";
@@ -67,16 +67,7 @@ export function registerCheck(builder: BosBuilder) {
           });
         } else {
           results.push(
-            await writeLockfile(
-              lockfileOf({
-                account: config.account,
-                gateway: config.domain,
-                config,
-                release: config.release ?? null,
-              }),
-              root,
-              { check: true },
-            )
+            await checkCompositionLock({ ...config, domain: config.domain }, session.chain, root)
               .then(
                 (result): CheckGateResult => ({
                   gate: "lock",

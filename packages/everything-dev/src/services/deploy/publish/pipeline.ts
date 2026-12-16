@@ -20,6 +20,7 @@ import { generateCodeArtifacts } from "../../codegen/artifacts";
 import {
   digestOfLockfile,
   lockfileOf,
+  readLockfileIfExists,
   serializeLockfile,
   writeLockfileSync,
 } from "../../lockfile/schema";
@@ -840,6 +841,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       gateway,
       config: ctx.publishPayload as BosConfig,
       release: (ctx.publishPayload as { release?: string }).release ?? null,
+      types: (await readLockfileIfExists(configDir))?.types,
     });
     lockfileSerialized = serializeLockfile(lock);
     lockfileDigest = digestOfLockfile(lockfileSerialized);
