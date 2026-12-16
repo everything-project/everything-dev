@@ -48,6 +48,16 @@ const LockfileRemoteSchema = z.discriminatedUnion("kind", [
 ]);
 type LockfileRemote = z.infer<typeof LockfileRemoteSchema>;
 
+const TypeLockPinSchema = z
+  .object({
+    account: z.string().min(1),
+    minor: z.number().int().min(0),
+    integrity: z.string().min(1),
+    blockHeight: z.number().int().min(0),
+  })
+  .strict();
+export type TypeLockPin = z.infer<typeof TypeLockPinSchema>;
+
 const CompositionLockfileSchema = z.preprocess(
   (raw) => {
     if (raw && typeof raw === "object" && "runtimeRef" in raw && !("compositionRef" in raw)) {
@@ -75,6 +85,7 @@ const CompositionLockfileSchema = z.preprocess(
       /** Per-remote contract hash (`plugin.manifest.json`'s
        * `contract.types.sha256`). */
       contracts: z.record(z.string(), z.string()).optional(),
+      types: z.record(z.string(), TypeLockPinSchema).optional(),
       /** The template sync baseline (ADR 0047 — the absorbed
        * `.bos/sync-snapshot.json`): per-file template hashes recorded at
        * init/sync/import, read by `bos sync`'s three-way comparison. A local
@@ -130,6 +141,7 @@ export function lockfileOf(input: {
   release?: string | null;
   sharedSingletons?: Record<string, string>;
   contracts?: Record<string, string>;
+  types?: Record<string, TypeLockPin>;
   resolvedAt?: string;
 }): CompositionLockfile {
   const remotes: Record<string, LockfileRemote> = {};
@@ -170,9 +182,20 @@ export function lockfileOf(input: {
     remotes,
     ...(input.sharedSingletons ? { sharedSingletons: input.sharedSingletons } : {}),
     ...(input.contracts ? { contracts: input.contracts } : {}),
+    ...sortedTypePins(input.types),
     pointerDigest: pointerDigest(input.config),
     resolvedAt: input.resolvedAt ?? new Date().toISOString(),
   });
+}
+
+function sortedTypePins(pins: Record<string, TypeLockPin> | undefined): {
+  types?: Record<string, TypeLockPin>;
+} {
+  const ids = Object.keys(pins ?? {}).sort();
+  if (ids.length === 0) return {};
+  return {
+    types: Object.fromEntries(ids.map((id) => [id, (pins as Record<string, TypeLockPin>)[id]])),
+  };
 }
 
 export function serializeLockfile(lock: CompositionLockfile): string {
@@ -231,7 +254,7 @@ export async function readLockfileIfExists(
   }
 }
 
-interface LockWriteResult {
+export interface LockWriteResult {
   status: "written" | "unchanged" | "drift";
   path: string;
   pointerDigest: string;
@@ -245,7 +268,7 @@ interface LockWriteResult {
 export async function writeLockfile(
   lock: CompositionLockfile,
   configDir?: string,
-  opts?: { check?: boolean },
+  opts?: { check?: boolean; typeDrift?: readonly string[] },
 ): Promise<LockWriteResult> {
   const target = lockfilePath(configDir);
   const existing = await readFile(target, "utf8").catch(() => null);
@@ -272,6 +295,14 @@ export async function writeLockfile(
         path: target,
         pointerDigest: lock.pointerDigest,
         drift: ["bos.lock.json is unparseable — run `bos lock` and commit the result"],
+      };
+    }
+    if (opts.typeDrift && opts.typeDrift.length > 0) {
+      return {
+        status: "drift",
+        path: target,
+        pointerDigest: lock.pointerDigest,
+        drift: [...opts.typeDrift],
       };
     }
     if (onDisk !== computed) {

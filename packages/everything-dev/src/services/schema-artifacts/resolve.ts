@@ -1,4 +1,4 @@
-import { Data, Effect, Option, Schema } from "effect";
+import { Data, Effect, Option, Result, Schema } from "effect";
 import { stableStringify } from "every-plugin/version-manifest";
 import { RegistryClient, RegistryError } from "../registry/client";
 import { compositionRefOf } from "../registry/keys";
@@ -59,35 +59,53 @@ export interface ResolveTypeInput {
   readonly registry?: string;
 }
 
+export interface BoundTypeId {
+  readonly account: string;
+  readonly gateway: string;
+  readonly name: string;
+  readonly major: number;
+  readonly shortId: string;
+}
+
+export function bindTypeId(
+  id: string,
+  bindings: ReadonlyArray<TypeBinding>,
+): Result.Result<BoundTypeId, TypeResolutionError> {
+  const fail = (reason: TypeResolutionError["reason"], detail: string) =>
+    Result.fail(new TypeResolutionError({ id, reason, detail }));
+  const parsed = parseTypeId(id);
+  if (Option.isNone(parsed)) return fail("invalidId", "is not a type ID");
+  const { gateway, name, major } = parsed.value;
+  const shortId = `${gateway}/${name}@${major}`;
+  if (parsed.value.account !== undefined) {
+    return Result.succeed({ account: parsed.value.account, gateway, name, major, shortId });
+  }
+  const accounts = [
+    ...new Set(bindings.filter((b) => b.gateway === gateway).map((b) => b.account)),
+  ];
+  if (accounts.length === 0) {
+    return fail(
+      "unbound",
+      `no composition in scope publishes ${gateway}; write it as <account>/${shortId}`,
+    );
+  }
+  if (accounts.length > 1) {
+    return fail(
+      "ambiguous",
+      `${gateway} maps to ${accounts.join(" and ")}; write it as <account>/${shortId}`,
+    );
+  }
+  return Result.succeed({ account: accounts[0] as string, gateway, name, major, shortId });
+}
+
 export const resolveType = Effect.fn("resolveType")(function* (input: ResolveTypeInput) {
   const client = yield* RegistryClient;
   const fail = (reason: TypeResolutionError["reason"], detail: string, cause?: unknown) =>
     Effect.fail(new TypeResolutionError({ id: input.id, reason, detail, cause }));
 
-  const parsed = parseTypeId(input.id);
-  if (Option.isNone(parsed)) return yield* fail("invalidId", "is not a type ID");
-  const { gateway, name, major } = parsed.value;
-  const shortId = `${gateway}/${name}@${major}`;
-
-  let account = parsed.value.account;
-  if (account === undefined) {
-    const accounts = [
-      ...new Set(input.bindings.filter((b) => b.gateway === gateway).map((b) => b.account)),
-    ];
-    if (accounts.length === 0) {
-      return yield* fail(
-        "unbound",
-        `no composition in scope publishes ${gateway}; write it as <account>/${shortId}`,
-      );
-    }
-    if (accounts.length > 1) {
-      return yield* fail(
-        "ambiguous",
-        `${gateway} maps to ${accounts.join(" and ")}; write it as <account>/${shortId}`,
-      );
-    }
-    account = accounts[0] as string;
-  }
+  const bound = bindTypeId(input.id, input.bindings);
+  if (Result.isFailure(bound)) return yield* bound.failure;
+  const { account, gateway, name, major, shortId } = bound.success;
   const ref = compositionRefOf({ accountId: account, gatewayId: gateway });
   const opts = input.registry === undefined ? undefined : { registry: input.registry };
 

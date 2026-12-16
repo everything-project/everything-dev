@@ -10,11 +10,13 @@ import {
   lockfilePointerDigest,
   parseLockfile,
   serializeLockfile,
+  type TypeLockPin,
   writeLockfile,
   writeLockfileSync,
 } from "../../src/services/lockfile/schema";
 import { pointerDigest } from "../../src/services/registry/digest";
 import { decodeBosConfig } from "../../src/services/resolution/parse";
+import { typePinDrift } from "../../src/services/schema-artifacts/pins";
 
 /**
  * Golden wire tests for the composition lockfile (ADR 0042, ticket 01): the
@@ -307,5 +309,86 @@ describe("the template sync baseline (ADR 0047)", () => {
     );
     expect(result.status).toBe("drift");
     expect(result.drift[0]).toContain("unparseable");
+  });
+});
+
+describe("the lockfile's type pins", () => {
+  const PROFILE = "everything.dev/profile@1";
+  const LINK = "everything.dev/link@1";
+  const pin = (minor: number): TypeLockPin => ({
+    account: ACCOUNT,
+    minor,
+    integrity: `sha384-${minor}`,
+    blockHeight: 100 + minor,
+  });
+  const at = (types?: Record<string, TypeLockPin>) =>
+    lockfileOf({
+      account: ACCOUNT,
+      gateway: GATEWAY,
+      config,
+      resolvedAt: "t",
+      ...(types ? { types } : {}),
+    });
+
+  it("records pins sorted by ID, beside contracts and outside the pointer digest", () => {
+    const lock = at({ [PROFILE]: pin(1), [LINK]: pin(0) });
+    expect(Object.keys(lock.types ?? {})).toEqual([LINK, PROFILE]);
+    expect(lock.pointerDigest).toBe(at().pointerDigest);
+    expect(lockfilePointerDigest(lock)).toBe(lock.pointerDigest);
+    expect(parseLockfile(serializeLockfile(lock))).toEqual(lock);
+  });
+
+  it("leaves a composition without types byte-identical: no key, empty or absent", () => {
+    expect(serializeLockfile(at({}))).toBe(serializeLockfile(at()));
+    expect(serializeLockfile(at())).not.toContain('"types"');
+  });
+
+  it("--check reports the caller's type drift before comparing bytes", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "lockfile-types-drift-"));
+    await writeLockfile(at({ [PROFILE]: pin(1) }), dir);
+    const clean = await writeLockfile(at({ [PROFILE]: pin(1) }), dir, {
+      check: true,
+      typeDrift: [],
+    });
+    expect(clean.status).toBe("unchanged");
+    const drift = await writeLockfile(at({ [PROFILE]: pin(1) }), dir, {
+      check: true,
+      typeDrift: ["a drift line"],
+    });
+    expect(drift).toMatchObject({ status: "drift", drift: ["a drift line"] });
+  });
+
+  const OWNER = "dev.everything.near";
+  const bindings = [{ account: OWNER, gateway: "everything.dev" }];
+  const owned = (minor: number) => ({ ...pin(minor), account: OWNER });
+  const fix = "run `bos lock` and commit the result";
+
+  it("names a declared type with no pin", () => {
+    expect(typePinDrift([LINK, PROFILE], { [PROFILE]: owned(1) }, bindings)).toEqual([
+      `declared but not pinned: ${LINK} — ${fix}`,
+    ]);
+  });
+
+  it("names a pin whose type is no longer declared", () => {
+    expect(typePinDrift([PROFILE], { [PROFILE]: owned(1), [LINK]: owned(0) }, bindings)).toEqual([
+      `pinned but no longer declared: ${LINK} — ${fix}`,
+    ]);
+  });
+
+  it("names a pin whose ID now binds to another account", () => {
+    const moved = [{ account: "someone-else.near", gateway: "everything.dev" }];
+    expect(typePinDrift([PROFILE], { [PROFILE]: owned(1) }, moved)).toEqual([
+      `${PROFILE} now binds to someone-else.near, pinned to ${OWNER} — ${fix}`,
+    ]);
+  });
+
+  it("names a pin whose ID no longer binds at all, with the reason", () => {
+    expect(typePinDrift([PROFILE], { [PROFILE]: owned(1) }, [])).toEqual([
+      `${PROFILE}: no composition in scope publishes everything.dev; write it as <account>/${PROFILE} — ${fix}`,
+    ]);
+  });
+
+  it("is empty when the declared and pinned sets agree under their bindings", () => {
+    expect(typePinDrift([PROFILE], { [PROFILE]: owned(1) }, bindings)).toEqual([]);
   });
 });
