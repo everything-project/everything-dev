@@ -1,13 +1,21 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { frameworkRepoUrl } from "../../src/services/framework-home";
 import {
   buildChildAgentsMd,
+  childSurfaceTitle,
   extractSkillsBlock,
+  personalizeAgentSurfaces,
   personalizeAgentsMd,
 } from "../../src/services/scaffold/init";
-import { expectedChildAgentsMd } from "../../src/services/scaffold/sync";
+import {
+  driftedChildAgentSurfaces,
+  expectedChildAgentsMd,
+  expectedChildLlmsTxt,
+  expectedChildSkillMd,
+} from "../../src/services/scaffold/sync";
 
 const SKILLS_BLOCK = "<!-- intent-skills:start -->\nblock\n<!-- intent-skills:end -->";
 const SOURCE_MD = `> routing header\n\n${SKILLS_BLOCK}\n\n# Parent\n`;
@@ -69,5 +77,57 @@ describe("child AGENTS.md contract", () => {
   it("extractSkillsBlock passes the managed block through untouched", () => {
     expect(extractSkillsBlock(SOURCE_MD)).toBe(SKILLS_BLOCK);
     expect(extractSkillsBlock("# no block\n")).toBe("");
+  });
+});
+
+describe("child llms.txt/skill.md contract", () => {
+  const APP = {
+    title: "my app",
+    account: "me.near",
+    repository: "https://github.com/me/my-app",
+  };
+
+  it("init surface generation writes exactly what sync expects — one builder, no drift (#1490)", () => {
+    const projectDir = tempDir();
+    personalizeAgentSurfaces(projectDir, APP);
+
+    const skillMdPath = join(projectDir, "ui", "public", "skill.md");
+    expect(readFileSync(skillMdPath, "utf-8")).toBe(expectedChildSkillMd(APP));
+    expect(readFileSync(join(projectDir, "ui", "public", "llms.txt"), "utf-8")).toBe(
+      expectedChildLlmsTxt(APP, statSync(skillMdPath).size),
+    );
+  });
+
+  it("the account fallback and the repository-less repoLink agree across init and sync", () => {
+    const projectDir = tempDir();
+    personalizeAgentSurfaces(projectDir, { account: APP.account });
+
+    const skillMd = readFileSync(join(projectDir, "ui", "public", "skill.md"), "utf-8");
+    expect(skillMd).toBe(expectedChildSkillMd({ account: APP.account }));
+    expect(skillMd).toContain(APP.account);
+    expect(childSurfaceTitle({})).toBe("app");
+  });
+
+  it("the framework repo URL never survives regeneration — init and sync sanitize alike", () => {
+    const projectDir = tempDir();
+    personalizeAgentSurfaces(projectDir, { title: APP.title, repository: frameworkRepoUrl() });
+
+    const skillMd = readFileSync(join(projectDir, "ui", "public", "skill.md"), "utf-8");
+    expect(skillMd).not.toContain(frameworkRepoUrl());
+    expect(skillMd).toBe(
+      expectedChildSkillMd({ title: APP.title, repository: frameworkRepoUrl() }),
+    );
+  });
+
+  it("a surface pointing at the framework repo is drifted; a missing or child-local one is not (#1490)", () => {
+    const projectDir = tempDir();
+    mkdirSync(join(projectDir, "ui", "public"), { recursive: true });
+    writeFileSync(
+      join(projectDir, "ui", "public", "skill.md"),
+      `- [Repository](${frameworkRepoUrl()}): Clone and read \`AGENTS.md\` for full development instructions.\n`,
+    );
+    writeFileSync(join(projectDir, "ui", "public", "llms.txt"), "# child-local\n");
+
+    expect(driftedChildAgentSurfaces(projectDir)).toEqual(["ui/public/skill.md"]);
   });
 });

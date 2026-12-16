@@ -1373,40 +1373,23 @@ export async function personalizeConfig(
       writeFileSync(genContractPath, `export type ApiContract = Record<string, never>;\n`);
     }
 
-    const publicDir = join(destination, "ui", "public");
-    if (!existsSync(publicDir)) {
-      mkdirSync(publicDir, { recursive: true });
-    }
-
-    const appTitle = opts.title ?? opts.account ?? "app";
-    const skillMdPath = join(publicDir, "skill.md");
-    if (!existsSync(skillMdPath)) {
-      writeFileSync(skillMdPath, buildChildSkillMd(appTitle, opts.repository ?? ""));
-    }
-    const skillMdBytes = statSync(skillMdPath).size;
-
-    const llmsTxtPath = join(publicDir, "llms.txt");
-    if (!existsSync(llmsTxtPath)) {
-      writeFileSync(llmsTxtPath, buildChildLlmsTxt(appTitle, { skillMdBytes }));
-    }
+    personalizeAgentSurfaces(destination, {
+      title: opts.title,
+      account: opts.account,
+      repository: opts.repository,
+    });
 
     if (opts.mode === "init" && opts.starterExclusions && opts.starterExclusions.length > 0) {
       const generated = generateStarterCanvas(
         destination,
         new Set(opts.starterExclusions),
-        appTitle,
+        childSurfaceTitle(opts),
       );
       if (generated.length > 0) {
         console.log(
           `[init] blank canvas: generated ${generated.join(", ")} in place of the excluded parent product surfaces (#1659)`,
         );
       }
-    }
-
-    for (const agentFilePath of [llmsTxtPath, skillMdPath]) {
-      const content = readFileSync(agentFilePath, "utf-8");
-      if (content.includes(WORKFLOW_SKILLS_MARKER)) continue;
-      writeFileSync(agentFilePath, `${content.replace(/\n*$/, "\n")}${WORKFLOW_SKILLS_NOTE}`);
     }
   }
 
@@ -1938,6 +1921,45 @@ Run \`/setup-matt-pocock-skills\` once before first use. Tracker and triage conv
 
 export function buildChildAgentsMd(skillsBlock: string): string {
   return `${skillsBlock}\n\n${buildChildAgentsInstructions()}`;
+}
+
+export interface ChildAgentSurfaceApp {
+  title?: string;
+  account?: string;
+  repository?: string;
+}
+
+export function childSurfaceTitle(app: ChildAgentSurfaceApp): string {
+  return app.title ?? app.account ?? "app";
+}
+
+export function childSurfaceRepository(repository: string | undefined): string {
+  return repository && repository !== frameworkRepoUrl() ? repository : "";
+}
+
+export function personalizeAgentSurfaces(destination: string, app: ChildAgentSurfaceApp): void {
+  const publicDir = join(destination, "ui", "public");
+  if (!existsSync(publicDir)) {
+    mkdirSync(publicDir, { recursive: true });
+  }
+
+  const appTitle = childSurfaceTitle(app);
+  const skillMdPath = join(publicDir, "skill.md");
+  if (!existsSync(skillMdPath)) {
+    writeFileSync(skillMdPath, buildChildSkillMd(appTitle, childSurfaceRepository(app.repository)));
+  }
+  const skillMdBytes = statSync(skillMdPath).size;
+
+  const llmsTxtPath = join(publicDir, "llms.txt");
+  if (!existsSync(llmsTxtPath)) {
+    writeFileSync(llmsTxtPath, buildChildLlmsTxt(appTitle, { skillMdBytes }));
+  }
+
+  for (const agentFilePath of [llmsTxtPath, skillMdPath]) {
+    const content = readFileSync(agentFilePath, "utf-8");
+    if (content.includes(WORKFLOW_SKILLS_MARKER)) continue;
+    writeFileSync(agentFilePath, `${content.replace(/\n*$/, "\n")}${WORKFLOW_SKILLS_NOTE}`);
+  }
 }
 
 export async function personalizeAgentsMd(destination: string): Promise<void> {
