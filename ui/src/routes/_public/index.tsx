@@ -128,14 +128,6 @@ function LandingPage() {
             Start an app with your agent
           </Link>
           <Link
-            to="/remix"
-            preload="intent"
-            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-            data-testid="landing-remix"
-          >
-            Remix a published runtime
-          </Link>
-          <Link
             to="/connect"
             preload="intent"
             className="text-sm text-muted-foreground transition-colors hover:text-foreground"

@@ -1,6 +1,6 @@
 ---
 title: The everything.dev book
-description: The manual — the model, how a composition is put together, and how to author, run, publish, verify, and boot one. Fourteen short chapters, each citing the decisions behind it.
+description: The manual — the model, how a composition is put together, and how to author, run, publish, verify, and boot one. Fifteen short chapters, each citing the decisions behind it.
 order: 1
 tags:
   - book
@@ -48,6 +48,7 @@ the decision ledger; this book summarizes them and never replaces them.
 
 13. [Contributing](13-contributing.md) — change placement, standards, testing, decisions
 14. [Reference](14-reference.md) — commands, agent entry points, where to look
+15. [Remixing a published runtime](15-remix.md) — Use, Extend, Customize as concrete commands and config
 
 ## How to read it
 

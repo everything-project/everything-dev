@@ -101,44 +101,4 @@ test.describe("Entry surfaces", () => {
 
     expectNoHydrationFailure(pageErrors);
   });
-
-  test("the remix wizard generates parser-accurate commands and degrades honestly (#1136 slice 4)", async ({
-    page,
-  }) => {
-    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.goto("/remix?app=dev.everything.near/everything.dev", {
-      waitUntil: "domcontentloaded",
-    });
-    await waitForApp(page);
-
-    await expect(page.getByTestId("remix.heading")).toBeVisible();
-
-    await expect(page.getByTestId("remix.use.command")).toContainText(
-      "bos init --extends dev.everything.near/everything.dev",
-    );
-    await expect(page.getByTestId("remix.use.command")).toContainText("--no-interactive");
-
-    await expect(page.getByTestId("remix.extend.pending")).toBeVisible();
-    await page.getByTestId("remix.account-input").fill("myapp.near");
-    await page.getByTestId("remix.domain-input").fill("myapp.everything.dev");
-    await expect(page.getByTestId("remix.extend.command")).toContainText(
-      "bos init myapp.everything.dev --extends dev.everything.near/everything.dev --account myapp.near --level advanced",
-    );
-    const descriptor = page.getByTestId("remix.extend.config");
-    await expect(descriptor).toContainText('extends: "dev.everything.near/everything.dev"');
-    await expect(descriptor).toContain('starter: "advanced"');
-
-    await page.getByTestId("remix.extend.copy").click();
-    const payload = await page.evaluate(() => navigator.clipboard.readText());
-    expect(payload).toContain("bos init myapp.everything.dev");
-
-    await page.getByTestId("remix.inspect").click();
-    await expect(
-      page
-        .getByTestId("remix.customize.unavailable")
-        .or(page.getByTestId("remix.customize.dry-run.command")),
-    ).toBeVisible();
-
-    expectNoHydrationFailure(pageErrors);
-  });
 });

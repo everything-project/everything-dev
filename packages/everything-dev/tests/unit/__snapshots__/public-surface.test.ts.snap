@@ -2491,43 +2491,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
-exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./ui/remix 1`] = `
-[
-  {
-    "kind": "function",
-    "name": "buildRemixAppDescriptor",
-  },
-  {
-    "kind": "function",
-    "name": "buildRemixImportCommand",
-  },
-  {
-    "kind": "function",
-    "name": "buildRemixInitCommand",
-  },
-  {
-    "kind": "default",
-    "name": "default",
-  },
-  {
-    "kind": "interface",
-    "name": "RemixDescriptorOptions",
-  },
-  {
-    "kind": "interface",
-    "name": "RemixDescriptorPlugin",
-  },
-  {
-    "kind": "interface",
-    "name": "RemixImportOptions",
-  },
-  {
-    "kind": "interface",
-    "name": "RemixInitOptions",
-  },
-]
-`;
-
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./ui/remote 1`] = `
 [
   {
