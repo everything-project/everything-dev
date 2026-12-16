@@ -10,6 +10,8 @@ class DocsServiceTag extends Context.Service<DocsServiceTag, DocsService>()("doc
 
 export { DocsServiceTag };
 
+const encoder = new TextEncoder();
+
 const compiledRecordSchema = z.object({
   slug: z.string(),
   file: z.string().optional(),
@@ -30,6 +32,7 @@ type CompiledRecord = z.infer<typeof compiledRecordSchema>;
 const toRecord = (doc: CompiledRecord): DocRecord => {
   const { slug, source, path, description, raw, search } = doc;
   const resolvedSource = source ?? "app";
+  const body = raw ?? "";
   return {
     slug,
     source: resolvedSource,
@@ -41,7 +44,8 @@ const toRecord = (doc: CompiledRecord): DocRecord => {
     order: doc.order ?? 100,
     status: doc.status,
     statusNote: doc.statusNote,
-    raw: raw ?? "",
+    raw: body,
+    bytes: encoder.encode(body).length,
     search,
   };
 };

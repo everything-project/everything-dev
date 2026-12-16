@@ -29,6 +29,11 @@ export const DocSummarySchema = z.object({
     .string()
     .optional()
     .describe("Qualifier from the Status line's parenthetical, e.g. which ADR superseded this one"),
+  bytes: z
+    .number()
+    .describe(
+      "UTF-8 byte length of the raw markdown the read endpoint returns — divide by four for a token estimate",
+    ),
 });
 
 export const DocSchema = DocSummarySchema.extend({
