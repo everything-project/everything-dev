@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ManagedRuntime } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { HostingAdapter, type RuntimeDescriptor } from "../../src/services/hosting/adapter";
+import {
+  type DeployedInstance,
+  HostingAdapter,
+  type RuntimeDescriptor,
+} from "../../src/services/hosting/adapter";
 import { dockerHostingAdapterLayer } from "../../src/services/hosting/docker";
 import { descriptorRuntime, withSecrets } from "../../src/services/hosting/secrets";
 
@@ -27,6 +31,25 @@ function dockerInspectEnv(name: string): string {
   return execFileSync("docker", ["inspect", "-f", "{{json .Config.Env}}", name], {
     stdio: "pipe",
   }).toString();
+}
+
+function execInContainer(name: string, script: string): boolean {
+  try {
+    execFileSync("docker", ["exec", name, "sh", "-c", script], { stdio: "pipe" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function writeFixtureFile(name: string, body: string, file: string): Promise<void> {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    if (execInContainer(name, `printf '%s' '${body}' > /usr/share/nginx/html/${file}`)) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`could not write ${file} into the fixture container ${name}`);
 }
 
 function removeContainer(name: string): void {
@@ -78,7 +101,7 @@ describe.skipIf(!haveDocker)("secrets delivery into a docker instance", () => {
     runtime = ManagedRuntime.make(
       dockerHostingAdapterLayer({
         containerPort: 80,
-        healthPath: "/",
+        healthPath: "/health.json",
         healthTimeout: "30 seconds",
         stateDir,
         stage: "test",
@@ -100,7 +123,15 @@ describe.skipIf(!haveDocker)("secrets delivery into a docker instance", () => {
       SMTP_PASSWORD: "hunter2",
     };
 
-    const deployed = await runtime.runPromise(adapter.deploy(withSecrets(baseDescriptor, stored)));
+    const healthTimer = setTimeout(() => {
+      void writeFixtureFile(CONTAINER, '{"status":"ready"}', "health.json");
+    }, 1_000);
+    let deployed: DeployedInstance;
+    try {
+      deployed = await runtime.runPromise(adapter.deploy(withSecrets(baseDescriptor, stored)));
+    } finally {
+      clearTimeout(healthTimer);
+    }
     expect(deployed.stage).toBe(TEST_INSTANCE);
 
     const env = dockerInspectEnv(CONTAINER);

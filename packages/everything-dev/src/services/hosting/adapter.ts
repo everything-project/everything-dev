@@ -43,7 +43,29 @@ export class HealthTimeout extends Schema.TaggedError<HealthTimeout>()("HealthTi
   stage: Schema.String,
   url: Schema.String,
   attempts: Schema.Finite,
+  lastError: Schema.optional(Schema.String),
 }) {}
+
+export interface HealthBodyVerdict {
+  readonly ready: boolean;
+  readonly note: string | undefined;
+}
+
+export const healthFromBody = (status: number, body: string): HealthBodyVerdict => {
+  if (status < 200 || status >= 300) {
+    return { ready: false, note: `status ${status}` };
+  }
+  try {
+    const parsed = JSON.parse(body) as { status?: unknown };
+    if (parsed.status === "ready") return { ready: true, note: undefined };
+    if (typeof parsed.status === "string" && parsed.status.length > 0) {
+      return { ready: false, note: `status ${parsed.status}` };
+    }
+    return { ready: false, note: "the health body carries no status field" };
+  } catch {
+    return { ready: false, note: "the health body is not JSON" };
+  }
+};
 
 export class InstanceNotFound extends Schema.TaggedError<InstanceNotFound>()("InstanceNotFound", {
   stage: Schema.String,

@@ -302,6 +302,16 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
             ? yield* coordinator.value.pendingRestart
             : [];
           const events = clientEventTally();
+          const health = {
+            api:
+              apiProxyMode || (plugins.api?.router && plugins.status.available)
+                ? ("ready" as const)
+                : ("unavailable" as const),
+            auth: plugins.auth ? ("ready" as const) : ("unavailable" as const),
+            ssr: compositionHealth.status,
+            pluginFailures: plugins.status.failures.length,
+            pluginWarnings: plugins.status.warnings.length,
+          };
           const verdict = convergenceVerdict({
             servedPointerDigest: state.pointer ? pointerDigest(state.pointer as never) : null,
             watchLastOutcome: lastOutcome ?? null,
@@ -313,9 +323,11 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
               composePayloadMalformed: events.composePayloadMalformed,
               facadeFailures: events.facadeFailures,
             },
+            hostHealth: health,
           });
           return {
             verdict,
+            health,
             clientEvents: {
               total: events.total,
               overflow: events.overflow,

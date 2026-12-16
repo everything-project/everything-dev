@@ -52,6 +52,24 @@ function removeContainer(name: string): void {
   }
 }
 
+function writeReadyFixture(name: string): void {
+  try {
+    execFileSync(
+      "docker",
+      [
+        "exec",
+        name,
+        "sh",
+        "-c",
+        `printf '%s' '{"status":"ready"}' > /usr/share/nginx/html/health.json`,
+      ],
+      { stdio: "pipe" },
+    );
+  } catch {
+    return;
+  }
+}
+
 const stateDir = mkdtempSync(join(tmpdir(), "bos-reconciler-e2e-"));
 
 const REF = compositionRefOf({ accountId: ACCOUNT, gatewayId: GATEWAY });
@@ -145,7 +163,7 @@ describe.skipIf(!haveDocker)("reconciler converges a docker instance on publish"
         ),
         dockerHostingAdapterLayer({
           containerPort: 80,
-          healthPath: "/",
+          healthPath: "/health.json",
           healthTimeout: "60 seconds",
           stateDir,
           stage: "test",
@@ -181,27 +199,40 @@ describe.skipIf(!haveDocker)("reconciler converges a docker instance on publish"
       { watch: [{ account: ACCOUNT, gateway: GATEWAY }], pollIntervalMs: 15000 },
     );
 
-    const first = (await runtime.runPromise(reconciler.tick())) as ReconcilerStatusSnapshot;
-    expect(first.namespaces[0]).toMatchObject({
-      convergedDigest: expect.any(String),
-      bootAssumed: false,
-    });
-    expect(dockerInspect(CONTAINER, "{{.Config.Image}}")).toContain("nginx:alpine");
+    const keepFixtureReady = setInterval(() => writeReadyFixture(CONTAINER), 1_000);
+    let first: ReconcilerStatusSnapshot;
+    let second: ReconcilerStatusSnapshot;
+    let third: ReconcilerStatusSnapshot;
+    try {
+      first = (await runtime.runPromise(reconciler.tick())) as ReconcilerStatusSnapshot;
+      expect(first.namespaces[0]).toMatchObject({
+        convergedDigest: expect.any(String),
+        bootAssumed: false,
+      });
+      expect(dockerInspect(CONTAINER, "{{.Config.Image}}")).toContain("nginx:alpine");
 
-    await runtime.runPromise(
-      store.set({ account: ACCOUNT, gateway: GATEWAY, name: "AI_API_KEY", value: "sk-from-vault" }),
-    );
-    publish(2, "v2", "1.27-alpine");
+      await runtime.runPromise(
+        store.set({
+          account: ACCOUNT,
+          gateway: GATEWAY,
+          name: "AI_API_KEY",
+          value: "sk-from-vault",
+        }),
+      );
+      publish(2, "v2", "1.27-alpine");
 
-    const second = await runtime.runPromise(reconciler.tick());
-    expect(second.namespaces[0]).toMatchObject({ convergedDigest: expect.any(String) });
-    expect(dockerInspect(CONTAINER, "{{.Config.Image}}")).toContain("nginx:1.27-alpine");
-    const env = dockerInspect(CONTAINER, "{{json .Config.Env}}");
-    expect(env).toContain("AI_API_KEY=sk-from-vault");
-    expect(env).toContain(`BOS_ACCOUNT=${ACCOUNT}`);
-    expect(env).toContain(`BOS_GATEWAY=${GATEWAY}`);
+      second = await runtime.runPromise(reconciler.tick());
+      expect(second.namespaces[0]).toMatchObject({ convergedDigest: expect.any(String) });
+      expect(dockerInspect(CONTAINER, "{{.Config.Image}}")).toContain("nginx:1.27-alpine");
+      const env = dockerInspect(CONTAINER, "{{json .Config.Env}}");
+      expect(env).toContain("AI_API_KEY=sk-from-vault");
+      expect(env).toContain(`BOS_ACCOUNT=${ACCOUNT}`);
+      expect(env).toContain(`BOS_GATEWAY=${GATEWAY}`);
 
-    const third = await runtime.runPromise(reconciler.tick());
+      third = await runtime.runPromise(reconciler.tick());
+    } finally {
+      clearInterval(keepFixtureReady);
+    }
     expect(third.namespaces[0]?.drift).toBeUndefined();
   }, 180_000);
 });

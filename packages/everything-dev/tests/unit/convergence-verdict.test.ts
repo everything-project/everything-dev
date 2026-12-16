@@ -46,6 +46,116 @@ describe("convergenceVerdict", () => {
     });
   });
 
+  it("watch-unhealthy — an integrity failure on the serving side (plan 117)", () => {
+    const verdict = convergenceVerdict({
+      ...healthy,
+      watchLastOutcome: "integrity-failed",
+      watchFailureStreak: 2,
+    });
+    expect(verdict).toEqual({
+      status: "watch-unhealthy",
+      outcome: "integrity-failed",
+      failureStreak: 2,
+    });
+  });
+
+  it("an auth-less host stays healthy — /health reports auth but does not gate on it", () => {
+    const verdict = convergenceVerdict({
+      ...healthy,
+      hostHealth: {
+        api: "ready",
+        auth: "unavailable",
+        ssr: "ready",
+        pluginFailures: 0,
+        pluginWarnings: 1,
+      },
+    });
+    expect(verdict).toEqual({ status: "healthy" });
+  });
+
+  it("a CSR-only host stays healthy — ssr disabled is /health's exemption, not degradation", () => {
+    const verdict = convergenceVerdict({
+      ...healthy,
+      hostHealth: {
+        api: "ready",
+        auth: "ready",
+        ssr: "disabled",
+        pluginFailures: 0,
+        pluginWarnings: 0,
+      },
+    });
+    expect(verdict).toEqual({ status: "healthy" });
+  });
+
+  it("host-degraded — a failed ssr composition degrades an otherwise ready host", () => {
+    const verdict = convergenceVerdict({
+      ...healthy,
+      hostHealth: {
+        api: "ready",
+        auth: "ready",
+        ssr: "failed",
+        pluginFailures: 0,
+        pluginWarnings: 0,
+      },
+    });
+    expect(verdict.status).toBe("host-degraded");
+  });
+
+  it("host-degraded — a plugin failure degrades an otherwise ready host", () => {
+    const verdict = convergenceVerdict({
+      ...healthy,
+      hostHealth: {
+        api: "ready",
+        auth: "ready",
+        ssr: "ready",
+        pluginFailures: 1,
+        pluginWarnings: 0,
+      },
+    });
+    expect(verdict.status).toBe("host-degraded");
+  });
+
+  it("a ready host with warnings stays healthy — warnings are not failures", () => {
+    const verdict = convergenceVerdict({
+      ...healthy,
+      hostHealth: {
+        api: "ready",
+        auth: "ready",
+        ssr: "ready",
+        pluginFailures: 0,
+        pluginWarnings: 2,
+      },
+    });
+    expect(verdict).toEqual({ status: "healthy" });
+  });
+
+  it("a degraded host outranks a stale digest but not a failing watch (arm precedence)", () => {
+    const belowMismatch = convergenceVerdict({
+      ...healthy,
+      servedPointerDigest: "stale-digest",
+      hostHealth: {
+        api: "unavailable",
+        auth: "ready",
+        ssr: "ready",
+        pluginFailures: 0,
+        pluginWarnings: 0,
+      },
+    });
+    expect(belowMismatch.status).toBe("host-degraded");
+    const aboveWatch = convergenceVerdict({
+      ...healthy,
+      watchLastOutcome: "swap-failed",
+      hostHealth: {
+        api: "unavailable",
+        auth: "ready",
+        ssr: "ready",
+        pluginFailures: 0,
+        pluginWarnings: 0,
+      },
+    });
+    expect(aboveWatch.status).toBe("watch-unhealthy");
+  });
+
   it("replacement-due — boot-frozen slots moved pin", () => {
     const verdict = convergenceVerdict({ ...healthy, restartRequired: ["ui"] });
     expect(verdict).toEqual({
