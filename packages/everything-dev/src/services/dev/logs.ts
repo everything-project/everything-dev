@@ -1,7 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { appendFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { formatEvent } from "./log-format";
 
 const ESC = "\x1b";
 const BEL = "\x07";
@@ -164,18 +163,6 @@ const drainState = (state: NormalizerState): CompletedEvent | null => {
   resetState(state);
   return completed;
 };
-
-export function normalizeLines(lines: string[]): string[] {
-  const state = makeNormalizerState();
-  const events: string[] = [];
-  for (const line of lines) {
-    const completed = feedLine(state, line, { source: "" });
-    if (completed !== null) events.push(completed.text);
-  }
-  const last = drainState(state);
-  if (last !== null) events.push(last.text);
-  return events;
-}
 
 const WARN_RE = /(?:^|\s)WARN\b|\[WARN\]|(?:^|\s)\w*Warning:/i;
 const DEBUG_RE = /(?:^|\s)DEBUG\b|\[DEBUG\]/i;
@@ -395,7 +382,6 @@ interface DevLogger {
   latestFile: string;
   write: (entry: LogEventInput) => Promise<void>;
   drain: () => Promise<void>;
-  readLatest: (opts?: { tail?: number }) => Promise<string>;
 }
 
 function getBosDir(configDir: string): string {
@@ -522,10 +508,6 @@ export async function createDevLogger(configDir: string, description: string): P
     drain: async () => {
       await chain;
     },
-    readLatest: async (opts) => {
-      const events = await readDevLatestEvents(configDir, opts);
-      return events.map((event) => formatEvent(event, "file")).join("\n");
-    },
   };
 }
 
@@ -613,12 +595,4 @@ export async function readDevLatestEvents(
   const tail = opts?.tail;
   if (!tail || tail <= 0) return events;
   return events.slice(Math.max(0, events.length - tail));
-}
-
-export async function readDevLatestLog(
-  configDir: string,
-  opts?: { tail?: number },
-): Promise<string> {
-  const events = await readDevLatestEvents(configDir, opts);
-  return events.map((event) => formatEvent(event, "file")).join("\n");
 }

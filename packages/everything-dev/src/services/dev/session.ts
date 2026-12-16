@@ -249,30 +249,28 @@ export const runDevSession = (
     const readyUnits = new Set<string>();
     const exitedBeforeReady = new Set<string>();
     const handles = new Map<string, UnitHandle>();
+    const fileSink = (event: LogEvent) => {
+      // Log persistence is a development surface — production stacks
+      // stream to stdout (captured by the smoke) and skip the file sink
+      // entirely: the SSR host's serialized appendFile chain starves the
+      // event loop under load (ADR 0048).
+      if (runtimeConfig.env !== "development") return;
+      void logger.write(event);
+    };
     const pipeline = createLogPipeline({
       level: logLevel,
       sinks: {
         display: (event) => {
           view?.addLog(event.source, event.line, event.level === "error");
         },
-        file: (event) => {
-          // Log persistence is a development surface — production stacks
-          // stream to stdout (captured by the smoke) and skip the file sink
-          // entirely: the SSR host's serialized appendFile chain starves the
-          // event loop under load (ADR 0048).
-          if (runtimeConfig.env !== "development") return;
-          void logger.write(event);
-        },
+        file: fileSink,
         export: (event) => {
           allLogs.push(event);
         },
       },
     });
     attachEffectLogSink((raw) => pipeline.ingest(raw), {
-      file: (event) => {
-        if (runtimeConfig.env !== "development") return;
-        void logger.write(event);
-      },
+      file: fileSink,
       export: (event) => {
         allLogs.push(event);
       },

@@ -2,11 +2,24 @@ import { describe, expect, it } from "vitest";
 import {
   classifyEvent,
   createLogPipeline,
-  normalizeLines,
   type RawLogLine,
   resolveLogLevel,
   stripAnsi,
 } from "../../src/services/dev/logs";
+
+const normalizeLines = (lines: string[], source = "test"): string[] => {
+  const file: string[] = [];
+  const pipeline = createLogPipeline({
+    sinks: {
+      display: () => {},
+      file: (event) => file.push(event.line),
+      export: () => {},
+    },
+  });
+  for (const line of lines) pipeline.ingest({ source, line });
+  pipeline.flush();
+  return file;
+};
 
 // Fixtures modeled on real `bos dev` session output: Effect Logger
 // pretty-printed objects, Better Auth stdout warnings, dev-server banner

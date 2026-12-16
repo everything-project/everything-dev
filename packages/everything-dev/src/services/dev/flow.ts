@@ -1,4 +1,3 @@
-import process from "node:process";
 import { Context, Effect, Layer, References } from "effect";
 import { MISSING_CONFIG_MESSAGE } from "../../config";
 import type { DevOptions, DevResult, PhaseTiming, StartOptions, StartResult } from "../../contract";
@@ -7,8 +6,8 @@ import { PortAllocatorLive } from "../../infra/ports";
 import { openResolution, type ResolutionSession } from "../resolution/session";
 import { startBootstrap } from "../start/boot";
 import { devBootstrap } from "./boot";
-import { captureEffectLog, setPipelineLogLevel } from "./effect-log";
-import { type LogLevelEnv, resolveLogLevel, toEffectLogLevel } from "./logs";
+import { captureEffectLog, resolveDevLogLevel, setPipelineLogLevel } from "./effect-log";
+import { toEffectLogLevel } from "./logs";
 
 const bootstrapLayers = Layer.mergeAll(ProjectEnvLive, PortAllocatorLive);
 
@@ -28,7 +27,7 @@ export class DevFlowService extends Context.Service<
       dev: (session, input) =>
         Effect.gen(function* () {
           const devTimings: PhaseTiming[] = [];
-          const resolvedLevel = resolveLogLevel(process.env as LogLevelEnv, input.logLevel);
+          const resolvedLevel = resolveDevLogLevel(input.logLevel);
           setPipelineLogLevel(resolvedLevel);
           captureEffectLog();
 
@@ -89,14 +88,12 @@ export class DevFlowService extends Context.Service<
             activeSession = override;
           }
 
-          setPipelineLogLevel(resolveLogLevel(process.env as LogLevelEnv, input.logLevel));
+          const resolvedLevel = resolveDevLogLevel(input.logLevel);
+          setPipelineLogLevel(resolvedLevel);
           captureEffectLog();
 
           const outcome = yield* startBootstrap({ session: activeSession }, input).pipe(
-            Effect.provideService(
-              References.MinimumLogLevel,
-              toEffectLogLevel(resolveLogLevel(process.env as LogLevelEnv, input.logLevel)),
-            ),
+            Effect.provideService(References.MinimumLogLevel, toEffectLogLevel(resolvedLevel)),
             Effect.provide(bootstrapLayers),
             Effect.catchTags({
               StartRemoteConfigMissing: (error) => Effect.succeed({ failed: error.message }),

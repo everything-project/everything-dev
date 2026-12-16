@@ -1,8 +1,7 @@
 import type { DevOptions, DevResult, StartOptions, StartResult } from "../../contract";
 import { bootRuntime } from "../../services/boot/boot";
 import type { BootMode } from "../../services/boot/types";
-import { flushCapturedEffectLog } from "../../services/dev/effect-log";
-import { type LogLevelEnv, resolveLogLevel } from "../../services/dev/logs";
+import { flushCapturedEffectLog, resolveDevLogLevel } from "../../services/dev/effect-log";
 import { type ProgressEvent, pluginEvents } from "../../services/dev/progress";
 import type { DevSessionData } from "../../services/dev/session";
 import { phaseSpinner } from "../../utils/timing";
@@ -25,9 +24,8 @@ export const runDev = async (ctx: CommandContext): Promise<void> => {
   const outdatedWarning = ctx.outdatedWarning;
   const projectDir = ctx.projectDir;
   void outdatedWarning;
-  const devSpinner = phaseSpinner("Starting dev environment", {
-    static: resolveLogLevel(process.env as LogLevelEnv, input.logLevel) === "info",
-  });
+  const staticPhaseLines = resolveDevLogLevel(input.logLevel) === "info";
+  const devSpinner = phaseSpinner("Starting dev environment", { static: staticPhaseLines });
 
   const devPhaseLabels: Record<string, string> = {
     "shared deps": "Preparing config...",
@@ -85,7 +83,7 @@ export const runStart = async (ctx: CommandContext): Promise<void> => {
   const projectDir = ctx.projectDir;
   void outdatedWarning;
   const startSpinner = phaseSpinner("Starting production environment", {
-    static: resolveLogLevel(process.env as LogLevelEnv, input.logLevel) === "info",
+    static: resolveDevLogLevel(input.logLevel) === "info",
   });
 
   const startPhaseLabels: Record<string, string> = {

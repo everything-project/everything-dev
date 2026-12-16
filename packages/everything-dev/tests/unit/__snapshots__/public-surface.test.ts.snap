@@ -816,10 +816,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "function",
-    "name": "normalizeLines",
-  },
-  {
-    "kind": "function",
     "name": "parseLogFileText",
   },
   {
@@ -833,10 +829,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "function",
     "name": "readDevLatestEvents",
-  },
-  {
-    "kind": "function",
-    "name": "readDevLatestLog",
   },
   {
     "kind": "function",

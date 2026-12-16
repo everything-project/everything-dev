@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createDevLogger,
-  readDevLatestLog,
+  readDevLatestEvents,
   resolveDevLatestFile,
 } from "../../src/services/dev/logs";
 
@@ -81,9 +81,9 @@ describe("dev-logs per-session filenames", () => {
     const resolved = resolveDevLatestFile(tempDir);
     expect(resolved).toContain("22222");
 
-    const text = await readDevLatestLog(tempDir);
-    expect(text).toContain("newest session line");
-    expect(text).not.toContain("older session line");
+    const events = await readDevLatestEvents(tempDir);
+    expect(events.map((event) => event.line)).toContain("newest session line");
+    expect(events.map((event) => event.line)).not.toContain("older session line");
   });
 });
 
