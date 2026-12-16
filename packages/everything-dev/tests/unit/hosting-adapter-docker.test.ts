@@ -14,7 +14,7 @@ import {
 } from "../../src/services/hosting/adapter";
 import { dockerHostingAdapterLayer } from "../../src/services/hosting/docker";
 
-const TEST_IMAGE = "nginx:alpine";
+const TEST_IMAGE = "mirror.gcr.io/library/nginx:alpine";
 const TEST_INSTANCE = `hosting-adapter-test-${process.pid}`;
 const CONTAINER = `bos-hosting-${TEST_INSTANCE}`;
 

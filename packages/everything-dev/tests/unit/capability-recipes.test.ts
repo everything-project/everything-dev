@@ -3,7 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatCapabilityLine, runCapabilityAdd } from "../../src/services/capability-recipes";
+import {
+  detectSignInAffordance,
+  formatCapabilityLine,
+  runCapabilityAdd,
+} from "../../src/services/capability-recipes";
 import { PublishService } from "../../src/services/deploy/publish/pipeline";
 import { formatCompositionDelta } from "../../src/services/plugin-composition";
 import { PluginAdminService } from "../../src/services/plugins-admin";
@@ -434,6 +438,21 @@ describe("auth capability recipe", () => {
     });
     expect(second.affordance?.status).toBe("present");
     expect(readFileSync(join(dir, "ui/src/routes/_public.tsx"), "utf-8")).toBe(publicRoute);
+  });
+
+  it("no longer detects the pre-retirement pluginPath shape (#1315)", () => {
+    const dir = newChildDir({ shell: false });
+    mkdirSync(join(dir, "ui/src/components/layout"), { recursive: true });
+    writeFileSync(
+      join(dir, "ui/src/components/layout/user-nav.tsx"),
+      'import { pluginPath } from "@/app";\n\nexport const signInHref = pluginPath("/login");\n',
+    );
+    expect(detectSignInAffordance(dir)).toBeNull();
+    writeFileSync(
+      join(dir, "ui/src/components/layout/sign-in-button.tsx"),
+      'import { Link } from "@tanstack/react-router";\n\nexport const SignInButton = () => <Link to="/login">Sign in</Link>;\n',
+    );
+    expect(detectSignInAffordance(dir)).toBe("ui/src/components/layout/sign-in-button.tsx");
   });
 
   it("fails loud with guidance when no runtime in the chain declares auth", async () => {

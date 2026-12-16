@@ -73,7 +73,7 @@ function writeReadyFixture(name: string): void {
 const stateDir = mkdtempSync(join(tmpdir(), "bos-reconciler-e2e-"));
 
 const REF = compositionRefOf({ accountId: ACCOUNT, gatewayId: GATEWAY });
-const IMAGE_REF = "nginx";
+const IMAGE_REF = "mirror.gcr.io/library/nginx";
 const REGISTRY_URL = "https://kv.example.test/v0/latest/ns/ns/bos.config.json";
 
 let records: Array<{ key: string; blockHeight: number; blockTimestampNs: string; value: unknown }> =
