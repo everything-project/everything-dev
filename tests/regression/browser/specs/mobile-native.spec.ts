@@ -44,9 +44,13 @@ test.describe("Mobile native baseline", () => {
       await page.goto(path, { waitUntil: "domcontentloaded" });
       await waitForApp(page);
 
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
+      const overflow = await page.evaluate(() => {
+        const region = document.querySelector("[data-scroll-restoration-id='host-window-content']");
+        const documentOverflow =
+          document.documentElement.scrollWidth - document.documentElement.clientWidth;
+        const regionOverflow = region ? region.scrollWidth - region.clientWidth : 0;
+        return Math.max(documentOverflow, regionOverflow);
+      });
       expect(overflow).toBeLessThanOrEqual(1);
 
       expectNoHydrationFailure(pageErrors);

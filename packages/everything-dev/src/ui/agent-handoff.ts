@@ -1,4 +1,4 @@
-import { DEFAULT_HOST_PORT } from "../infra/ports";
+import { DEFAULT_HOST_PORT } from "../infra/ports-constants";
 
 export const SAFETY_LINE = "Use bos login when needed; ask before publishing or spending.";
 
