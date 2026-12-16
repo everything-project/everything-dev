@@ -36,13 +36,13 @@ import {
   removeStrayLockfiles,
   resolveSourceDir,
   runPnpmApproveAll,
-  runPnpmInstall,
   scaffoldMinimalProject,
   starterPluginKeys,
   writeDevOverlayTemplate,
   writeInitSnapshot,
 } from "./init";
 import { pruneUnusedUiFiles } from "./prune";
+import { installScaffoldedChild } from "./starter-lock";
 import { resolveWorkflowReleasePin, stampWorkflowRefs } from "./sync";
 
 /**
@@ -583,7 +583,16 @@ export class InitFlowService extends Context.Service<
                 };
               }
 
-              await timePhase(timings, "install dependencies", () => runPnpmInstall(targetDir));
+              await timePhase(timings, "install dependencies", () =>
+                installScaffoldedChild(targetDir, {
+                  repositoryUrl: repository,
+                  release: releaseStamp,
+                  level,
+                  overrides,
+                  catalog: platform?.manifest.catalog,
+                  onNotice: flowWarn,
+                }),
+              );
               await timePhase(timings, "approve pnpm permissions", () =>
                 runPnpmApproveAll(targetDir),
               );

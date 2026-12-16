@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parse as parseYaml } from "yaml";
+import { parseAllDocuments } from "yaml";
 import { compareSemver, satisfiesConstraint } from "../../utils/semver";
 import { frameworkImageRef } from "../framework-home";
 import { readInstalledFrameworkVersion } from "../framework-version";
@@ -94,7 +94,7 @@ function readLockfileResolvedVersions(configDir: string): Map<string, string> {
   const lockPath = join(configDir, "pnpm-lock.yaml");
   if (!existsSync(lockPath)) return new Map();
   try {
-    const lock = parseYaml(readFileSync(lockPath, "utf-8")) as {
+    const lock: {
       importers?: Record<
         string,
         {
@@ -103,7 +103,13 @@ function readLockfileResolvedVersions(configDir: string): Map<string, string> {
           optionalDependencies?: Record<string, { version?: string }>;
         }
       >;
-    };
+    } = { importers: {} };
+    for (const doc of parseAllDocuments(readFileSync(lockPath, "utf-8"))) {
+      const value = doc.toJS() as typeof lock | null;
+      for (const [importerKey, importer] of Object.entries(value?.importers ?? {})) {
+        lock.importers![importerKey] ??= importer;
+      }
+    }
     const versions = new Map<string, string>();
     for (const importerKey of Object.keys(lock.importers ?? {}).sort()) {
       const importer = lock.importers?.[importerKey];

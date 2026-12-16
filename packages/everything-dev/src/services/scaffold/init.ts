@@ -1230,15 +1230,18 @@ function toRelativeImportPath(fromPath: string, toPath: string): string {
 export async function runPnpmInstall(
   destination: string,
   opts?: {
+    frozen?: boolean;
     spinner?: { message: (msg: string) => void };
   },
 ): Promise<void> {
   await runWithProgress(
     "pnpm",
-    ["install", "--ignore-scripts"],
+    opts?.frozen
+      ? ["install", "--frozen-lockfile", "--ignore-scripts"]
+      : ["install", "--ignore-scripts"],
     destination,
     opts?.spinner,
-    "Installing dependencies",
+    opts?.frozen ? "Installing dependencies (frozen)" : "Installing dependencies",
   );
 }
 
