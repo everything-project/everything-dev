@@ -73,7 +73,6 @@
     "host/tests/unit/runtime-snapshot.test.ts": 2,
     "host/tests/unit/serving-swap-under-traffic.test.ts": 35,
     "host/tests/unit/session-tri-state.test.ts": 5,
-    "host/tests/unit/snapshot-watch.test.ts": 2,
     "host/tests/unit/wait-local-container.test.ts": 3,
     "host/vitest.config.ts": 3,
     "infra/alchemy.run.ts": 5,

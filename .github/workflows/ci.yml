@@ -167,6 +167,12 @@ jobs:
       - name: Enforce the comment budget
         run: pnpm run lint:comments
 
+      - name: Enforce the handler-convention ratchet (ADR 0077)
+        run: pnpm run lint:handlers
+
+      - name: Enforce the agent-context budget ratchet
+        run: pnpm run lint:context
+
       - name: Guard — responsive display pairs use the max-<bp>:hidden convention (#1149)
         run: node scripts/responsive-display-guard.mjs
 

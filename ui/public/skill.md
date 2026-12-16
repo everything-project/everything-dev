@@ -110,6 +110,7 @@ To scaffold a **new app** instead of modifying this one, use `bos init` — `eve
 - `/skills/<package>/<skill>/SKILL.md` — the skill family
 - `/deploys` — the deployment console (requires a session)
 - `/composition-map` — the serving composition, live (requires a session)
-- `/.well-known/mcp.json` — MCP discovery
+- `/.well-known/mcp.json` — MCP discovery, with a catalog summary (tool count + estimated `tools/list` size in tokens; names stay behind auth)
 - `/.well-known/version` — deployment digest + per-remote digests
 - `/api` (Scalar docs), `/api/spec.json` (OpenAPI), `/api/mcp` (MCP server)
+- On the MCP server: `catalog_search` — find tools by name/description with per-tool token estimates before pulling `tools/list` (call via `tools/call`; omit `query` to page the catalog)

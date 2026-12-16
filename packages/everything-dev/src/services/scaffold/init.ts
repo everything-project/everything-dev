@@ -1741,7 +1741,8 @@ export function buildChildLlmsTxt(title: string): string {
 ## MCP
 
 - [MCP server](/api/mcp): Model Context Protocol server (Streamable HTTP, stateless). Auto-generates tools from the API's OpenAPI spec.
-- [MCP discovery](/.well-known/mcp.json): JSON descriptor with server name, endpoint URL, and auth scheme.
+- \`catalog_search\`: a tool on the MCP server itself — search every tool by name and description with per-tool token-size estimates, before pulling the full \`tools/list\`. Call it via MCP \`tools/call\`; omit \`query\` to page the whole catalog.
+- [MCP discovery](/.well-known/mcp.json): JSON descriptor with server name, endpoint URL, and auth scheme — plus a catalog summary (tool count and estimated \`tools/list\` size in tokens, populated after the first MCP request; tool names stay behind auth).
 
 ## Auth
 
@@ -1784,6 +1785,8 @@ POST /api/mcp
 \`\`\`
 
 Transport: Streamable HTTP (stateless). Connect your MCP client to \`{origin}/api/mcp\` to discover all available tools automatically.
+
+Before pulling the full \`tools/list\`, you can call the server's own \`catalog_search\` tool (via MCP \`tools/call\`) — it ranks tools by name and description and reports each tool's token-size estimate, so you can pick the right call without loading every schema. Omit \`query\` to page the whole catalog. \`GET /.well-known/mcp.json\` carries the same budget as a summary (tool count + estimated \`tools/list\` size).
 
 ### Authentication
 

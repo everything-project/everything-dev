@@ -88,6 +88,8 @@ One row per record; the status column restates the record's own `Status` line.
 | [0073](./0073-agent-surface-positioning.md) | Agent-surface positioning — the platform is the substrate; the harness owns the loop | Accepted |
 | [0074](./0074-one-verdict-one-wire.md) | One verdict, one wire — the serving plane tells the truth | Accepted |
 | [0075](./0075-validate-only-walk.md) | Resolution stays validate-only until digests version themselves — the merge domain is the authored bytes | Accepted |
+| [0076](./0076-mcp-catalog-budget.md) | The MCP surface budgets itself — catalog search before full listings | Accepted |
+| [0077](./0077-handler-convention-ratchet.md) | New routes are Effect-native, and a ratchet holds the line | Accepted |
 
 ## Gaps and renumberings
 
@@ -106,7 +108,7 @@ One row per record; the status column restates the record's own `Status` line.
 ## Number assignment discipline
 
 - Take the next free number (`ls docs/adr | sort | grep -v README | tail -1`, then
-  +1 — next free is **0075**). Never reuse a number, even for a rejected ADR.
+  +1 — next free is **0078**). Never reuse a number, even for a rejected ADR.
 - Every record starts with a title line, a `Date:` line and a `Status:` line of its
   own (the docs reader parses it for the status badge): *Accepted*, *Proposed*,
   *Superseded* or *Deferred*.

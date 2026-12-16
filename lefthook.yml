@@ -22,3 +22,7 @@ pre-push:
       run: node scripts/ensure-effect-toolchain.mjs --repair-local && pnpm run lint:effect
     comment-budget:
       run: pnpm run lint:comments
+    handler-guard:
+      run: pnpm run lint:handlers
+    context-budget:
+      run: pnpm run lint:context
