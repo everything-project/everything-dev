@@ -9,7 +9,7 @@ import { isAuthMirrorPluginEntry } from "../registry/dag";
 export type { AuthRemoteShape } from "../registry/dag";
 export { isAuthMirrorPluginEntry } from "../registry/dag";
 
-/** Readiness/policy axis (#1579); identity stays in the key. */
+/** KEEP: readiness/policy axis (#1579); identity stays in the key. */
 export type ServiceKind = "serve" | "watch" | "oneshot" | "probe";
 
 export interface ServiceDescriptor {
@@ -39,13 +39,23 @@ export interface ServiceDescriptor {
   /** folder-form plugin UI port — the UI build is a child of this dev process (BOS_UI_PORT) */
   uiPort?: number;
   kind: ServiceKind;
-  /** The plugin or app slot id this unit belongs to. */
   owner: string;
 }
 
-/** False for derived sibling addresses — `builder:*`, `plugin-ui:*`, `ui-static:*`. */
+/** KEEP: false for derived sibling addresses — `builder:*`, `plugin-ui:*`, `ui-static:*`. */
 export const isOwnerAddress = (unit: { readonly key: string; readonly owner: string }): boolean =>
   unit.key === unit.owner || unit.key === `plugin:${unit.owner}`;
+
+export const UI_COMPANION_PREFIX = "plugin-ui:";
+
+export const uiCompanionKey = (owner: string): string => `${UI_COMPANION_PREFIX}${owner}`;
+
+export const isPluginFamilyAddress = (unit: {
+  readonly key: string;
+  readonly owner: string;
+}): boolean => unit.key === `plugin:${unit.owner}` || unit.key === uiCompanionKey(unit.owner);
+
+export const isBuilderKind = (kind: ServiceKind): boolean => kind === "watch" || kind === "oneshot";
 
 export class ServiceDescriptorMap extends Context.Service<
   ServiceDescriptorMap,
@@ -284,7 +294,7 @@ export function buildServiceDescriptorMap(
       }
 
       if (pluginConfig.ui?.localPath && pluginConfig.ui.source === "local" && !isFolderFormUi) {
-        const uiKey = `plugin-ui:${pluginId}`;
+        const uiKey = uiCompanionKey(pluginId);
         const uiPort = pluginConfig.ui.port ?? pluginBasePort;
         pluginBasePort = uiPort + 1;
 
@@ -337,12 +347,13 @@ export function buildServiceDescriptorMapFromPlan(
 
 interface ServiceDescriptorInfo {
   key: string;
+  owner: string;
   source: string;
   proxy?: string;
 }
 
 export function buildDescription(map: Map<string, ServiceDescriptorInfo>): string {
-  const descriptors = [...map.values()].filter((d) => !d.key.startsWith("plugin:"));
+  const descriptors = [...map.values()].filter((d) => !isPluginFamilyAddress(d));
 
   const allLocal = descriptors.every((d) => d.source === "local");
   const hasProxy = [...map.values()].some((d) => d.proxy && d.source === "local");

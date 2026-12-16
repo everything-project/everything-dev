@@ -51,6 +51,7 @@ export interface InfraPlan {
 
 export interface ServiceDescriptorPlan {
   key: string;
+  owner: string;
   source: "local" | "remote";
   url: string;
   port?: number;

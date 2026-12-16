@@ -11,7 +11,11 @@ import {
   type DevRendererOutput,
   type DevSessionState,
 } from "../../services/dev/render";
-import { isOwnerAddress } from "../../services/dev/service-descriptor";
+import {
+  isOwnerAddress,
+  UI_COMPANION_PREFIX,
+  uiCompanionKey,
+} from "../../services/dev/service-descriptor";
 import { linkify } from "../../utils/linkify";
 import { colors, divider, frames, gradients, icons } from "../../utils/theme";
 import { formatTimingLines } from "./dev";
@@ -146,8 +150,6 @@ export const getDisplayName = (proc: DevProcessState): string =>
 
 const CORE_SERVICES = new Set(["host", "api", "ui"]);
 
-const UI_PREFIX = "plugin-ui:";
-
 export interface MergedProcess extends DevProcessState {
   ui?: DevProcessState;
 }
@@ -176,9 +178,9 @@ export const mergePluginUiRows = (processes: DevProcessState[]): MergedProcess[]
   const merged: MergedProcess[] = [];
 
   for (const proc of processes) {
-    if (proc.name.startsWith(UI_PREFIX)) continue;
+    if (proc.name.startsWith(UI_COMPANION_PREFIX)) continue;
     const row: MergedProcess = { ...proc };
-    const ui = byName.get(`${UI_PREFIX}${proc.owner}`);
+    const ui = byName.get(uiCompanionKey(proc.owner));
     if (ui) {
       row.ui = ui;
       row.status = worstStatus(proc.status, ui.status);
@@ -190,7 +192,8 @@ export const mergePluginUiRows = (processes: DevProcessState[]): MergedProcess[]
   }
 
   for (const proc of processes) {
-    if (!consumed.has(proc.name) && proc.name.startsWith(UI_PREFIX)) merged.push({ ...proc });
+    if (!consumed.has(proc.name) && proc.name.startsWith(UI_COMPANION_PREFIX))
+      merged.push({ ...proc });
   }
   return merged;
 };

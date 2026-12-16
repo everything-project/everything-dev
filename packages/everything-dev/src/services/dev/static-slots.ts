@@ -151,6 +151,8 @@ const toStaticServer = (descriptor: ServiceDescriptor): ServiceDescriptor | unde
   };
 };
 
+const builderUiKey = (slot: string): string => `builder-ui:${slot}`;
+
 const builderSiblings = (
   server: ServiceDescriptor,
   slot: StaticSlot,
@@ -188,7 +190,7 @@ const builderSiblings = (
   if (uiPort === undefined || !uiConfig) return [backend];
   if (slot.oneshot) {
     const uiBuilder: ServiceDescriptor = {
-      key: `builder-ui:${server.key}`,
+      key: builderUiKey(server.key),
       source: "local",
       url: `http://localhost:${uiPort}`,
       entry: "",
@@ -229,7 +231,7 @@ const builderSiblings = (
     return [backend, uiBuilder, uiStatic];
   }
   const ui: ServiceDescriptor = {
-    key: `builder-ui:${server.key}`,
+    key: builderUiKey(server.key),
     source: "local",
     url: `http://localhost:${uiPort}`,
     entry: "",

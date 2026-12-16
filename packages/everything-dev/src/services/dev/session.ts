@@ -67,6 +67,7 @@ import {
   DevRuntimeConfig,
   DevRuntimeConfigLive,
   isAuthMirrorPluginEntry,
+  isBuilderKind,
   isHostPathSlotUrl,
   type ServiceDescriptor,
   ServiceDescriptorMap,
@@ -508,7 +509,7 @@ export const runDevSession = (
           readiness: { urls: [], deadlineMs: 0 },
         };
       }
-      if (descriptor.kind === "watch" || descriptor.kind === "oneshot") {
+      if (isBuilderKind(descriptor.kind)) {
         return {
           name: pkg,
           phase,
