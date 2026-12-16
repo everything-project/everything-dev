@@ -1,4 +1,10 @@
-import { BookOpenIcon, InfoIcon, ListIcon, SparkleIcon } from "@phosphor-icons/react";
+import {
+  BookOpenIcon,
+  InfoIcon,
+  ListIcon,
+  RocketLaunchIcon,
+  SparkleIcon,
+} from "@phosphor-icons/react";
 import { Link, useRouterState } from "@tanstack/react-router";
 
 import { Logo } from "@/components/logo";
@@ -14,6 +20,7 @@ import { ThemeToggle } from "./theme-toggle";
 import { UserNav } from "./user-nav";
 
 const PUBLIC_LINKS = [
+  { message: "nav.start", to: "/start", icon: RocketLaunchIcon, slug: "start" },
   { message: "nav.about", to: "/about", icon: InfoIcon, slug: "about" },
   { message: "nav.docs", to: "/docs", icon: BookOpenIcon, slug: "docs" },
   { message: "nav.agents", to: "/skill", icon: SparkleIcon, slug: "agents" },

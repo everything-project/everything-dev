@@ -18,6 +18,7 @@ describe("host SEO surfaces", () => {
 
     expect(body).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
     expect(body).toContain(`<loc>${ORIGIN}/</loc>`);
+    expect(body).toContain(`<loc>${ORIGIN}/start</loc>`);
     expect(body).toContain(`<loc>${ORIGIN}/about</loc>`);
     expect(body).toContain(`<loc>${ORIGIN}/skill</loc>`);
     expect(body).not.toContain("/api/");

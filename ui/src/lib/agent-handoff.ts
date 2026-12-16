@@ -35,6 +35,44 @@ export function agentConnectorPrompt(
   });
 }
 
+export function startPrompt(origin: string, idea: string): string {
+  const goal = idea.trim() || "start a new app of my own";
+  return [`Read ${origin}/skill.md and build me ${goal}.`, SAFETY_LINE].join("\n");
+}
+
+export interface StartDeeplink {
+  label: string;
+  href: string;
+  testId: string;
+}
+
+const START_DEEPLINKS: Array<{ label: string; testId: string; base: string }> = [
+  { label: "Claude", testId: "start.deeplink-claude", base: "https://claude.ai/new?q=" },
+  { label: "ChatGPT", testId: "start.deeplink-chatgpt", base: "https://chatgpt.com/?q=" },
+  {
+    label: "Cursor",
+    testId: "start.deeplink-cursor",
+    base: "https://cursor.com/link/prompt?text=",
+  },
+  { label: "Grok", testId: "start.deeplink-grok", base: "https://grok.com/?q=" },
+];
+
+const START_PROTOCOL_DEEPLINKS: Array<{ label: string; testId: string; base: string }> = [
+  { label: "Claude app", testId: "start.deeplink-claude-protocol", base: "claude://?q=" },
+  { label: "Codex app", testId: "start.deeplink-codex-protocol", base: "codex://?q=" },
+  { label: "Cursor app", testId: "start.deeplink-cursor-protocol", base: "cursor://?text=" },
+];
+
+export function startDeeplinks(prompt: string): StartDeeplink[] {
+  const encoded = encodeURIComponent(prompt);
+  const chip = ({ label, testId, base }: { label: string; testId: string; base: string }) => ({
+    label,
+    testId,
+    href: `${base}${encoded}`,
+  });
+  return [...START_DEEPLINKS, ...START_PROTOCOL_DEEPLINKS].map(chip);
+}
+
 export type CustomizeTask = "change-page" | "swap-capability" | "tenant-variant";
 
 export function customizeTaskPrompt(task: CustomizeTask, origin: string): string {
