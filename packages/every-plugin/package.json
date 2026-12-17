@@ -308,6 +308,19 @@
       "import": "./dist/dev/serve.mjs",
       "require": "./dist/dev/serve.cjs"
     },
+    "./dev/watch": {
+      "bun": {
+        "types": "./src/dev/watch.ts",
+        "import": "./src/dev/watch.ts"
+      },
+      "development": {
+        "types": "./src/dev/watch.ts",
+        "import": "./src/dev/watch.ts"
+      },
+      "types": "./dist/dev/watch.d.mts",
+      "import": "./dist/dev/watch.mjs",
+      "require": "./dist/dev/watch.cjs"
+    },
     "./dev-generation": {
       "bun": {
         "types": "./src/dev/generation.ts",

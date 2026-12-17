@@ -17,6 +17,7 @@ import {
   References,
 } from "effect";
 import { OtlpExporter } from "effect/observability";
+import { watchParentPipe } from "every-plugin/dev/watch";
 import { Logging } from "every-plugin/logging";
 import { convergenceVerdict } from "everything-dev/convergence";
 import { suppressPgQueryQueueDeprecation } from "everything-dev/db";
@@ -706,6 +707,8 @@ export const runServerBlocking = async (input: ServerInput) => {
 
   process.on("SIGINT", gracefulShutdown);
   process.on("SIGTERM", gracefulShutdown);
+
+  watchParentPipe(gracefulShutdown);
 
   try {
     await handle.ready;

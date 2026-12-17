@@ -29,6 +29,7 @@ export const entries: EntrySpec[] = [
   { entry: "src/build/ui/index.ts", export: "./build/ui" },
   { entry: "src/dev/host.ts", export: "./dev-host" },
   { entry: "src/dev/serve.ts", export: "./dev-serve" },
+  { entry: "src/dev/watch.ts", export: "./dev/watch" },
   { entry: "src/dev/generation.ts", export: "./dev-generation" },
   { entry: "src/cli.ts", export: null },
 ];
