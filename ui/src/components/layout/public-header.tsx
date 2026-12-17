@@ -16,7 +16,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAppTranslation } from "@/i18n/runtime";
-import { GatewayAddressBar } from "./gateway-address-bar";
 import { ThemeToggle } from "./theme-toggle";
 import { UserNav } from "./user-nav";
 
@@ -47,11 +46,10 @@ export function PublicHeader({ focused = false, showSignIn = true }: PublicHeade
           to="/"
           aria-label={t("nav.home")}
           data-testid="public-header-home"
-          className="mr-2 shrink-0 rounded-md sm:mr-4 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="mr-2 shrink-0 rounded-md sm:mr-6 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          <Logo mark size="sm" />
+          <Logo mark={false} size="lg" />
         </Link>
-        <GatewayAddressBar />
         {!focused && (
           <nav aria-label={t("nav.main")} className="max-sm:hidden items-center gap-1 sm:flex">
             {PUBLIC_LINKS.map((link) => (

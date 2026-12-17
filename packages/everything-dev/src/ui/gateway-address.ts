@@ -70,13 +70,17 @@ export function loadRecentGatewayRefs(): string[] {
   try {
     const raw = window.localStorage.getItem(RECENT_REFS_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
-    if (!Array.isArray(parsed)) return [];
-    recentRefsMemory = parsed
-      .filter((value): value is string => typeof value === "string" && value.startsWith("bos://"))
-      .slice(0, MAX_RECENT_REFS);
+    recentRefsMemory = Array.isArray(parsed)
+      ? parsed
+          .filter(
+            (value): value is string => typeof value === "string" && value.startsWith("bos://"),
+          )
+          .slice(0, MAX_RECENT_REFS)
+      : [];
     return recentRefsMemory;
   } catch {
-    return [];
+    recentRefsMemory = [];
+    return recentRefsMemory;
   }
 }
 

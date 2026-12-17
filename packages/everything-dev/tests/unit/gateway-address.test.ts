@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatGatewayRef, parseGatewayAddress } from "./gateway-address";
+import { formatGatewayRef, parseGatewayAddress } from "../../src/ui/gateway-address";
 
 describe("parseGatewayAddress", () => {
   it("parses a full bos:// ref", () => {

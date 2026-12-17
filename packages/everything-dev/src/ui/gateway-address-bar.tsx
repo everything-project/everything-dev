@@ -1,35 +1,39 @@
-import { useParams } from "@tanstack/react-router";
-import { useEffect, useId, useState } from "react";
-import type { ClientRuntimeConfig } from "@/app";
-import { BOS_ACCOUNT_QUERY_PARAM, buildGatewayUrl, getAccount, getActiveComposition } from "@/app";
-import { useClientValue } from "@/hooks";
+import { type FormEvent, useEffect, useId, useState, useSyncExternalStore } from "react";
+import type { ClientRuntimeConfig } from "../types";
 import {
   formatGatewayRef,
   loadRecentGatewayRefs,
   parseGatewayAddress,
   rememberGatewayRef,
-} from "@/lib/gateway-address";
+} from "./gateway-address";
+import { getRuntimeConfig } from "./runtime";
+import { BOS_ACCOUNT_QUERY_PARAM, buildGatewayUrl } from "./tenant";
 
 interface GatewayAddressBarProps {
   runtimeConfig?: Partial<ClientRuntimeConfig>;
 }
 
+const emptySubscribe = () => () => {};
+
+function useClientValue<T>(clientValue: () => T, serverValue: T): T {
+  return useSyncExternalStore(emptySubscribe, clientValue, () => serverValue);
+}
+
 export function GatewayAddressBar({ runtimeConfig }: GatewayAddressBarProps) {
-  const params = useParams({ strict: false });
+  const windowConfig = useClientValue(() => {
+    try {
+      return getRuntimeConfig();
+    } catch {
+      return undefined;
+    }
+  }, undefined);
+  const config = runtimeConfig ?? windowConfig;
   const listId = useId();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const routeAccountId = params.accountId;
-  const configAddress = useClientValue(() => {
-    const composition = getActiveComposition(runtimeConfig);
-    return {
-      accountId: composition?.accountId ?? getAccount(runtimeConfig),
-      gatewayId: composition?.gatewayId ?? null,
-    };
-  }, null);
-  const currentAccountId = routeAccountId ?? configAddress?.accountId ?? null;
-  const currentGatewayId = configAddress?.gatewayId ?? null;
+  const currentAccountId = config?.composition?.accountId ?? config?.account ?? null;
+  const currentGatewayId = config?.composition?.gatewayId ?? null;
   const currentRef = currentAccountId ? formatGatewayRef(currentAccountId, currentGatewayId) : null;
   const recents = useClientValue(() => loadRecentGatewayRefs(), [] as string[]);
 
@@ -39,8 +43,7 @@ export function GatewayAddressBar({ runtimeConfig }: GatewayAddressBarProps) {
       ?.trim()
       .toLowerCase();
     if (!requested) return null;
-    const composition = getActiveComposition(runtimeConfig);
-    const served = (composition?.accountId ?? getAccount(runtimeConfig)).toLowerCase();
+    const served = (config?.composition?.accountId ?? config?.account ?? "").toLowerCase();
     return requested === served ? null : requested;
   }, null);
 
@@ -48,7 +51,7 @@ export function GatewayAddressBar({ runtimeConfig }: GatewayAddressBarProps) {
     if (currentRef) setValue(currentRef);
   }, [currentRef]);
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsed = parseGatewayAddress(value, {
       accountId: currentAccountId,
@@ -93,7 +96,7 @@ export function GatewayAddressBar({ runtimeConfig }: GatewayAddressBarProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="relative min-w-0 max-w-56 flex-1 sm:max-w-72"
+      className="relative w-full min-w-0"
       data-testid="gateway-address-bar"
     >
       <label className="sr-only" htmlFor={`${listId}-input`}>
@@ -117,7 +120,7 @@ export function GatewayAddressBar({ runtimeConfig }: GatewayAddressBarProps) {
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${listId}-error` : undefined}
         data-testid="gateway-address-input"
-        className="h-8 w-full min-w-0 rounded-md border border-border bg-muted/50 px-2.5 font-mono text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="h-5 w-full min-w-0 rounded-sm border border-border/60 bg-muted/50 px-2 font-mono text-xs text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none"
       />
       <datalist id={listId}>
         {recents.map((ref) => (
@@ -125,7 +128,7 @@ export function GatewayAddressBar({ runtimeConfig }: GatewayAddressBarProps) {
         ))}
       </datalist>
       {error || overrideMiss ? (
-        <div className="absolute top-full left-0 z-20 mt-1 flex max-w-full flex-col gap-1">
+        <div className="absolute top-full left-0 z-50 mt-1 flex max-w-full flex-col gap-1">
           {error ? (
             <p
               id={`${listId}-error`}
