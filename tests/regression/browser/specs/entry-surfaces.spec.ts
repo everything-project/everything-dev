@@ -8,14 +8,17 @@ test.describe("Entry surfaces", () => {
     pageErrors = collectErrors(page);
   });
 
-  test("the landing renders the agent prompt, concept index, and customization cliffhanger", async ({
+  test("the landing renders the terminal quickstart, the disclosed agent prompt, concepts, and the customization cliffhanger", async ({
     page,
   }) => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
 
+    await expect(page.getByTestId("landing-quickstart")).toBeVisible();
+    await expect(page.getByTestId("landing-copy-command")).toBeVisible();
+    await expect(page.getByTestId("landing-agent-prompt")).toBeHidden();
+    await page.getByTestId("landing-see-prompt").click();
     await expect(page.getByTestId("landing-agent-prompt")).toBeVisible();
-    await expect(page.getByTestId("landing-copy-agent")).toBeVisible();
     await expect(page.getByTestId("landing-features")).toBeVisible();
     await expect(page.getByTestId("landing-steps")).toBeVisible();
     await expect(page.getByTestId("landing-customize")).toBeVisible();
