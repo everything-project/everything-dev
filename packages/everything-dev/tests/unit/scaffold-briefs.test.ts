@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bosContract } from "../../src/contract";
-import {
-  buildChildAgentsMd,
-  buildChildRootScripts,
-  buildChildSkillMd,
-} from "../../src/services/scaffold/init";
+import { buildChildSkillMd } from "../../src/services/scaffold/child-agent-surfaces";
+import { buildChildAgentsMd, buildChildRootScripts } from "../../src/services/scaffold/init";
 
 const agentsMd = buildChildAgentsMd("");
 const skillMd = buildChildSkillMd("test app", "https://github.com/test/repo");

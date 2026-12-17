@@ -22,6 +22,11 @@ import { readWorkspaceCatalog } from "../workspace/catalog";
 import { syncResolvedSharedDeps } from "../workspace/shared-deps";
 import { findWorkspaceRoot } from "../workspace/workspace";
 import {
+  childAgentSurfaceApp,
+  driftedChildAgentSurfaces,
+  repairChildAgentSurfaces,
+} from "./child-agent-surfaces";
+import {
   buildChildAgentsMd,
   buildChildRootScripts,
   extractSkillsBlock,
@@ -682,6 +687,8 @@ export async function syncTemplate(
       plugins: withPlugins,
     });
 
+    const surfaceApp = childAgentSurfaceApp(localConfig);
+
     const destToSource = new Map<string, string>();
     for (const destPath of FRAMEWORK_OWNED_SYNC_FILES) {
       if (destPath.startsWith("ui/") && !withUi) continue;
@@ -844,6 +851,7 @@ export async function syncTemplate(
       if (agentsMd && computeLocalHash(projectDir, "AGENTS.md") !== agentsMd.hash) {
         updated.push("AGENTS.md");
       }
+      updated.push(...driftedChildAgentSurfaces(projectDir));
 
       return {
         status: "dry-run",
@@ -910,6 +918,8 @@ export async function syncTemplate(
 
       newSnapshotFiles["AGENTS.md"] = agentsMd.hash;
     }
+
+    updated.push(...repairChildAgentSurfaces(projectDir, surfaceApp));
 
     await writeSnapshot(projectDir, {
       files: newSnapshotFiles,
