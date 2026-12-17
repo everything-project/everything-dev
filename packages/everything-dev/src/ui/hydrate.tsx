@@ -316,6 +316,28 @@ function watchHydrationConsumed() {
   }, 50);
 }
 
+function isConcurrentRecoveryNoise(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const message = error.message;
+  return (
+    message.includes("react.dev/errors/520") ||
+    message.includes("There was an error during concurrent rendering")
+  );
+}
+
+function reportRecoverableError(error: unknown): void {
+  if (isConcurrentRecoveryNoise(error)) {
+    const cause = error instanceof Error ? error.cause : undefined;
+    console.warn("[Hydrate] React recovered a concurrent render:", error, cause);
+    return;
+  }
+  if (typeof reportError === "function") {
+    reportError(error);
+  } else {
+    console.error(error);
+  }
+}
+
 export async function hydrate(options: CoreHydrateOptions) {
   if (window.__EVERYTHING_DEV_HYDRATE_PROMISE__) {
     return window.__EVERYTHING_DEV_HYDRATE_PROMISE__;
@@ -394,6 +416,7 @@ export async function hydrate(options: CoreHydrateOptions) {
         <QueryClientProvider client={providerClient}>
           <RouterClient router={router} />
         </QueryClientProvider>,
+        { onRecoverableError: reportRecoverableError },
       );
       watchHydrationConsumed();
     } else {
