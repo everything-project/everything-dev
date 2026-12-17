@@ -6,6 +6,11 @@ export const lifecycleRenderers: Record<string, ResultRenderer> = {
     console.log();
     console.log(colors.green(`${icons.ok} Logged in to ${result.siteUrl}`));
     if (result.accountId) console.log(`  ${colors.dim("Account:")} ${result.accountId}`);
+    if (result.boundAccount) {
+      console.log(
+        `  ${colors.green("Account bound:")} ${result.boundAccount} → bos.app.ts (the owner — sign in through the app's UI to get admin)`,
+      );
+    }
     if (result.expiresAt) console.log(`  ${colors.dim("Expires:")} ${result.expiresAt}`);
     if (result.warning) console.log(`  ${colors.yellow("⚠")} ${result.warning}`);
     if (result.deployKey) {
