@@ -6,6 +6,7 @@ import { Badge, Button, EmptyState, LocalDate } from "@/components";
 import { PageContainer, PageHeader } from "@/components/app-components";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
+import { appendLiveEvent, type LiveThingRow } from "./-live-stream-buffer";
 import { ThingBackLink } from "./-thing-details-view";
 
 type ApiClient = ReturnType<typeof useApiClient>;
@@ -13,7 +14,7 @@ type ThingEvent =
   Awaited<ReturnType<ApiClient["template"]["subscribeThings"]>> extends AsyncIterable<infer Event>
     ? Event
     : never;
-type LiveThingEvent = { receiptId: number; event: ThingEvent };
+type LiveThingEvent = LiveThingRow<ThingEvent>;
 
 function actionVariant(action: string) {
   if (action === "created") return "success" as const;
@@ -43,7 +44,7 @@ export function ThingsLiveStreamPage() {
         for await (const event of stream) {
           if (abort.signal.aborted) break;
           const receiptId = nextReceiptId.current++;
-          setEvents((previous) => [{ receiptId, event }, ...previous].slice(0, 200));
+          setEvents((previous) => appendLiveEvent(previous, receiptId, event));
         }
       } catch (error) {
         if (!abort.signal.aborted) {
