@@ -35,7 +35,7 @@ describe("createSessionMiddleware tri-state", () => {
 
   it("marks the session unresolved (undefined) when the auth client fails — not signed-out", async () => {
     const { c } = fakeContext();
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "log").mockImplementation(() => {});
     const factory = () => {
       throw new Error("auth plugin wedged");
     };
