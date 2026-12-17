@@ -1,4 +1,5 @@
 import { Effect, Context as EffectContext } from "effect";
+import { Logging } from "every-plugin/logging";
 import type { Context, Hono, Next } from "hono";
 import type { AuthClient, AuthPluginContext, AuthServices, HonoEnv } from "../lib/auth";
 import { logger } from "../utils/logger";
@@ -128,9 +129,12 @@ export function createSessionMiddleware(plugins: PluginResult) {
       c.set("user", contextResult.user ?? null);
       c.set("session", contextResult.session ?? null);
     } catch (error) {
-      console.warn(
-        `[Auth] Session resolution failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      Logging.emit({
+        source: "host",
+        level: "warn",
+        line: `[Auth] Session resolution failed: ${error instanceof Error ? error.message : String(error)}`,
+        timestamp: Date.now(),
+      });
       c.set("authContext", null);
       c.set("user", undefined);
       c.set("session", undefined);

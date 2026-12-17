@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { Logging } from "every-plugin/logging";
 import type { BosConfig } from "../../types";
 import { LEGACY_JSON_CONFIG_MESSAGE, readLocalAuthoredConfigInput } from "./load";
 import { type BosEnv, isPlainObject, type ResolvedConfigMeta, rebuildOrderedConfig } from "./merge";
@@ -80,9 +81,12 @@ export async function readBosConfigForBuild(configDir: string): Promise<Record<s
         return configData as Record<string, unknown>;
       }
     } catch (e) {
-      console.warn(
-        `[Config] Failed to parse _resolved.json, falling back to the authored config: ${String(e)}`,
-      );
+      Logging.emit({
+        source: "bos",
+        level: "warn",
+        line: `[Config] Failed to parse _resolved.json, falling back to the authored config: ${String(e)}`,
+        timestamp: Date.now(),
+      });
     }
   }
   // Form-aware fallback: the authored `bos.app.ts` descriptor is canonical —

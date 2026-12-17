@@ -100,7 +100,7 @@ describe("manifest stacking (one level deep)", () => {
   beforeEach(() => {
     fetchApiPluginManifestMock.mockClear();
     fetchApiPluginManifestMock.mockResolvedValue(MANIFEST);
-    warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    warnSpy = vi.spyOn(console, "log").mockImplementation(() => {});
   });
 
   afterEach(() => {

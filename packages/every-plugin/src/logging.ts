@@ -47,17 +47,21 @@ const makeLogger = (source = "bos"): Logger.Logger<unknown, void> =>
       level: LEVEL_OF[options.logLevel] ?? "debug",
       timestamp: options.date.getTime(),
     };
-    if (sink) {
-      sink(event);
-      return;
-    }
-    if (capturing) {
-      if (captured.length < BUFFER_LIMIT) captured.push(event);
-      if (event.level === "warn" || event.level === "error") held.push(event);
-      return;
-    }
-    printImmediate(event);
+    deliver(event);
   });
+
+const deliver = (event: LoggingEvent): void => {
+  if (sink) {
+    sink(event);
+    return;
+  }
+  if (capturing) {
+    if (captured.length < BUFFER_LIMIT) captured.push(event);
+    if (event.level === "warn" || event.level === "error") held.push(event);
+    return;
+  }
+  printImmediate(event);
+};
 
 export interface LoggingLayerOptions {
   source?: string;
@@ -71,6 +75,9 @@ export const Logging = {
       ? Layer.mergeAll(loggerLayer, Layer.succeed(References.MinimumLogLevel, options.minimum))
       : loggerLayer;
   },
+
+  /** KEEP: the same funnel the Effect logger uses — sinks, capture, and the console fallback apply identically. */
+  emit: (event: LoggingEvent): void => deliver(event),
 
   capture: (): void => {
     capturing = true;
