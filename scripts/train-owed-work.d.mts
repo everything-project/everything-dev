@@ -10,10 +10,25 @@ export declare function probeNpmPublished(
   fetchImpl: typeof fetch,
 ): Promise<boolean | null>;
 
+export interface ReleaseArtifactsProbe {
+  canonicalTag?: boolean;
+  missingAssets?: string[];
+}
+
+export declare function probeReleaseArtifacts(
+  repository: string,
+  version: string,
+  fetchImpl: typeof fetch,
+  token?: string,
+): Promise<ReleaseArtifactsProbe | undefined>;
+
 export interface GatheredOwedWork {
   owed: {
     npmOwed: boolean;
     manifestOwed: boolean;
+    releaseTagOwed: boolean;
+    releaseAssetsOwed: boolean;
+    publishOwed: boolean;
     release: boolean;
     detail: {
       unpublished: PublishablePackage[];
@@ -35,6 +50,7 @@ export interface GatherOwedWorkInput {
   gateway?: string;
   registry?: string;
   fetchImpl?: typeof fetch;
+  releaseArtifacts?: ReleaseArtifactsProbe;
 }
 
 export declare function gatherOwedWork(input: GatherOwedWorkInput): Promise<GatheredOwedWork>;

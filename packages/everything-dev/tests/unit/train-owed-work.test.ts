@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   gatherOwedWork,
   probeNpmPublished,
+  probeReleaseArtifacts,
   publishablePackages,
 } from "../../../../scripts/train-owed-work.mts";
 
@@ -172,5 +173,109 @@ describe("train owed-work — the train's decision core over live state", () => 
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("a missing canonical release makes the tag and publish legs owed without flipping release", async () => {
+    const dir = fixtureDir("2.0.0-rc.1");
+    try {
+      globalThis.fetch = pointerFetch({ schemaVersion: 1, version: "2.0.0-rc.1", digest: "x" });
+      const gathered = await gatherOwedWork({
+        configDir: dir,
+        account: "root.near",
+        gateway: "root.example",
+        fetchImpl: npmFetch(),
+        releaseArtifacts: { canonicalTag: false, missingAssets: ["simple-ui.pnpm-lock.yaml"] },
+      });
+      expect(gathered.owed.releaseTagOwed).toBe(true);
+      expect(gathered.owed.releaseAssetsOwed).toBe(true);
+      expect(gathered.owed.publishOwed).toBe(true);
+      expect(gathered.owed.release).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("missing assets alone make the assets surface owed; a present tag stays clean", async () => {
+    const dir = fixtureDir("2.0.0-rc.1");
+    try {
+      globalThis.fetch = pointerFetch({ schemaVersion: 1, version: "2.0.0-rc.1", digest: "x" });
+      const gathered = await gatherOwedWork({
+        configDir: dir,
+        account: "root.near",
+        gateway: "root.example",
+        fetchImpl: npmFetch(),
+        releaseArtifacts: { canonicalTag: true, missingAssets: ["advanced-full.pnpm-lock.yaml"] },
+      });
+      expect(gathered.owed.releaseAssetsOwed).toBe(true);
+      expect(gathered.owed.releaseTagOwed).toBe(false);
+      expect(gathered.owed.publishOwed).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("unknown artifact reads never gate the publish leg", async () => {
+    const dir = fixtureDir("2.0.0-rc.1");
+    try {
+      globalThis.fetch = pointerFetch({ schemaVersion: 1, version: "2.0.0-rc.1", digest: "x" });
+      const gathered = await gatherOwedWork({
+        configDir: dir,
+        account: "root.near",
+        gateway: "root.example",
+        fetchImpl: npmFetch(),
+        releaseArtifacts: { canonicalTag: undefined, missingAssets: undefined },
+      });
+      expect(gathered.owed.releaseTagOwed).toBe(false);
+      expect(gathered.owed.releaseAssetsOwed).toBe(false);
+      expect(gathered.owed.publishOwed).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("train owed-work — the release-record probe", () => {
+  it("404 → tag missing with every asset expected", async () => {
+    const fetchImpl = (async () => json({}, 404)) as typeof fetch;
+    const probe = await probeReleaseArtifacts("o/r", "2.0.0-rc.1", fetchImpl);
+    expect(probe?.canonicalTag).toBe(false);
+    expect(probe?.missingAssets).toHaveLength(6);
+    expect(probe?.missingAssets).toContain("simple-ui.pnpm-lock.yaml");
+  });
+
+  it("a release with partial assets reports exactly the missing ones", async () => {
+    const fetchImpl = (async () =>
+      json({
+        assets: [{ name: "simple-ui.pnpm-lock.yaml" }, { name: "advanced-full.pnpm-lock.yaml" }],
+      })) as typeof fetch;
+    const probe = await probeReleaseArtifacts("o/r", "2.0.0-rc.1", fetchImpl, "token");
+    expect(probe?.canonicalTag).toBe(true);
+    expect(probe?.missingAssets).toHaveLength(4);
+    expect(probe?.missingAssets).not.toContain("simple-ui.pnpm-lock.yaml");
+  });
+
+  it("a full release reads clean", async () => {
+    const fetchImpl = (async () =>
+      json({
+        assets: [
+          { name: "simple-ui.pnpm-lock.yaml" },
+          { name: "simple-ui+api.pnpm-lock.yaml" },
+          { name: "simple-full.pnpm-lock.yaml" },
+          { name: "advanced-ui.pnpm-lock.yaml" },
+          { name: "advanced-ui+api.pnpm-lock.yaml" },
+          { name: "advanced-full.pnpm-lock.yaml" },
+        ],
+      })) as typeof fetch;
+    const probe = await probeReleaseArtifacts("o/r", "2.0.0-rc.1", fetchImpl, "token");
+    expect(probe).toEqual({ canonicalTag: true, missingAssets: [] });
+  });
+
+  it("non-404 failures and transport errors read as unknown", async () => {
+    const failing = (async () => json({}, 503)) as typeof fetch;
+    expect(await probeReleaseArtifacts("o/r", "2.0.0-rc.1", failing)).toBeUndefined();
+    const throwing = (async () => {
+      throw new Error("offline");
+    }) as typeof fetch;
+    expect(await probeReleaseArtifacts("o/r", "2.0.0-rc.1", throwing)).toBeUndefined();
   });
 });

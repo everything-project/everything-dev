@@ -36,12 +36,20 @@ export interface OwedWorkDetail {
 export interface OwedWork {
   npmOwed: boolean;
   manifestOwed: boolean;
+  releaseTagOwed: boolean;
+  releaseAssetsOwed: boolean;
+  publishOwed: boolean;
   /** The release step — any owed work. Drives release-conditional image tags. */
   release: boolean;
   detail: OwedWorkDetail;
 }
 
 export type UnpublishedPackage = { name: string; version: string };
+
+export interface ReleaseArtifactsRead {
+  canonicalTag?: boolean;
+  missingAssets?: string[];
+}
 
 /**
  * The pure decision core — no I/O. `pointer` is tri-state; `unpublished` is
@@ -53,10 +61,11 @@ export function computeOwedWork(input: {
   pointer: PointerRead;
   localFrameworkVersion?: string;
   unpublished?: UnpublishedPackage[];
+  releaseArtifacts?: ReleaseArtifactsRead;
 }): OwedWork {
   const unpublished = input.unpublished ?? [];
   const npmOwed = unpublished.length > 0;
-  const { pointer, localFrameworkVersion } = input;
+  const { pointer, localFrameworkVersion, releaseArtifacts } = input;
   const manifestOwed =
     pointer.state === "unknown"
       ? false
@@ -67,9 +76,14 @@ export function computeOwedWork(input: {
               pointer.frameworkVersion !== undefined &&
               compareVersions(pointer.frameworkVersion, localFrameworkVersion) < 0,
           );
+  const releaseTagOwed = releaseArtifacts?.canonicalTag === false;
+  const releaseAssetsOwed = (releaseArtifacts?.missingAssets?.length ?? 0) > 0;
   return {
     npmOwed,
     manifestOwed,
+    releaseTagOwed,
+    releaseAssetsOwed,
+    publishOwed: npmOwed || releaseTagOwed || releaseAssetsOwed,
     release: npmOwed || manifestOwed,
     detail: {
       unpublished,

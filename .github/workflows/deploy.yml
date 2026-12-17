@@ -4,12 +4,15 @@
 # https://github.com/everything-project/everything-dev/issues
 # The release train (#575): ONE workflow owns push-to-main, end to end —
 #
-#   gate → owed-work → regression (release legs) → npm leg (npmOwed, CI-gated
-#   at last) → image (version tags release-conditional) → bos deploy
+#   eligibility gate → release delta → regression (release legs) → publish
+#   leg (publish-owed: npm packages, the canonical release tag, or the
+#   starter-lock assets — each store reconciles its own drift, ADR 0078) →
+#   image (version tags release-conditional) → bos deploy
 #   (preflight → build → upload → config + platform-manifest publish → smoke
-#   → Railway → promote probe) → post-train invariant → adoption →
-#   skill-drift dispatch, plus a pointer audit on every failed or cancelled
-#   deploy (a dead train must not leave an unverified publish live silently).
+#   → Railway → promote probe) → post-train invariant (npm == pointer ==
+#   slot == image == release record) → adoption → skill-drift dispatch, plus
+#   a pointer audit on every failed or cancelled deploy (a dead train must
+#   not leave an unverified publish live silently).
 #
 # Recovery is re-dispatch from HEAD — every leg is idempotent (npm staging is
 # registry-idempotent, image tags are content-addressed, the config publish
@@ -123,6 +126,9 @@ jobs:
       release: ${{ steps.owed.outputs.release }}
       npm-owed: ${{ steps.owed.outputs.npm_owed }}
       manifest-owed: ${{ steps.owed.outputs.manifest_owed }}
+      tag-owed: ${{ steps.owed.outputs.tag_owed }}
+      assets-owed: ${{ steps.owed.outputs.assets_owed }}
+      publish-owed: ${{ steps.owed.outputs.publish_owed }}
       local-version: ${{ steps.owed.outputs.local_version }}
       pointer-version: ${{ steps.owed.outputs.pointer_version }}
     steps:
@@ -166,7 +172,10 @@ jobs:
         # --conditions=development matches the deploy step: the script imports
         # through packages/everything-dev/src, whose every-plugin imports
         # resolve src under the development condition (ADR 0018) — no
-        # prerequisite build exists in this job.
+        # prerequisite build exists in this job. GH_TOKEN feeds the release
+        # record probe (canonical tag + lock assets, ADR 0078).
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node --import tsx --conditions=development scripts/train-owed-work.mts >> "$GITHUB_OUTPUT"
 
   # The release gate: the regression matrix must be green before npm sees
@@ -182,20 +191,24 @@ jobs:
     with:
       tier: release
 
-  # The npm leg: publish the framework packages (and cut their git-tagged
-  # releases) ONLY when a version is missing from npm, ONLY after the
-  # regression gate went green, and BEFORE the image/config publish — the
-  # manifest a child resolves must never name packages npm does not serve
-  # yet. `pnpm run release` (scripts/publish-release-packages.ts) builds
-  # every publishable workspace itself before staging and publishing, so no
-  # pre-build here. rc dist-tag while .changeset/pre.json pre mode is on.
+  # The publish leg: publish the framework packages, cut the per-package and
+  # canonical release tags, and generate the starter-lock assets — only for
+  # surfaces actually owed (publish-owed = packages OR tag OR assets, ADR
+  # 0078), ONLY after the regression gate went green, and BEFORE the
+  # image/config publish — the manifest a child resolves must never name
+  # packages npm does not serve yet. Every step is idempotent, so the leg
+  # converges a release a previous train left partial (e.g. a lock-assets
+  # failure after publish). `pnpm run release`
+  # (scripts/publish-release-packages.ts) builds every publishable workspace
+  # itself before staging and publishing, so no pre-build here. rc dist-tag
+  # while .changeset/pre.json pre mode is on.
   npm:
     name: Publish framework packages to npm
     needs: [gate, owed, regression]
     if: >-
       !cancelled() &&
       needs.gate.outputs.deploy == 'true' &&
-      needs.owed.outputs.npm-owed == 'true' &&
+      needs.owed.outputs.publish-owed == 'true' &&
       needs.regression.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -273,18 +286,18 @@ jobs:
   image:
     name: Build and push runtime image
     needs: [gate, owed, npm]
-    # A release leg builds the image when the npm leg succeeded OR npm was
-    # not owed (manifest-owed-only releases — e.g. the re-dispatch after a
-    # post-npm failure). Gating on `release != 'true'` instead of
-    # `npm-owed != 'true'` made that state skip the image, the deploy, and
+    # A release leg builds the image when the publish leg succeeded OR nothing
+    # in it was owed (manifest-owed-only releases — e.g. the re-dispatch after
+    # a post-publish failure). Gating on `release != 'true'` instead of
+    # `publish-owed != 'true'` made that state skip the image, the deploy, and
     # every downstream leg while the run stayed green: the release stranded
-    # until a fresh changeset made npm owed again.
+    # until a fresh changeset made the publish surfaces owed again.
     if: >-
       !cancelled() &&
       needs.gate.outputs.deploy == 'true' &&
       needs.owed.result == 'success' &&
       (needs.npm.result == 'success' ||
-       (needs.npm.result == 'skipped' && needs.owed.outputs.npm-owed != 'true'))
+       (needs.npm.result == 'skipped' && needs.owed.outputs.publish-owed != 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -420,7 +433,7 @@ jobs:
       needs.gate.outputs.deploy == 'true' &&
       needs.image.result == 'success' &&
       (needs.npm.result == 'success' ||
-       (needs.npm.result == 'skipped' && needs.owed.outputs.npm-owed != 'true'))
+       (needs.npm.result == 'skipped' && needs.owed.outputs.publish-owed != 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
@@ -606,10 +619,12 @@ jobs:
       # the checkout, the npm packument, the FastKV pointer + version record,
       # and the GHCR manifest for the version tag. --expect-digest is the
       # image job's captured digest — the same digest the Railway deploy
-      # pinned.
+      # pinned. GH_TOKEN feeds the release-record leg (canonical tag +
+      # starter-lock assets, ADR 0078).
       - name: Verify the release surfaces agree
         env:
           BOS_IMAGE: ${{ vars.BOS_IMAGE }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           node scripts/train-invariant.mjs \
             --image "${BOS_IMAGE:-ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')}" \
