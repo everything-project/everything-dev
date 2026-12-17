@@ -1524,7 +1524,6 @@ export const ComposeStatusOptionsSchema = Schema.Struct({
 export const ComposeStatusResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "drift", "error"]),
   target: Schema.String,
-  /** How the target was resolved: explicit --url, the live dev session, or the authored domain. */
   source: Schema.optional(Schema.Literals(["explicit", "session", "authored"])),
   pointerDigest: Schema.optional(Schema.NullOr(Schema.String)),
   lockPointerDigest: Schema.optional(Schema.NullOr(Schema.String)),
@@ -1536,7 +1535,7 @@ export const ComposeStatusResultSchema = Schema.Struct({
       frozen: Schema.optional(Schema.NullOr(Schema.String)),
     }),
   ),
-  /** The composition map's concrete routes — the served-vs-composed picture, not just health. */
+  /** The composition map's concrete routes. */
   routes: Schema.optional(
     Schema.Array(
       Schema.Struct({
@@ -1631,7 +1630,7 @@ export const DoctorResultSchema = Schema.Struct({
       timestamp: Schema.Number,
     }),
   ),
-  /** Warnings drained from the resolution session — e.g. an unresolved pinned version manifest (#1725). */
+  /** Warnings drained from the resolution session (e.g. an unresolved pinned manifest). */
   resolutionWarnings: Schema.Array(Schema.String),
   drift: Schema.Array(
     Schema.Struct({

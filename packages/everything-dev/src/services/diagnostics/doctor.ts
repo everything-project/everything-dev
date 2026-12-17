@@ -97,11 +97,9 @@ export async function doctorReport(opts: DoctorReportOptions): Promise<DoctorRep
 }
 
 /**
- * The #1765 drift class: the generated route tree carrying fewer composed
- * routes than the composition map knows — the signature of a core-only
- * regeneration while a dev session held the project. Counts, not path
- * equality: mounted routes' full paths in the tree differ from the map's
- * pre-mount paths.
+ * The #1765 drift class: the route tree composing fewer routes than the
+ * composition map carries. Counts, not path equality — mounted routes'
+ * tree paths differ from the map's pre-mount paths.
  */
 function artifactDrift(
   projectDir: string,

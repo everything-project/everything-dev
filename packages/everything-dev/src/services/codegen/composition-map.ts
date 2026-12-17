@@ -883,10 +883,6 @@ export const generateCompositionMapEffect = Effect.fn("generateCompositionMap")(
   }
 
   const composed = composeCompositionMap(sources);
-  // Never-regress (#1765, ADR 0080): a plugin ui unreachable at generation
-  // time (a builder mid-restart) shrinks that owner's composed route set —
-  // keep the previous generation's routes for still-declared regressed
-  // owners instead of regenerating a core-only map.
   const mapPath = join(configDir, ".bos/generated/composition-map.json");
   const previousMap = readPreviousCompositionMap(mapPath);
   const restoredOwners = restoreRegressedOwners(
@@ -1022,12 +1018,6 @@ function readPreviousCompositionMap(path: string): PreviousCompositionMap | null
   }
 }
 
-/**
- * Restore the previous generation's route set for owners that regressed
- * while still being declared this generation. Whole-owner restore: a partial
- * restore could orphan children whose parent vanished with the unreachable
- * ui. Returns the restored owner keys.
- */
 export function restoreRegressedOwners(
   routes: ComposedRoute[],
   previous: ComposedRoute[],
