@@ -184,7 +184,6 @@
     "packages/everything-dev/src/descriptor/resolve.ts": 64,
     "packages/everything-dev/src/descriptor/schema.ts": 36,
     "packages/everything-dev/src/descriptor/serialize.ts": 19,
-    "packages/everything-dev/src/env/legacy-databases.ts": 35,
     "packages/everything-dev/src/env/process-env.ts": 6,
     "packages/everything-dev/src/env/project-env.ts": 22,
     "packages/everything-dev/src/handlers/deploy.ts": 7,

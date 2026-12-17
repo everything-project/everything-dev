@@ -21,9 +21,7 @@ export function bindingEnv(binding: { secretName: string; url: string }): Record
  * This is the *layout base*, not a driver target: multiple live PGlite
  * instances on one data dir silently corrupt committed data (heap/index
  * divergence — ADR 0044), so every workspace opens its own subdirectory via
- * `pgliteDefaultUrlForSlug`. The literal remains exported for legacy-pin
- * matching (the compose-era and shared-dir rewrite in `env/legacy-databases`)
- * — never hand a driver the bare base.
+ * `pgliteDefaultUrlForSlug`.
  *
  * This default is a runtime-driver concern only: drizzle-kit commands
  * (db:push/db:studio/db:migrate) need a real postgres DSN in the environment.
