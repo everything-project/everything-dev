@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
+import path from "node:path";
 import { Readable } from "node:stream";
 import { Effect, Queue, Schema, Stream } from "effect";
+import { binDirsFor } from "../dev/dev-entry";
 import { stripAnsi } from "../dev/logs";
 import { descendantGroupIds } from "../processes/kill";
 import { OrchestratorError, type ProcessHandle, type UnitEvent } from "./units";
@@ -115,6 +117,13 @@ export const spawnDevProcess = (input: {
     );
 
     envVars.BOS_RUNTIME_CONFIG = input.runtimeConfigEnv;
+
+    const binDirs = binDirsFor(fullCwd);
+    if (binDirs.length > 0) {
+      envVars.PATH = [...binDirs, envVars.PATH ?? process.env.PATH ?? ""]
+        .filter((part) => part.length > 0)
+        .join(path.delimiter);
+    }
 
     const logQueue = yield* Queue.unbounded<UnitEvent>();
     let exited = false;
