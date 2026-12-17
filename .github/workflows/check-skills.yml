@@ -1,14 +1,24 @@
-# Validates intent skills on PRs. After a release or manual run, opens or
-# updates one review PR when existing skills, artifact coverage, or workspace
-# package coverage need review.
+# check-skills.yml — copied by `intent maintainer setup` into .github/workflows/
 #
-# Triggers: pull requests touching skills/artifacts or the source trees that
-# package-skill `metadata.sources` point into, new release published, or manual
-# workflow_dispatch. Source-tree triggers matter: file moves in non-skills PRs
-# are exactly what silently rots the sources lists.
+# Validates intent skills and recorded source reviews on pull requests. After a
+# release or manual run, writes a read-only report when guidance needs review.
+# To enable the isolated PR publisher, set the repository Actions variable
+# INTENT_REVIEW_PULL_REQUESTS to true. No write job runs by default.
 #
-# intent-workflow-version: 3 (locally extended — reconcile on the next
-# `intent setup` regeneration; keep the validate/stale additions and path list)
+# The steps live in TanStack/intent's reusable workflows, pinned below to the
+# commit of the Intent release that copied this file. Dependabot and Renovate
+# bump the pin like any other action reference; a `github-actions` entry in
+# .github/dependabot.yml is enough. Each job grants only the permissions its
+# workflow needs, and Intent runs from this repository's own lockfile-pinned
+# copy of @tanstack/intent.
+#
+# intent-workflow-version: 6 (locally extended — reapply on the next
+# `intent setup` regeneration: the pull_request path list and the `drift`
+# job's stale gate; everything else follows the upstream template)
+#
+# Template variables (replaced by `intent setup`):
+#   everything-dev — e.g. @tanstack/query or my-workspace workspace
+#   b9f205d69ba2bec93954508ff76281ae2178062c # v0.5.6 — the immutable commit packaged with this Intent release
 
 name: Check Skills
 
@@ -28,20 +38,32 @@ on:
     types: [published]
   workflow_dispatch: {}
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+permissions: {}
 
 jobs:
   validate:
-    timeout-minutes: 60
-    name: Validate intent skills
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: TanStack/intent/.github/workflows/check-skills.yml@b9f205d69ba2bec93954508ff76281ae2178062c # v0.5.6
+    with:
+      artifacts: ''
+      repair: true
+      node-version: '24'
+
+  # stale detects skill-vs-library content/version drift (needsReview) — the
+  # upstream reusable workflow validates but does not run stale, so the gate
+  # stays local. Dead metadata.sources paths are caught by docs:check —
+  # stale does not verify source existence.
+  drift:
+    name: Check skill drift
     # Changeset release PRs bump every package version at once, so `stale`
     # structurally reports version drift there — the library_version markers
     # mean "reviewed against this published version" and are reconciled by the
     # review job below (or its review PR) after the release actually publishes.
     if: github.event_name == 'pull_request' && github.head_ref != 'changeset-release/main'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -55,21 +77,13 @@ jobs:
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version: "24"
+
       - name: Install intent CLI
         run: pnpm add -g @tanstack/intent
 
       - name: Install workspace deps
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Validate skills
-        run: |
-          intent validate packages/everything-dev --github-summary
-          intent validate packages/every-plugin --github-summary
-          intent validate packages/better-near-auth --github-summary
-
-      # stale detects skill-vs-library content/version drift (needsReview).
-      # Dead metadata.sources paths are caught by docs:check in ci.yml —
-      # stale does not verify source existence.
       - name: Check skill drift
         run: |
           for pkg in packages/everything-dev packages/every-plugin packages/better-near-auth; do
@@ -85,62 +99,18 @@ jobs:
           done
 
   review:
-    timeout-minutes: 60
-    name: Check intent skill coverage
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    uses: TanStack/intent/.github/workflows/review-skills.yml@b9f205d69ba2bec93954508ff76281ae2178062c # v0.5.6
+    with:
+      package-label: 'everything-dev'
+      node-version: '24'
+
+  publish-review:
+    needs: review
+    if: vars.INTENT_REVIEW_PULL_REQUESTS == 'true' && needs.review.outputs.has-review == 'true'
     permissions:
       contents: write
       pull-requests: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node 24)
-        with:
-          fetch-depth: 0
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-
-      - name: Setup Node
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
-        with:
-          node-version: "24"
-      - name: Install intent CLI
-        run: pnpm add -g @tanstack/intent
-
-      - name: Check skills
-        id: stale
-        run: |
-          intent stale --github-review --package-label "everything-dev"
-
-      - name: Open or update review PR
-        if: steps.stale.outputs.has_review == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION="${{ github.event.release.tag_name || 'manual' }}"
-          BRANCH="skills/review-${VERSION}"
-          BASE_BRANCH="${{ github.event.repository.default_branch }}"
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git fetch origin "$BRANCH" || true
-          if git show-ref --verify --quiet "refs/remotes/origin/$BRANCH"; then
-            git checkout -B "$BRANCH" "origin/$BRANCH"
-          else
-            git checkout -b "$BRANCH"
-            git commit --allow-empty -m "chore: review intent skills for ${VERSION}"
-            git push origin "$BRANCH"
-          fi
-
-          PR_URL="$(gh pr list --head "$BRANCH" --json url --jq '.[0].url')"
-          if [ -n "$PR_URL" ]; then
-            gh pr edit "$PR_URL" --body-file pr-body.md
-          else
-            gh pr create \
-              --title "Review intent skills (${VERSION})" \
-              --body-file pr-body.md \
-              --head "$BRANCH" \
-              --base "$BASE_BRANCH"
-          fi
+    uses: TanStack/intent/.github/workflows/publish-skill-review.yml@b9f205d69ba2bec93954508ff76281ae2178062c # v0.5.6
