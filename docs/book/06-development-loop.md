@@ -72,7 +72,8 @@ keep development flowing, not to mask failure. ([ADR 0048](../adr/0048-the-boot-
 Every process's output passes through one pipeline — normalize multi-line records,
 classify by level and category, filter by level — and fans out to three sinks that
 agree by construction: the screen tail and its export show the filtered stream; the
-file under `.bos/logs/` receives everything. `--log-level` or `BOS_LOG_LEVEL=info`
+file under `.bos/logs/` receives everything, and `dev-latest.log` is the stable alias
+for the newest session. `--log-level` or `BOS_LOG_LEVEL=info`
 restores the bootstrap chatter that is hidden by default; `DEBUG=1` shows all.
 ([ADR 0016](../adr/0016-unified-log-pipeline.md))
 
@@ -127,6 +128,10 @@ Generated files (`*.gen.*` — route trees, types, entries) are rewritten by `de
 | `bos start` | local `bos.app.ts` | local built dists over loopback | ✗ | does this exact checkout ship? |
 | `bos deploy` | local `bos.app.ts` | built + published to the registry/CDN | ✗ | ship it |
 
+When one of the three is red, `bos doctor` is the read: session, slot parity,
+serving verdict, origin map, recent errors — one report
+([ADR 0080](../adr/0080-diagnostics-layering.md)).
+
 `bos start` is the middle. It runs the staleness-checked build train in the deploy
 shape first — the same prerequisite resolution and env contract the deploy train
 uses — then digests each built dist into a version manifest with locally computed
@@ -151,6 +156,7 @@ whether it still reproduces against the pinned release.
 
 ## Check it
 
+- `bos doctor` — one read: the live session, slot parity, serving verdict, origin map, recent errors.
 - `bos ps` — processes, roles, ports.
 - `.bos/logs/` — the ground truth for anything that happened.
 - `pnpm run typecheck` — regenerates types first, so it is self-sufficient.

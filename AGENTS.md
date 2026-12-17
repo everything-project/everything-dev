@@ -457,9 +457,10 @@ workflow hygiene rules — is [security operations](docs/agents/security-ops.md)
 
 ## Troubleshooting
 
-`bos status` first; then [troubleshooting](docs/agents/troubleshooting.md) — process
-starts, Module Federation failures (`bos mf check`), database issues, and the browser
-regression-test conventions (`waitUntil: "commit"`, `data-testid` naming).
+`bos doctor` first for a broken dev session; `bos status` for release questions; then
+[troubleshooting](docs/agents/troubleshooting.md) — process starts, Module Federation
+failures (`bos mf check`), database issues, and the browser regression-test conventions
+(`waitUntil: "commit"`, `data-testid` naming).
 
 ## Environment
 

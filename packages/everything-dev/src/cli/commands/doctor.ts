@@ -65,14 +65,12 @@ export const doctorRenderers: Record<string, ResultRenderer> = {
       }
     }
 
-    if (result.routes && result.routes.length > 0) {
+    if (result.routes) {
       console.log(`  ${colors.dim("routes:")}    ${result.routes.length} composed`);
     }
 
-    if (result.drift.length > 0) {
-      for (const finding of result.drift) {
-        console.log(`  ${colors.error(icons.err)} ${colors.error(finding.detail)}`);
-      }
+    for (const finding of result.drift) {
+      console.log(`  ${colors.error(icons.err)} ${colors.error(finding.detail)}`);
     }
 
     if (result.resolutionWarnings.length > 0) {

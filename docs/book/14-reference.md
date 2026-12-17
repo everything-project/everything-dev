@@ -27,10 +27,11 @@ Everything else is advanced, grouped under **Advanced** in `bos --help`:
 | Task | Commands |
 |---|---|
 | Develop | `bos dev` · `bos ps` · `bos kill` · `bos logs` · `bos config` |
+| Diagnose | `bos doctor` — the one read: session, slots, serving verdict, origin map, recent errors |
 | Build | `pnpm run build [target]` — the train; `bos build` for the workspaces alone |
 | Scaffold and evolve | `bos init` · `bos import` · `bos upgrade` |
 | Freeze and inspect | `bos lock` (`--check`) · `bos manifest` (`--check`) · `bos status` |
-| Inspect composition | `bos compose status` · `bos compose log` · `bos compose explain` |
+| Inspect composition | `bos compose status` (session-aware) · `bos compose log` · `bos compose explain` |
 | Publish | `bos login` · `bos secrets set\|list\|remove` · `bos publish` · `bos deploy` · `bos plugin publish` |
 | Verify | `bos verify` · `bos mf check` · `bos upgrade --check` |
 | Types and data | `bos types gen` · `bos db studio\|doctor\|repair` · `bos seed` |
