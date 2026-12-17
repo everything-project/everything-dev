@@ -25,7 +25,7 @@ Execute in this order unless a plan's dependencies say otherwise.
 | Plan | Title | Priority | Depends on | Status |
 |---|---|---|---|---|
 | [118](./118-framework-only-regression-scope.md) | Regression suites pin only the framework — scope cut + nightly swap (backcompat→published-chain subset, http dev→boot smoke, the four churn money tests wired into the nightly dev plane, out-of-scope specs transferred to plugins) | P1 | — | TODO |
-| [119](./119-safe-test-deletions.md) | Delete byte-identical, dead, and weaker-twin tests — executes three recorded-but-unexecuted findings from the 2026-12 unit audit | P1 | — | TODO |
+| [119](./119-safe-test-deletions.md) | Delete byte-identical, dead, and weaker-twin tests — executes three recorded-but-unexecuted findings from the 2026-12 unit audit | P1 | — | DONE (2026-12-16 — 6 deletions landed, suites green; item 6 skipped: two throw sites, not one shared preflight) |
 | [120](./120-environment-honesty.md) | Env-overridable process registry for unit tests (stops writing the real `~/.cache` registry) + setup builds cold dists + test files type-checked | P1 | — | TODO |
 | [121](./121-same-layer-consolidations.md) | One home per same-layer guarantee — runtime-remote e2e trim, auth-client matrix fold, import-migration-chain + upgrade-catalog-drift folds (also recorded in the unit audit), hook-sync collapse, bulletin/markdown overlap | P2 | — | TODO |
 | [122](./122-renderer-free-extractions.md) | ADR 0050 extractions — logo fallback + live-stream buffer to renderer-free modules with node pins | P2 | — | TODO |
