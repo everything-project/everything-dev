@@ -59,7 +59,14 @@ import {
   pipelineLogLevel,
 } from "./effect-log";
 import { formatEvent } from "./log-format";
-import { createDevLogger, createLogPipeline, type LogEvent, type LogPipeline } from "./logs";
+import {
+  type BuildState,
+  createDevLogger,
+  createLogPipeline,
+  deriveBuildState,
+  type LogEvent,
+  type LogPipeline,
+} from "./logs";
 import { type DevProcessState, DevRenderer, type DevRendererHandle } from "./render";
 import {
   type AppOrchestrator,
@@ -99,6 +106,7 @@ export interface ProcessState {
   uiPort?: number;
   kind: ServiceDescriptor["kind"];
   owner: string;
+  buildState?: BuildState;
 }
 
 export function getProcessStates(
@@ -119,6 +127,7 @@ export function getProcessStates(
       uiPort: descriptor?.uiPort,
       kind: descriptor?.kind ?? "serve",
       owner: descriptor?.owner ?? pkg,
+      buildState: descriptor?.kind === "watch" ? "building" : undefined,
     };
   });
 }
@@ -587,6 +596,10 @@ export const runDevSession = (
             if (handles.get(pkg) !== handle) return;
             if (event.type === "log") {
               callbacks.onLog(pkg, event.line, event.stderr);
+              if (services.get(pkg)?.kind === "watch") {
+                const nextBuildState = deriveBuildState(event.line);
+                if (nextBuildState) view?.updateBuildState?.(pkg, nextBuildState);
+              }
               return;
             }
             if (handle.pid !== undefined && handle.pid > 1) reapGroup(handle.pid);
@@ -640,6 +653,9 @@ export const runDevSession = (
             serviceTimings.push({ name: `ready ${spec.name}`, durationMs: 0 });
           }
           readyUnits.add(spec.name);
+          if (services.get(spec.name)?.kind === "watch") {
+            view?.updateBuildState?.(spec.name, "building");
+          }
           callbacks.onStatus(spec.name, "ready");
           return;
         }

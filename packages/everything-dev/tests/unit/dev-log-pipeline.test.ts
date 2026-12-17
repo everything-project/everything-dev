@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyEvent,
   createLogPipeline,
+  deriveBuildState,
   type LogEvent,
   type RawLogLine,
   resolveLogLevel,
@@ -262,6 +263,36 @@ describe("classifyEvent", () => {
     expect(file).toHaveLength(3);
     expect(display).toHaveLength(3);
     expect(display.join("\n")).toContain("Package subpath");
+  });
+});
+
+describe("deriveBuildState (#1584)", () => {
+  it("fails on the diagnostics the pipeline promotes to error", () => {
+    expect(
+      deriveBuildState("File: data-uri virtual module (import%20%7B%20init%20%7D%20fr...)"),
+    ).toBe("failed");
+    expect(
+      deriveBuildState(
+        "  × Package subpath './dist/client/hmr.js' is not defined by \"exports\" in …/package.json",
+      ),
+    ).toBe("failed");
+  });
+
+  it("succeeds on the compiled lifecycle lines, ANSI stripped", () => {
+    expect(deriveBuildState("Rspack compiled successfully in 2314 ms")).toBe("ok");
+    expect(deriveBuildState("built in 0.24 s")).toBe("ok");
+    expect(deriveBuildState("\x1b[32mRspack compiled successfully in 2314 ms\x1b[0m")).toBe("ok");
+  });
+
+  it("reads compile-start build chatter as building", () => {
+    expect(deriveBuildState("Building for production...")).toBe("building");
+    expect(deriveBuildState("rsbuild v1.5.3 is starting the dev server...")).toBe("building");
+  });
+
+  it("leaves non-build lines alone so a failed state survives unrelated chatter", () => {
+    expect(deriveBuildState("[Database] Initializing connection pool")).toBe(null);
+    expect(deriveBuildState("Listening on http://localhost:3001")).toBe(null);
+    expect(deriveBuildState("ready in 412 ms")).toBe(null);
   });
 });
 

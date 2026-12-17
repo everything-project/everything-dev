@@ -1,4 +1,5 @@
 import { Context } from "effect";
+import type { BuildState } from "./logs";
 import type { ServiceKind } from "./service-descriptor";
 
 export type DevProcessStatus = "pending" | "starting" | "ready" | "error";
@@ -12,6 +13,7 @@ export interface DevProcessState {
   uiPort?: number;
   kind: ServiceKind;
   owner: string;
+  buildState?: BuildState;
 }
 
 export interface DevLogLine {
@@ -30,6 +32,7 @@ export interface DevSessionState {
 
 export interface DevRendererHandle {
   updateProcess: (name: string, status: DevProcessStatus, message?: string) => void;
+  updateBuildState?: (name: string, buildState: BuildState) => void;
   addLog: (source: string, line: string, isError?: boolean) => void;
   /** Per-service spawn→ready durations, pushed as units reach ready (plan 059). */
   setServiceTimings?: (timings: Array<{ name: string; durationMs: number }>) => void;

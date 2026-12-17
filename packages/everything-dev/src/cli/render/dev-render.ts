@@ -211,15 +211,22 @@ const getStatusText = (proc: DevProcessState): string => {
       return "waiting";
     case "starting":
       return "starting";
-    case "ready":
+    case "ready": {
+      if (proc.buildState) return proc.buildState === "ok" ? "ok" : proc.buildState;
       return proc.source === "remote" && proc.name !== "host" ? "loaded" : "running";
+    }
     case "error":
       return "failed";
   }
 };
 
-const getStatusIcon = (status: DevProcessStatus): string => {
-  switch (status) {
+const getStatusIcon = (proc: DevProcessState): string => {
+  if (proc.status === "ready" && proc.buildState) {
+    if (proc.buildState === "failed") return colors.error(icons.err);
+    if (proc.buildState === "building") return colors.cyan(icons.scan);
+    return colors.green(icons.ok);
+  }
+  switch (proc.status) {
     case "pending":
       return colors.gray(icons.pending);
     case "starting":
@@ -264,9 +271,14 @@ export const renderProcessRow = (
   const showPort = proc.port > 0 && (isHost || !isRemote);
   const portStr = showPort ? `:${proc.port}` : "";
   const sourceLabel = proc.source ? ` (${proc.source})` : "";
-  const statusColor = proc.status === "ready" ? colors.green : colors.gray;
+  const statusColor =
+    proc.buildState === "failed"
+      ? colors.error
+      : proc.status === "ready"
+        ? colors.green
+        : colors.gray;
   const uiAnnotation = proc.ui && proc.ui.port > 0 ? colors.gray(` · ui :${proc.ui.port}`) : "";
-  return `  ${getStatusIcon(proc.status)} ${chalk.bold(color(getDisplayName(proc).padEnd(nameWidth)))}${colors.gray(sourceLabel.padEnd(sourceWidth))} ${statusColor(getStatusText(proc))}${showPort ? colors.cyan(` ${portStr}`) : ""}${uiAnnotation}`;
+  return `  ${getStatusIcon(proc)} ${chalk.bold(color(getDisplayName(proc).padEnd(nameWidth)))}${colors.gray(sourceLabel.padEnd(sourceWidth))} ${statusColor(getStatusText(proc))}${showPort ? colors.cyan(` ${portStr}`) : ""}${uiAnnotation}`;
 };
 
 export const renderLogLine = (entry: DevLogLine): string => {
@@ -408,6 +420,10 @@ export function createDevRenderer(
           p.name === name ? { ...p, status, message } : p,
         );
       }),
+    updateBuildState: (name, buildState) =>
+      setState(() => {
+        state.processes = state.processes.map((p) => (p.name === name ? { ...p, buildState } : p));
+      }),
     addLog: (source, line, isError = false) =>
       setState(() => {
         const nextKey = `${source}:${isError ? "1" : "0"}:${line}`;
@@ -434,7 +450,8 @@ export function createDevRenderer(
     const printedRows = new Map<string, string>();
     const ciPrinter = isCiEnvironment() ? createCiLogPrinter() : null;
 
-    const rowKey = (row: MergedProcess): string => `${row.status}:${row.ui?.port ?? ""}`;
+    const rowKey = (row: MergedProcess): string =>
+      `${row.status}:${row.buildState ?? ""}:${row.ui?.port ?? ""}`;
 
     const printHeader = () => {
       const rows = mergePluginUiRows(state.processes);
