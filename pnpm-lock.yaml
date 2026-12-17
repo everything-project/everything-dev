@@ -348,11 +348,11 @@ catalogs:
       specifier: 4.1.4
       version: 4.1.4
     every-plugin:
-      specifier: ^3.0.0-rc.21
-      version: ^3.0.0-rc.21
+      specifier: ^3.0.0-rc.22
+      version: ^3.0.0-rc.22
     everything-dev:
-      specifier: ^2.0.0-rc.49
-      version: ^2.0.0-rc.49
+      specifier: ^2.0.0-rc.50
+      version: ^2.0.0-rc.50
     near-kit:
       specifier: ^0.20.2
       version: 0.20.2

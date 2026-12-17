@@ -1,5 +1,20 @@
 # every-plugin
 
+## 3.0.0-rc.22
+
+### Minor Changes
+
+- d895139: New `every-plugin/logging` subpath: a shared Effect `Logger` route (`Logging.layer` plus the capture/flush/attach state it reads) that hands `Effect.log*` to an embedding process's log pipeline, or prints it level-prefixed. The plugin runtime root now installs it, so handler-side `Effect.log*` can join the host process's wire instead of bypassing it.
+- 660fde8: `Logging.emit` — a non-Effect funnel into the logging system. Resolution and host middleware code that lives outside Effect's runtime (config fallbacks, auth session-resolution failures) now flows through the same sink/capture/console path as `Effect.log*` calls, so attached dev-session sinks receive them as structured events instead of raw `console.warn` output. The no-sink fallback keeps the console behaviour (warn-level lines print prefixed).
+
+### Patch Changes
+
+- c4a4cbd: Fix the dev boot failure that made `bos dev` unreachable, and make every waiting failure name what it was waiting for.
+
+  The host loaded every plugin's node container from `<url>/remoteEntry.js` — a name only a dev _browser_ build serves. A node container's dev build emits `remoteEntry.<hash>.js` plus `mf-manifest.json`, and dev slot configs carry the manifest as a relative `/mf-manifest.json` path while the port pass rewrites only the url, so every plugin's readiness poll ran out its full 120s budget and `:3000` never listened. Plugins now load and probe through the stamped `entryUrl` (pinned releases, unchanged) or the container manifest (everything else, relative entries joined against the remote url), which is the artifact every slot actually serves; the port pass re-derives each local slot's `entry` alongside its `url`; and plugin-UI builder units are stamped as dev children (`BOS_DEV_SERVER=1`) so they emit the fixed dev entry names the SSR compose polls — a cold boot no longer burns a 120s SSR-recovery wait per plugin UI (host ready 2m7s → 7.6s).
+
+  Diagnostics: a readiness deadline names the probe URL and the last answer it saw (HTTP status, connection refused, timeout) instead of only "Readiness deadline exceeded"; the plugin poll's in-flight line names the URL too; and the local host unit's deadline (150s) sits above the plugin readiness budget (120s) so the host's own plugin error prints instead of being replaced by the generic "gave up". `pnpm run typecheck` and `pnpm run lint:effect` verify the Effect toolchain patch first and fail with the `pnpm install && pnpm run prepare` remedy, instead of surfacing phantom type errors or `Unknown plugin: 'effecttsgo'`.
+
 ## 3.0.0-rc.21
 
 ### Minor Changes
