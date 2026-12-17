@@ -53,4 +53,6 @@ export interface GatherReleaseDeltaInput {
   releaseArtifacts?: ReleaseArtifactsProbe;
 }
 
-export declare function gatherReleaseDelta(input: GatherReleaseDeltaInput): Promise<GatheredReleaseDelta>;
+export declare function gatherReleaseDelta(
+  input: GatherReleaseDeltaInput,
+): Promise<GatheredReleaseDelta>;

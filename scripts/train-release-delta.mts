@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { readFrameworkVersion } from "../packages/everything-dev/src/services/deploy/image";
 import {
   computeReleaseDelta,
-  type ReleaseDelta,
   type PointerRead,
+  type ReleaseDelta,
 } from "../packages/everything-dev/src/services/deploy/release-delta";
 import { ManifestTagSchema } from "../packages/everything-dev/src/services/platform/manifest-schema";
 import { readManifestTag } from "../packages/everything-dev/src/services/registry/pointer";
@@ -120,7 +120,9 @@ export interface GatherReleaseDeltaInput {
   releaseArtifacts?: ReleaseArtifactsProbe;
 }
 
-export async function gatherReleaseDelta(input: GatherReleaseDeltaInput): Promise<GatheredReleaseDelta> {
+export async function gatherReleaseDelta(
+  input: GatherReleaseDeltaInput,
+): Promise<GatheredReleaseDelta> {
   const fetchImpl = input.fetchImpl ?? fetch;
   const localVersion = readFrameworkVersion(input.configDir);
   const packages = publishablePackages(input.configDir);
