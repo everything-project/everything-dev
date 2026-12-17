@@ -61,7 +61,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0045](./0045-per-workspace-migration-journals.md) | Per-workspace migration journals — journal identity follows workspace identity | Accepted |
 | [0046](./0046-verification-spine.md) | The verification spine — one Verifier engine, one chain walker, `Verified<T>` | Accepted |
 | [0047](./0047-one-committed-artifact.md) | One committed artifact — `bos.lock.json` absorbs the sync baseline | Accepted |
-| [0048](./0048-the-boot-seam.md) | The boot seam — one supervision core, policy as data | Accepted |
+| [0048](./0048-the-boot-seam.md) | The boot seam — one supervision core, policy as data | Accepted (amended 2026-12-16) |
 | [0049](./0049-generation-scoped-ssr-composition.md) | Generation-scoped SSR composition — the generation is the unit of coherence | Accepted (amended 2026-11-28, 2026-11-29, 2026-12-01) |
 | [0050](./0050-renderer-agnostic-ui-readiness.md) | UI renderer-agnostic readiness — Standard Schema contracts, logic seams, no renderer abstraction | Accepted |
 | [0051](./0051-dev-plugin-adopt.md) | Dev plugin adopt — rebuilt backend generations load without a restart in dev | Accepted |

@@ -1,7 +1,7 @@
 # 0048 — The boot seam: one supervision core, policy as data
 
 Date: 2026-11-23
-Status: Accepted (2026-11-27 — the boot-seam migration, tickets 04–06 of `.scratch/deploy-hardening/`; plan: docs/plans/boot-seam.md)
+Status: Accepted (2026-11-27 — the boot-seam migration, tickets 04–06 of `.scratch/deploy-hardening/`; plan: docs/plans/boot-seam.md; amended 2026-12-16 — the dev restart policy is named data and §3's jitter is real, [#1580](https://github.com/everything-project/everything-dev/issues/1580))
 
 ## Context
 
@@ -91,3 +91,22 @@ it serves.
 - Readiness windows assume warm builds; `BOS_READINESS_DEADLINE_MS` stretches
   every unit's window for a cold first boot on a loaded machine without
   moving the defaults.
+
+## Amendment (2026-12-16): the dev restart policy is named data ([#1580](https://github.com/everything-project/everything-dev/issues/1580))
+
+§3's dev schedule is now a named record: `RestartPolicy` (`maxRestarts`,
+`backoffMs`, `jitterFraction`) on the dev session options
+(`DevSessionDeps.restartPolicy`), applied per unit — defaults 3 restarts,
+1 s base backoff, ±25% equal jitter. The failure policy is named beside it:
+dev is **tolerant** — a failed unit consumes its own restart budget and its
+siblings are never cancelled (Turborepo's `--continue=always` plus a
+per-unit budget); `start` remains **strict** — any failure fails the
+session. Both were already the behavior; the record now names them and the
+session options carry them, so tuning is data rather than a constants edit.
+
+This amendment also settles what §3 promised and the migration never built:
+the restart delay had been doubling deterministically, not jittered. The
+jitter is implemented rather than amended away — each delay is the
+exponential schedule spread by equal jitter (±`jitterFraction`), keeping the
+schedule's shape while de-synchronizing the lockstep respawn a shared
+dependency's death would otherwise cause across a stack's units.
