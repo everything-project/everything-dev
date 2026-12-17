@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppsGrid } from "./-apps-grid";
@@ -10,12 +10,20 @@ const harness = vi.hoisted(() => ({
   apiClient: {
     registry: { getRegistryAppsByAccount: vi.fn() },
   },
+  auth: { custody: { balance: vi.fn() } },
   nearAccountId: "owner.near",
+  clipboardWrite: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/app", () => ({
   useApiClient: () => harness.apiClient,
+  useAuthClient: () => harness.auth,
 }));
+
+Object.defineProperty(navigator, "clipboard", {
+  value: { writeText: harness.clipboardWrite },
+  configurable: true,
+});
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -102,5 +110,74 @@ describe("the dashboard apps grid", () => {
     expect(empty).toBeDefined();
     expect(screen.getByText("No apps yet")).toBeDefined();
     expect(screen.getByTestId("apps-grid.empty.start")).toBeDefined();
+  });
+
+  it("shows the custody deploy wallet with a copy affordance and a funded badge", async () => {
+    harness.apiClient.registry.getRegistryAppsByAccount.mockResolvedValue({
+      data: [appFixture()],
+      meta: { total: 1, hasMore: false, nextCursor: null },
+    });
+    harness.auth.custody.balance.mockResolvedValue({
+      data: {
+        registered: true,
+        network: "mainnet",
+        nearAccountId: "owner.near",
+        ok: true,
+        unreachable: false,
+        fundUrl: "https://app.outlayer.ai/wallet/fund?to=owner.near&token=near",
+      },
+      error: null,
+    });
+
+    renderGrid();
+
+    const strip = await screen.findByTestId("apps-grid.custody");
+    expect(strip).toBeDefined();
+    expect(screen.getByText("owner.near")).toBeDefined();
+    expect(screen.getByText("funded")).toBeDefined();
+
+    fireEvent.click(screen.getByTestId("apps-grid.custody.copy"));
+    await waitFor(() => expect(harness.clipboardWrite).toHaveBeenCalledWith("owner.near"));
+  });
+
+  it("flags the wallet as needing funding when the balance is below the minimum", async () => {
+    harness.apiClient.registry.getRegistryAppsByAccount.mockResolvedValue({
+      data: [appFixture()],
+      meta: { total: 1, hasMore: false, nextCursor: null },
+    });
+    harness.auth.custody.balance.mockResolvedValue({
+      data: {
+        registered: true,
+        network: "mainnet",
+        nearAccountId: "owner.near",
+        ok: false,
+        unreachable: false,
+        fundUrl: "https://app.outlayer.ai/wallet/fund?to=owner.near&token=near",
+      },
+      error: null,
+    });
+
+    renderGrid();
+
+    expect(await screen.findByText("needs funding")).toBeDefined();
+    expect(screen.getByTestId("apps-grid.custody.fund").getAttribute("href")).toBe(
+      "https://app.outlayer.ai/wallet/fund?to=owner.near&token=near",
+    );
+  });
+
+  it("no custody strip when the session user has no registered wallet", async () => {
+    harness.apiClient.registry.getRegistryAppsByAccount.mockResolvedValue({
+      data: [appFixture()],
+      meta: { total: 1, hasMore: false, nextCursor: null },
+    });
+    harness.auth.custody.balance.mockResolvedValue({
+      data: { registered: false, network: "mainnet" },
+      error: null,
+    });
+
+    renderGrid();
+
+    await screen.findByTestId("apps-grid.card");
+    expect(screen.queryByTestId("apps-grid.custody")).toBeNull();
   });
 });

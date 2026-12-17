@@ -6,8 +6,8 @@ import { Button } from "@/components";
 import { PageContainer, PageHeader } from "@/components/app-components";
 import { Textarea } from "@/components/ui/textarea";
 import { startDeeplinks, startPrompt } from "@/lib/agent-handoff";
+import { copyText } from "@/lib/clipboard";
 import { pageTitle } from "@/lib/page-title";
-import { shareOrCopy } from "@/lib/share";
 import { useRuntimeOrigin } from "@/lib/use-runtime-origin";
 
 export const Route = createFileRoute("/_public/start")({
@@ -37,13 +37,12 @@ function StartPage() {
   const deeplinks = startDeeplinks(prompt);
 
   const copy = async () => {
-    try {
-      const result = await shareOrCopy(prompt);
-      if (result === "cancelled") return;
+    const copied = await copyText(prompt);
+    if (copied) {
       setCopied(true);
-      if (result === "copied") toast.success("Copied — paste it into your agent");
+      toast.success("Copied — paste it into your agent");
       setTimeout(() => setCopied(false), 2000);
-    } catch {
+    } else {
       toast.error("Couldn't copy. Select the text and copy it instead.");
     }
   };
