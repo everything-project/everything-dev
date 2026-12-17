@@ -719,6 +719,12 @@ export const SmokeOptionsSchema = Schema.Struct({
       "Runtime image ref to boot — required unless defaulted by the deploy train",
     ),
   ),
+  url: Schema.optional(
+    described(
+      Schema.String,
+      "Run the browser mount gate against a running origin (e.g. http://localhost:3000) instead of booting an image — loads the document in a real browser engine and asserts route content mounts, not the CSR fallback spinner (#1726)",
+    ),
+  ),
   port: defaulted(
     described(
       Schema.Finite.check(Schema.isInt()),

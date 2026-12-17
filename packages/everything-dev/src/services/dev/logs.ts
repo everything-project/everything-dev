@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { appendFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { appendFile, mkdir, readFile, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const ESC = "\x1b";
@@ -7,6 +7,11 @@ const BEL = "\x07";
 const ANSI_RE = new RegExp(`${ESC}\\[[0-?]*[ -/]*[@-~]|${ESC}\\][^${BEL}]*${BEL}`, "g");
 
 export const stripAnsi = (input: string): string => input.replace(ANSI_RE, "");
+
+const SPINNER_FRAMES = "◒◐◓◑⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏⣾⣽⣻⢿⡿⣟⣯⣷";
+const SPINNER_LEADING_RE = new RegExp(`^\\s*[${SPINNER_FRAMES}]\\s*`);
+
+export const stripSpinnerFrames = (line: string): string => line.replace(SPINNER_LEADING_RE, "");
 
 export type LogLevel = "error" | "warn" | "info" | "debug";
 
@@ -346,7 +351,7 @@ export function createLogPipeline(options: {
 
   return {
     ingest: (raw) => {
-      const clean = stripAnsi(raw.line);
+      const clean = stripSpinnerFrames(stripAnsi(raw.line));
       if (!clean.trim()) return;
       const state = stateFor(raw.source);
       const completed = feedLine(state, clean, raw);
@@ -457,6 +462,10 @@ export async function createDevLogger(configDir: string, description: string): P
   await writeFile(logFile, header, "utf8");
   await writeFile(latestFile, header, "utf8");
 
+  const alias = join(dir, "dev-latest.log");
+  await unlink(alias).catch(() => {});
+  await symlink(`dev-latest-${process.pid}.log`, alias).catch(() => {});
+
   let chain = Promise.resolve();
   const enqueue = (fn: () => Promise<void>) => {
     const next = chain.then(fn, fn).catch(() => {});
@@ -563,7 +572,13 @@ export function parseLogFileText(text: string): LogEvent[] {
 export function resolveDevLatestFile(configDir: string): string {
   const dir = getLogsDir(configDir);
   const latestFile = join(dir, "dev-latest.log");
-  if (existsSync(latestFile)) return latestFile;
+  if (existsSync(latestFile)) {
+    try {
+      return realpathSync(latestFile);
+    } catch {
+      return latestFile;
+    }
+  }
   const STARTED_RE = /^# Started: (.+)$/m;
   const startedMsOf = (name: string): number => {
     const header = readFileSync(join(dir, name), "utf8").slice(0, 256);
