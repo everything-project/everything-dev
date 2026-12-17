@@ -851,6 +851,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "stripAnsi",
   },
   {
+    "kind": "const",
+    "name": "stripSpinnerFrames",
+  },
+  {
     "kind": "function",
     "name": "toEffectLogLevel",
   },

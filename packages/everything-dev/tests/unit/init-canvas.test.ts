@@ -115,6 +115,54 @@ describe("generateStarterCanvas", () => {
     expect(readFileSync(join(routesDir, "index.tsx"), "utf-8")).toBe("// mine\n");
   });
 
+  it("the neutral chrome declares no dead props or imports (#1717)", () => {
+    const header = buildNeutralPublicHeader();
+    expect(header).not.toContain("focused");
+    expect(header).toContain("Link");
+    const shell = buildNeutralPublicShell();
+    expect(shell).not.toContain("focused");
+    expect(shell).not.toContain('@tanstack/react-router"');
+  });
+
+  it("a simple starter (auth area excluded) gets the signed-in menu without parent product links (#1717)", () => {
+    const dir = scratch();
+    const excluded = new Set([
+      "ui/src/routes/_public/index.tsx",
+      "ui/src/routes/_authenticated.tsx",
+      "ui/src/routes/_authenticated/**",
+    ]);
+    const generated = generateStarterCanvas(dir, excluded, "my-app");
+    expect(generated).toContain("ui/src/components/layout/user-nav-menu.tsx");
+
+    const menu = readFileSync(join(dir, "ui/src/components/layout/user-nav-menu.tsx"), "utf-8");
+    expect(menu).not.toContain('to="/dashboard"');
+    expect(menu).not.toContain('to="/settings"');
+    expect(menu).not.toContain("GearIcon");
+    expect(menu).not.toContain("HouseIcon");
+    expect(menu).not.toContain("@tanstack/react-router");
+    expect(menu).toContain("account.signout-menuitem");
+    expect(menu).toContain("UserNavMenuContent");
+  });
+
+  it("an advanced starter (auth area kept) keeps the template menu", () => {
+    const dir = scratch();
+    const generated = generateStarterCanvas(
+      dir,
+      new Set(["ui/src/routes/_public/index.tsx"]),
+      "my-app",
+    );
+    expect(generated).not.toContain("ui/src/components/layout/user-nav-menu.tsx");
+    expect(existsSync(join(dir, "ui/src/components/layout/user-nav-menu.tsx"))).toBe(false);
+  });
+
+  it("the keep-or-cut doc carries the branding checklist (#1722)", () => {
+    const doc = buildKeepOrCutDoc("my-app");
+    expect(doc).toContain("## Branding");
+    expect(doc).toContain("favicon.ico");
+    expect(doc).toContain("metadata.png");
+    expect(doc).toContain("site.webmanifest");
+  });
+
   it("a reclaimed index skips canvas generation for that route", () => {
     const dir = scratch();
     const generated = generateStarterCanvas(

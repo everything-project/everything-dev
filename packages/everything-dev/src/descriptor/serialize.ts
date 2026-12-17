@@ -42,14 +42,76 @@ const FIELD_COMMENTS: Record<string, string> = {
     "Declared types, keyed by type ID (plan 113). Inherited down `extends`; `null` omits an inherited one; `{ source }` compiles one of this composition's own types from a local file until it is published.",
 };
 
+const BIOME_LINE_WIDTH = 100;
+
+const isIdentKey = (key: string): boolean => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key);
+
+const memberKey = (key: string): string => (isIdentKey(key) ? key : JSON.stringify(key));
+
+const isPrimitive = (value: unknown): boolean =>
+  value === null || ["string", "number", "boolean"].includes(typeof value);
+
+/** One-line rendering of a data value (the collapse check's right side). */
+function renderInline(value: unknown): string {
+  if (isPrimitive(value)) return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "[]";
+    return `[${value.map(renderInline).join(", ")}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length === 0) return "{}";
+  return `{ ${entries.map(([key, member]) => `${memberKey(key)}: ${renderInline(member)}`).join(", ")} }`;
+}
+
+/** Append a trailing comma to a rendered value's final line. */
+function withComma(lines: string[]): string[] {
+  const last = lines.length - 1;
+  return [...lines.slice(0, last), `${lines[last]},`];
+}
+
 /**
- * Biome emits unquoted object keys; JSON.stringify quotes them. Only keys are
- * unquoted — a line-initial `"identifier":` is always a key, never a value —
- * so the emitted `bos.app.ts` passes the child's biome format check verbatim
- * (#518).
+ * Lines for a data value at `indent`, matching biome's data-literal shape:
+ * objects stay expanded, arrays collapse while the line fits, long strings
+ * break after the member key. The final line carries no comma; the
+ * member/item context adds it.
  */
-function unquoteKeys(block: string): string {
-  return block.replace(/^(\s*)"([A-Za-z_$][A-Za-z0-9_$]*)":/gm, "$1$2:");
+function valueLines(value: unknown, indent: number, forceExpanded = false): string[] {
+  const pad = "  ".repeat(indent);
+  if (isPrimitive(value)) return [JSON.stringify(value)];
+  if (Array.isArray(value)) {
+    if (value.length === 0) return ["[]"];
+    const inline = renderInline(value);
+    if (!forceExpanded && pad.length + inline.length + 1 <= BIOME_LINE_WIDTH) return [inline];
+    const lines: string[] = ["["];
+    for (const item of value) {
+      for (const line of withComma(valueLines(item, indent + 1))) lines.push(`${pad}  ${line}`);
+    }
+    lines.push(`${pad}]`);
+    return lines;
+  }
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length === 0) return ["{}"];
+  const lines: string[] = ["{"];
+  for (const [key, member] of entries) {
+    lines.push(...memberLines(key, member, indent + 1));
+  }
+  lines.push(`${pad}}`);
+  return lines;
+}
+
+/** Lines for one `key: value` member at `indent`, trailing comma included. */
+function memberLines(key: string, value: unknown, indent: number): string[] {
+  const pad = "  ".repeat(indent);
+  const k = memberKey(key);
+  if (isPrimitive(value)) {
+    const single = `${k}: ${JSON.stringify(value)}`;
+    if (pad.length + single.length + 1 <= BIOME_LINE_WIDTH) return [`${pad}${single},`];
+    return [`${pad}${k}:`, `${pad}  ${JSON.stringify(value)},`];
+  }
+  const inline = `${k}: ${renderInline(value)}`;
+  if (pad.length + inline.length + 1 <= BIOME_LINE_WIDTH) return [`${pad}${inline},`];
+  const lines = valueLines(value, indent, true);
+  return withComma([`${pad}${k}: ${lines[0]}`, ...lines.slice(1)]);
 }
 
 /** The authored `bos.app.ts` source for a personalized child config. */
@@ -58,8 +120,7 @@ export function serializeAppDescriptorSource(input: BosConfigInput): string {
   const blocks: string[] = [];
   for (const [key, value] of Object.entries(descriptor)) {
     const comment = FIELD_COMMENTS[key];
-    const body = unquoteKeys(JSON.stringify({ [key]: value }, null, 2));
-    const block = [...(comment ? [`  // ${comment}`] : []), ...body.split("\n").slice(1, -1)];
+    const block = [...(comment ? [`  // ${comment}`] : []), ...memberLines(key, value, 1)];
     blocks.push(block.join("\n"));
   }
   return `import { App } from "everything-dev/descriptor";
@@ -67,7 +128,7 @@ export function serializeAppDescriptorSource(input: BosConfigInput): string {
 // Authored app descriptor. The published config is canonicalized to JSON
 // from this file; dev-only overrides live in bos.dev.ts (never published).
 export default App({
-${blocks.join(",\n")},
+${blocks.join("\n")}
 });
 `;
 }

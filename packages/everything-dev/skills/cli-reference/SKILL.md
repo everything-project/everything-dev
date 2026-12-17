@@ -429,4 +429,4 @@ Requires the `DATABASE_URL` secret to be set on the target plugin. Uses the plug
 
 **"What release am I on?"** `bos manifest` — the resolved release manifest and its source; `--check` adds the compat gate. `bos upgrade --check` is the manual drift alarm against the latest release.
 
-**"What is running right now?"** `bos ps` for tracked dev processes, `bos status` for health and versions, `ls .bos/logs/` for per-service logs.
+**"What is running right now?"** `bos ps` for tracked dev processes, `bos status` for health and versions, `.bos/logs/dev-latest.log` for logs.
