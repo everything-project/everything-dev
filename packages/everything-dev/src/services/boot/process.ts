@@ -141,7 +141,9 @@ export const spawnDevProcess = (input: {
       detached: true,
     });
 
-    (cmd.stdio[3] as Writable | null)?.write(SUPERVISOR_PIPE_HANDSHAKE);
+    const deathPipe = cmd.stdio[3] as Writable | null;
+    deathPipe?.on("error", () => {});
+    deathPipe?.write(SUPERVISOR_PIPE_HANDSHAKE);
 
     const pid = cmd.pid ?? undefined;
 
