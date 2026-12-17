@@ -59,6 +59,8 @@ const fakeDescriptor = (
   extraArgs: string[] = [],
 ): ServiceDescriptor => ({
   key,
+  kind: "serve",
+  owner: key.replace(/^plugin:/, ""),
   source: "local",
   url: `http://localhost:${port}`,
   entry: "unused",

@@ -6,6 +6,8 @@ import {
   createDevRenderer,
   type DevProcessState,
   displayWidth,
+  getDisplayName,
+  mergePluginUiRows,
   renderDevState,
 } from "../../src/cli/render/dev-render";
 
@@ -16,7 +18,14 @@ const proc = (
   status: DevProcessState["status"],
   port = 0,
   source?: string,
-): DevProcessState => ({ name, status, port, source });
+): DevProcessState => ({
+  name,
+  status,
+  port,
+  source,
+  kind: "serve",
+  owner: name.replace(/^(plugin-ui|plugin|builder-ui|builder|ui-static):/, ""),
+});
 
 const baseState = {
   description: "dev session",
@@ -236,6 +245,53 @@ describe("renderDevState", () => {
       }),
     );
     expect(out).toContain("failed");
+  });
+});
+
+describe("getDisplayName reads kind/owner, not key prefixes (#1579)", () => {
+  it("owner-addressed rows display the owner; derived siblings keep the full key", () => {
+    expect(getDisplayName(proc("plugin:registry", "ready"))).toBe("REGISTRY");
+    expect(getDisplayName(proc("host", "ready"))).toBe("HOST");
+    expect(getDisplayName(proc("auth", "ready"))).toBe("AUTH");
+    expect(getDisplayName({ ...proc("builder:plugin:registry", "ready"), kind: "watch" })).toBe(
+      "BUILDER:PLUGIN:REGISTRY",
+    );
+    expect(getDisplayName({ ...proc("builder-ui:registry", "ready"), kind: "oneshot" })).toBe(
+      "BUILDER-UI:REGISTRY",
+    );
+    expect(getDisplayName(proc("plugin-ui:apps", "ready"))).toBe("PLUGIN-UI:APPS");
+  });
+
+  it("builders render as their full key while the owned plugin row renders as the owner", () => {
+    const out = stripAnsi(
+      renderDevState({
+        description: "dev session",
+        processes: [
+          proc("host", "ready", 3000),
+          { ...proc("builder:plugin:registry", "ready"), kind: "watch" },
+          proc("plugin:registry", "ready", 3010, "local"),
+        ],
+        logs: [],
+      }),
+    );
+    expect(out).toContain("BUILDER:PLUGIN:REGISTRY");
+    expect(out.match(/REGISTRY/g)?.length).toBe(2);
+  });
+});
+
+describe("mergePluginUiRows reads owner for the companion lookup (#1579)", () => {
+  it("merges the ui companion found via owner, not via a prefix-stripped name", () => {
+    const merged = mergePluginUiRows([
+      proc("plugin:apps", "ready", 3010, "local"),
+      proc("plugin-ui:apps", "ready", 3011, "local"),
+      proc("auth", "ready", 3002, "local"),
+      proc("plugin-ui:auth", "starting", 3012, "local"),
+    ]);
+    expect(merged.map((row) => row.name)).toEqual(["plugin:apps", "auth"]);
+    expect(merged[0]?.ui?.port).toBe(3011);
+    expect(merged[1]?.ui?.port).toBe(3012);
+    expect(merged[0]?.status).toBe("ready");
+    expect(merged[1]?.status).toBe("starting");
   });
 });
 

@@ -67,6 +67,7 @@ import {
   DevRuntimeConfig,
   DevRuntimeConfigLive,
   isAuthMirrorPluginEntry,
+  isBuilderKind,
   isHostPathSlotUrl,
   type ServiceDescriptor,
   ServiceDescriptorMap,
@@ -96,6 +97,8 @@ export interface ProcessState {
   message?: string;
   source?: "local" | "remote";
   uiPort?: number;
+  kind: ServiceDescriptor["kind"];
+  owner: string;
 }
 
 export function getProcessStates(
@@ -114,6 +117,8 @@ export function getProcessStates(
           : (descriptor?.port ?? descriptor?.defaultPort ?? 0),
       source: descriptor?.source,
       uiPort: descriptor?.uiPort,
+      kind: descriptor?.kind ?? "serve",
+      owner: descriptor?.owner ?? pkg,
     };
   });
 }
@@ -504,7 +509,7 @@ export const runDevSession = (
           readiness: { urls: [], deadlineMs: 0 },
         };
       }
-      if (descriptor.builder) {
+      if (isBuilderKind(descriptor.kind)) {
         return {
           name: pkg,
           phase,
@@ -599,7 +604,7 @@ export const runDevSession = (
               callbacks.onStatus(pkg, "error", "exited");
               return;
             }
-            if (services.get(pkg)?.oneshot && event.code === 0) {
+            if (services.get(pkg)?.kind === "oneshot" && event.code === 0) {
               callbacks.onLog(pkg, "build complete (one-shot)", false);
               return;
             }

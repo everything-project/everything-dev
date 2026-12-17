@@ -11,6 +11,11 @@ import {
   type DevRendererOutput,
   type DevSessionState,
 } from "../../services/dev/render";
+import {
+  isOwnerAddress,
+  UI_COMPANION_PREFIX,
+  uiCompanionKey,
+} from "../../services/dev/service-descriptor";
 import { linkify } from "../../utils/linkify";
 import { colors, divider, frames, gradients, icons } from "../../utils/theme";
 import { formatTimingLines } from "./dev";
@@ -24,7 +29,6 @@ export type {
   DevSessionState,
 };
 
-const PLUGIN_PREFIX = "plugin:";
 const VIEW_WIDTH = 52;
 const LOG_TAIL = 12;
 
@@ -139,16 +143,12 @@ interface DevRendererInput {
   removeListener: (event: string, listener: (...args: unknown[]) => void) => unknown;
 }
 
-export const getDisplayName = (name: string): string =>
-  name.startsWith(PLUGIN_PREFIX)
-    ? name.slice(PLUGIN_PREFIX.length).toUpperCase()
-    : name.toUpperCase();
-
-const isPlugin = (name: string): boolean => name.startsWith(PLUGIN_PREFIX);
+export const getDisplayName = (proc: DevProcessState): string =>
+  isOwnerAddress({ key: proc.name, owner: proc.owner })
+    ? proc.owner.toUpperCase()
+    : proc.name.toUpperCase();
 
 const CORE_SERVICES = new Set(["host", "api", "ui"]);
-
-const UI_PREFIX = "plugin-ui:";
 
 export interface MergedProcess extends DevProcessState {
   ui?: DevProcessState;
@@ -178,10 +178,9 @@ export const mergePluginUiRows = (processes: DevProcessState[]): MergedProcess[]
   const merged: MergedProcess[] = [];
 
   for (const proc of processes) {
-    if (proc.name.startsWith(UI_PREFIX)) continue;
+    if (proc.name.startsWith(UI_COMPANION_PREFIX)) continue;
     const row: MergedProcess = { ...proc };
-    const pluginId = isPlugin(proc.name) ? proc.name.slice(PLUGIN_PREFIX.length) : proc.name;
-    const ui = byName.get(`${UI_PREFIX}${pluginId}`);
+    const ui = byName.get(uiCompanionKey(proc.owner));
     if (ui) {
       row.ui = ui;
       row.status = worstStatus(proc.status, ui.status);
@@ -193,7 +192,8 @@ export const mergePluginUiRows = (processes: DevProcessState[]): MergedProcess[]
   }
 
   for (const proc of processes) {
-    if (!consumed.has(proc.name) && proc.name.startsWith(UI_PREFIX)) merged.push({ ...proc });
+    if (!consumed.has(proc.name) && proc.name.startsWith(UI_COMPANION_PREFIX))
+      merged.push({ ...proc });
   }
   return merged;
 };
@@ -248,7 +248,7 @@ export const sectionProcesses = (
 };
 
 const getColumnWidths = (processes: MergedProcess[]): { name: number; source: number } => {
-  const name = Math.max(6, ...processes.map((p) => getDisplayName(p.name).length));
+  const name = Math.max(6, ...processes.map((p) => getDisplayName(p).length));
   const source = Math.max(10, ...processes.map((p) => (p.source ? ` (${p.source})`.length : 0)));
   return { name, source };
 };
@@ -266,7 +266,7 @@ export const renderProcessRow = (
   const sourceLabel = proc.source ? ` (${proc.source})` : "";
   const statusColor = proc.status === "ready" ? colors.green : colors.gray;
   const uiAnnotation = proc.ui && proc.ui.port > 0 ? colors.gray(` · ui :${proc.ui.port}`) : "";
-  return `  ${getStatusIcon(proc.status)} ${chalk.bold(color(getDisplayName(proc.name).padEnd(nameWidth)))}${colors.gray(sourceLabel.padEnd(sourceWidth))} ${statusColor(getStatusText(proc))}${showPort ? colors.cyan(` ${portStr}`) : ""}${uiAnnotation}`;
+  return `  ${getStatusIcon(proc.status)} ${chalk.bold(color(getDisplayName(proc).padEnd(nameWidth)))}${colors.gray(sourceLabel.padEnd(sourceWidth))} ${statusColor(getStatusText(proc))}${showPort ? colors.cyan(` ${portStr}`) : ""}${uiAnnotation}`;
 };
 
 export const renderLogLine = (entry: DevLogLine): string => {

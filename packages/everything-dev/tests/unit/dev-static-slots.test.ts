@@ -140,6 +140,16 @@ describe("static slots are the default (plan 069 phase 1 step 3)", () => {
     ]);
   });
 
+  it("builderSiblings stamps kind and owner — the only derivation site (#1579)", () => {
+    const map = buildMapWithPlan(tmpRoot);
+    expect(map.get("builder:api")).toMatchObject({ kind: "watch", owner: "api" });
+    expect(map.get("builder:plugin:widget")).toMatchObject({ kind: "watch", owner: "widget" });
+    expect(map.get("builder-ui:plugin:widget")).toMatchObject({ kind: "watch", owner: "widget" });
+    for (const key of ["host", "ui", "api", "auth", "plugin:votes", "plugin:widget"]) {
+      expect(map.get(key)).toMatchObject({ kind: "serve", owner: key.replace(/^plugin:/, "") });
+    }
+  });
+
   it('authored dev: { mode: "full" } opts a slot back to the full dev serve', () => {
     const map = buildMapWithPlan(tmpRoot);
     const legacy = map.get("plugin:legacy")!;
@@ -181,6 +191,16 @@ describe("static slots are the default (plan 069 phase 1 step 3)", () => {
     expect(unmatchedKeys).toEqual(["builder:api"]);
     expect(unmatchedKeys.includes("api")).toBe(false);
   });
+
+  it("owner-form and plugin-form keys both match — unmatchedKeys reads kind/owner, not prefixes", () => {
+    process.env.BOS_DEV_STATIC = "votes,plugin:votes";
+    expect(buildApply(tmpRoot).unmatchedKeys).toEqual([]);
+    process.env.BOS_DEV_STATIC = "plugin-ui:votes,ui-static:plugin:votes";
+    expect(buildApply(tmpRoot).unmatchedKeys).toEqual([
+      "plugin-ui:votes",
+      "ui-static:plugin:votes",
+    ]);
+  });
 });
 
 function buildApply(root: string, config = runtimeConfig(root)) {
@@ -196,13 +216,17 @@ describe("no-watch static slots (regression/CI shape)", () => {
     process.env.BOS_NO_WATCH = "1";
     const map = buildMapWithPlan(tmpRoot);
     expect(map.get("builder:api")!.args).toEqual(["exec", "rspack", "build"]);
-    expect(map.get("builder:api")!.oneshot).toBe(true);
+    expect(map.get("builder:api")!.kind).toBe("oneshot");
+    expect(map.get("builder:api")!.owner).toBe("api");
 
     const uiBuilder = map.get("builder-ui:plugin:widget")!;
-    expect(uiBuilder.oneshot).toBe(true);
+    expect(uiBuilder.kind).toBe("oneshot");
+    expect(uiBuilder.owner).toBe("widget");
     expect(uiBuilder.args).toEqual(["exec", "rsbuild", "build", "--config", expect.any(String)]);
 
     const uiStatic = map.get("ui-static:plugin:widget")!;
+    expect(uiStatic.kind).toBe("serve");
+    expect(uiStatic.owner).toBe("widget");
     expect(uiStatic.command).toBe(process.execPath);
     expect(staticServerArgs(uiStatic)[3]).toBe("--port");
     expect(uiStatic.port).toBe(3012);
