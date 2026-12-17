@@ -141,7 +141,8 @@ API keys, troubleshooting refusals).
 ### TanStack Intent
 
 - Registry entry: \`https://tanstack.com/intent/registry/everything-dev\`
-- Load with TanStack Intent: \`pnpm dlx @tanstack/intent@latest load everything-dev#<skill>\` — \`pnpm exec intent list\` shows the installed skills and their ids
+- In this repo: \`pnpm dlx @tanstack/intent@latest load everything-dev#<skill>\` — \`pnpm exec intent list\` shows the installed skills and their ids
+- Fresh machine (no repo yet): the registry resolves only inside a scaffolded project — run \`bos init\` first (skills ship in \`.agents/skills/\`), or load globally: \`npx @tanstack/intent@latest load everything-dev#<skill> --global\`
 
 ### Read AGENTS.md first
 

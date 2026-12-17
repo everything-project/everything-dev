@@ -766,6 +766,7 @@ stay green after any cut listed here.
 | Workflow skills | \`.agents/skills/\` | The ordered development flow (\`everything-dev-app\` first) | Referenced by \`AGENTS.md\`; cutting is safe, losing the map is on you |
 | Auth area | \`ui/src/routes/_authenticated/**\`, \`_admin/**\` (advanced level only) | Sign-in, dashboard, admin | Level \`simple\` never received them; \`advanced\` cuts require uncomposing the auth plugin too |
 | Parent product routes | \`_public/about\`, \`/connect\`, \`/customize\`, \`/skill\`, \`/start\`, \`$accountId\`, things, deploys (local-api children) | Excluded at every level — this scaffold never received them (the deploys console needs the parent's api, which a local api override replaces) | Nothing to cut; reclaim per level via \`starter.levels[level].include\` in \`bos.app.ts\` |
+| Notes & records | \`.scratch/\` (gitignored) vs everything else | Disposable notes in \`.scratch/\`; durable records (benchmarks, audit reports, decision logs) are ordinary committed files | The ignore list has no opinion about markdown or css — if \`git status\` shows it, commit it |
 
 ## Branding
 
@@ -2147,16 +2148,26 @@ parent composition via \`extends\`.
 - \`bos.lock.json\` (beside \`bos.app.ts\`) is the only committed runtime state — the frozen composition plus the sync baseline \`bos upgrade\` reads. Everything under \`.bos/\` is local-only; \`bos lock --check\` and \`bos verify\` are the drift checks.
 - **Never use bun.** CI fails on any \`bun.lock\` artifact — bun re-migrates the workspace (framework ADR 0026). Run package managers and executables as \`pnpm …\` / \`pnpm exec …\`.
 
-## Quick commands
+## Quick commands — the five-command loop
+
+init → plugin add → dev → check → deploy. \`bos check\` is the post-change
+gate — run it after every edit, not just before committing.
 
 \`\`\`bash
 bos install       # Fresh clone bootstrap: deps + generated types + drift check
-pnpm run dev      # UI :3003, API :3001 — creates .env on first run; local data persists in .bos/db (PGlite, no docker)
-bos ps            # Tracked dev processes (PID, role, ports, age)
-bos status        # Project health check
+pnpm run dev      # Open http://localhost:3000 — the composed document (API :3001, auth :3002). The :3003 ui bundle is raw build output with an empty shell; test against :3000. Creates .env on first run; data persists in .bos/db (PGlite)
+bos check         # Post-change gates: install drift, lock, manifest, MF compat, typecheck
 bos deploy        # The deploy train: preflight → build → upload bundles → publish config → image/Railway
-bos kill          # Stop tracked dev processes
 \`\`\`
+
+Ops: \`bos ps\` (tracked processes), \`bos status\` (health check), \`bos kill\` (stop them).
+
+## Notes and records
+
+Disposable notes go in \`.scratch/\` (gitignored). Anything written anywhere else
+is meant to be committed — if \`git status\` shows it, commit it. Durable records
+(benchmarks, audit reports, decision logs) are ordinary committed files; the
+ignore list has no opinion about markdown or css.
 
 Before committing: \`pnpm run test\`, \`pnpm run typecheck\`, \`pnpm run lint\`. Hand-editing \`bos.app.ts\`? Run \`bos types gen\` (or restart \`bos dev\`). Deploy and self-hosting detail — Railway variables, NEAR account + publish key, custody — is the \`everything-dev#publish-sync\` skill; what a deploy changes for users is \`docs/agents/deploy-flow.md\`.
 
