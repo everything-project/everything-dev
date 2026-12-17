@@ -13,7 +13,7 @@ import {
 } from "../../../src/infra/planner";
 import { PortAllocatorLive } from "../../../src/infra/ports";
 import type { ResolvedPorts } from "../../../src/infra/types";
-import type { RuntimeConfig } from "../../src/types";
+import type { RuntimeConfig } from "../../../src/types";
 
 function stubRuntimeConfig(overrides?: Partial<RuntimeConfig>): RuntimeConfig {
   return {
