@@ -572,6 +572,7 @@ export function parseLogFileText(text: string): LogEvent[] {
 export function resolveDevLatestFile(configDir: string): string {
   const dir = getLogsDir(configDir);
   const latestFile = join(dir, "dev-latest.log");
+  if (!existsSync(dir)) return latestFile;
   if (existsSync(latestFile)) {
     try {
       return realpathSync(latestFile);

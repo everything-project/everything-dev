@@ -1514,13 +1514,18 @@ export const MfCheckOptionsSchema = Schema.Struct({
 export const ComposeStatusOptionsSchema = Schema.Struct({
   timeoutMs: defaulted(Schema.Finite, 15_000),
   url: Schema.optional(
-    described(Schema.String, "Target runtime base URL — defaults to the authored config's domain"),
+    described(
+      Schema.String,
+      "Target runtime base URL — explicit wins; otherwise the live dev session's host origin, then the authored config's domain (ADR 0080)",
+    ),
   ),
 });
 
 export const ComposeStatusResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "drift", "error"]),
   target: Schema.String,
+  /** How the target was resolved: explicit --url, the live dev session, or the authored domain. */
+  source: Schema.optional(Schema.Literals(["explicit", "session", "authored"])),
   pointerDigest: Schema.optional(Schema.NullOr(Schema.String)),
   lockPointerDigest: Schema.optional(Schema.NullOr(Schema.String)),
   slots: Schema.Array(
@@ -1531,7 +1536,113 @@ export const ComposeStatusResultSchema = Schema.Struct({
       frozen: Schema.optional(Schema.NullOr(Schema.String)),
     }),
   ),
+  /** The composition map's concrete routes — the served-vs-composed picture, not just health. */
+  routes: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        path: Schema.NullOr(Schema.String),
+        owner: Schema.String,
+        mount: Schema.String,
+      }),
+    ),
+  ),
   error: Schema.optional(Schema.String),
+});
+
+export const DoctorOptionsSchema = Schema.Struct({
+  tail: defaulted(
+    described(
+      Schema.Finite.check(Schema.isInt()),
+      "Recent error/warning lines per report (default: 20)",
+    ),
+    20,
+  ),
+  timeoutMs: defaulted(Schema.Finite, 15_000),
+  browser: defaulted(
+    described(Schema.Boolean, "Also run the browser mount gate against the resolved origin"),
+    false,
+  ),
+  url: Schema.optional(
+    described(Schema.String, "Probe this origin instead of resolving one (explicit wins)"),
+  ),
+});
+
+export const DoctorResultSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "error"]),
+  error: Schema.optional(Schema.String),
+  session: Schema.Struct({
+    live: Schema.Boolean,
+    pid: Schema.optional(Schema.Number),
+    ready: Schema.optional(Schema.Boolean),
+    uptimeMs: Schema.optional(Schema.Number),
+    hostOrigin: Schema.optional(Schema.String),
+    units: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        port: Schema.Number,
+        ready: Schema.Boolean,
+      }),
+    ),
+  }),
+  identity: Schema.Struct({
+    extends: Schema.optional(Schema.String),
+    account: Schema.optional(Schema.String),
+    domain: Schema.optional(Schema.String),
+    title: Schema.optional(Schema.String),
+    release: Schema.optional(Schema.String),
+  }),
+  origin: Schema.optional(
+    Schema.Struct({
+      origin: Schema.String,
+      source: Schema.Literals(["explicit", "session", "authored"]),
+    }),
+  ),
+  serving: Schema.optional(
+    Schema.Struct({
+      reachable: Schema.Boolean,
+      origin: Schema.String,
+      verdict: Schema.optional(Schema.String),
+      detail: Schema.optional(Schema.String),
+      pointerDigest: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+  ),
+  slots: Schema.Array(
+    Schema.Struct({
+      key: Schema.String,
+      state: Schema.Literals(["parity", "differ", "pointerless", "unlocked"]),
+      serving: Schema.optional(Schema.NullOr(Schema.String)),
+      frozen: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+  ),
+  routes: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        path: Schema.NullOr(Schema.String),
+        owner: Schema.String,
+        mount: Schema.String,
+      }),
+    ),
+  ),
+  recentErrors: Schema.Array(
+    Schema.Struct({
+      source: Schema.String,
+      line: Schema.String,
+      level: Schema.Literals(["error", "warn"]),
+      timestamp: Schema.Number,
+    }),
+  ),
+  drift: Schema.Array(
+    Schema.Struct({
+      kind: Schema.Literals(["artifact-session"]),
+      detail: Schema.String,
+    }),
+  ),
+  browser: Schema.optional(
+    Schema.Struct({
+      status: Schema.Literals(["passed", "failed", "skipped"]),
+      detail: Schema.String,
+    }),
+  ),
 });
 
 export const ComposeLogOptionsSchema = Schema.Struct({
@@ -1737,6 +1848,8 @@ export const MfCheckResultSchema = Schema.Struct({
 
 export type ComposeStatusOptions = DeepMutable<(typeof ComposeStatusOptionsSchema)["Type"]>;
 export type ComposeStatusResult = DeepMutable<(typeof ComposeStatusResultSchema)["Type"]>;
+export type DoctorOptions = DeepMutable<(typeof DoctorOptionsSchema)["Type"]>;
+export type DoctorResult = DeepMutable<(typeof DoctorResultSchema)["Type"]>;
 export type ComposeLogOptions = DeepMutable<(typeof ComposeLogOptionsSchema)["Type"]>;
 export type ComposeLogResult = DeepMutable<(typeof ComposeLogResultSchema)["Type"]>;
 export type ComposeExplainOptions = DeepMutable<(typeof ComposeExplainOptionsSchema)["Type"]>;
@@ -2140,6 +2253,7 @@ export const commandOptionSchemas = {
   typesGen: TypesGenOptionsSchema,
   typesPublish: TypesPublishOptionsSchema,
   mfCheck: MfCheckOptionsSchema,
+  doctor: DoctorOptionsSchema,
   composeStatus: ComposeStatusOptionsSchema,
   composeLog: ComposeLogOptionsSchema,
   composeExplain: ComposeExplainOptionsSchema,
@@ -2328,6 +2442,10 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/compose/status" })
     .input(standardSchema(ComposeStatusOptionsSchema))
     .output(standardSchema(ComposeStatusResultSchema)),
+  doctor: oc
+    .route({ method: "POST", path: "/doctor" })
+    .input(standardSchema(DoctorOptionsSchema))
+    .output(standardSchema(DoctorResultSchema)),
   composeLog: oc
     .route({ method: "POST", path: "/compose/log" })
     .input(standardSchema(ComposeLogOptionsSchema))
@@ -2688,6 +2806,12 @@ export const cliCommandMeta = {
   composeStatus: {
     commandPath: ["compose", "status"],
     summary: "Frozen composition (lockfile) vs served reality — per-slot parity or named drift",
+    interactive: false,
+  },
+  doctor: {
+    commandPath: ["doctor"],
+    summary:
+      "One diagnostic read: live session, composition slots, serving verdict, origin map, recent errors",
     interactive: false,
   },
   composeLog: {

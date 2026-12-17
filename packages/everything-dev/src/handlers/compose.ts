@@ -9,6 +9,9 @@ import {
   pairSlots,
   summarizeConfigChange,
 } from "../services/compose/report";
+import { compositionArtifacts } from "../services/diagnostics/artifacts";
+import { resolveOrigin } from "../services/diagnostics/origin";
+import { fetchVersionWire } from "../services/diagnostics/served-state";
 import {
   type CompositionLockfile,
   lockfilePath,
@@ -83,38 +86,42 @@ export function registerCompose(builder: BosBuilder) {
           error: MISSING_CONFIG_MESSAGE,
         } satisfies ComposeStatusResult;
       }
-      const target = targetUrlOf(session.config.domain, input.url);
+      const projectDir = session.root;
+      const artifacts = compositionArtifacts(projectDir);
+      const target = yield* Effect.promise(() => resolveOrigin(projectDir, { url: input.url }));
       if (!target) {
         return {
           status: "error" as const,
           target: "",
           pointerDigest: null,
-          lockPointerDigest: null,
+          lockPointerDigest: artifacts.lockPointerDigest,
           slots: [],
-          error: "no target — the authored config has no domain and no --url was given",
+          error:
+            "no target — no explicit --url, no live dev session, and the authored config has no domain",
         } satisfies ComposeStatusResult;
       }
-      const lock = readLockfile(session.root);
-      const version = yield* Effect.promise(() =>
-        fetchJson<VersionPayload>(`${target}/.well-known/version`, input.timeoutMs),
-      );
+      const version = yield* Effect.promise(() => fetchVersionWire(target.origin, input.timeoutMs));
       if (!version) {
         return {
           status: "error" as const,
-          target,
+          target: target.origin,
+          source: target.source,
           pointerDigest: null,
-          lockPointerDigest: lock ? lockfilePointerDigest(lock) : null,
+          lockPointerDigest: artifacts.lockPointerDigest,
           slots: [],
-          error: `/.well-known/version unreachable at ${target}`,
+          routes: artifacts.map?.routes.map((route) => ({ ...route })),
+          error: `/.well-known/version unreachable at ${target.origin}`,
         } satisfies ComposeStatusResult;
       }
-      const slots = pairSlots(lock, version);
+      const slots = pairSlots(artifacts.lock, version);
       return {
-        status: composeStatusVerdict(slots, version, lock),
-        target,
+        status: composeStatusVerdict(slots, version, artifacts.lock),
+        target: target.origin,
+        source: target.source,
         pointerDigest: version.pointerDigest ?? null,
-        lockPointerDigest: lock ? lockfilePointerDigest(lock) : null,
+        lockPointerDigest: artifacts.lockPointerDigest,
         slots,
+        routes: artifacts.map?.routes.map((route) => ({ ...route })),
       } satisfies ComposeStatusResult;
     }),
 
