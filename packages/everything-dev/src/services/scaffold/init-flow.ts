@@ -7,6 +7,7 @@ import { makeProjectEnv } from "../../env/project-env";
 import type { BosConfig, BosConfigInput, StarterLevel } from "../../types";
 import { saveBosConfig } from "../../utils/save-config";
 import { parsePlatformPin } from "../../utils/semver";
+import { readSessionHandle } from "../auth/session";
 import { generateCodeArtifacts } from "../codegen/artifacts";
 import { timePhase } from "../dev/progress";
 import { freezeCompositionLock } from "../lockfile/freeze";
@@ -160,7 +161,11 @@ export class InitFlowService extends Context.Service<
             let extendsAccount = "";
             let extendsGateway = "";
             let directory = input.directory;
-            const account = input.account;
+            const sessionAccountId = readSessionHandle(process.cwd())?.credential?.accountId;
+            const account = input.account ?? sessionAccountId ?? undefined;
+            if (!input.account && sessionAccountId) {
+              flowWarn(`[init] Binding to ${sessionAccountId} from your bos login session`);
+            }
             const domain = input.domain;
             let overrides = input.overrides as OverrideSection[] | undefined;
             let plugins = input.plugins;
@@ -421,12 +426,18 @@ export class InitFlowService extends Context.Service<
               let filesCopied: number;
               let childBosConfig: BosConfigInput | null = null;
 
+              if (!account) {
+                flowWarn(
+                  "[init] No NEAR account bound — run `bos login` to bind your wallet before publishing",
+                );
+              }
+
               if (isMinimalScaffold) {
                 filesCopied = await timePhase(timings, "scaffold project", () =>
                   scaffoldMinimalProject(targetDir, parentConfig as unknown as BosConfigInput, {
                     extendsAccount,
                     extendsGateway,
-                    account: account || extendsAccount,
+                    account,
                     domain,
                     plugins,
                     overrides,
@@ -443,7 +454,7 @@ export class InitFlowService extends Context.Service<
                   personalizeConfig(targetDir, {
                     extendsAccount,
                     extendsGateway,
-                    account: account || extendsAccount,
+                    account,
                     domain: domain || extendsGateway,
                     plugins,
                     overrides,
@@ -516,7 +527,7 @@ export class InitFlowService extends Context.Service<
                   personalizeConfig(targetDir, {
                     extendsAccount,
                     extendsGateway,
-                    account: account || extendsAccount,
+                    account,
                     domain: domain || extendsGateway,
                     plugins,
                     overrides,

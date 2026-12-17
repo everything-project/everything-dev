@@ -1209,6 +1209,8 @@ export async function personalizeConfig(
 
     if (opts.account) {
       config.account = opts.account;
+    } else if (opts.mode === "init") {
+      delete config.account;
     }
     if (opts.domain) {
       config.domain = opts.domain;
@@ -1330,6 +1332,8 @@ export async function personalizeConfig(
 
     if (opts.account) {
       config.account = opts.account;
+    } else if (opts.mode === "init") {
+      delete config.account;
     }
     if (opts.domain) {
       config.domain = opts.domain;

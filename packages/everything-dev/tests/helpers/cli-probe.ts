@@ -31,6 +31,8 @@ export interface CliProbeResult {
   outcome: "success" | "failure";
   captured: Record<string, unknown> | undefined;
   output: string;
+  /** The failure's error value when the outcome is a failure. */
+  error?: unknown;
 }
 
 const runProbe = async (root: unknown, args: ReadonlyArray<string>): Promise<CliProbeResult> => {
@@ -51,10 +53,21 @@ const runProbe = async (root: unknown, args: ReadonlyArray<string>): Promise<Cli
         Effect.provide(TestLayers(displayed)),
       ),
     );
+    if (exit._tag === "Success") {
+      return { outcome: "success" as const, captured: undefined, output: displayed.join("") };
+    }
+    const cause = exit.cause as {
+      reasons?: ReadonlyArray<{ _tag?: string; error?: unknown; defect?: unknown }>;
+    };
+    const reason = (cause.reasons ?? []).find(
+      (entry) => entry?._tag === "Fail" || entry?._tag === "Die",
+    );
+    const error = reason?.error !== undefined ? reason.error : reason?.defect;
     return {
-      outcome: exit._tag === "Success" ? "success" : "failure",
+      outcome: "failure" as const,
       captured: undefined,
       output: displayed.join(""),
+      error,
     };
   } finally {
     process.stdout.write = originalWrite;

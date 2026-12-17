@@ -20,6 +20,7 @@ import {
 } from "../services/registry/fastkv";
 import type { ResolutionSession } from "../services/resolution/session";
 import { ResolutionSessionService } from "../services/resolution/session";
+import { DEFAULT_PARENT_GATEWAY } from "../services/scaffold/init-flow";
 import { parseBosRef } from "../utils/bos-ref";
 import { formatUnknownError } from "../utils/errors";
 import { getNetworkIdForAccount } from "../utils/network";
@@ -319,7 +320,8 @@ async function logoutBody(
  * resolution session's extends chain to its furthest on-chain ancestor and
  * reading that runtime's published `domain`; an explicit `--site` always
  * wins (that is how a local stack is targeted), and a derivation failure
- * falls back to the authored domain.
+ * falls back to the authored domain; with no config at all the platform root
+ * is the default (`--site` remains the override).
  */
 async function resolveLoginSiteUrl(
   siteInput: string | undefined,
@@ -332,14 +334,14 @@ async function resolveLoginSiteUrl(
   }
   if (staging) {
     const stagingDomain = session?.config?.staging?.domain ?? session?.config?.domain;
-    return stagingDomain ? `https://${stagingDomain}` : "";
+    return stagingDomain ? `https://${stagingDomain}` : `https://dev.${DEFAULT_PARENT_GATEWAY}`;
   }
   const derived = await deriveExtendsRootSite(session, registry);
   if (derived) {
     return derived;
   }
   const domain = session?.config?.domain;
-  return domain ? `https://${domain}` : "";
+  return domain ? `https://${domain}` : `https://${DEFAULT_PARENT_GATEWAY}`;
 }
 
 async function deriveExtendsRootSite(
