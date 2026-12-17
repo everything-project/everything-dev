@@ -225,7 +225,11 @@ export const runWatchTick = (
     const digest = pointerDigest(pointer);
     if (digest !== deps.lastSeen) {
       let failure: TickFailure | undefined;
-      const adoptStatus = yield* Effect.tryPromise(() => deps.adopt(pointer)).pipe(
+      const adoptStatus = yield* Effect.withSpan(
+        Effect.tryPromise(() => deps.adopt(pointer)),
+        "snapshot.watch.adopt",
+        { attributes: { "bos.pointer.digest": digest } },
+      ).pipe(
         Effect.match({
           onSuccess: (outcome) => {
             if (outcome.status === "swapped") {
