@@ -91,6 +91,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0076](./0076-mcp-catalog-budget.md) | The MCP surface budgets itself — catalog search before full listings | Accepted |
 | [0077](./0077-handler-convention-ratchet.md) | New routes are Effect-native, and a ratchet holds the line | Accepted |
 | [0078](./0078-release-ledger-reconciliation.md) | The release ledger and full-scope reconciliation — every store drifts, every leg converges its own | Accepted |
+| [0079](./0079-managed-tier.md) | The managed tier — hosting converges, the platform builds; upgrades without a repo | Proposed |
 
 ## Gaps and renumberings
 
@@ -109,7 +110,7 @@ One row per record; the status column restates the record's own `Status` line.
 ## Number assignment discipline
 
 - Take the next free number (`ls docs/adr | sort | grep -v README | tail -1`, then
-  +1 — next free is **0078**). Never reuse a number, even for a rejected ADR.
+  +1 — next free is **0080**). Never reuse a number, even for a rejected ADR.
 - Every record starts with a title line, a `Date:` line and a `Status:` line of its
   own (the docs reader parses it for the status badge): *Accepted*, *Proposed*,
   *Superseded* or *Deferred*.
