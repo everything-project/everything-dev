@@ -90,6 +90,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0075](./0075-validate-only-walk.md) | Resolution stays validate-only until digests version themselves — the merge domain is the authored bytes | Accepted |
 | [0076](./0076-mcp-catalog-budget.md) | The MCP surface budgets itself — catalog search before full listings | Accepted |
 | [0077](./0077-handler-convention-ratchet.md) | New routes are Effect-native, and a ratchet holds the line | Accepted |
+| [0078](./0078-release-ledger-reconciliation.md) | The release ledger and full-scope reconciliation — every store drifts, every leg converges its own | Accepted |
 
 ## Gaps and renumberings
 

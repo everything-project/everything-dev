@@ -43,6 +43,7 @@ if (!frameworkVersion) {
 const flow = await Effect.runPromise(Effect.provide(InitFlowService, InitFlowService.Live));
 
 const failures: string[] = [];
+let installFailures = 0;
 const generatedByIndex = new Map<number, string>();
 
 const parentFixture = () => ({
@@ -98,6 +99,7 @@ const generateLock = async (
   try {
     await runPnpmInstall(childDir);
   } catch (error) {
+    installFailures += 1;
     failures.push(
       `${entry.key}: install failed — ${error instanceof Error ? error.message : String(error)}`,
     );
@@ -149,7 +151,7 @@ if (failures.length > 0 || generated.length !== STARTER_LOCK_MATRIX.length) {
   if (failures.length === 0) {
     console.error("[starter-locks] the matrix did not fully resolve");
   }
-  process.exit(1);
+  process.exit(installFailures > 0 && installFailures === failures.length ? 3 : 1);
 }
 
 for (const file of generated) console.log(file);

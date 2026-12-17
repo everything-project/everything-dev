@@ -1,6 +1,6 @@
 ---- MODULE ReleaseTrain ----
 (***************************************************************************)
-(* The single release train (issue #575): gate -> owed -> regression ->     *)
+(* The single release train (issue #575): gate -> delta -> regression ->   *)
 (* npm -> image -> deploy (FastKV publish -> smoke -> Railway pin) ->       *)
 (* invariant.                                                               *)
 (*                                                                          *)
@@ -32,7 +32,9 @@
 (*   - one train at a time (cancel-in-progress: false); a trigger during a  *)
 (*     train queues it, and a queued release train fires when idle          *)
 (*   - every leg is idempotent, so re-dispatch from HEAD is just another    *)
-(*     train: RedispatchTrain recomputes owed from live state               *)
+(*     train: RedispatchTrain recomputes the delta from live state (ADR     *)
+(*     0078) - npm, the pointer, and the release record's tag + assets,     *)
+(*     which the publish leg can strand after npm (NpmLegStranded)          *)
 (*   - prerelease mode (pre.json) is out of scope: changeset consumption    *)
 (*     there is a versioning detail, not a shipping-safety one              *)
 (*   - parking a release (leaving the version PR unmerged) is deliberate,   *)
@@ -47,18 +49,18 @@ VARIABLES
     trainActive, phase, releaseLeg, queuedRelease,
     versionPR, pendingChangesets, npmHas, regression,
     configPublished, lastPublishWasRelease, railwayDigest, smoke, versionTagged,
-    pinMovedOnGreen, devNoise
+    pinMovedOnGreen, devNoise, releaseRecorded
 
 vars == << trainActive, phase, releaseLeg, queuedRelease,
           versionPR, pendingChangesets, npmHas, regression,
           configPublished, lastPublishWasRelease, railwayDigest, smoke, versionTagged,
-          pinMovedOnGreen, devNoise >>
+          pinMovedOnGreen, devNoise, releaseRecorded >>
 
 ------------------------------------------------------------------------------
 
 TypeOK ==
   /\ trainActive  \in BOOLEAN
-  /\ phase        \in {"idle", "owed", "regression", "npm", "image", "deploy", "smoke", "done"}
+  /\ phase        \in {"idle", "delta", "regression", "npm", "image", "deploy", "smoke", "done"}
   /\ releaseLeg   \in BOOLEAN
   /\ queuedRelease \in BOOLEAN
   /\ versionPR    \in {"absent", "open", "merged"}
@@ -72,6 +74,7 @@ TypeOK ==
   /\ versionTagged \in BOOLEAN
   /\ pinMovedOnGreen \in BOOLEAN
   /\ devNoise \in BOOLEAN
+  /\ releaseRecorded \in BOOLEAN
 
 ------------------------------------------------------------------------------
 
@@ -91,6 +94,7 @@ Init ==
   /\ versionTagged = FALSE
   /\ pinMovedOnGreen = FALSE
   /\ devNoise = FALSE
+  /\ releaseRecorded = FALSE
 
 ------------------------------------------------------------------------------
 
@@ -104,12 +108,12 @@ PushMain ==
   /\ pendingChangesets' = TRUE
   /\ UNCHANGED << queuedRelease, versionPR, npmHas, configPublished,
                   lastPublishWasRelease, railwayDigest, versionTagged,
-                  pinMovedOnGreen, devNoise >>
+                  pinMovedOnGreen, devNoise, releaseRecorded >>
   /\ IF trainActive
-       THEN UNCHANGED << trainActive, phase, releaseLeg, regression, smoke, devNoise >>
+       THEN UNCHANGED << trainActive, phase, releaseLeg, regression, smoke, devNoise, releaseRecorded >>
        ELSE ( /\ trainActive' = TRUE
-              /\ phase' = "owed"
-              /\ releaseLeg' = (versionPR = "merged" /\ ~npmHas)
+              /\ phase' = "delta"
+              /\ releaseLeg' = (versionPR = "merged" /\ (~npmHas \/ ~releaseRecorded))
               /\ regression' = "pending"
               /\ smoke' = "notrun" )
 
@@ -122,7 +126,7 @@ ToggleNoise ==
   /\ UNCHANGED << trainActive, phase, releaseLeg, queuedRelease, versionPR,
                   pendingChangesets, npmHas, regression, configPublished,
                   lastPublishWasRelease, railwayDigest, smoke, versionTagged,
-                  pinMovedOnGreen, devNoise >>
+                  pinMovedOnGreen, devNoise, releaseRecorded >>
 
 (* release.yml opens the version PR. *)
 OpenVersionPR ==
@@ -132,7 +136,7 @@ OpenVersionPR ==
   /\ UNCHANGED << trainActive, phase, releaseLeg, queuedRelease, regression,
                   pendingChangesets, npmHas, configPublished,
                   lastPublishWasRelease, railwayDigest, smoke, versionTagged,
-                  pinMovedOnGreen, devNoise >>
+                  pinMovedOnGreen, devNoise, releaseRecorded >>
 
 (* The human merge of the version PR - the release lever. The merge        *)
 (* triggers a train event (the bumped version is missing from npm, so the  *)
@@ -149,53 +153,55 @@ MergeVersionPR ==
                      /\ UNCHANGED << trainActive, phase, releaseLeg, regression, smoke >> )
               ELSE ( /\ queuedRelease' = FALSE
                      /\ trainActive' = TRUE
-                     /\ phase' = "owed"
+                     /\ phase' = "delta"
                      /\ releaseLeg' = TRUE
                      /\ regression' = "pending"
                      /\ smoke' = "notrun" )
        ELSE ( /\ queuedRelease' = queuedRelease
               /\ UNCHANGED << trainActive, phase, releaseLeg, regression, smoke >> )
   /\ UNCHANGED << npmHas, configPublished, lastPublishWasRelease,
-                  railwayDigest, versionTagged, pinMovedOnGreen, devNoise >>
+                  railwayDigest, versionTagged, pinMovedOnGreen, devNoise, releaseRecorded >>
 
-(* Recovery is re-dispatch from HEAD: the owed leg recomputes from live    *)
-(* state, so a stranded or failed release simply runs again. *)
+(* Recovery is re-dispatch from HEAD: the delta leg recomputes from live   *)
+(* state, so a stranded or failed release simply runs again - including    *)
+(* the record stranding: packages on npm, tag or lock assets missing       *)
+(* (ADR 0078).                                                             *)
 RedispatchTrain ==
   /\ ~trainActive
   /\ versionPR = "merged"
-  /\ ~npmHas
+  /\ (~npmHas \/ ~releaseRecorded)
   /\ queuedRelease' = FALSE
   /\ trainActive' = TRUE
-  /\ phase' = "owed"
+  /\ phase' = "delta"
   /\ releaseLeg' = TRUE
   /\ regression' = "pending"
   /\ smoke' = "notrun"
   /\ UNCHANGED << versionPR, pendingChangesets, npmHas, configPublished,
                   lastPublishWasRelease, railwayDigest, versionTagged,
-                  pinMovedOnGreen, devNoise >>
+                  pinMovedOnGreen, devNoise, releaseRecorded >>
 
 DequeueTrain ==
   /\ ~trainActive
   /\ queuedRelease
   /\ queuedRelease' = FALSE
   /\ trainActive' = TRUE
-  /\ phase' = "owed"
+  /\ phase' = "delta"
   /\ releaseLeg' = TRUE
   /\ regression' = "pending"
   /\ smoke' = "notrun"
   /\ UNCHANGED << versionPR, pendingChangesets, npmHas, configPublished,
                   lastPublishWasRelease, railwayDigest, versionTagged,
-                  pinMovedOnGreen, devNoise >>
+                  pinMovedOnGreen, devNoise, releaseRecorded >>
 
 ------------------------------------------------------------------------------
 
-OwedLeg ==
-  /\ trainActive /\ phase = "owed"
+DeltaLeg ==
+  /\ trainActive /\ phase = "delta"
   /\ phase' = IF releaseLeg THEN "regression" ELSE "image"
   /\ UNCHANGED << trainActive, releaseLeg, queuedRelease, versionPR,
                   pendingChangesets, npmHas, regression, configPublished,
                   lastPublishWasRelease, railwayDigest, smoke, versionTagged,
-                  pinMovedOnGreen, devNoise >>
+                  pinMovedOnGreen, devNoise, releaseRecorded >>
 
 (* The regression matrix gates the publish: green opens npm, red ends the  *)
 (* run having shipped nothing. *)
@@ -206,7 +212,7 @@ RegressionGreen ==
   /\ UNCHANGED << trainActive, releaseLeg, queuedRelease, versionPR,
                   pendingChangesets, npmHas, configPublished,
                   lastPublishWasRelease, railwayDigest, smoke, versionTagged,
-                  pinMovedOnGreen, devNoise >>
+                  pinMovedOnGreen, devNoise, releaseRecorded >>
 
 RegressionRed ==
   /\ trainActive /\ phase = "regression" /\ releaseLeg
@@ -215,15 +221,34 @@ RegressionRed ==
   /\ trainActive' = FALSE
   /\ UNCHANGED << releaseLeg, queuedRelease, versionPR, pendingChangesets,
                   npmHas, configPublished, lastPublishWasRelease,
-                  railwayDigest, smoke, versionTagged, pinMovedOnGreen, devNoise >>
+                  railwayDigest, smoke, versionTagged, pinMovedOnGreen, devNoise, releaseRecorded >>
 
+(* The publish leg: packages land on npm, then the canonical tag and the   *)
+(* starter-lock assets (the release record, ADR 0078). The leg can strand  *)
+(* after npm - the run dies between publish and record (the rc.50 shape:   *)
+(* npm's metadata CDN lagged the starter-lock installs past their budget)  *)
+(* - leaving npmHas without releaseRecorded. The leg is idempotent, so the *)
+(* next train's delta sees the record drift and converges it.              *)
 NpmLeg ==
   /\ trainActive /\ phase = "npm" /\ releaseLeg
   /\ regression = "green"
   /\ npmHas' = TRUE
+  /\ releaseRecorded' = TRUE
   /\ phase' = "image"
   /\ UNCHANGED << trainActive, releaseLeg, queuedRelease, versionPR,
                   pendingChangesets, regression, configPublished,
+                  lastPublishWasRelease, railwayDigest, smoke, versionTagged,
+                  pinMovedOnGreen, devNoise >>
+
+NpmLegStranded ==
+  /\ trainActive /\ phase = "npm" /\ releaseLeg
+  /\ regression = "green"
+  /\ npmHas' = TRUE
+  /\ releaseRecorded' = FALSE
+  /\ phase' = "done"
+  /\ trainActive' = FALSE
+  /\ UNCHANGED << releaseLeg, queuedRelease, versionPR, pendingChangesets,
+                  npmHas, regression, configPublished,
                   lastPublishWasRelease, railwayDigest, smoke, versionTagged,
                   pinMovedOnGreen, devNoise >>
 
@@ -235,7 +260,7 @@ ImageLeg ==
   /\ phase' = "deploy"
   /\ UNCHANGED << trainActive, releaseLeg, queuedRelease, versionPR,
                   pendingChangesets, npmHas, regression, configPublished,
-                  lastPublishWasRelease, railwayDigest, smoke, pinMovedOnGreen, devNoise >>
+                  lastPublishWasRelease, railwayDigest, smoke, pinMovedOnGreen, devNoise, releaseRecorded >>
 
 (* The FastKV publish: on a release leg the preflight npm gate admits the  *)
 (* deploy only once npm has the version (bundles never ship ahead of npm;  *)
@@ -248,7 +273,7 @@ DeployLeg ==
   /\ phase' = "smoke"
   /\ UNCHANGED << trainActive, releaseLeg, queuedRelease, versionPR,
                   pendingChangesets, npmHas, regression, railwayDigest,
-                  smoke, versionTagged, pinMovedOnGreen, devNoise >>
+                  smoke, versionTagged, pinMovedOnGreen, devNoise, releaseRecorded >>
 
 (* The boot smoke gates promotion: green pins Railway to the new digest;   *)
 (* red rolls the config back to the previous snapshot and leaves the pin   *)
@@ -262,7 +287,7 @@ SmokeGreen ==
   /\ trainActive' = FALSE
   /\ UNCHANGED << releaseLeg, queuedRelease, versionPR, pendingChangesets,
                   npmHas, regression, configPublished,
-                  lastPublishWasRelease, versionTagged, devNoise >>
+                  lastPublishWasRelease, versionTagged, devNoise, releaseRecorded >>
 
 SmokeRed ==
   /\ trainActive /\ phase = "smoke"
@@ -272,30 +297,34 @@ SmokeRed ==
   /\ trainActive' = FALSE
   /\ UNCHANGED << releaseLeg, queuedRelease, versionPR, pendingChangesets,
                   npmHas, regression, lastPublishWasRelease,
-                  railwayDigest, versionTagged, pinMovedOnGreen, devNoise >>
+                  railwayDigest, versionTagged, pinMovedOnGreen, devNoise, releaseRecorded >>
 
 ------------------------------------------------------------------------------
 
 Next ==
   \/ PushMain \/ OpenVersionPR \/ MergeVersionPR \/ RedispatchTrain \/ DequeueTrain
   \/ ToggleNoise
-  \/ OwedLeg \/ RegressionGreen \/ RegressionRed \/ NpmLeg \/ ImageLeg
-  \/ DeployLeg \/ SmokeGreen \/ SmokeRed
+  \/ DeltaLeg \/ RegressionGreen \/ RegressionRed \/ NpmLeg \/ NpmLegStranded
+  \/ ImageLeg \/ DeployLeg \/ SmokeGreen \/ SmokeRed
 
 (* Fairness: every leg eventually runs when its phase is reached; the      *)
 (* regression outcome is nondeterministic, so GREEN needs strong fairness  *)
 (* (a red run is healed by a human fix landing, which keeps the green      *)
-(* outcome enabled infinitely often). Re-dispatch is a human action, like  *)
-(* the merge - no fairness on either: parking a release is legitimate.     *)
+(* outcome enabled infinitely often). The merge is a human action with no  *)
+(* fairness - parking an unmerged version PR is legitimate. A POST-merge   *)
+(* stranding is different (ADR 0078): the delta keeps it owed forever, so  *)
+(* weak fairness on the re-dispatch is the convergence assumption - the    *)
+(* human re-dispatches the train the delta keeps demanding.                *)
 Spec ==
   /\ Init /\ [][Next]_vars
-  /\ []<>( <<OwedLeg>>_vars )        \/ <>[]( ~ENABLED <<OwedLeg>>_vars )
+  /\ []<>( <<DeltaLeg>>_vars )        \/ <>[]( ~ENABLED <<DeltaLeg>>_vars )
   /\ []<>( <<NpmLeg>>_vars )         \/ <>[]( ~ENABLED <<NpmLeg>>_vars )
   /\ []<>( <<ImageLeg>>_vars )       \/ <>[]( ~ENABLED <<ImageLeg>>_vars )
   /\ []<>( <<DeployLeg>>_vars )      \/ <>[]( ~ENABLED <<DeployLeg>>_vars )
   /\ []<>( <<SmokeGreen>>_vars )     \/ <>[]( ~ENABLED <<SmokeGreen>>_vars )
   /\ []<>( <<SmokeRed>>_vars )       \/ <>[]( ~ENABLED <<SmokeRed>>_vars )
   /\ []<>( <<DequeueTrain>>_vars )   \/ <>[]( ~ENABLED <<DequeueTrain>>_vars )
+  /\ []<>( <<RedispatchTrain>>_vars ) \/ <>[]( ~ENABLED <<RedispatchTrain>>_vars )
   /\ ( []<>( ENABLED <<RegressionGreen>>_vars ) => []<>( <<RegressionGreen>>_vars ) )
 
 ------------------------------------------------------------------------------
@@ -319,10 +348,24 @@ SmokeGateConsistent == (phase = "smoke" /\ releaseLeg) => npmHas
 
 VersionTagOnlyAfterNpm == versionTagged => npmHas
 
-(* A merged release is never silently lost: it either publishes or a red   *)
-(* regression surfaces that the release is blocked. A swallowed merge      *)
-(* event (the naive design) leaves the release parked with neither.        *)
+(* A merged release is never silently lost: it either converges - npm has  *)
+(* the version AND the release record (canonical tag + lock assets) is in  *)
+(* place - or a red regression surfaces that the release is blocked. A     *)
+(* swallowed merge event (the naive design) leaves the release parked with *)
+(* neither. ADR 0078: the record joined the claim - the rc.50 stranding    *)
+(* published npm and died before the record, invisible while the property  *)
+(* named npm alone.                                                        *)
 NoStrandedRelease ==
-  []( (versionPR = "merged") => <>( npmHas \/ (regression = "red" /\ phase = "done") ) )
+  []( (versionPR = "merged") =>
+        <>( (npmHas /\ releaseRecorded) \/ (regression = "red" /\ phase = "done") ) )
+
+(* A stranded record never hides: when the version PR has merged and the   *)
+(* release record (canonical tag + lock assets) is missing, re-dispatch is *)
+(* enabled - the next train converges it. The rc.50 stranding stayed       *)
+(* invisible because the delta keyed on npm alone; this property is what   *)
+(* the per-store delta buys (ADR 0078).                                    *)
+StrandedReleaseVisible ==
+  []( (versionPR = "merged" /\ ~releaseRecorded) =>
+        (trainActive \/ ENABLED <<RedispatchTrain>>_vars) )
 
 =============================================================================

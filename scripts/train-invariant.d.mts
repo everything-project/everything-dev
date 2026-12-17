@@ -39,6 +39,13 @@ export declare function imageLeg(
   expectedDigest: string,
 ): Promise<InvariantLegResult>;
 
+export declare function releaseRecordLeg(
+  fetchImpl: typeof fetch,
+  repository: string,
+  version: string,
+  token?: string,
+): Promise<InvariantLegResult>;
+
 export declare function fastkvUrlForKey(account: string, key: string): string;
 
 export declare function adoptionVersionUrl(gateway: string): string;

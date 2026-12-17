@@ -12,6 +12,7 @@ import {
   pointerLeg,
   readPointerDigest,
   registryManifestUrl,
+  releaseRecordLeg,
   slotLeg,
   UNHEALTHY_WATCH_OUTCOMES,
 } from "../../../../scripts/train-invariant.mjs";
@@ -192,6 +193,71 @@ describe("train invariant — image leg", () => {
     );
     expect(absent.ok).toBe(false);
     expect(absent.detail).toContain("no manifest");
+  });
+});
+
+describe("train invariant — release record leg (ADR 0078)", () => {
+  const lockAssets = [
+    "simple-ui.pnpm-lock.yaml",
+    "simple-ui+api.pnpm-lock.yaml",
+    "simple-full.pnpm-lock.yaml",
+    "advanced-ui.pnpm-lock.yaml",
+    "advanced-ui+api.pnpm-lock.yaml",
+    "advanced-full.pnpm-lock.yaml",
+  ];
+  const releaseFetch = (assets: string[], status = 200) =>
+    (async (input: RequestInfo | URL): Promise<Response> => {
+      const url = new URL(typeof input === "string" ? input : input.href);
+      return json(
+        { assets: assets.map((name) => ({ name })) },
+        url.pathname === "/repos/o/r/releases/tags/v2.0.0-rc.1" ? status : 404,
+      );
+    }) as typeof fetch;
+
+  it("green when the canonical release carries every starter-lock asset", async () => {
+    const result = await releaseRecordLeg(releaseFetch(lockAssets), "o/r", "2.0.0-rc.1", "t");
+    expect(result).toMatchObject({ ok: true });
+  });
+
+  it("fails naming exactly the missing assets — the stranded-release shape", async () => {
+    const result = await releaseRecordLeg(
+      releaseFetch(lockAssets.slice(0, 1)),
+      "o/r",
+      "2.0.0-rc.1",
+      "t",
+    );
+    expect(result.ok).toBe(false);
+    expect(result.detail).toContain("simple-ui+api.pnpm-lock.yaml");
+    expect(result.detail).not.toContain("simple-ui.pnpm-lock.yaml");
+  });
+
+  it("fails when the canonical release does not exist", async () => {
+    const result = await releaseRecordLeg(releaseFetch([], 404), "o/r", "2.0.0-rc.1", "t");
+    expect(result).toMatchObject({
+      ok: false,
+      detail: "canonical release v2.0.0-rc.1 does not exist",
+    });
+  });
+
+  it("fails loud instead of skipping when no token is available", async () => {
+    let calls = 0;
+    const counting = (async () => {
+      calls += 1;
+      return json({});
+    }) as typeof fetch;
+    const result = await releaseRecordLeg(counting, "o/r", "2.0.0-rc.1");
+    expect(result.ok).toBe(false);
+    expect(calls).toBe(0);
+  });
+
+  it("fails on a non-404 read error or a transport failure", async () => {
+    expect(
+      (await releaseRecordLeg(releaseFetch(lockAssets, 503), "o/r", "2.0.0-rc.1", "t")).ok,
+    ).toBe(false);
+    const offline = (async () => {
+      throw new Error("offline");
+    }) as typeof fetch;
+    expect((await releaseRecordLeg(offline, "o/r", "2.0.0-rc.1", "t")).ok).toBe(false);
   });
 });
 

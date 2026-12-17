@@ -1,16 +1,12 @@
 /**
- * Owed-work detection (#571): the publish pipeline derives release work from live
- * state — npm registry reads and the FastKV platform-manifest pointer —
- * never git history. Two facts decide the release step:
- *
- * - `npmOwed` — a publishable workspace's version is not on npm yet
- * - `manifestOwed` — the published pointer's frameworkVersion trails the
- *   repo's (or no pointer exists at all)
- *
- * Unknown states (npm unreachable, FastKV read failure) never block: they
- * read as not-owed, matching the preflight npm gate's tolerance. The
- * cross-check — owed on one side only, with a completed release cycle on
- * record — is drift and fails the publish pipeline loudly (#568's silent-skip class).
+ * Release drift detection (#571, ADR 0078): release work derives from live
+ * state, never git history. The release leg fires when `npmDrift` (a
+ * workspace version is not on npm) or `pointerDrift` (the pointer trails);
+ * the publish step also on tag or lock-asset drift (`publishDrift`). Unknown
+ * states (npm, FastKV, or GitHub unreadable) never block: they read as
+ * clean, matching the preflight npm gate's tolerance. The cross-check —
+ * drifted on one side only, with a completed release cycle on record — is
+ * drift and fails the publish pipeline loudly (#568's silent-skip class).
  */
 
 import { compareSemver as compareVersions } from "../../utils/semver";
@@ -23,7 +19,7 @@ export interface PointerRead {
   frameworkVersion?: string;
 }
 
-export interface OwedWorkDetail {
+export interface ReleaseDeltaDetail {
   /** Publishable workspaces whose version npm does not serve yet. */
   unpublished: Array<{ name: string; version: string }>;
   localFrameworkVersion?: string;
@@ -33,15 +29,23 @@ export interface OwedWorkDetail {
   pointerExists: boolean;
 }
 
-export interface OwedWork {
-  npmOwed: boolean;
-  manifestOwed: boolean;
-  /** The release step — any owed work. Drives release-conditional image tags. */
+export interface ReleaseDelta {
+  npmDrift: boolean;
+  pointerDrift: boolean;
+  tagDrift: boolean;
+  assetsDrift: boolean;
+  publishDrift: boolean;
+  /** The release leg — any drift. Drives release-conditional image tags. */
   release: boolean;
-  detail: OwedWorkDetail;
+  detail: ReleaseDeltaDetail;
 }
 
 export type UnpublishedPackage = { name: string; version: string };
+
+export interface ReleaseArtifactsRead {
+  canonicalTag?: boolean;
+  missingAssets?: string[];
+}
 
 /**
  * The pure decision core — no I/O. `pointer` is tri-state; `unpublished` is
@@ -49,15 +53,16 @@ export type UnpublishedPackage = { name: string; version: string };
  * preflight npm gate already hard-fails unpublished versions before the
  * build, so in-pipeline the release classifier is the pointer alone).
  */
-export function computeOwedWork(input: {
+export function computeReleaseDelta(input: {
   pointer: PointerRead;
   localFrameworkVersion?: string;
   unpublished?: UnpublishedPackage[];
-}): OwedWork {
+  releaseArtifacts?: ReleaseArtifactsRead;
+}): ReleaseDelta {
   const unpublished = input.unpublished ?? [];
-  const npmOwed = unpublished.length > 0;
-  const { pointer, localFrameworkVersion } = input;
-  const manifestOwed =
+  const npmDrift = unpublished.length > 0;
+  const { pointer, localFrameworkVersion, releaseArtifacts } = input;
+  const pointerDrift =
     pointer.state === "unknown"
       ? false
       : pointer.state === "absent"
@@ -67,10 +72,15 @@ export function computeOwedWork(input: {
               pointer.frameworkVersion !== undefined &&
               compareVersions(pointer.frameworkVersion, localFrameworkVersion) < 0,
           );
+  const tagDrift = releaseArtifacts?.canonicalTag === false;
+  const assetsDrift = (releaseArtifacts?.missingAssets?.length ?? 0) > 0;
   return {
-    npmOwed,
-    manifestOwed,
-    release: npmOwed || manifestOwed,
+    npmDrift,
+    pointerDrift,
+    tagDrift,
+    assetsDrift,
+    publishDrift: npmDrift || tagDrift || assetsDrift,
+    release: npmDrift || pointerDrift,
     detail: {
       unpublished,
       ...(localFrameworkVersion ? { localFrameworkVersion } : {}),

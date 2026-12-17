@@ -34,7 +34,7 @@ keep in sync — edit the file, merge, and the site follows.
 | `apps/` | Independently deployed services — `upload` is live; the others are planned sketches (`apps/README.md`) |
 | `infra/` | The Alchemy stack for the bundle bucket and its CDN domain |
 | `tests/regression` | The full-stack regression suites |
-| `scripts/` | Repository scripts: setup, toolchain self-heal, the docs link check, the changeset guard, the train's owed-work and invariant checks |
+| `scripts/` | Repository scripts: setup, toolchain self-heal, the docs link check, the changeset guard, the train's release-delta and invariant checks |
 | `.agents/skills/`, `packages/*/skills/` | The agent skills — the installed set and the repo-authored walkthroughs |
 | `.github/` | The workflows: CI, the deploy train, the child templates (`README.md` there explains them) |
 | `AGENTS.md` | The operating guide for agents — commands, rules and where to look |

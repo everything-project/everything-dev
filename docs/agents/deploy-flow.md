@@ -15,7 +15,7 @@ How a merge becomes what users see: what a deploy changes, how each kind of chan
 ## The flow
 
 ```
-root   push to main → Deploy: gate → owed → [regression → npm] → image → bos deploy --smoke
+root   push to main → Deploy: gate → delta → [regression→npm] → image → bos deploy --smoke
        → Railway redeploy → promote probe → adoption verify → [invariant] → [skill dispatch]
 child  CI completes on main → bos deploy → Railway leg (by token) → adoption verify → bos verify (non-blocking)
 both   bos deploy = preflight → build → upload bundles → publish config to FastKV

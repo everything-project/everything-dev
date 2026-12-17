@@ -7,9 +7,9 @@ This repository is the base everything.dev runtime — the source of truth for t
 Workflows:
 
 - `CI` — lint, audit, typecheck, framework tests, and the vital-plane suites (pull requests only; slow regression suites are `workflow_dispatch`-only for triage)
-- `Deploy` — **the single release train** (issue #575): gate → owed-work → regression gate → npm publish → GHCR image (release-conditional version tags) → `bos deploy` (build → bundle upload → FastKV config + platform-manifest publish → smoke → Railway) → post-train invariant → skill-drift dispatch, plus a pointer audit on every failed or cancelled deploy (a dead train must not leave an unverified publish live silently). One workflow owns push to `main`; every leg is idempotent, so recovery is re-dispatch from HEAD
+- `Deploy` — **the single release train** (issue #575): gate → release delta → regression gate → npm publish → GHCR image (release-conditional version tags) → `bos deploy` (build → bundle upload → FastKV config + platform-manifest publish → smoke → Railway) → post-train invariant → skill-drift dispatch, plus a pointer audit on every failed or cancelled deploy (a dead train must not leave an unverified publish live silently). One workflow owns push to `main`; every leg is idempotent, so recovery is re-dispatch from HEAD
 - `Staging` — the same deployment against the staging environment (`--env staging`, triggered by push to the `staging` branch)
-- `Release` — changesets version-PR only: consumes pending changesets into the "chore: version packages" PR. It **never publishes** — the npm publish lives in the Deploy train, gated on owed-work detection and the release-tier regression
+- `Release` — changesets version-PR only: consumes pending changesets into the "chore: version packages" PR. It **never publishes** — the npm publish lives in the Deploy train, gated on release-delta detection and the release-tier regression
 - `Full regression` — reusable matrix (`regression-full.yml`): unit + dev + start + backcompat + framework regression as PARALLEL planes (wall = slowest plane), tiered by input — `tier: release` = unit + start + backcompat (the publish gate, called by the Deploy train), `tier: nightly` = the full matrix (the nightly canaries the dev + framework planes)
 - `Backcompat nightly` — nightly main-tip proof: the registry sentinel plus the full regression matrix (`tier: nightly`) via `regression-full.yml`
 - `Spawn loop` — weekly agent-only pass over the front door from a clean machine (#1441): install the published CLI, `bos init` → `bos plugin add` → `bos check` → `bos dev` (time-to-URL), with the deploy train's last green duration as the publish-leg reference (`scripts/spawn-loop.mjs`); every run records timings in the job summary, failed legs file `spawn-loop friction:` issues
@@ -21,16 +21,16 @@ Design: the test tiers run where a decision is made (docs/agents/testing.md) —
 **The single train (issue #575).** One workflow owns push to `main`:
 
 1. **gate** — tip-guard + runtime-relevance (unchanged)
-2. **owed** — the release decision from live state, never git history: `scripts/train-owed-work.mts` runs the CLI train's own decision core (`computeOwedWork`) over the npm registry (is every publishable package's version served?) and the FastKV platform-manifest pointer (does the published `frameworkVersion` trail the repo's?). Outputs `release` and `npm_owed`
+2. **delta** — the release decision from live state, never git history: `scripts/train-release-delta.mts` runs the CLI train's own decision core (`computeReleaseDelta`) over the npm registry (is every publishable package's version served?) and the FastKV platform-manifest pointer (does the published `frameworkVersion` trail the repo's?). Outputs `release` and the drift flags (`npm_drift`, `pointer_drift`, `tag_drift`, `assets_drift`, `publish_drift`)
 3. **regression** — on release legs only: the full matrix at `tier: release` gates the publish (CI-gates-at-last: the npm publish now waits for validation instead of racing it)
-4. **npm** — only when `npm_owed` and the regression went green: `pnpm run release` publishes the framework packages (rc dist-tag in pre mode) and cuts their git-tagged releases, then the skill-drift review is dispatched. npm OIDC diagnostics dump on failure
-5. **image** — builds/pushes the runtime image; `sha-<short>` always, the exact `v<version>` tag and the floating `v<major>`/`:latest`/`:rc` refs **on release legs only** — version tags stay append-only on non-release deploys (the same `conditionImageTags` rule the CLI enforces), which is the property pinned children's digest derivation depends on. Runs when the npm leg succeeded or npm was not owed — manifest-owed-only release legs (the re-dispatch after a post-npm failure) build and deploy instead of silently skipping
+4. **npm** — only when `npm_drift` and the regression went green: `pnpm run release` publishes the framework packages (rc dist-tag in pre mode) and cuts their git-tagged releases, then the skill-drift review is dispatched. npm OIDC diagnostics dump on failure
+5. **image** — builds/pushes the runtime image; `sha-<short>` always, the exact `v<version>` tag and the floating `v<major>`/`:latest`/`:rc` refs **on release legs only** — version tags stay append-only on non-release deploys (the same `conditionImageTags` rule the CLI enforces), which is the property pinned children's digest derivation depends on. Runs when the publish leg succeeded or nothing in it had drifted — pointer-drift-only release legs (the re-dispatch after a post-npm failure) build and deploy instead of silently skipping
 6. **deploy** — `bos deploy --smoke`: preflight (npm gate as the ship-ahead backstop), builds, bundle upload, the FastKV publish whose single atomic write carries the config, the immutable `versions/<v>.json` record, and the `manifest.json` thin-tag flip **on release legs only** (non-release deploys write no manifest keys), the boot smoke, and the Railway pin. The job records the pre-deploy pointer digest for the pointer-audit leg
 7. **pointer-audit** — on a failed or cancelled deploy: compares the live discovery-index `configDigest` to the pre-deploy baseline (`scripts/train-invariant.mjs --pointer-audit`). Unchanged proves the dead train moved nothing live; changed fails loud with the recovery path (`bos rollback` or re-dispatch) — a config the gate never verified must not sit live quietly. Read-only; it never rolls back on its own
 8. **invariant** — release legs only: npm dist-tag == pointer `frameworkVersion` == versioned-slot digest readback == image version-tag digest (`scripts/train-invariant.mjs`); any mismatch fails the run loudly — recovery is re-dispatch, never a hand-pinned surface
 9. **dispatch-skills** — after a successful npm publish
 
-A non-release push runs gate → owed → image (`sha-<short>` only) → deploy only: no regression, no npm leg, no manifest keys, no version-tag pushes, no invariant. `release.yml` runs beside the train and only maintains the version PR.
+A non-release push runs gate → delta → image (`sha-<short>` only) → deploy only: no regression, no npm leg, no manifest keys, no version-tag pushes, no invariant. `release.yml` runs beside the train and only maintains the version PR.
 
 The changesets version PR never runs the matrix: `detect-changes` fast-paths `changeset-release/*` PRs to an all-skipped run, so the required `CI gate` check goes green immediately (`package.json`-only diffs would otherwise trip every `detect-changes` arm). The release plane's validation is the train's own regression leg — it runs on the version PR's merge, before the npm publish. The version PR merges via the manual merge button.
 
@@ -90,7 +90,7 @@ The changesets version PR never runs the matrix: `detect-changes` fast-paths `ch
 4. Version Packages PR merges           →  no changesets remain; the push is
                                            an ordinary push to main, and the
                                            Deploy train owns it end to end:
-                                           owed-work detects the unpublished
+                                           the delta detects the unpublished
                                            versions → regression (tier: release)
                                            → npm publish + release git tags →
                                            image with version tags → bos deploy
@@ -103,7 +103,7 @@ The changesets version PR never runs the matrix: `detect-changes` fast-paths `ch
 This is the [changesets/action](https://github.com/changesets/changesets) setup in version-PR-only mode (`version:` input, no `publish:`). The publish logic lives in `scripts/publish-release-packages.ts` via `pnpm run release` — invoked by the **Deploy train's npm leg**, which builds every publishable workspace itself before staging and publishing. Generated child repos use the separate template at `.github/templates/workflows/release.yml` (`workflow_run`-triggered on CI success, version-PR + workspace GitHub Releases, no npm publish).
 
 **Release operations — the version PR is the release lever, merged by hand:**
-- Releases ship when you merge the version PR: merging "chore: version packages" is an ordinary push to `main` that fires the Deploy train — owed-work runs the regression gate, publishes npm, moves the image tags, and deploys. The PR is created/updated by the Release workflow whenever changesets are pending.
+- Releases ship when you merge the version PR: merging "chore: version packages" is an ordinary push to `main` that fires the Deploy train — the delta runs the regression gate, publishes npm, moves the image tags, and deploys. The PR is created/updated by the Release workflow whenever changesets are pending.
 - **Where to merge by hand:** the PR's Conversation tab (the green Merge control at the bottom).
 - **Do NOT automate the merge:** auto-merge engaged with `GITHUB_TOKEN` performs the merge as `app/github-actions`, and GitHub's event-recursion guard swallows that token's push events — the rc strands silently until an unrelated merge fires the workflows (the Nov-03 stranding). A parked release is simply an unmerged version PR.
 - **`cancel-in-progress: true`** on Release concurrency: the run for the newest tip supersedes (older tip-runs were already skipping), and concurrent version-PR branches can't force-push over each other.
@@ -112,13 +112,13 @@ This is the [changesets/action](https://github.com/changesets/changesets) setup 
 
 **Trigger:** Push to `main`, or `workflow_dispatch` (guarded to `main`; `verbose` shows full build output).
 
-**Purpose:** The ONE train (issue #575): gate → owed → regression → npm → image → deploy → invariant → dispatch-skills, detailed in [the overview](#overview). Recovery is re-dispatch from HEAD — every leg is idempotent (the npm staging is registry-idempotent, image tags are content-addressed, the config publish is an atomic snapshot write, the invariant re-reads live state).
+**Purpose:** The ONE train (issue #575): gate → delta → regression → publish → image → deploy → invariant → dispatch-skills, detailed in [the overview](#overview). Recovery is re-dispatch from HEAD — every leg is idempotent (the npm staging is registry-idempotent, image tags are content-addressed, the config publish is an atomic snapshot write, the invariant re-reads live state).
 
 **Jobs and gates:**
 - `gate` verifies the commit is still the tip of `main` — if `main` moved on, this run is skipped and the run queued for the new tip trains instead — and that the merged diff touches runtime-relevant paths
-- `owed` computes the release decision from live state via the CLI's own `computeOwedWork` (`scripts/train-owed-work.mts`, run through tsx over the package source): `npmOwed` (a publishable workspace's version is missing from npm) and `manifestOwed` (the published pointer trails the repo). npm read failures read as not-owed (the CLI's preflight npm gate re-checks before shipping); a pointer read failure fails the step loud — the release leg is never guessed
+- `delta` computes the release decision from live state via the CLI's own `computeReleaseDelta` (`scripts/train-release-delta.mts`, run through tsx over the package source): `npmDrift` (a publishable workspace's version is missing from npm) and `pointerDrift` (the published pointer trails the repo), and the release record's `tagDrift`/`assetsDrift` (ADR 0078). npm read failures read as clean (the CLI's preflight npm gate re-checks before shipping); a pointer read failure fails the step loud — the release leg is never guessed
 - `regression` (release legs) — the full matrix at `tier: release` before npm sees bytes
-- `npm` (when `npmOwed`) — OIDC trusted publishing; no `NPM_TOKEN` secret needed: `NODE_AUTH_TOKEN` is unused and `npm publish --provenance` authenticates via the OIDC token provisioned by `id-token: write` and `actions/setup-node` without `registry-url`. The same step cuts the release git tags with `gh`, so it carries `GH_TOKEN: ${{ github.token }}` (the job's `contents: write` covers it). npm OIDC diagnostics dump on failure
+- `npm` (when `npmDrift`) — OIDC trusted publishing; no `NPM_TOKEN` secret needed: `NODE_AUTH_TOKEN` is unused and `npm publish --provenance` authenticates via the OIDC token provisioned by `id-token: write` and `actions/setup-node` without `registry-url`. The same step cuts the release git tags with `gh`, so it carries `GH_TOKEN: ${{ github.token }}` (the job's `contents: write` covers it). npm OIDC diagnostics dump on failure
 - `image` — self-contained (the Dockerfile builds all workspaces from source in-image — no node/pnpm setup); it fails fast and blocks the deploy job when it cannot push the image or capture its digest. Version tags (`v<version>`, `v<major>`, `:latest`, `:rc`) move on release legs only — the workflow-side twin of the CLI's `conditionImageTags`
 - `deploy` — `pnpm run bos deploy --smoke`: preflight (fails fast on config/signing/storage credentials before any build; the npm gate waits up to 15 minutes for the registry so bundles never ship ahead of npm — the train's npm leg makes that wait a no-op on release pushes), staleness-checked prerequisite builds + workspace builds, bundle upload to the R2-backed storage at `cdn.everything.dev`, FastKV publish with read-back confirmation (release legs write the platform manifest's record + thin tag in the same atomic write; non-release deploys write no manifest keys), the post-publish boot smoke, and a pull-only Railway deploy pinned to the pre-pushed image digest (handed over as `BOS_IMAGE_DIGEST`; generated thin `FROM <image>@sha256:<digest>` Dockerfile — Railway never rebuilds, ADR 0021). A red smoke rolls the config back to the previous snapshot. The job captures the pre-deploy pointer digest (`--pointer-digest`) as its output for the audit leg
 - `pointer-audit` (failed or cancelled deploys) — `scripts/train-invariant.mjs --pointer-audit --expect <baseline>` compares the live discovery-index `configDigest` to the pre-deploy baseline. Unchanged → green with a notice; changed → the run fails loud naming both digests and the recovery path. A missing baseline (cancel before capture, or a failed capture read) degrades to a warning, never a lie
@@ -126,7 +126,7 @@ This is the [changesets/action](https://github.com/changesets/changesets) setup 
 - `dispatch-skills` — after a successful npm publish (moved from release.yml: this is the only publish path now)
 
 **Behavior:**
-- A non-release push pays only gate → owed → image (sha tag) → deploy — no regression, no npm, no manifest keys, no version-tag pushes
+- A non-release push pays only gate → delta → image (sha tag) → deploy — no regression, no npm, no manifest keys, no version-tag pushes
 - Checks out the pushed commit (`github.sha`) in every job
 - Does **not** commit anything back — the runtime fetches the published config from FastKV (`bos start` resolves `BOS_ACCOUNT`/`BOS_GATEWAY`); the authored `bos.app.ts` is the publish *input*, not the deploy output
 - A failed regression on a release leg skips npm, image, deploy, and invariant — the run goes red at the gate, nothing half-ships
@@ -146,7 +146,7 @@ This is the [changesets/action](https://github.com/changesets/changesets) setup 
 **Differences from production (intentional):**
 - The image is pushed under its own namespace — `BOS_IMAGE: ghcr.io/everything-project/everything-dev-staging` — so staging runs never move the production image tags
 - No post-deploy verification parity yet: the bundle compatibility check and the remote smoke test assert production URLs and are production-only today
-- The staging train predates the single-train split (#575): it runs `bos deploy --env staging` directly, without the owed/regression/npm legs (staging never publishes npm)
+- The staging train predates the single-train split (#575): it runs `bos deploy --env staging` directly, without the delta/regression/publish legs (staging never publishes npm)
 
 **Required GitHub secrets for staging:**
 - `NEAR_TESTNET_PRIVATE_KEY` — signs the staging FastKV config publish
