@@ -47,7 +47,7 @@ const statusOf = (h: Harness): Promise<ReconcilerStatusSnapshot> =>
 function makeHarness(
   options: Partial<ReconcilerWatchEntry> & {
     pollIntervalMs?: number;
-    cohortGateMs?: number;
+    ringSoakMs?: number;
     now?: () => number;
     entries?: ReconcilerWatchEntry[];
   } = {},
@@ -119,7 +119,7 @@ function makeHarness(
   const reconciler = buildReconciler(deps, {
     watch: options.entries ?? [{ ...ENTRY, ...options }],
     pollIntervalMs: options.pollIntervalMs ?? 15000,
-    cohortGateMs: options.cohortGateMs,
+    ringSoakMs: options.ringSoakMs,
   });
 
   return {
@@ -371,7 +371,7 @@ describe("reconciler tick", () => {
     expect(h.descriptorOf(1)?.image).toBe("ghcr.io/everything-project/everything-dev:v2");
     const ns = snapshot.namespaces[0];
     expect(ns?.healthySince).toBeTruthy();
-    expect(ns?.heldByCohort).toBeUndefined();
+    expect(ns?.waitingOnRing).toBeUndefined();
   });
 
   it("does not fire image drift when the serving image is unknown", async () => {
@@ -396,41 +396,41 @@ describe("reconciler tick", () => {
     expect(snapshot.namespaces[0]?.convergedDigest).toBe("fp-1");
   });
 
-  it("holds a cohort until the previous cohort sits healthy for the gate window", async () => {
+  it("holds a ring until the previous ring soaks healthy for the soak window", async () => {
     let nowMs = 1_000_000;
     const h = makeHarness({
       entries: [
         { account: "app1.near", gateway: "app1.dev" },
-        { account: "app2.near", gateway: "app2.dev", cohort: "fleet" },
+        { account: "app2.near", gateway: "app2.dev", ring: 1 },
       ],
-      cohortGateMs: 60000,
+      ringSoakMs: 60000,
       now: () => nowMs,
     });
     h.setDeploys([deployRow()]);
     h.setCurrent({ running: true, image: "ghcr.io/everything-project/everything-dev:v1" });
     const boot = await runTick(h);
-    expect(boot.namespaces[1]?.heldByCohort).toBe("default");
+    expect(boot.namespaces[1]?.waitingOnRing).toBe(0);
     expect(boot.namespaces[0]?.healthySince).toBeTruthy();
 
     nowMs += 1000;
     const early = await runTick(h);
-    expect(early.namespaces[1]?.heldByCohort).toBe("default");
+    expect(early.namespaces[1]?.waitingOnRing).toBe(0);
 
     nowMs += 61000;
     const admitted = await runTick(h);
-    expect(admitted.namespaces[1]?.heldByCohort).toBeUndefined();
+    expect(admitted.namespaces[1]?.waitingOnRing).toBeUndefined();
     expect(admitted.namespaces[1]?.bootAssumed).toBe(true);
     expect(admitted.namespaces[1]?.healthySince).toBeTruthy();
   });
 
-  it("drift in the previous cohort re-holds the next cohort", async () => {
+  it("drift in the previous ring re-holds the next ring", async () => {
     let nowMs = 1_000_000;
     const h = makeHarness({
       entries: [
         { account: "app1.near", gateway: "app1.dev" },
-        { account: "app2.near", gateway: "app2.dev", cohort: "fleet" },
+        { account: "app2.near", gateway: "app2.dev", ring: 1 },
       ],
-      cohortGateMs: 60000,
+      ringSoakMs: 60000,
       now: () => nowMs,
     });
     h.setDeploys([deployRow()]);
@@ -442,16 +442,16 @@ describe("reconciler tick", () => {
     h.failDeploy("boom");
     const failed = await runTick(h);
     expect(failed.namespaces[0]?.drift?.reason).toContain("boom");
-    expect(failed.namespaces[1]?.heldByCohort).toBe("default");
+    expect(failed.namespaces[1]?.waitingOnRing).toBe(0);
 
     h.failDeploy(undefined as unknown as string);
     const recovered = await runTick(h);
     expect(recovered.namespaces[0]?.drift).toBeUndefined();
-    expect(recovered.namespaces[1]?.heldByCohort).toBe("default");
+    expect(recovered.namespaces[1]?.waitingOnRing).toBe(0);
 
     nowMs += 61000;
     const admitted = await runTick(h);
-    expect(admitted.namespaces[1]?.heldByCohort).toBeUndefined();
+    expect(admitted.namespaces[1]?.waitingOnRing).toBeUndefined();
   });
 
   it("records drift on a history read failure and recovers on the next tick", async () => {

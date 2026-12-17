@@ -28,20 +28,20 @@ export interface ReconcilerWatchEntry {
   readonly stage?: string | undefined;
   readonly image?: string | undefined;
   readonly domain?: string | undefined;
-  readonly cohort?: string | undefined;
+  readonly ring?: number | undefined;
 }
 
 export interface ReconcilerConfig {
   readonly watch: readonly ReconcilerWatchEntry[];
   readonly pollIntervalMs: number;
-  readonly cohortGateMs?: number | undefined;
+  readonly ringSoakMs?: number | undefined;
 }
 
 export interface NamespaceReconcileState {
   readonly account: string;
   readonly gateway: string;
   readonly stage: string;
-  cohort?: string | undefined;
+  ring?: number | undefined;
   lastSeenDigest: string | undefined;
   convergedDigest: string | undefined;
   bootAssumed: boolean;
@@ -50,7 +50,7 @@ export interface NamespaceReconcileState {
   lastCheckedAt: string | undefined;
   lastConvergedAt: string | undefined;
   healthySince: string | undefined;
-  heldByCohort: string | undefined;
+  waitingOnRing: number | undefined;
 }
 
 export interface ReconcilerStatusSnapshot {
@@ -150,7 +150,7 @@ export function buildReconciler(
       account: entry.account,
       gateway: entry.gateway,
       stage: stageNameFor(entry),
-      cohort: entry.cohort,
+      ring: entry.ring,
       lastSeenDigest: undefined,
       convergedDigest: undefined,
       bootAssumed: false,
@@ -159,20 +159,13 @@ export function buildReconciler(
       lastCheckedAt: undefined,
       lastConvergedAt: undefined,
       healthySince: undefined,
-      heldByCohort: undefined,
+      waitingOnRing: undefined,
     });
   }
 
   const healthySinceMs = new Map<string, number>();
-  const cohortOf = (entry: ReconcilerWatchEntry): string => entry.cohort ?? "default";
-  const cohortOrder = (): string[] => {
-    const order: string[] = [];
-    for (const entry of config.watch) {
-      const cohort = cohortOf(entry);
-      if (!order.includes(cohort)) order.push(cohort);
-    }
-    return order;
-  };
+  const ringOf = (entry: ReconcilerWatchEntry): number => entry.ring ?? 0;
+  const ringOrder = (): number[] => [...new Set(config.watch.map(ringOf))].sort((a, b) => a - b);
   const markHealthy = (entry: ReconcilerWatchEntry): void => {
     const key = namespaceKey(entry);
     const since = healthySinceMs.get(key) ?? nowMs();
@@ -185,19 +178,19 @@ export function buildReconciler(
     const state = states.get(namespaceKey(entry));
     if (state) state.healthySince = undefined;
   };
-  const cohortAdmitted = (entry: ReconcilerWatchEntry): { admitted: boolean; waiting?: string } => {
-    const gateMs = config.cohortGateMs ?? 0;
-    if (gateMs <= 0) return { admitted: true };
-    const order = cohortOrder();
-    const index = order.indexOf(cohortOf(entry));
+  const ringAdmitted = (entry: ReconcilerWatchEntry): { admitted: boolean; waiting?: number } => {
+    const soakMs = config.ringSoakMs ?? 0;
+    if (soakMs <= 0) return { admitted: true };
+    const order = ringOrder();
+    const index = order.indexOf(ringOf(entry));
     if (index <= 0) return { admitted: true };
     const previous = order[index - 1];
-    const peers = config.watch.filter((watched) => cohortOf(watched) === previous);
+    const peers = config.watch.filter((watched) => ringOf(watched) === previous);
     const healthy =
       peers.length > 0 &&
       peers.every((peer) => {
         const since = healthySinceMs.get(namespaceKey(peer));
-        return since !== undefined && nowMs() - since >= gateMs;
+        return since !== undefined && nowMs() - since >= soakMs;
       });
     return healthy ? { admitted: true } : { admitted: false, waiting: previous };
   };
@@ -227,12 +220,12 @@ export function buildReconciler(
       const state = states.get(namespaceKey(entry));
       if (!state) return;
 
-      const admission = cohortAdmitted(entry);
+      const admission = ringAdmitted(entry);
       if (!admission.admitted) {
-        state.heldByCohort = admission.waiting;
+        state.waitingOnRing = admission.waiting;
         return;
       }
-      state.heldByCohort = undefined;
+      state.waitingOnRing = undefined;
 
       const row = yield* latestDeploy(entry);
       state.lastCheckedAt = now();

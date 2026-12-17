@@ -173,12 +173,14 @@ export default createPlugin.withPlugins<PluginsClient>()({
                     .min(1)
                     .optional()
                     .describe("Explicit image — overrides the platform-manifest pin in force"),
-                  cohort: z
-                    .string()
-                    .min(1)
+                  ring: z
+                    .number()
+                    .int()
+                    .min(0)
+                    .max(1000)
                     .optional()
                     .describe(
-                      "Rollout cohort — namespaces of the previous cohort (in watch order) must sit healthy for cohortGateMs before this one converges",
+                      "Deployment ring (ring 0 = canary): this ring promotes only after the previous ring soaks healthy for ringSoakMs",
                     ),
                 }),
               )
@@ -186,14 +188,14 @@ export default createPlugin.withPlugins<PluginsClient>()({
               .describe(
                 "Platform-hosted namespaces to converge. Never include the runtime this api shell runs in.",
               ),
-            cohortGateMs: z
+            ringSoakMs: z
               .number()
               .int()
               .min(0)
               .max(86400000)
               .optional()
               .describe(
-                "Cohort gate window (ms): the previous cohort must stay healthy this long before the next cohort converges. Unset or 0 — no gating",
+                "Ring soak window (ms): the previous ring must stay healthy this long before the next ring promotes. Unset or 0 — no gating",
               ),
             pollIntervalMs: z
               .number()
@@ -302,7 +304,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
               {
                 watch,
                 pollIntervalMs: reconciler?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
-                cohortGateMs: reconciler?.cohortGateMs,
+                ringSoakMs: reconciler?.ringSoakMs,
               },
               config.secrets.API_DATABASE_URL,
             );
