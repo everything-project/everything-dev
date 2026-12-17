@@ -7,6 +7,7 @@ import {
   type RawLogLine,
   resolveLogLevel,
   stripAnsi,
+  stripSpinnerFrames,
 } from "../../src/services/dev/logs";
 
 const normalizeLines = (lines: string[], source = "test"): string[] => {
@@ -81,6 +82,25 @@ describe("stripAnsi", () => {
     expect(stripAnsi("➜ Local:   http://localhost:3003/")).toBe(
       "➜ Local:   http://localhost:3003/",
     );
+  });
+});
+
+describe("stripSpinnerFrames — the wire never carries animation (#1716)", () => {
+  it("strips a leading spinner frame from content lines", () => {
+    expect(stripSpinnerFrames("◒ building ui...")).toBe("building ui...");
+    expect(stripSpinnerFrames("◐  Installing dependencies... (3s)")).toBe(
+      "Installing dependencies... (3s)",
+    );
+  });
+
+  it("reduces animation ticks to nothing", () => {
+    expect(stripSpinnerFrames("◒").trim()).toBe("");
+    expect(stripSpinnerFrames(stripAnsi("⠹ \x1b[2mresolving\x1b[0m"))).toBe("resolving");
+  });
+
+  it("leaves ordinary lines untouched", () => {
+    expect(stripSpinnerFrames("ready in 412ms")).toBe("ready in 412ms");
+    expect(stripSpinnerFrames("the answer is ◒ of them")).toBe("the answer is ◒ of them");
   });
 });
 

@@ -1,6 +1,7 @@
 import { rmSync } from "node:fs";
 import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { runBrowserMountGate } from "../../src/services/dev/browser-gate";
 import {
   BOOT_PORTS,
   type BootEvidence,
@@ -8,6 +9,7 @@ import {
   buildChild,
   catalogUnresolvedSummary,
   findKnownDefect,
+  GateError,
   type GateReport,
   installChild,
   linkLocalFramework,
@@ -36,6 +38,7 @@ const BOOT_GATES = [
   "build",
   "upgrade-check",
   "boot",
+  "browser-mount",
 ];
 
 const DIVERGENCE_LINE =
@@ -147,6 +150,32 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
             gate: "boot",
             effect: Effect.gen(function* () {
               booted = yield* bootChild(child, BOOT_PORTS);
+            }),
+          },
+          {
+            gate: "browser-mount",
+            effect: Effect.gen(function* () {
+              yield* Effect.tryPromise({
+                try: async () => {
+                  const result = await runBrowserMountGate({
+                    origin: `http://localhost:${BOOT_PORTS.host}`,
+                  });
+                  if (result.status === "skipped") {
+                    throw new Error(`skipped: ${result.detail}`);
+                  }
+                  if (result.status === "failed") {
+                    const errors = result.consoleErrors?.slice(0, 3).join(" | ");
+                    throw new Error(errors ? `${result.detail} — ${errors}` : result.detail);
+                  }
+                  return result.detail;
+                },
+                catch: (error) =>
+                  new GateError({
+                    gate: "browser-mount",
+                    command: "bos smoke --url",
+                    output: error instanceof Error ? error.message : String(error),
+                  }),
+              });
             }),
           },
         ]),

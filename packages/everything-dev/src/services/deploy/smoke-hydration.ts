@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { CORE_UI_PLUGIN_KEY } from "every-plugin/ui/manifest";
 
 export interface DiscoveredPluginRoute {
@@ -272,7 +273,10 @@ const playwrightBrowser: HydrationBrowser = {
   open: async () => {
     let chromium: typeof import("@playwright/test")["chromium"];
     try {
-      ({ chromium } = await import("@playwright/test"));
+      // playwright ships CJS — bundled-ESM import() trips its __dirname shim.
+      ({ chromium } = createRequire(import.meta.url)("@playwright/test") as {
+        chromium: typeof import("@playwright/test")["chromium"];
+      });
     } catch (error) {
       throw new BrowserUnavailableError(
         `playwright is not installed (${error instanceof Error ? error.message : String(error)})`,
@@ -297,6 +301,8 @@ const playwrightBrowser: HydrationBrowser = {
     return { page, close: () => browser.close() };
   },
 };
+
+export { hydrationSettleInPage, playwrightBrowser };
 
 interface HydrationSettle {
   readonly state: "settled" | "rejected" | "absent" | "timeout";
