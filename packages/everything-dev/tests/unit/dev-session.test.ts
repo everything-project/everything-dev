@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => {
     failStarts: [] as string[],
     view: {
       updateProcess: vi.fn(),
+      updateBuildState: vi.fn(),
       addLog: vi.fn(),
       setServiceTimings: vi.fn(),
       exportSummary: vi.fn(),
@@ -97,6 +98,13 @@ const makeDescriptor = (name: string): ServiceDescriptor => ({
   defaultPort: mocks.httpPort,
 });
 
+const makeBuilderDescriptor = (name: string, kind: "watch" | "oneshot"): ServiceDescriptor => ({
+  ...makeDescriptor(name),
+  kind,
+  port: 0,
+  defaultPort: 0,
+});
+
 const fakeRuntimeConfig = {
   env: "development",
   host: { port: 3000, source: "local" },
@@ -124,12 +132,19 @@ const orchestrator = {
   env: {},
 };
 
-const runSession = (deps: DevSessionDeps = {}, runtimeConfig: unknown = fakeRuntimeConfig) => {
+const runSession = (
+  deps: DevSessionDeps = {},
+  runtimeConfig: unknown = fakeRuntimeConfig,
+  units: { packages: string[]; descriptors: ServiceDescriptor[] } = {
+    packages: orchestrator.packages,
+    descriptors: [makeDescriptor("host"), makeDescriptor("api")],
+  },
+) => {
   let handle: DevSessionHandle | null = null;
   const program = Effect.scoped(
     runDevSession(
       mocks.tmpRoot,
-      orchestrator as never,
+      { ...orchestrator, packages: units.packages } as never,
       (h) => {
         handle = h;
       },
@@ -138,12 +153,7 @@ const runSession = (deps: DevSessionDeps = {}, runtimeConfig: unknown = fakeRunt
   ).pipe(
     Effect.provide(
       Layer.mergeAll(
-        ServiceDescriptorMapLive(
-          new Map([
-            ["host", makeDescriptor("host")],
-            ["api", makeDescriptor("api")],
-          ]),
-        ),
+        ServiceDescriptorMapLive(new Map(units.descriptors.map((d) => [d.key, d]))),
         DevRuntimeConfigLive(runtimeConfig),
         DevGeneratedEnvLive({}),
         ShellEnvLive({}),
@@ -433,4 +443,87 @@ describe("a lapsed readiness deadline", () => {
     const exit = await exitPromise;
     expect(Exit.isSuccess(exit)).toBe(true);
   }, 30_000);
+});
+
+describe("watch builder build state (#1584)", () => {
+  beforeEach(() => {
+    mocks.view.updateProcess.mockClear();
+    mocks.view.updateBuildState.mockClear();
+  });
+
+  it("a watch builder goes ready at spawn and threads classified lines into its displayed build state", async () => {
+    const builder = makeBuilderDescriptor("builder:plugin:apps", "watch");
+    const { program, getHandle } = runSession({}, fakeRuntimeConfig, {
+      packages: [builder.key],
+      descriptors: [builder],
+    });
+    const exitPromise = Effect.runPromiseExit(program);
+    try {
+      await vi.waitFor(() => {
+        expect(mocks.view.updateProcess).toHaveBeenCalledWith(builder.key, "ready", undefined);
+      });
+      expect(mocks.view.updateBuildState).toHaveBeenCalledWith(builder.key, "building");
+
+      emitLog(builder.key, "Rspack compiled successfully in 2314 ms", false);
+      await vi.waitFor(() => {
+        expect(mocks.view.updateBuildState).toHaveBeenLastCalledWith(builder.key, "ok");
+      });
+
+      emitLog(
+        builder.key,
+        "  × Package subpath './dist/client/hmr.js' is not defined by \"exports\" in …/package.json",
+        true,
+      );
+      await vi.waitFor(() => {
+        expect(mocks.view.updateBuildState).toHaveBeenLastCalledWith(builder.key, "failed");
+      });
+
+      expect(mocks.view.updateProcess).not.toHaveBeenCalledWith(
+        builder.key,
+        "error",
+        expect.anything(),
+      );
+    } finally {
+      getHandle().shutdown("graceful");
+    }
+    const exit = await exitPromise;
+    expect(Exit.isSuccess(exit)).toBe(true);
+  });
+
+  it("serve units keep their probe-driven status — no build state", async () => {
+    const { program, getHandle } = runSession();
+    const exitPromise = Effect.runPromiseExit(program);
+    try {
+      await waitForSpawns(2);
+      emitLog("api", "Rspack compiled successfully in 2314 ms", false);
+      await awaitStartupSettled();
+      const apiBuildStateCalls = mocks.view.updateBuildState.mock.calls.filter(
+        ([name]) => name === "api",
+      );
+      expect(apiBuildStateCalls).toEqual([]);
+    } finally {
+      getHandle().shutdown("graceful");
+    }
+    const exit = await exitPromise;
+    expect(Exit.isSuccess(exit)).toBe(true);
+  });
+
+  it("oneshot builders stay exit-0 readiness — no build state threading", async () => {
+    const builder = makeBuilderDescriptor("builder:plugin:apps", "oneshot");
+    const { program, getHandle } = runSession({}, fakeRuntimeConfig, {
+      packages: [builder.key],
+      descriptors: [builder],
+    });
+    const exitPromise = Effect.runPromiseExit(program);
+    try {
+      await waitForSpawns(1);
+      emitLog(builder.key, "Rspack compiled successfully in 2314 ms", false);
+      await awaitStartupSettled();
+      expect(mocks.view.updateBuildState.mock.calls).toEqual([]);
+    } finally {
+      getHandle().shutdown("graceful");
+    }
+    const exit = await exitPromise;
+    expect(Exit.isSuccess(exit)).toBe(true);
+  });
 });

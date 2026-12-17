@@ -162,6 +162,9 @@ const DEBUG_RE = /(?:^|\s)DEBUG\b|\[DEBUG\]/i;
 // message and the real diagnostics to stdout; promote those lines to error.
 const BUILD_DIAGNOSTIC_RE = /^(?:File: |\s*[×✖]\s)/;
 
+const BUILD_COMPILED_RE = /compiled (?:success|with|in)/i;
+const BUILD_BUILT_OK_RE = /built in \d+/i;
+
 const EXIT_LINE_RE =
   /^Process exited (?:after|before) ready \((?:exit code: (\d+)|signal: ([A-Z]+))\)/;
 
@@ -197,8 +200,8 @@ const CATEGORY_PATTERNS: Array<{ category: LogCategory; patterns: RegExp[] }> = 
     patterns: [
       /rspack\.config\.js not found/,
       /rspack|rsbuild/i,
-      /compiled (?:success|with|in)/i,
-      /built in \d+/i,
+      BUILD_COMPILED_RE,
+      BUILD_BUILT_OK_RE,
       /webpack/i,
       /\bHMR\b/,
       /building for production/i,
@@ -262,6 +265,17 @@ export function classifyEvent(raw: RawLogLine): LogEvent {
     stack: raw.stack,
     url: raw.url,
   };
+}
+
+/** KEEP: display-only, never boot-blocking (ADR 0048 §4) — watch rows (#1584). */
+export type BuildState = "building" | "ok" | "failed";
+
+export function deriveBuildState(line: string): BuildState | null {
+  const text = stripAnsi(line);
+  if (BUILD_DIAGNOSTIC_RE.test(text)) return "failed";
+  if (BUILD_COMPILED_RE.test(text) || BUILD_BUILT_OK_RE.test(text)) return "ok";
+  if (classifyCategory(text) === "build") return "building";
+  return null;
 }
 
 function passesLevel(event: LogEvent, level: LogLevel): boolean {

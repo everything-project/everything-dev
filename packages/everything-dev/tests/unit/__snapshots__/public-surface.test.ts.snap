@@ -767,6 +767,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./dev/logs 1`] = `
 [
   {
+    "kind": "type",
+    "name": "BuildState",
+  },
+  {
     "kind": "function",
     "name": "classifyEvent",
   },
@@ -777,6 +781,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "function",
     "name": "createLogPipeline",
+  },
+  {
+    "kind": "function",
+    "name": "deriveBuildState",
   },
   {
     "kind": "type",

@@ -9,6 +9,7 @@ import {
   getDisplayName,
   mergePluginUiRows,
   renderDevState,
+  renderProcessRow,
 } from "../../src/cli/render/dev-render";
 
 import { stripAnsi } from "../../src/services/dev/logs";
@@ -248,6 +249,57 @@ describe("renderDevState", () => {
   });
 });
 
+describe("builder rows show the derived build state (#1584)", () => {
+  const builderRow = (
+    buildState: DevProcessState["buildState"],
+    kind: "watch" | "oneshot" = "watch",
+  ): DevProcessState => ({
+    ...proc("builder:plugin:apps", "ready", 0),
+    kind,
+    buildState,
+  });
+
+  it("a watch row renders building/ok/failed in place of running", () => {
+    const row = (buildState: NonNullable<DevProcessState["buildState"]>) =>
+      stripAnsi(renderProcessRow(builderRow(buildState), 24, 10));
+    expect(row("building")).toContain("building");
+    expect(row("ok")).toContain("ok");
+    expect(row("failed")).toContain("failed");
+  });
+
+  it("a failed build state paints the row with the error color", () => {
+    const prevLevel = chalk.level;
+    chalk.level = 3;
+    try {
+      const out = renderProcessRow(builderRow("failed"), 24, 10);
+      expect(out).toContain("\x1b[38;2;255;51;102m");
+    } finally {
+      chalk.level = prevLevel;
+    }
+  });
+
+  it("serve and oneshot rows keep their running label; only the watch row switches", () => {
+    expect(stripAnsi(renderProcessRow(proc("host", "ready", 3000), 10, 4))).toContain("running");
+    expect(stripAnsi(renderProcessRow(builderRow(undefined, "oneshot"), 24, 10))).toContain(
+      "running",
+    );
+    expect(stripAnsi(renderProcessRow(builderRow("ok"), 24, 10))).not.toContain("running");
+  });
+
+  it("the mixed view renders the watch row's state beside unaffected serve rows", () => {
+    const out = stripAnsi(
+      renderDevState({
+        description: "dev session",
+        processes: [proc("host", "ready", 3000), builderRow("failed")],
+        logs: [],
+      }),
+    );
+    expect(out).toContain("BUILDER:PLUGIN:APPS");
+    expect(out).toContain("failed");
+    expect(out).toContain("running");
+  });
+});
+
 describe("getDisplayName reads kind/owner, not key prefixes (#1579)", () => {
   it("owner-addressed rows display the owner; derived siblings keep the full key", () => {
     expect(getDisplayName(proc("plugin:registry", "ready"))).toBe("REGISTRY");
@@ -348,6 +400,31 @@ describe("createDevRenderer (non-TTY incremental)", () => {
       renderer.updateProcess(p.name, "ready");
     }
     expect(text().match(/APP READY/g)?.length).toBe(1);
+  });
+
+  it("prints the row again when the build state flips, and stays quiet on repeats", () => {
+    const chunks: string[] = [];
+    const output = { write: (s: string) => chunks.push(s) };
+    const builder = {
+      ...proc("builder:plugin:apps", "ready", 0),
+      kind: "watch" as const,
+      buildState: "building" as const,
+    };
+    const renderer = createDevRenderer(
+      [proc("host", "ready", 3000), builder],
+      "dev session",
+      {},
+      undefined,
+      undefined,
+      { output, interactive: false },
+    );
+    const afterHeader = chunks.join("").length;
+    renderer.updateBuildState?.("builder:plugin:apps", "failed");
+    expect(chunks.join("").length).toBeGreaterThan(afterHeader);
+    expect(stripAnsi(chunks.join(""))).toContain("failed");
+    const afterFlip = chunks.join("").length;
+    renderer.updateBuildState?.("builder:plugin:apps", "failed");
+    expect(chunks.join("").length).toBe(afterFlip);
   });
 
   it("unmount is a no-op without output changes", () => {
