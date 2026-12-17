@@ -13,8 +13,8 @@ import {
 } from "@tanstack/react-table";
 import { cn } from "cn";
 import type { ReactNode } from "react";
-import { Button } from "./ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./ui/table";
+import { Button } from "./button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table";
 
 export const dataTableFeatures = tableFeatures({
   rowSortingFeature,

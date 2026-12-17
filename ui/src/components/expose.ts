@@ -1,8 +1,3 @@
-export {
-  DataTable,
-  type DataTableColumnDef,
-  type DataTableFeatures,
-} from "./data-table";
 export { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 export { Badge } from "./ui/badge";
 export {
@@ -26,6 +21,11 @@ export {
 } from "./ui/card";
 export { Checkbox } from "./ui/checkbox";
 export { Chip } from "./ui/chip";
+export {
+  DataTable,
+  type DataTableColumnDef,
+  type DataTableFeatures,
+} from "./ui/data-table";
 export {
   Dialog,
   DialogClose,
