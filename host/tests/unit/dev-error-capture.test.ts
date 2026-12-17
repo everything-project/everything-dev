@@ -15,15 +15,25 @@ const scriptOf = (): string =>
     .replace(/^<script[^>]*>/, "")
     .replace(/<\/script>$/, "");
 
-const runCapture = (act: (context: Record<string, unknown>) => void): Capture[] => {
+const runCapture = (
+  act: (
+    context: Record<string, unknown>,
+    listeners: Record<string, Array<(event: unknown) => void>>,
+  ) => void,
+): Capture[] => {
   const sent: Capture[] = [];
-  let flush: (() => void) | undefined;
+  const flushes: Array<() => void> = [];
+  const listeners: Record<string, Array<(event: unknown) => void>> = {};
   const context: Record<string, unknown> = {
-    addEventListener: () => {},
+    addEventListener: (type: string, fn: (event: unknown) => void) => {
+      const handlers = listeners[type] ?? [];
+      handlers.push(fn);
+      listeners[type] = handlers;
+    },
     location: { href: "http://localhost:3000/counter?x=1" },
     setTimeout: (fn: () => void) => {
-      flush = fn;
-      return 1;
+      flushes.push(fn);
+      return flushes.length;
     },
     clearTimeout: () => {},
     fetch: async (_path: string, init: { body: string }) => {
@@ -32,12 +42,14 @@ const runCapture = (act: (context: Record<string, unknown>) => void): Capture[] 
     console: {
       warn: () => {},
       error: () => {},
+      info: () => {},
+      debug: () => {},
     },
   };
   context.window = context;
   runInNewContext(scriptOf(), context);
-  act(context);
-  flush?.();
+  act(context, listeners);
+  for (const flush of flushes) flush();
   return sent;
 };
 
@@ -72,5 +84,50 @@ describe("the dev-error capture script", () => {
     expect(sent[0]).toMatchObject({ url: "http://localhost:3000/counter?x=1", source: "console" });
     expect(typeof sent[0]?.stack).toBe("string");
     expect(sent[0]?.stack).toContain("boom");
+  });
+
+  it("a resource load failure reports the resource origin — no stack on the wire", () => {
+    const sent = runCapture((_context, listeners) => {
+      for (const handler of listeners.error ?? []) {
+        handler({ target: { tagName: "IMG", src: "https://cdn.example.test/missing.png" } });
+      }
+    });
+    expect(sent).toEqual([
+      {
+        url: "http://localhost:3000/counter?x=1",
+        message: "img failed to load: https://cdn.example.test/missing.png",
+        source: "resource",
+      },
+    ]);
+  });
+
+  it("a window-targeted error still takes the js path — the capture listener defers it", () => {
+    const sent = runCapture((_context, listeners) => {
+      for (const handler of listeners.error ?? []) {
+        handler({ message: "Uncaught TypeError: nope", error: new Error("nope") });
+      }
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ url: "http://localhost:3000/counter?x=1", source: "error" });
+    expect(typeof sent[0]?.stack).toBe("string");
+  });
+
+  it("console.info and console.debug capture at their own source kinds", () => {
+    const sent = runCapture((context) => {
+      const console_ = context.console as {
+        info: (...args: unknown[]) => void;
+        debug: (...args: unknown[]) => void;
+      };
+      console_.info("ready on", 3003);
+      console_.debug("detail", { deep: true });
+    });
+    expect(sent).toEqual([
+      { url: "http://localhost:3000/counter?x=1", message: "ready on 3003", source: "info" },
+      {
+        url: "http://localhost:3000/counter?x=1",
+        message: 'detail {"deep":true}',
+        source: "debug",
+      },
+    ]);
   });
 });

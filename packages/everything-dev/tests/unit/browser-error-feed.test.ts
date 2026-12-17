@@ -71,8 +71,11 @@ describe("formatBrowserErrorLine", () => {
     expect(formatBrowserErrorLine({ url: "not-a-url", message: "boom" })).toBe("not-a-url: boom");
   });
 
-  it("maps the warn source kind to warn level and everything else to error", () => {
+  it("maps the source kinds to pipeline levels — debug/info land at their own level", () => {
     expect(browserErrorLevel({ url: "", message: "", source: "warn" })).toBe("warn");
+    expect(browserErrorLevel({ url: "", message: "", source: "info" })).toBe("info");
+    expect(browserErrorLevel({ url: "", message: "", source: "debug" })).toBe("debug");
+    expect(browserErrorLevel({ url: "", message: "", source: "resource" })).toBe("error");
     expect(browserErrorLevel({ url: "", message: "", source: "error" })).toBe("error");
     expect(browserErrorLevel({ url: "", message: "", source: "console" })).toBe("error");
     expect(browserErrorLevel({ url: "", message: "" })).toBe("error");

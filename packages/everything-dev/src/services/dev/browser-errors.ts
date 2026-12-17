@@ -2,14 +2,22 @@ import { type ClientRequest, request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { Effect, type Scope } from "effect";
 import type { RuntimeConfig } from "../../types";
-import type { LogPipeline } from "./logs";
+import type { LogLevel, LogPipeline } from "./logs";
 import type { AppOrchestrator, ServiceDescriptor } from "./service-descriptor";
 
 const DEFAULT_BACKLOG = 5;
 const DEFAULT_RECONNECT_MS = 2_000;
 const DEFAULT_HEARTBEAT_MS = 30_000;
 
-export const BROWSER_ERROR_SOURCES = ["error", "unhandledrejection", "console", "warn"] as const;
+export const BROWSER_ERROR_SOURCES = [
+  "error",
+  "unhandledrejection",
+  "console",
+  "warn",
+  "resource",
+  "info",
+  "debug",
+] as const;
 // KEEP: seam twin of the host's DEV_ERROR_SOURCES (composition-events) — the
 // dev-error wire payload's source vocabulary; no import path crosses this seam.
 export type BrowserErrorSource = (typeof BROWSER_ERROR_SOURCES)[number];
@@ -22,8 +30,18 @@ export interface BrowserErrorReport {
   count?: number;
 }
 
-export const browserErrorLevel = (report: BrowserErrorReport): "error" | "warn" =>
-  report.source === "warn" ? "warn" : "error";
+export const browserErrorLevel = (report: BrowserErrorReport): LogLevel => {
+  switch (report.source) {
+    case "warn":
+      return "warn";
+    case "info":
+      return "info";
+    case "debug":
+      return "debug";
+    default:
+      return "error";
+  }
+};
 
 const MAX_STACK_LINES = 8;
 const MAX_STACK_CHARS = 1024;
@@ -64,7 +82,7 @@ export interface BrowserErrorFeed {
 
 export interface BrowserErrorLine {
   line: string;
-  level: "error" | "warn";
+  level: LogLevel;
   url?: string;
 }
 

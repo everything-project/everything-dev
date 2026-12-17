@@ -51,9 +51,15 @@ const CLIENT_SCRIPT = `(function () {
     }, 1000);
   }
   window.addEventListener("error", function (event) {
+    var target = event.target;
+    if (target && target !== window && target.tagName) {
+      var resourceUrl = target.src || target.href || "";
+      report("resource", String(target.tagName).toLowerCase() + " failed to load" + (resourceUrl ? ": " + resourceUrl : ""));
+      return;
+    }
     var error = event.error || null;
     report("error", (error && error.message) || event.message, error && error.stack);
-  });
+  }, true);
   window.addEventListener("unhandledrejection", function (event) {
     var reason = event.reason;
     report("unhandledrejection", reason && reason.message ? reason.message : stringify(reason), reason && reason.stack);
@@ -70,6 +76,20 @@ const CLIENT_SCRIPT = `(function () {
     report("warn", toParts(arguments).join(" "));
     originalConsoleWarn.apply(null, arguments);
   };
+  if (console.info) {
+    var originalConsoleInfo = console.info.bind(console);
+    console.info = function () {
+      report("info", toParts(arguments).join(" "));
+      originalConsoleInfo.apply(null, arguments);
+    };
+  }
+  if (console.debug) {
+    var originalConsoleDebug = console.debug.bind(console);
+    console.debug = function () {
+      report("debug", toParts(arguments).join(" "));
+      originalConsoleDebug.apply(null, arguments);
+    };
+  }
 })();`;
 
 export function devErrorScriptHtml(nonce?: string): string {

@@ -1,6 +1,14 @@
 export type CompositionEventType = "join" | "retire" | "adopt" | "dev-error";
 
-export const DEV_ERROR_SOURCES = ["error", "unhandledrejection", "console", "warn"] as const;
+export const DEV_ERROR_SOURCES = [
+  "error",
+  "unhandledrejection",
+  "console",
+  "warn",
+  "resource",
+  "info",
+  "debug",
+] as const;
 
 export type DevErrorSource = (typeof DEV_ERROR_SOURCES)[number];
 
