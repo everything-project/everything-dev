@@ -1,3 +1,13 @@
+import {
+  BuildingsIcon,
+  CubeIcon,
+  EnvelopeIcon,
+  FingerprintIcon,
+  type Icon,
+  ShieldCheckIcon,
+  UsersThreeIcon,
+} from "@phosphor-icons/react";
+
 export type NextStepId =
   | "save-account"
   | "add-email"
@@ -6,11 +16,15 @@ export type NextStepId =
   | "open-things"
   | "admin";
 
+export type NextStepTo = "/things" | "/orgs" | "/orgs/new" | "/settings/auth-methods" | "/admin";
+
 export interface NextStep {
   id: NextStepId;
   title: string;
   description: string;
   actionLabel: string;
+  to: NextStepTo;
+  icon: Icon;
 }
 
 export interface NextStepsState {
@@ -32,6 +46,8 @@ export function getNextSteps(state: NextStepsState): NextStep[] {
       title: "Save your account",
       description: "Add a passkey to sign in again later.",
       actionLabel: "Add passkey",
+      to: "/settings/auth-methods",
+      icon: FingerprintIcon,
     });
   }
 
@@ -41,6 +57,8 @@ export function getNextSteps(state: NextStepsState): NextStep[] {
       title: "Add your email",
       description: "Sign in from another device and recover your account.",
       actionLabel: "Add email",
+      to: "/settings/auth-methods",
+      icon: EnvelopeIcon,
     });
   }
 
@@ -50,6 +68,8 @@ export function getNextSteps(state: NextStepsState): NextStep[] {
       title: "Create an organization",
       description: "Organizations keep your work in one place.",
       actionLabel: "Create organization",
+      to: "/orgs/new",
+      icon: BuildingsIcon,
     });
   } else if (!state.activeOrganizationName) {
     steps.push({
@@ -57,6 +77,8 @@ export function getNextSteps(state: NextStepsState): NextStep[] {
       title: "Choose an organization",
       description: `You belong to ${state.organizationCount} ${state.organizationCount === 1 ? "organization" : "organizations"}. Pick one to work in.`,
       actionLabel: "Choose",
+      to: "/orgs",
+      icon: UsersThreeIcon,
     });
   } else {
     steps.push({
@@ -64,6 +86,8 @@ export function getNextSteps(state: NextStepsState): NextStep[] {
       title: "Open Things",
       description: `Create and manage things for ${state.activeOrganizationName}.`,
       actionLabel: "Open Things",
+      to: "/things",
+      icon: CubeIcon,
     });
   }
 
@@ -73,6 +97,8 @@ export function getNextSteps(state: NextStepsState): NextStep[] {
       title: "Review the runtime",
       description: "Version and deployment details.",
       actionLabel: "Open admin",
+      to: "/admin",
+      icon: ShieldCheckIcon,
     });
   }
 

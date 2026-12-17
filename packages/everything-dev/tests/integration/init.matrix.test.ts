@@ -580,7 +580,7 @@ describe.each(INSTALL_CELLS)("init $level@$composition — born healthy (install
       ctx.skip();
       return;
     }
-    const defect = findKnownDefect(level, gate);
+    const defect = findKnownDefect(level, gate, composition);
     if (defect) {
       expect(
         report?.ok,

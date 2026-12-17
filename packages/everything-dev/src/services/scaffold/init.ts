@@ -749,6 +749,450 @@ export function UserNavMenuContent({
 `;
 }
 
+export function buildNeutralAppSidebar(): string {
+  return `import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible";
+import { CaretRightIcon, GearIcon } from "@phosphor-icons/react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  SidebarRail,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import { groupSidebarItems, isNavItemActive, navSlug, type SidebarItem } from "./nav-items";
+import { SidebarOrgSwitcher } from "./sidebar-org-switcher";
+import { SidebarTeamSwitcher } from "./sidebar-team-switcher";
+import { useIdentity } from "./use-identity";
+import { useSwitchTeam } from "./use-switch-team";
+import { useTeamWorkspace } from "./use-team-workspace";
+
+interface AppSidebarProps {
+  items: SidebarItem[];
+  appName: string;
+  pathname: string;
+}
+
+export function AppSidebar({ items, appName, pathname }: AppSidebarProps) {
+  const {
+    user,
+    organizations,
+    organizationsError,
+    isOrganizationsRetrying,
+    refetchOrganizations,
+    activeOrgId,
+  } = useIdentity();
+  const { data: workspace } = useTeamWorkspace(!!user);
+  const switchTeam = useSwitchTeam();
+  const tab = useRouterState({
+    select: (s) => {
+      const value = (s.location.search as { tab?: unknown }).tab;
+      return typeof value === "string" ? value : undefined;
+    },
+  });
+  const search = { tab };
+  const teams = workspace?.teams ?? [];
+  const activeTeamId = workspace?.activeTeam?.id ?? null;
+  const sections = groupSidebarItems(items);
+  const { isMobile, setOpenMobile } = useSidebar();
+
+  useEffect(() => {
+    if (isMobile && pathname) setOpenMobile(false);
+  }, [isMobile, pathname, setOpenMobile]);
+
+  return (
+    <Sidebar collapsible="icon" variant="inset">
+      <SidebarHeader>
+        <SidebarOrgSwitcher
+          appName={appName}
+          organizations={organizations}
+          activeOrgId={activeOrgId}
+          isError={organizationsError}
+          isRetryPending={isOrganizationsRetrying}
+          onRetry={refetchOrganizations}
+        />
+        <SidebarTeamSwitcher
+          teams={teams}
+          activeTeamId={activeTeamId}
+          isPending={switchTeam.isPending}
+          onSelect={(teamId) => switchTeam.mutate(teamId)}
+        />
+      </SidebarHeader>
+
+      <SidebarContent>
+        {sections.map((section) => (
+          <SidebarGroup key={section.key}>
+            {section.label && <SidebarGroupLabel>{section.label}</SidebarGroupLabel>}
+            <SidebarMenu>
+              {section.items.map((item) => (
+                <SidebarNavItem
+                  key={\`\${item.label}-\${item.to}\`}
+                  item={item}
+                  pathname={pathname}
+                  search={search}
+                />
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+        ))}
+      </SidebarContent>
+
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={pathname.startsWith("/settings")}
+              tooltip="Settings"
+              render={<Link to="/settings" data-testid="sidebar-nav-settings" />}
+            >
+              <GearIcon />
+              <span>Settings</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}
+
+interface NavItemProps {
+  item: SidebarItem;
+  pathname: string;
+  search: Record<string, unknown>;
+}
+
+function SidebarNavItem(props: NavItemProps) {
+  if (props.item.children && props.item.children.length > 0) {
+    return <SidebarNavGroup {...props} />;
+  }
+  return <SidebarNavLeaf {...props} />;
+}
+
+function SidebarNavLeaf({ item, pathname, search }: NavItemProps) {
+  const Icon = item.icon;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={isNavItemActive(item, pathname, search)}
+        tooltip={item.label}
+        render={
+          <Link
+            to={item.to}
+            search={item.search}
+            preload="intent"
+            data-testid={\`sidebar-nav-\${navSlug(item)}\`}
+          />
+        }
+      >
+        <Icon />
+        <span>{item.label}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+function SidebarNavSubItem({ item, pathname, search }: NavItemProps) {
+  return (
+    <SidebarMenuSubItem>
+      <SidebarMenuSubButton
+        isActive={isNavItemActive(item, pathname, search)}
+        render={
+          <Link
+            to={item.to}
+            search={item.search}
+            preload="intent"
+            data-testid={\`sidebar-nav-\${navSlug(item)}\`}
+          />
+        }
+      >
+        <span>{item.label}</span>
+      </SidebarMenuSubButton>
+    </SidebarMenuSubItem>
+  );
+}
+
+function SidebarNavGroup({ item, pathname, search }: NavItemProps) {
+  const Icon = item.icon;
+  const active = isNavItemActive(item, pathname, search);
+  const children = item.children ?? [];
+  const [open, setOpen] = useState(active);
+  const slug = navSlug(item);
+
+  useEffect(() => {
+    if (active) setOpen(true);
+  }, [active]);
+
+  return (
+    <CollapsiblePrimitive.Root
+      className="group/collapsible"
+      open={open}
+      onOpenChange={setOpen}
+      render={<SidebarMenuItem />}
+    >
+      <SidebarMenuButton
+        isActive={active && !open}
+        tooltip={item.label}
+        render={
+          <Link
+            to={item.to}
+            search={item.search}
+            preload="intent"
+            onClick={() => setOpen(true)}
+            data-testid={\`sidebar-nav-\${slug}\`}
+          />
+        }
+      >
+        <Icon />
+        <span>{item.label}</span>
+      </SidebarMenuButton>
+      <CollapsiblePrimitive.Trigger
+        render={
+          <SidebarMenuAction
+            aria-label={\`Toggle \${item.label}\`}
+            data-testid={\`sidebar-nav-\${slug}-toggle\`}
+          />
+        }
+      >
+        <CaretRightIcon className="transition-transform duration-200 group-data-open/collapsible:rotate-90" />
+      </CollapsiblePrimitive.Trigger>
+      <CollapsiblePrimitive.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-all duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0">
+        <SidebarMenuSub>
+          {children.map((child) => (
+            <SidebarNavSubItem
+              key={\`\${child.label}-\${child.to}\`}
+              item={child}
+              pathname={pathname}
+              search={search}
+            />
+          ))}
+        </SidebarMenuSub>
+      </CollapsiblePrimitive.Panel>
+    </CollapsiblePrimitive.Root>
+  );
+}
+`;
+}
+
+export function buildNeutralNextSteps(): string {
+  return `import {
+  BuildingsIcon,
+  EnvelopeIcon,
+  FingerprintIcon,
+  HouseIcon,
+  ShieldCheckIcon,
+  UsersThreeIcon,
+  type Icon,
+} from "@phosphor-icons/react";
+
+export type NextStepId =
+  | "save-account"
+  | "add-email"
+  | "create-org"
+  | "choose-org"
+  | "open-home"
+  | "admin";
+
+export type NextStepTo = "/" | "/orgs" | "/orgs/new" | "/settings/auth-methods" | "/admin";
+
+export interface NextStep {
+  id: NextStepId;
+  title: string;
+  description: string;
+  actionLabel: string;
+  to: NextStepTo;
+  icon: Icon;
+}
+
+export interface NextStepsState {
+  isAnonymous: boolean;
+  hasPasskey: boolean;
+  hasNear: boolean;
+  hasRealEmail: boolean;
+  organizationCount: number;
+  activeOrganizationName: string | null;
+  isAdmin: boolean;
+}
+
+export function getNextSteps(state: NextStepsState): NextStep[] {
+  const steps: NextStep[] = [];
+
+  if (state.isAnonymous && !state.hasPasskey && !state.hasNear) {
+    steps.push({
+      id: "save-account",
+      title: "Save your account",
+      description: "Add a passkey to sign in again later.",
+      actionLabel: "Add passkey",
+      to: "/settings/auth-methods",
+      icon: FingerprintIcon,
+    });
+  }
+
+  if (!state.isAnonymous && !state.hasRealEmail) {
+    steps.push({
+      id: "add-email",
+      title: "Add your email",
+      description: "Sign in from another device and recover your account.",
+      actionLabel: "Add email",
+      to: "/settings/auth-methods",
+      icon: EnvelopeIcon,
+    });
+  }
+
+  if (state.organizationCount === 0) {
+    steps.push({
+      id: "create-org",
+      title: "Create an organization",
+      description: "Organizations keep your work in one place.",
+      actionLabel: "Create organization",
+      to: "/orgs/new",
+      icon: BuildingsIcon,
+    });
+  } else if (!state.activeOrganizationName) {
+    steps.push({
+      id: "choose-org",
+      title: "Choose an organization",
+      description: \`You belong to \${state.organizationCount} \${state.organizationCount === 1 ? "organization" : "organizations"}. Pick one to work in.\`,
+      actionLabel: "Choose",
+      to: "/orgs",
+      icon: UsersThreeIcon,
+    });
+  } else {
+    steps.push({
+      id: "open-home",
+      title: "Explore your app",
+      description: "Your composition serves this app — the home page is yours to build out.",
+      actionLabel: "Open home",
+      to: "/",
+      icon: HouseIcon,
+    });
+  }
+
+  if (state.isAdmin) {
+    steps.push({
+      id: "admin",
+      title: "Review the runtime",
+      description: "Version and deployment details.",
+      actionLabel: "Open admin",
+      to: "/admin",
+      icon: ShieldCheckIcon,
+    });
+  }
+
+  return steps;
+}
+`;
+}
+
+export function buildNeutralNextStepsTest(): string {
+  return `import { describe, expect, it } from "vitest";
+import { getNextSteps, type NextStepsState } from "./-next-steps";
+
+const base: NextStepsState = {
+  isAnonymous: false,
+  hasPasskey: true,
+  hasNear: false,
+  hasRealEmail: true,
+  organizationCount: 1,
+  activeOrganizationName: "Harbor",
+  isAdmin: false,
+};
+
+const ids = (state: Partial<NextStepsState>) =>
+  getNextSteps({ ...base, ...state }).map((step) => step.id);
+
+describe("home next steps", () => {
+  it("asks an anonymous user without a sign-in method to save the account first", () => {
+    expect(ids({ isAnonymous: true, hasPasskey: false })[0]).toBe("save-account");
+    expect(ids({ isAnonymous: true, hasPasskey: false, hasNear: true })).not.toContain(
+      "save-account",
+    );
+  });
+
+  it("sends a user without organizations to create one", () => {
+    expect(ids({ organizationCount: 0, activeOrganizationName: null })).toEqual(["create-org"]);
+  });
+
+  it("asks a member of several organizations to pick an active one", () => {
+    expect(ids({ organizationCount: 2, activeOrganizationName: null })[0]).toBe("choose-org");
+  });
+
+  it("nudges a signed-in user without a real email to add one", () => {
+    expect(ids({ hasRealEmail: false })).toContain("add-email");
+    expect(ids({ hasRealEmail: true })).not.toContain("add-email");
+    expect(ids({ isAnonymous: true, hasRealEmail: false })).not.toContain("add-email");
+  });
+
+  it("offers the app home once an organization is active", () => {
+    expect(ids({})).toEqual(["open-home"]);
+  });
+
+  it("adds the admin step for admins only", () => {
+    expect(ids({ isAdmin: true })).toEqual(["open-home", "admin"]);
+    expect(ids({ isAdmin: false })).not.toContain("admin");
+  });
+});
+`;
+}
+
+export function buildNeutralAppsGridTest(): string {
+  return `// @vitest-environment jsdom
+
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { AppsGrid } from "./-apps-grid";
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("the dashboard apps grid canvas", () => {
+  it("renders the canvas card without parent-owned queries", () => {
+    render(<AppsGrid />);
+    expect(screen.getByTestId("apps-grid")).toBeDefined();
+    expect(screen.getByTestId("apps-grid.canvas")).toBeDefined();
+    expect(screen.queryByTestId("apps-grid.card")).toBeNull();
+  });
+});
+`;
+}
+
+export function buildNeutralAppsGrid(): string {
+  return `import { Card } from "@/components";
+import { SectionHeader } from "@/components/app-components";
+
+export function AppsGrid() {
+  return (
+    <section className="flex flex-col gap-6" data-testid="apps-grid">
+      <SectionHeader
+        title="Your apps"
+        description="This scaffold ships no apps console — the parent's registry and deploys surfaces are not part of it."
+      />
+      <Card className="flex flex-col gap-2 p-5" data-testid="apps-grid.canvas">
+        <span className="text-sm font-medium text-foreground">Build your own here</span>
+        <p className="text-sm text-muted-foreground">
+          Queries compose from your api in <code className="font-mono text-foreground">api/src/contract.ts</code>{" "}
+          and render in this grid. KEEP-OR-CUT.md lists what else this scaffold ships.
+        </p>
+      </Card>
+    </section>
+  );
+}
+`;
+}
+
 export function buildKeepOrCutDoc(appTitle: string): string {
   return `# Keep or cut — what this scaffold ships
 
@@ -761,7 +1205,7 @@ stay green after any cut listed here.
 | Surface | Globs | What it is | Still passes after a cut |
 | --- | --- | --- | --- |
 | Landing canvas | \`ui/src/routes/_public/index.tsx\` | Generated proof of the wiring: app name, one API ping, agent pointers | Replace it freely — it is the floor, not the app |
-| Neutral chrome | \`ui/src/components/layout/public-header.tsx\`, \`public-shell.tsx\`, \`user-nav-menu.tsx\` | Header/shell and the signed-in menu without the parent nav links (those routes are excluded) | \`_public.tsx\` imports them; keep the exports or update the layout with them |
+| Neutral chrome | \`ui/src/components/layout/public-header.tsx\`, \`public-shell.tsx\`, \`user-nav-menu.tsx\` (simple) + \`app-sidebar.tsx\`, \`dashboard/-next-steps.ts\`, \`dashboard/-apps-grid.tsx\` (advanced) | Header/shell and dashboard pieces without the parent's product surfaces: the parent nav links and the registry/deploys queries a local api doesn't serve | \`_public.tsx\` and \`dashboard/index.tsx\` import them; keep the exports or update the layouts with them |
 | Agent surface | \`ui/public/skill.md\`, \`ui/public/llms.txt\`, \`AGENTS.md\` | Child-own agent entry points — regenerated by \`bos upgrade\` if deleted | Deleting them degrades agent onboarding, not the runtime |
 | Workflow skills | \`.agents/skills/\` | The ordered development flow (\`everything-dev-app\` first) | Referenced by \`AGENTS.md\`; cutting is safe, losing the map is on you |
 | Auth area | \`ui/src/routes/_authenticated/**\`, \`_admin/**\` (advanced level only) | Sign-in, dashboard, admin | Level \`simple\` never received them; \`advanced\` cuts require uncomposing the auth plugin too |
@@ -816,6 +1260,68 @@ export function generateStarterCanvas(
       writeFileSync(menuPath, buildNeutralUserNavMenu());
       generated.push("ui/src/components/layout/user-nav-menu.tsx");
     }
+  }
+
+  const authenticatedKept = !excluded.has("ui/src/routes/_authenticated.tsx");
+  if (authenticatedKept && anyProductRoute) {
+    const sidebarPath = join(destination, "ui", "src", "components", "layout", "app-sidebar.tsx");
+    mkdirSync(dirname(sidebarPath), { recursive: true });
+    writeFileSync(sidebarPath, buildNeutralAppSidebar());
+    generated.push("ui/src/components/layout/app-sidebar.tsx");
+  }
+  if (authenticatedKept && excluded.has("ui/src/routes/_authenticated/_dashboard/things/**")) {
+    const stepsPath = join(
+      destination,
+      "ui",
+      "src",
+      "routes",
+      "_authenticated",
+      "_dashboard",
+      "dashboard",
+      "-next-steps.ts",
+    );
+    mkdirSync(dirname(stepsPath), { recursive: true });
+    writeFileSync(stepsPath, buildNeutralNextSteps());
+    generated.push("ui/src/routes/_authenticated/_dashboard/dashboard/-next-steps.ts");
+    const stepsTestPath = join(
+      destination,
+      "ui",
+      "src",
+      "routes",
+      "_authenticated",
+      "_dashboard",
+      "dashboard",
+      "-next-steps.test.ts",
+    );
+    writeFileSync(stepsTestPath, buildNeutralNextStepsTest());
+    generated.push("ui/src/routes/_authenticated/_dashboard/dashboard/-next-steps.test.ts");
+  }
+  if (authenticatedKept && excluded.has("ui/src/routes/_authenticated/_dashboard/deploys.tsx")) {
+    const gridPath = join(
+      destination,
+      "ui",
+      "src",
+      "routes",
+      "_authenticated",
+      "_dashboard",
+      "dashboard",
+      "-apps-grid.tsx",
+    );
+    mkdirSync(dirname(gridPath), { recursive: true });
+    writeFileSync(gridPath, buildNeutralAppsGrid());
+    generated.push("ui/src/routes/_authenticated/_dashboard/dashboard/-apps-grid.tsx");
+    const gridTestPath = join(
+      destination,
+      "ui",
+      "src",
+      "routes",
+      "_authenticated",
+      "_dashboard",
+      "dashboard",
+      "-apps-grid.test.tsx",
+    );
+    writeFileSync(gridTestPath, buildNeutralAppsGridTest());
+    generated.push("ui/src/routes/_authenticated/_dashboard/dashboard/-apps-grid.test.tsx");
   }
 
   if (excluded.size > 0) {

@@ -5,7 +5,7 @@ import { useAppTranslation } from "@/i18n/runtime";
 
 export function NetworkToggle() {
   const auth = useAuthClient();
-  const supportedNetworks = auth.near.getSupportedNetworks();
+  const supportedNetworks: Array<"mainnet" | "testnet"> = auth.near.getSupportedNetworks();
   const currentNetwork = auth.useActiveNetwork();
   const t = useAppTranslation();
 
