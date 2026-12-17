@@ -6,6 +6,7 @@ import {
   Clock,
   Config,
   ConfigProvider,
+  Duration,
   Effect,
   Exit,
   Fiber,
@@ -15,6 +16,7 @@ import {
   Option,
   References,
 } from "effect";
+import { OtlpExporter } from "effect/observability";
 import { Logging } from "every-plugin/logging";
 import { convergenceVerdict } from "everything-dev/convergence";
 import { suppressPgQueryQueueDeprecation } from "everything-dev/db";
@@ -49,6 +51,7 @@ import {
   SnapshotWatch,
   watchIntervalMs,
 } from "./services/snapshot-watch";
+import { telemetryConfig, telemetryLayer } from "./services/telemetry";
 import { composeUi, isSsrAvailable, type UiComposeCacheState } from "./services/ui-compose";
 import { minimumLogLevel } from "./utils/effect-run";
 import { extractErrorDetails } from "./utils/errors";
@@ -589,15 +592,22 @@ export const runServer = (input: ServerInput): ServerHandle => {
     Layer.provide(ConfigLive),
     Layer.provide(InstanceReplacement.layer),
   );
+  const telemetry = telemetryConfig(process.env);
   const ServerLive = Layer.mergeAll(
     Layer.provideMerge(SecurityMiddleware.Live, AppLive),
     FederationLifecycle.layer,
     Layer.provideMerge(CoordinatorLive, SnapshotLive),
     WatchLive,
     ReconcilerLive,
+    ...(telemetry ? [telemetryLayer(telemetry)] : []),
     Logging.layer({ source: "host" }),
     Layer.succeed(References.MinimumLogLevel, minimumLogLevel()),
   );
+  if (telemetry) {
+    logger.info(`[Telemetry] OTLP → ${telemetry.baseUrl} (${telemetry.resource.serviceName})`);
+  } else {
+    logger.info("[Telemetry] off — OTEL_EXPORTER_OTLP_ENDPOINT unset");
+  }
 
   // Each runtime reads the env as of its own make: the default ConfigProvider
   // is a Context.Reference whose fromEnv() default snapshots process.env once
@@ -644,6 +654,17 @@ export const runServer = (input: ServerInput): ServerHandle => {
       await Effect.runPromise(
         Fiber.interrupt(programFiber).pipe(Effect.timeout("5 seconds"), Effect.ignore),
       );
+    }
+
+    if (telemetry) {
+      await runtime
+        .runPromise(
+          Effect.gen(function* () {
+            const flusher = yield* OtlpExporter.Flusher;
+            yield* flusher.flush;
+          }).pipe(Effect.timeoutOption(Duration.seconds(3)), Effect.ignore),
+        )
+        .catch(() => undefined);
     }
 
     await runtime.dispose();

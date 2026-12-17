@@ -226,7 +226,13 @@ export function buildReconciler(
           gateway: entry.gateway,
         });
         const descriptor = withSecrets(baseDescriptor, stored);
-        const deployed = yield* deps.adapter.deploy(descriptor);
+        const deployed = yield* Effect.withSpan(
+          deps.adapter.deploy(descriptor),
+          "reconciler.converge.deploy",
+          {
+            attributes: { "bos.stage": descriptor.stage, "bos.image": descriptor.image },
+          },
+        );
         state.convergedDigest = pointerDigestValue;
         state.bootAssumed = false;
         state.stageUrl = deployed.url;

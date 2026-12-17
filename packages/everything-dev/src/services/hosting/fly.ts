@@ -387,68 +387,76 @@ export const flyHostingAdapterLayer = (options: FlyHostingOptions = {}) => {
       const deployDescriptor = (
         descriptor: RuntimeDescriptor,
       ): Effect.Effect<DeployedInstance, DeployFailed | HealthTimeout, never> =>
-        Effect.gen(function* () {
-          const stack = stageStack(descriptor.stage, descriptor, options);
-          yield* Deploy.deploy({ stack, stage: descriptor.stage, dev: false }).pipe(
-            Effect.provide(runtimeLayer(options, descriptor.stage)),
-            Effect.mapError(
-              (error) =>
-                new DeployFailed({
-                  stage: descriptor.stage,
-                  reason: describeFlyError(error),
-                }),
-            ),
-          );
-          const domain = descriptor.identityEnv.BASE_URL
-            ? new URL(descriptor.identityEnv.BASE_URL).hostname
-            : undefined;
-          if (domain !== undefined && isUnderOwnZone(domain)) {
-            yield* withOps(aliasOwnZone({ domain, appName: flyAppName(descriptor.stage) })).pipe(
+        Effect.withSpan(
+          Effect.gen(function* () {
+            const stack = stageStack(descriptor.stage, descriptor, options);
+            yield* Deploy.deploy({ stack, stage: descriptor.stage, dev: false }).pipe(
+              Effect.provide(runtimeLayer(options, descriptor.stage)),
               Effect.mapError(
-                (reason) =>
+                (error) =>
                   new DeployFailed({
                     stage: descriptor.stage,
-                    reason: describeFlyError(reason),
+                    reason: describeFlyError(error),
                   }),
               ),
             );
-          }
-          const url = flyPublicUrl(flyAppName(descriptor.stage));
-          yield* waitForHealth(descriptor.stage, url);
-          return { stage: descriptor.stage, url };
-        }) as Effect.Effect<DeployedInstance, DeployFailed | HealthTimeout, never>;
+            const domain = descriptor.identityEnv.BASE_URL
+              ? new URL(descriptor.identityEnv.BASE_URL).hostname
+              : undefined;
+            if (domain !== undefined && isUnderOwnZone(domain)) {
+              yield* withOps(aliasOwnZone({ domain, appName: flyAppName(descriptor.stage) })).pipe(
+                Effect.mapError(
+                  (reason) =>
+                    new DeployFailed({
+                      stage: descriptor.stage,
+                      reason: describeFlyError(reason),
+                    }),
+                ),
+              );
+            }
+            const url = flyPublicUrl(flyAppName(descriptor.stage));
+            yield* waitForHealth(descriptor.stage, url);
+            return { stage: descriptor.stage, url };
+          }) as Effect.Effect<DeployedInstance, DeployFailed | HealthTimeout, never>,
+          "hosting.fly.deploy",
+          { attributes: { "bos.stage": descriptor.stage } },
+        );
 
       const current = (stage: string): Effect.Effect<InstanceSnapshot, HostingOperationFailed> =>
-        Effect.gen(function* () {
-          const appName = flyAppName(stage);
-          const listMachines = yield* machines.listMachines;
-          const rows = yield* listMachines({ app_name: appName });
-          const live = rows.filter((row) => row.state === "started");
-          const active = live[live.length - 1] ?? rows[0];
-          return {
-            stage,
-            running: live.length > 0,
-            url: live.length > 0 ? flyPublicUrl(appName) : undefined,
-            image: active ? observedImage(active) : undefined,
-          } satisfies InstanceSnapshot;
-        }).pipe(
-          withOps,
-          Effect.catchIf(isNotFoundTag, () =>
-            Effect.succeed({
+        Effect.withSpan(
+          Effect.gen(function* () {
+            const appName = flyAppName(stage);
+            const listMachines = yield* machines.listMachines;
+            const rows = yield* listMachines({ app_name: appName });
+            const live = rows.filter((row) => row.state === "started");
+            const active = live[live.length - 1] ?? rows[0];
+            return {
               stage,
-              running: false,
-              url: undefined,
-              image: undefined,
-            } satisfies InstanceSnapshot),
-          ),
-          Effect.mapError(
-            (error) =>
-              new HostingOperationFailed({
+              running: live.length > 0,
+              url: live.length > 0 ? flyPublicUrl(appName) : undefined,
+              image: active ? observedImage(active) : undefined,
+            } satisfies InstanceSnapshot;
+          }).pipe(
+            withOps,
+            Effect.catchIf(isNotFoundTag, () =>
+              Effect.succeed({
                 stage,
-                operation: "current",
-                reason: describeFlyError(error),
-              }),
+                running: false,
+                url: undefined,
+                image: undefined,
+              } satisfies InstanceSnapshot),
+            ),
+            Effect.mapError(
+              (error) =>
+                new HostingOperationFailed({
+                  stage,
+                  operation: "current",
+                  reason: describeFlyError(error),
+                }),
+            ),
           ),
+          "hosting.fly.current",
+          { attributes: { "bos.stage": stage } },
         );
 
       const restart = (
@@ -457,59 +465,67 @@ export const flyHostingAdapterLayer = (options: FlyHostingOptions = {}) => {
         DeployedInstance,
         InstanceNotFound | HealthTimeout | HostingOperationFailed
       > =>
-        Effect.gen(function* () {
-          const appName = flyAppName(stage);
-          const listMachines = yield* machines.listMachines;
-          const rows = yield* listMachines({ app_name: appName });
-          if (rows.length === 0) {
-            return yield* new InstanceNotFound({ stage });
-          }
-          for (const machine of rows) {
-            const restartMachine = yield* machines.restartMachine;
-            yield* restartMachine({ app_name: appName, machine_id: machine.id ?? "" });
-          }
-          const url = flyPublicUrl(appName);
-          yield* waitForHealth(stage, url);
-          return { stage, url };
-        }).pipe(
-          withOps,
-          Effect.mapError((error): InstanceNotFound | HealthTimeout | HostingOperationFailed => {
-            if (isNotFoundTag(error)) return new InstanceNotFound({ stage });
-            if (error instanceof InstanceNotFound || error instanceof HealthTimeout) return error;
-            return new HostingOperationFailed({
-              stage,
-              operation: "restart",
-              reason: describeFlyError(error),
-            });
-          }),
+        Effect.withSpan(
+          Effect.gen(function* () {
+            const appName = flyAppName(stage);
+            const listMachines = yield* machines.listMachines;
+            const rows = yield* listMachines({ app_name: appName });
+            if (rows.length === 0) {
+              return yield* new InstanceNotFound({ stage });
+            }
+            for (const machine of rows) {
+              const restartMachine = yield* machines.restartMachine;
+              yield* restartMachine({ app_name: appName, machine_id: machine.id ?? "" });
+            }
+            const url = flyPublicUrl(appName);
+            yield* waitForHealth(stage, url);
+            return { stage, url };
+          }).pipe(
+            withOps,
+            Effect.mapError((error): InstanceNotFound | HealthTimeout | HostingOperationFailed => {
+              if (isNotFoundTag(error)) return new InstanceNotFound({ stage });
+              if (error instanceof InstanceNotFound || error instanceof HealthTimeout) return error;
+              return new HostingOperationFailed({
+                stage,
+                operation: "restart",
+                reason: describeFlyError(error),
+              });
+            }),
+          ),
+          "hosting.fly.restart",
+          { attributes: { "bos.stage": stage } },
         );
 
       const stop = (
         stage: string,
       ): Effect.Effect<void, InstanceNotFound | HostingOperationFailed> =>
-        Effect.gen(function* () {
-          const appName = flyAppName(stage);
-          const listMachines = yield* machines.listMachines;
-          const rows = yield* listMachines({ app_name: appName });
-          const live = rows.filter((row) => row.state === "started");
-          if (live.length === 0) {
-            return yield* new InstanceNotFound({ stage });
-          }
-          for (const machine of live) {
-            const stopMachine = yield* machines.stopMachine;
-            yield* stopMachine({ app_name: appName, machine_id: machine.id ?? "" });
-          }
-        }).pipe(
-          withOps,
-          Effect.mapError((error): InstanceNotFound | HostingOperationFailed => {
-            if (isNotFoundTag(error)) return new InstanceNotFound({ stage });
-            if (error instanceof InstanceNotFound) return error;
-            return new HostingOperationFailed({
-              stage,
-              operation: "stop",
-              reason: describeFlyError(error),
-            });
-          }),
+        Effect.withSpan(
+          Effect.gen(function* () {
+            const appName = flyAppName(stage);
+            const listMachines = yield* machines.listMachines;
+            const rows = yield* listMachines({ app_name: appName });
+            const live = rows.filter((row) => row.state === "started");
+            if (live.length === 0) {
+              return yield* new InstanceNotFound({ stage });
+            }
+            for (const machine of live) {
+              const stopMachine = yield* machines.stopMachine;
+              yield* stopMachine({ app_name: appName, machine_id: machine.id ?? "" });
+            }
+          }).pipe(
+            withOps,
+            Effect.mapError((error): InstanceNotFound | HostingOperationFailed => {
+              if (isNotFoundTag(error)) return new InstanceNotFound({ stage });
+              if (error instanceof InstanceNotFound) return error;
+              return new HostingOperationFailed({
+                stage,
+                operation: "stop",
+                reason: describeFlyError(error),
+              });
+            }),
+          ),
+          "hosting.fly.stop",
+          { attributes: { "bos.stage": stage } },
         );
 
       return HostingAdapter.of({ deploy: deployDescriptor, current, restart, stop });
