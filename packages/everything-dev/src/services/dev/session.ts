@@ -69,6 +69,12 @@ import {
 } from "./logs";
 import { type DevProcessState, DevRenderer, type DevRendererHandle } from "./render";
 import {
+  defaultRestartPolicy,
+  type FailurePolicy,
+  type RestartPolicy,
+  restartDelayMs,
+} from "./restart-policy";
+import {
   type AppOrchestrator,
   DevGeneratedEnvLive,
   DevRuntimeConfig,
@@ -176,8 +182,7 @@ export interface DevSessionDeps {
   /** Test seam: scale the readiness deadline down (real HTTP probes against
    * nothing would otherwise burn the full window in unit tests). */
   readinessDeadlineMs?: number;
-  /** Test seam: base backoff for the development restart schedule. */
-  restartBackoffMs?: number;
+  restartPolicy?: RestartPolicy;
 }
 
 const envReadinessDeadlineMs = (): number | null => {
@@ -579,9 +584,10 @@ export const runDevSession = (
       };
     };
 
-    const MAX_UNIT_RESTARTS = 3;
+    const failurePolicy: FailurePolicy =
+      runtimeConfig.env === "development" ? "tolerant" : "strict";
+    const restartPolicy = deps.restartPolicy ?? defaultRestartPolicy;
     const restartAttempts = new Map<string, number>();
-    const restartBackoffMs = deps.restartBackoffMs ?? 1_000;
     const serviceTimings: Array<{ name: string; durationMs: number }> = [];
     const spawnTimes = new Map<string, number>();
 
@@ -610,7 +616,7 @@ export const runDevSession = (
               callbacks.onStatus(pkg, "error");
               return;
             }
-            if (runtimeConfig.env !== "development") {
+            if (failurePolicy === "strict") {
               // production units never restart — a dead unit is a loud,
               // visible failure (and the host unit fails the session itself)
               callbacks.onLog(pkg, `Process exited after ready (code ${event.code})`, true);
@@ -622,10 +628,10 @@ export const runDevSession = (
               return;
             }
             const attempts = restartAttempts.get(pkg) ?? 0;
-            if (attempts >= MAX_UNIT_RESTARTS) {
+            if (attempts >= restartPolicy.maxRestarts) {
               callbacks.onLog(
                 pkg,
-                `restart limit reached (${MAX_UNIT_RESTARTS}) — ${pkg} stays down`,
+                `restart limit reached (${restartPolicy.maxRestarts}) — ${pkg} stays down`,
                 true,
               );
               callbacks.onStatus(pkg, "error", "restart limit");
@@ -634,7 +640,7 @@ export const runDevSession = (
             const attempt = attempts + 1;
             restartAttempts.set(pkg, attempt);
             readyUnits.delete(pkg);
-            const delay = restartBackoffMs * 2 ** (attempt - 1);
+            const delay = restartDelayMs(restartPolicy, attempt);
             callbacks.onLog(pkg, `restarting (attempt ${attempt})`, false);
             callbacks.onStatus(pkg, "starting", `restarting (attempt ${attempt})`);
             yield* Effect.forkScoped(
@@ -790,8 +796,7 @@ export const runDevSession = (
     // remaining services, flushes the log pipeline), and runApp maps the
     // failure to exit 1. Before this, the 2026-11-20 rc.46 train sat its
     // full 240s smoke deadline on a boot that had died in the first second.
-    const strictBoot = runtimeConfig.env !== "development";
-    if (strictBoot && startFailures.length > 0) {
+    if (failurePolicy === "strict" && startFailures.length > 0) {
       const failure = new BootFailure({ failed: [...startFailures] });
       yield* Effect.logError(`[Dev] ${failure.message}`);
       return yield* failure;
