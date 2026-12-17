@@ -556,13 +556,16 @@ export const KNOWN_DEFECTS: Array<{
   detailMatches?: RegExp;
 }> = [
   {
-    // ui typecheck: the deployed auth plugin manifest carries no
-    // `additionalExports`, so remote children keep the `Auth = any` stub and
-    // every auth-chained component fails noImplicitAny. Needs the auth build
-    // to emit + declare auth-export types, then a republish. (#936)
-    level: "all",
+    // `simple` scaffolds are born typecheck-green (#1717). Advanced children
+    // keep the parent's dashboard chrome (org switchers, identity, version
+    // card, apps grid) whose queries target the parent's registry api and the
+    // /deploys console — surfaces a child's slim local api doesn't serve.
+    // Born-green for advanced needs the neutral-chrome sweep to cover the
+    // dashboard shell, not just the public header.
+    level: "advanced",
     gates: ["typecheck"],
-    reason: "auth plugin publishes no additionalExports — ui typechecks against any stubs",
+    reason:
+      "advanced dashboard chrome queries the parent's registry/deploys api — a local api override doesn't serve it (#1757)",
   },
 ];
 

@@ -196,6 +196,153 @@ const API_TEMPLATE_PATTERN = ".github/templates/api/**";
  */
 export const AGENT_SURFACE_COPY_EXCLUSIONS = ["ui/public/llms.txt", "ui/public/skill.md"];
 
+/**
+ * The parent's brand assets must never serve from a child (#1722): the
+ * favicon/OG/manifest set is the parent's identity, the copied `__root` head
+ * references all of it, and `site.webmanifest` warns when served cross-origin.
+ * The copy excludes them and `stripBrandAssets` removes the head references —
+ * the scaffold ships no wrong identity and KEEP-OR-CUT.md carries the
+ * branding checklist for the child's own assets.
+ */
+export const BRAND_ASSET_COPY_EXCLUSIONS = [
+  "ui/public/favicon.ico",
+  "ui/public/favicon-96x96.png",
+  "ui/public/apple-touch-icon.png",
+  "ui/public/icon-512.png",
+  "ui/public/icon.svg",
+  "ui/public/web-app-manifest-192x192.png",
+  "ui/public/web-app-manifest-512x512.png",
+  "ui/public/metadata.png",
+  "ui/public/site.webmanifest",
+] as const;
+
+/** The `__root` hrefs that name an excluded brand asset (#1722). */
+const BRAND_HEAD_MARKERS = [
+  "/favicon.ico",
+  "/favicon-96x96.png",
+  "/apple-touch-icon.png",
+  "/site.webmanifest",
+] as const;
+
+/**
+ * Remove the brand-asset head references from the copied `__root.tsx` and
+ * delete any brand asset files the copy already carried (older snapshots).
+ * The social-image spread goes too: its `imageUrl` is the parent's OG card,
+ * and the remaining og/twitter text is trivially re-derived when the child
+ * brands itself. Idempotent; template drift (a stray reference that no
+ * longer parses as an entry) throws instead of leaving a broken head behind.
+ */
+export function stripBrandAssets(targetDir: string, options: { log?: (m: string) => void } = {}) {
+  const rootPath = join(targetDir, "ui", "src", "routes", "__root.tsx");
+  if (existsSync(rootPath)) {
+    const before = readFileSync(rootPath, "utf-8");
+    const after = stripBrandHeadRefs(before);
+    if (after !== before) {
+      writeFileSync(rootPath, after);
+      options.log?.("stripped the parent's brand-asset references from ui/src/routes/__root.tsx");
+    }
+  }
+  for (const rel of BRAND_ASSET_COPY_EXCLUSIONS) {
+    const file = join(targetDir, rel);
+    if (existsSync(file)) rmSync(file);
+  }
+}
+
+/**
+ * Remove the head entries that reference the parent's brand assets plus the
+ * social-image spread and its import. Entries are located line-wise with
+ * brace-balanced expansion (not exact string match), so formatter rewraps of
+ * the template don't silently skip the removal.
+ */
+export function stripBrandHeadRefs(content: string): string {
+  let next = content;
+
+  const socialImport = 'import { getSocialImageMeta } from "everything-dev/ui/metadata";\n';
+  if (next.includes(socialImport)) next = next.replace(socialImport, "");
+  if (next.includes("getSocialImageMeta")) {
+    next = removeHeadEntry(next, "...getSocialImageMeta(");
+    if (next.includes("getSocialImageMeta")) {
+      throw new Error(
+        "__root.tsx still references getSocialImageMeta after stripping — template drift; update stripBrandHeadRefs",
+      );
+    }
+  }
+
+  for (const marker of BRAND_HEAD_MARKERS) {
+    while (next.includes(marker)) {
+      next = removeHeadEntry(next, marker);
+    }
+  }
+
+  return next.replace(/\n{3,}/g, "\n\n").replace(/\n+$/, "\n");
+}
+
+/** Cut the head entry whose containing line matches `needle` out of `next`. */
+function removeHeadEntry(next: string, needle: string): string {
+  const lines = next.split("\n");
+  const lineAt = lines.findIndex((line) => line.includes(needle));
+  if (lineAt === -1) {
+    throw new Error(`__root.tsx has no line carrying "${needle}" — template drift`);
+  }
+  const span = headEntryLines(lines, lineAt);
+  lines.splice(span.start, span.end - span.start + 1);
+  return lines.join("\n");
+}
+
+/**
+ * The full head-entry line span containing `lineAt`: a line starting with
+ * `{` or `...` is the entry's first line (expand down until braces close);
+ * otherwise the entry opened on an earlier line (expand up to the `{`, then
+ * down to the closer). String-aware brace counting — the URLs inside the
+ * entries are quoted.
+ */
+function headEntryLines(lines: string[], lineAt: number): { start: number; end: number } {
+  const trimmed = lines[lineAt]!.trim();
+  const startsEntry = trimmed.startsWith("{") || trimmed.startsWith("...");
+  if (startsEntry) {
+    let balance = 0;
+    for (let i = lineAt; i < lines.length; i += 1) {
+      balance += braceBalance(lines[i]!);
+      if (balance <= 0) return { start: lineAt, end: i };
+    }
+    throw new Error("unterminated head entry in __root.tsx");
+  }
+  let start = -1;
+  let balance = 0;
+  for (let i = lineAt; i >= 0; i -= 1) {
+    balance += braceBalance(lines[i]!);
+    if (balance > 0) {
+      start = i;
+      break;
+    }
+  }
+  if (start === -1) throw new Error("no opening brace above the head entry in __root.tsx");
+  balance = braceBalance(lines[start]!);
+  for (let i = start + 1; i < lines.length; i += 1) {
+    balance += braceBalance(lines[i]!);
+    if (balance <= 0) return { start, end: i };
+  }
+  throw new Error("unterminated head entry in __root.tsx");
+}
+
+/** String-aware `{[(` minus `)]}` count for one line. */
+function braceBalance(line: string): number {
+  let balance = 0;
+  let inString: string | null = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!;
+    if (inString) {
+      if (ch === "\\") i += 1;
+      else if (ch === inString) inString = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") inString = ch;
+    else if (ch === "{" || ch === "[" || ch === "(") balance += 1;
+    else if (ch === "}" || ch === "]" || ch === ")") balance -= 1;
+  }
+  return balance;
+}
+
 export function isApiTemplatePath(filePath: string): boolean {
   return filePath.startsWith(".github/templates/api/");
 }
@@ -241,6 +388,16 @@ export const STARTER_PRODUCT_EXCLUSIONS = [
   // born-healthy typecheck gate caught them.
   "_authenticated/_dashboard/things/**",
 ] as const;
+
+/**
+ * The /deploys console serves the parent's own api (substrate orchestration,
+ * node hosting — #1673); an api-override child runs the slim shell that
+ * doesn't carry those routes, so the console's components fail the child's
+ * typecheck against the generated contract. Excluded only when the child
+ * overrides api — a ui-only child composes the parent's api remotely and
+ * keeps the console working (#1717).
+ */
+const STARTER_LOCAL_API_EXCLUSIONS = ["_authenticated/_dashboard/deploys.tsx"] as const;
 
 const STARTER_SIMPLE_EXCLUSIONS = [
   "_authenticated.tsx",
@@ -359,8 +516,12 @@ export function buildCompositionSummary(
 export function buildStarterRouteExclusions(
   level: StarterLevel,
   parentConfig: { starter?: ParentStarterConfig | StarterLevel } | null | undefined,
+  overrides: readonly OverrideSection[] = [],
 ): string[] {
   const excluded = new Set<string>(STARTER_PRODUCT_EXCLUSIONS);
+  if (overrides.includes("api")) {
+    for (const entry of STARTER_LOCAL_API_EXCLUSIONS) excluded.add(entry);
+  }
   if (level === "simple") {
     for (const entry of STARTER_SIMPLE_EXCLUSIONS) excluded.add(entry);
   }
@@ -446,8 +607,7 @@ function CanvasHome() {
           </a>
           , and the workflow skills in{" "}
           <code className="font-mono text-foreground">.agents/skills/</code> of the repository
-          (start with{" "}
-          <code className="font-mono text-foreground">everything-dev-app</code>). See{" "}
+          (start with <code className="font-mono text-foreground">everything-dev-app</code>). See{" "}
           <code className="font-mono text-foreground">KEEP-OR-CUT.md</code> for what this scaffold
           ships and what you can delete.
         </p>
@@ -467,11 +627,10 @@ import { ThemeToggle } from "./theme-toggle";
 import { UserNav } from "./user-nav";
 
 interface PublicHeaderProps {
-  focused?: boolean;
   showSignIn?: boolean;
 }
 
-export function PublicHeader({ focused = false, showSignIn = true }: PublicHeaderProps) {
+export function PublicHeader({ showSignIn = true }: PublicHeaderProps) {
   const t = useAppTranslation();
   return (
     <header className="shrink-0 border-b border-border bg-background" data-testid="public-header">
@@ -498,36 +657,20 @@ export function PublicHeader({ focused = false, showSignIn = true }: PublicHeade
 }
 
 export function buildNeutralPublicShell(): string {
-  return `import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+  return `import type { ReactNode } from "react";
 import { useAppTranslation } from "@/i18n/runtime";
 import { PublicHeader } from "./public-header";
 
 interface PublicShellProps {
   children: ReactNode;
   footer?: ReactNode;
-  focused?: boolean;
   showSignIn?: boolean;
 }
 
-export function PublicShell({
-  children,
-  footer,
-  focused = false,
-  showSignIn = true,
-}: PublicShellProps) {
-  if (focused) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="public-shell">
-        <PublicHeader focused={focused} showSignIn={showSignIn} />
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
-      </div>
-    );
-  }
-
+export function PublicShell({ children, footer, showSignIn = true }: PublicShellProps) {
   return (
     <div className="flex w-full flex-1 flex-col" data-testid="public-shell">
-      <PublicHeader focused={focused} showSignIn={showSignIn} />
+      <PublicHeader showSignIn={showSignIn} />
       <div className="flex flex-1 flex-col">{children}</div>
       {footer && <footer className="shrink-0 border-t border-border">{footer}</footer>}
     </div>
@@ -547,6 +690,86 @@ export function PublicShellFooter() {
 `;
 }
 
+/**
+ * The signed-in nav menu without the dashboard/settings items (#1717): those
+ * routes are parent product surfaces a `simple` starter never receives, and
+ * TanStack Router's typed route tree rejects the dangling `to=` links at
+ * typecheck. Written when the starter excluded the `_authenticated` area —
+ * an `advanced` child keeps the template file, where both routes compose.
+ */
+export function buildNeutralUserNavMenu(): string {
+  return `import { SignOutIcon, UserIcon } from "@phosphor-icons/react";
+
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+
+interface SignOutMutationLike {
+  mutate: () => void;
+  isPending: boolean;
+}
+
+interface UserNavMenuContentProps {
+  avatarSrc: string | undefined;
+  displayName: string;
+  handle: string;
+  showHandle: boolean;
+  initials: string;
+  signOutMutation: SignOutMutationLike;
+  className?: string;
+  align?: "start" | "end" | "center";
+}
+
+export function UserNavMenuContent({
+  avatarSrc,
+  displayName,
+  handle,
+  showHandle,
+  initials,
+  signOutMutation,
+  className = "w-64",
+  align = "end",
+}: UserNavMenuContentProps) {
+  return (
+    <DropdownMenuContent className={className} align={align}>
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>
+          <div className="flex items-center gap-3">
+            <Avatar size="lg">
+              {avatarSrc ? <AvatarImage src={avatarSrc} alt="" /> : null}
+              <AvatarFallback>{initials || <UserIcon className="size-4" />}</AvatarFallback>
+            </Avatar>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm font-medium text-foreground">{displayName}</span>
+              {showHandle && (
+                <span className="truncate text-xs text-muted-foreground">{handle}</span>
+              )}
+            </div>
+          </div>
+        </DropdownMenuLabel>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        variant="destructive"
+        closeOnClick={false}
+        onClick={() => signOutMutation.mutate()}
+        disabled={signOutMutation.isPending}
+        data-testid="account.signout-menuitem"
+      >
+        <SignOutIcon />
+        {signOutMutation.isPending ? "Signing out…" : "Sign out"}
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  );
+}
+`;
+}
+
 export function buildKeepOrCutDoc(appTitle: string): string {
   return `# Keep or cut — what this scaffold ships
 
@@ -559,11 +782,25 @@ stay green after any cut listed here.
 | Surface | Globs | What it is | Still passes after a cut |
 | --- | --- | --- | --- |
 | Landing canvas | \`ui/src/routes/_public/index.tsx\` | Generated proof of the wiring: app name, one API ping, agent pointers | Replace it freely — it is the floor, not the app |
-| Neutral chrome | \`ui/src/components/layout/public-header.tsx\`, \`public-shell.tsx\` | Header/shell without the parent nav links (those routes are excluded) | \`_public.tsx\` imports them; keep the exports or update the layout with them |
+| Neutral chrome | \`ui/src/components/layout/public-header.tsx\`, \`public-shell.tsx\`, \`user-nav-menu.tsx\` | Header/shell and the signed-in menu without the parent nav links (those routes are excluded) | \`_public.tsx\` imports them; keep the exports or update the layout with them |
 | Agent surface | \`ui/public/skill.md\`, \`ui/public/llms.txt\`, \`AGENTS.md\` | Child-own agent entry points — regenerated by \`bos upgrade\` if deleted | Deleting them degrades agent onboarding, not the runtime |
 | Workflow skills | \`.agents/skills/\` | The ordered development flow (\`everything-dev-app\` first) | Referenced by \`AGENTS.md\`; cutting is safe, losing the map is on you |
 | Auth area | \`ui/src/routes/_authenticated/**\`, \`_admin/**\` (advanced level only) | Sign-in, dashboard, admin | Level \`simple\` never received them; \`advanced\` cuts require uncomposing the auth plugin too |
-| Parent product routes | \`_public/about\`, \`/connect\`, \`/customize\`, \`/skill\`, \`/start\`, \`$accountId\`, things | Excluded at every level — this scaffold never received them | Nothing to cut; reclaim per level via \`starter.levels[level].include\` in \`bos.app.ts\` |
+| Parent product routes | \`_public/about\`, \`/connect\`, \`/customize\`, \`/skill\`, \`/start\`, \`$accountId\`, things, deploys (local-api children) | Excluded at every level — this scaffold never received them (the deploys console needs the parent's api, which a local api override replaces) | Nothing to cut; reclaim per level via \`starter.levels[level].include\` in \`bos.app.ts\` |
+
+## Branding
+
+No brand assets ship with the scaffold — the parent's favicon, OG card, and
+webmanifest would serve from your app otherwise (#1722). Add your own under
+\`ui/public/\` and reference them in \`ui/src/routes/__root.tsx\`:
+
+- \`favicon.ico\` (+ an SVG icon is nice) — the \`links\` entries in \`__root.tsx\`
+- \`metadata.png\` (1200×630) — the social/OG card, wired through
+  \`getSocialImageMeta\` in \`__root.tsx\`
+- \`site.webmanifest\` — the PWA manifest (\`start_url\` must be same-origin)
+
+Until then the tab icon and social previews are simply absent — nothing 404s
+the parent's branding.
 `;
 }
 
@@ -595,6 +832,11 @@ export function generateStarterCanvas(
       "ui/src/components/layout/public-header.tsx",
       "ui/src/components/layout/public-shell.tsx",
     );
+    if (excluded.has("ui/src/routes/_authenticated.tsx")) {
+      const menuPath = join(destination, "ui", "src", "components", "layout", "user-nav-menu.tsx");
+      writeFileSync(menuPath, buildNeutralUserNavMenu());
+      generated.push("ui/src/components/layout/user-nav-menu.tsx");
+    }
   }
 
   if (excluded.size > 0) {
@@ -719,10 +961,12 @@ function stripProductionFields(entry: Record<string, unknown>): void {
   delete entry.digest;
 }
 
-// KEEP: a pathless ui entry serializes to nothing, so a copied workspace would never run in dev.
-function stampLocalUiWorkspace(entry: Record<string, unknown>): void {
+// KEEP: a pathless entry serializes to nothing, so a copied workspace would
+// never run in dev — the slot would stay remote while the user believes they
+// own the workspace (#1719). Stamps every workspace the scaffold copies.
+function stampLocalWorkspace(entry: Record<string, unknown>, workspace: string): void {
   if (typeof entry.development === "string" || typeof entry.path === "string") return;
-  entry.development = "local:ui";
+  entry.development = `local:${workspace}`;
 }
 
 /**
@@ -999,8 +1243,13 @@ export async function personalizeConfig(
 
     const inheritableFields = ["title", "description", "testnet", "staging"] as const;
     for (const field of inheritableFields) {
-      if (!(field in opts)) {
+      const value = opts[field];
+      if (value === undefined) {
+        // Inherited identity never survives init (#1719): the child writes
+        // its own or ships none — absent beats the parent's branding.
         delete config[field];
+      } else {
+        config[field] = value;
       }
     }
 
@@ -1034,8 +1283,20 @@ export async function personalizeConfig(
 
       if (has("ui") && app.ui !== false && existsSync(join(destination, "ui"))) {
         const ui = isPlainObject(app.ui) ? { ...app.ui } : {};
-        stampLocalUiWorkspace(ui);
+        stampLocalWorkspace(ui, "ui");
         app.ui = ui;
+      }
+
+      if (has("api") && existsSync(join(destination, "api"))) {
+        const api = isPlainObject(app.api) ? { ...app.api } : {};
+        stampLocalWorkspace(api, "api");
+        app.api = api;
+      }
+
+      if (has("host") && existsSync(join(destination, "host"))) {
+        const host = isPlainObject(app.host) ? { ...app.host } : {};
+        stampLocalWorkspace(host, "host");
+        app.host = host;
       }
 
       if (Object.keys(app).length === 0) {
@@ -1105,8 +1366,13 @@ export async function personalizeConfig(
 
     const inheritableFields = ["title", "description", "testnet", "staging"] as const;
     for (const field of inheritableFields) {
-      if (!(field in opts)) {
+      const value = opts[field];
+      if (value === undefined) {
+        // Inherited identity never survives init (#1719): the child writes
+        // its own or ships none — absent beats the parent's branding.
         delete config[field];
+      } else {
+        config[field] = value;
       }
     }
 
@@ -1140,8 +1406,20 @@ export async function personalizeConfig(
 
       if (has("ui") && app.ui !== false && existsSync(join(destination, "ui"))) {
         const ui = isPlainObject(app.ui) ? { ...app.ui } : {};
-        stampLocalUiWorkspace(ui);
+        stampLocalWorkspace(ui, "ui");
         app.ui = ui;
+      }
+
+      if (has("api") && existsSync(join(destination, "api"))) {
+        const api = isPlainObject(app.api) ? { ...app.api } : {};
+        stampLocalWorkspace(api, "api");
+        app.api = api;
+      }
+
+      if (has("host") && existsSync(join(destination, "host"))) {
+        const host = isPlainObject(app.host) ? { ...app.host } : {};
+        stampLocalWorkspace(host, "host");
+        app.host = host;
       }
 
       if (Object.keys(app).length === 0) {
@@ -1662,21 +1940,25 @@ export async function scaffoldMinimalProject(
     const app: Record<string, unknown> = {};
     const parentApp = parentConfig.app as Record<string, Record<string, unknown>>;
 
-    if (has("host") && parentApp.host) {
-      app.host = { ...parentApp.host };
-      stripProductionFields(app.host as Record<string, unknown>);
+    if (has("host")) {
+      const host = parentApp.host ? { ...parentApp.host } : {};
+      stripProductionFields(host);
+      stampLocalWorkspace(host, "host");
+      app.host = host;
     }
 
     if (has("ui")) {
       const ui = parentApp.ui ? { ...parentApp.ui } : {};
       stripProductionFields(ui);
-      stampLocalUiWorkspace(ui);
+      stampLocalWorkspace(ui, "ui");
       app.ui = ui;
     }
 
-    if (has("api") && parentApp.api) {
-      app.api = { ...parentApp.api };
-      stripProductionFields(app.api as Record<string, unknown>);
+    if (has("api")) {
+      const api = parentApp.api ? { ...parentApp.api } : {};
+      stripProductionFields(api);
+      stampLocalWorkspace(api, "api");
+      app.api = api;
     }
 
     if (Object.keys(app).length > 0) {

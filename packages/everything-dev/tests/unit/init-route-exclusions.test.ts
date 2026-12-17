@@ -3,6 +3,7 @@ import { globSync } from "glob";
 import { describe, expect, it } from "vitest";
 import {
   buildPluginRouteExclusions,
+  buildStarterRouteExclusions,
   STARTER_PRODUCT_EXCLUSIONS,
 } from "../../src/services/scaffold/init";
 
@@ -19,6 +20,18 @@ describe("STARTER_PRODUCT_EXCLUSIONS — list/tree coherence", () => {
       "stale exclusion globs — the route was removed from the template tree; " +
         "delete the entry (or re-register the route if it returned)",
     ).toEqual([]);
+  });
+});
+
+describe("buildStarterRouteExclusions — local-api exclusions (#1717)", () => {
+  it("an api override excludes the /deploys console — its routes live in the parent's api", () => {
+    const exclusions = buildStarterRouteExclusions("advanced", {}, ["ui", "api"]);
+    expect(exclusions).toContain("ui/src/routes/_authenticated/_dashboard/deploys.tsx");
+  });
+
+  it("a ui-only override keeps the console — the parent's api composes remotely", () => {
+    const exclusions = buildStarterRouteExclusions("advanced", {}, ["ui"]);
+    expect(exclusions).not.toContain("ui/src/routes/_authenticated/_dashboard/deploys.tsx");
   });
 });
 

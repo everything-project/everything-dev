@@ -20,6 +20,7 @@ import { openResolution } from "../resolution/session";
 import { syncResolvedSharedDeps } from "../workspace/shared-deps";
 import {
   AGENT_SURFACE_COPY_EXCLUSIONS,
+  BRAND_ASSET_COPY_EXCLUSIONS,
   buildCompositionSummary,
   buildDeclaredPluginMap,
   buildInitPatterns,
@@ -38,6 +39,7 @@ import {
   runPnpmApproveAll,
   scaffoldMinimalProject,
   starterPluginKeys,
+  stripBrandAssets,
   writeDevOverlayTemplate,
   writeInitSnapshot,
 } from "./init";
@@ -54,6 +56,26 @@ import { resolveWorkflowReleasePin, stampWorkflowRefs } from "./sync";
  */
 export const DEFAULT_PARENT_ACCOUNT = "dev.everything.near";
 export const DEFAULT_PARENT_GATEWAY = "everything.dev";
+
+/**
+ * Entries that do not make a directory "occupied" for init: a freshly created
+ * git repo (`.git` and its metadata files) is a natural scaffold target (#1718),
+ * and OS noise must not block either. Anything else — a real file or directory
+ * — still refuses the scaffold.
+ */
+export const INIT_IGNORED_ENTRIES = new Set([
+  ".git",
+  ".gitattributes",
+  ".gitignore",
+  ".gitmodules",
+  ".hg",
+  ".svn",
+  ".DS_Store",
+]);
+
+export function occupiedEntries(targetDir: string): string[] {
+  return readdirSync(targetDir).filter((entry) => !INIT_IGNORED_ENTRIES.has(entry));
+}
 
 export async function fetchInitParent(
   extendsAccount: string,
@@ -188,7 +210,7 @@ export class InitFlowService extends Context.Service<
             const targetDir = resolve(directory);
             const extendsRef = `bos://${extendsAccount}/${extendsGateway}`;
 
-            if (existsSync(targetDir) && readdirSync(targetDir).length > 0) {
+            if (existsSync(targetDir) && occupiedEntries(targetDir).length > 0) {
               return fail(
                 `${targetDir} already exists and is not empty — init scaffolds a fresh project; choose another --directory or remove it`,
               );
@@ -411,8 +433,7 @@ export class InitFlowService extends Context.Service<
                     plugins,
                     overrides,
                     repository,
-                    title: parentConfig?.title,
-                    description: parentConfig?.description,
+                    title: domain,
                     starter: level,
                     catalog: platform?.manifest.catalog,
                     release: releaseStamp,
@@ -430,10 +451,7 @@ export class InitFlowService extends Context.Service<
                     overrides,
                     mode: "init",
                     repository,
-                    title: parentConfig?.title,
-                    description: parentConfig?.description,
-                    testnet: parentConfig?.testnet,
-                    staging: parentConfig?.staging,
+                    title: domain,
                     starter: level,
                     catalog: platform?.manifest.catalog,
                     release: releaseStamp,
@@ -454,12 +472,13 @@ export class InitFlowService extends Context.Service<
                   ? buildPluginRouteExclusions(parentConfig, plugins)
                   : [];
                 const starterExclusions = overrides.includes("ui")
-                  ? buildStarterRouteExclusions(level, parentConfig)
+                  ? buildStarterRouteExclusions(level, parentConfig, overrides)
                   : [];
                 const copyIgnore = [
                   ...routeExclusions,
                   ...starterExclusions,
                   ...AGENT_SURFACE_COPY_EXCLUSIONS,
+                  ...BRAND_ASSET_COPY_EXCLUSIONS,
                 ];
 
                 filesCopied = await timePhase(timings, "copy files", () =>
@@ -469,6 +488,17 @@ export class InitFlowService extends Context.Service<
                     ignore: copyIgnore,
                   }),
                 );
+
+                // The parent's brand assets never serve from a child (#1722):
+                // the favicon/OG/manifest files are excluded above and the
+                // __root head references to them are stripped, so a scaffold
+                // ships no wrong identity — the child adds its own (see the
+                // branding section in KEEP-OR-CUT.md).
+                if (overrides.includes("ui")) {
+                  await timePhase(timings, "strip brand assets", async () =>
+                    stripBrandAssets(targetDir, { log: console.log }),
+                  );
+                }
 
                 const unpinnedWrappers = stampWorkflowRefs(targetDir, workflowPin);
                 if (unpinnedWrappers.length > 0) {
@@ -500,10 +530,7 @@ export class InitFlowService extends Context.Service<
                     workspaceOpts: { sourceDir },
                     repository,
                     mode: "init",
-                    title: parentConfig?.title,
-                    description: parentConfig?.description,
-                    testnet: parentConfig?.testnet,
-                    staging: parentConfig?.staging,
+                    title: domain,
                     starter: level,
                     starterExclusions,
                     catalog: platform?.manifest.catalog,
@@ -565,42 +592,28 @@ export class InitFlowService extends Context.Service<
                 await Effect.runPromise(makeProjectEnv().ensureFile(targetDir));
               });
 
-              if (input.noInstall) {
-                flowWarn(
-                  "[init] No composition lockfile written (--no-install) — run `bos lock` after installing and commit bos.lock.json (ADR 0047)",
+              if (!input.noInstall) {
+                await timePhase(timings, "install dependencies", () =>
+                  installScaffoldedChild(targetDir, {
+                    repositoryUrl: repository,
+                    release: releaseStamp,
+                    level,
+                    overrides,
+                    catalog: platform?.manifest.catalog,
+                    onNotice: flowWarn,
+                  }),
                 );
-                return {
-                  status: "initialized" as const,
-                  directory,
-                  extendsRef,
-                  account,
-                  domain,
-                  extends: extendsRef,
-                  plugins,
-                  overrides,
-                  filesCopied,
-                  timings,
-                  targetDir,
-                  composition,
-                };
+                await timePhase(timings, "approve pnpm permissions", () =>
+                  runPnpmApproveAll(targetDir),
+                );
               }
-
-              await timePhase(timings, "install dependencies", () =>
-                installScaffoldedChild(targetDir, {
-                  repositoryUrl: repository,
-                  release: releaseStamp,
-                  level,
-                  overrides,
-                  catalog: platform?.manifest.catalog,
-                  onNotice: flowWarn,
-                }),
-              );
-              await timePhase(timings, "approve pnpm permissions", () =>
-                runPnpmApproveAll(targetDir),
-              );
 
               // One post-install resolution feeds types, migrations, and the
               // lock — nothing can resolve before the framework is installed.
+              // The resolution itself runs in-process over the authored
+              // descriptor (no node_modules needed), so --no-install still
+              // gets types and the lock: born-green holds regardless of the
+              // install step (#1719).
               const resolved = await timePhase(timings, "resolve config", () =>
                 openResolution({ cwd: targetDir }).catch((error: unknown) => {
                   flowWarn(
@@ -620,9 +633,11 @@ export class InitFlowService extends Context.Service<
                 await timePhase(timings, "generate types", () =>
                   generateCodeArtifacts(targetDir, resolvedConfig),
                 );
-                await timePhase(timings, "generate migrations", () =>
-                  generateDatabaseMigrations(targetDir),
-                );
+                if (!input.noInstall) {
+                  await timePhase(timings, "generate migrations", () =>
+                    generateDatabaseMigrations(targetDir),
+                  );
+                }
                 await timePhase(timings, "write lockfile", async () => {
                   const lock = await freezeCompositionLock(targetDir, resolvedConfig);
                   if (lock.status === "skipped") {
@@ -631,6 +646,11 @@ export class InitFlowService extends Context.Service<
                     );
                   }
                 });
+              }
+              if (input.noInstall) {
+                flowWarn(
+                  "[init] Skipped pnpm install (--no-install) — run `pnpm install` before `bos dev`; the composition lockfile is already written (ADR 0047)",
+                );
               }
 
               return {

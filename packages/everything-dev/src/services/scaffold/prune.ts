@@ -285,7 +285,14 @@ export function pruneUnusedUiFiles(
         cursor = end;
       }
       next += content.slice(cursor);
-      next = next.replace(/\n{3,}/g, "\n\n");
+      // Each excision leaves the newline that separated the removed statement
+      // from its neighbor — strip the resulting leading/trailing blank lines
+      // and collapse runs so the barrel stays at the template's spacing (the
+      // child's biome format check runs on this file verbatim, #1717).
+      next = next
+        .replace(/^\n+/, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .replace(/\n+$/, "\n");
       writeFileSync(barrelPath, next);
     }
   }
