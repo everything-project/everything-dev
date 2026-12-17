@@ -14,24 +14,33 @@ import (
 
 var baseURL string
 
-// The published-chain contract's precondition is version alignment (the MF
-// share scope refuses cross-version consumption — plan 068 row 18). The gate
-// script reports the inter-release window; exit 2 = skewed → the leg is a
-// no-op this window and the nightly stays a drift alarm, not a guaranteed
-// red. Any other outcome (aligned, or the window state is undeterminable)
+// The published-chain contract's preconditions, checked before the 8-minute
+// boot (issue #1668): the window gate reports inter-release skew (exit 2 →
+// the leg is a no-op this window and the nightly stays a drift alarm, not a
+// guaranteed red) and pin staleness (exit 3 → the fixture would test a dead
+// composition — the leg fails loud instead of producing oblique SSR-shape
+// reds). Any other outcome (aligned, or the gate state is undeterminable)
 // runs the leg — a registry outage must not mask a real regression.
-func backcompatWindowSkewed() bool {
+func backcompatGate() (skewed bool, stale bool) {
 	script := filepath.Join("..", "lib", "backcompat-window.mjs")
 	cmd := exec.Command("node", script)
 	out, err := cmd.CombinedOutput()
-	log.Printf("backcompat window gate: %s", strings.TrimSpace(string(out)))
-	return err != nil && strings.Contains(string(out), "skewed")
+	log.Printf("backcompat gate: %s", strings.TrimSpace(string(out)))
+	return err != nil && strings.Contains(string(out), "skewed"),
+		err != nil && strings.Contains(string(out), "stale")
 }
 
 func TestMain(m *testing.M) {
-	if regtest.Mode() == regtest.ModeBackcompat && backcompatWindowSkewed() {
-		log.Println("backcompat skipped: inter-release window open — see the gate output above")
-		os.Exit(0)
+	if regtest.Mode() == regtest.ModeBackcompat {
+		skewed, stale := backcompatGate()
+		if stale {
+			log.Println("backcompat fixture stale — bump tests/regression/backcompat-pin.json to the released framework version")
+			os.Exit(1)
+		}
+		if skewed {
+			log.Println("backcompat skipped: inter-release window open — see the gate output above")
+			os.Exit(0)
+		}
 	}
 
 	regtest.ResetPluginDatabases()

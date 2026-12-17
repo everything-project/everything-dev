@@ -1648,13 +1648,14 @@ export async function scaffoldMinimalProject(
 
   const config: Record<string, unknown> = {
     extends: `bos://${opts.extendsAccount}/${opts.extendsGateway}`,
-    account: opts.account || opts.extendsAccount,
+    ...(opts.account ? { account: opts.account } : {}),
     ...(opts.domain ? { domain: opts.domain } : {}),
     ...(opts.repository ? { repository: opts.repository } : {}),
     ...(opts.title ? { title: opts.title } : {}),
     ...(opts.description ? { description: opts.description } : {}),
     ...(opts.starter ? { starter: opts.starter } : {}),
     ...(opts.release ? { release: opts.release } : {}),
+    seed: { version: 1, auth: { ownerAdmin: true } },
   };
 
   if (parentConfig.app && typeof parentConfig.app === "object") {

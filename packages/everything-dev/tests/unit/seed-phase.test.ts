@@ -195,6 +195,39 @@ describe("runSeedPhase — marker lifecycle", () => {
     expect(forced.status).toBe("seeded");
     expect(forced.workspaces).toContain("api");
   });
+
+  it("binding an owner re-runs the bootstrap without a version bump (the login-bind path)", async () => {
+    sandbox.makeWorkspace("auth", {});
+    sandbox.copyAuthMigrations();
+    const authDbUrl = sandbox.authDbUrl;
+    const input = (overrides: Partial<Parameters<typeof runSeedPhase>[0]> = {}) => ({
+      configDir: sandbox.root,
+      seed: { version: 1, auth: { ownerAdmin: true }, steps: [] },
+      runtime: {
+        api: { localPath: "api" },
+        auth: { localPath: "auth" },
+        networkId: "testnet" as const,
+      },
+      env: { API_DATABASE_URL: sandbox.apiDbUrl, AUTH_DATABASE_URL: authDbUrl },
+      ...overrides,
+    });
+
+    const first = await runSeedPhase(input());
+    expect(first.status).toBe("seeded");
+    expect(first.owner).toBeNull();
+
+    const rebound = await runSeedPhase(input({ fallbackAccount: "owner.near" }));
+    expect(rebound.status).toBe("already-seeded");
+    expect(rebound.owner).toEqual({
+      mode: "near",
+      provisioned: true,
+      accountId: expect.any(String),
+    });
+
+    const settled = await runSeedPhase(input({ fallbackAccount: "owner.near" }));
+    expect(settled.status).toBe("already-seeded");
+    expect(settled.owner).toBeNull();
+  });
 });
 
 describe("resolveOwnerCredential", () => {

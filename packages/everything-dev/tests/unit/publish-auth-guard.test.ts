@@ -179,6 +179,21 @@ describe("runPublish publish.auth guard", () => {
     expect(result.error).toContain("no NEAR account");
   });
 
+  it("an unbound account (absent from the config) fails loud before the build", async () => {
+    const result = await runPublish(
+      {
+        ...baseInput,
+        bosConfig: { ...bosConfig, account: undefined, publish: { auth: "session" } },
+        configDir,
+        dryRun: true,
+      },
+      hermeticPreflight,
+    );
+    expect(result.status).toBe("error");
+    expect(result.error).toContain('no "account"');
+    expect(result.error).toContain("bos login");
+  });
+
   it("custody mode without a stored custody wallet fails with the login hint", async () => {
     writeSessionHandle(configDir, sessionFixture("dev.everything.near"));
     const result = await runPublish(

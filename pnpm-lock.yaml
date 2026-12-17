@@ -1854,6 +1854,9 @@ importers:
 
   plugins/registry:
     dependencies:
+      '@base-ui/react':
+        specifier: ^1.8.0
+        version: 1.8.0(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@orpc/contract':
         specifier: 'catalog:'
         version: 2.0.0-beta.45
@@ -1863,12 +1866,45 @@ importers:
       '@orpc/server':
         specifier: 'catalog:'
         version: 2.0.0-beta.45
+      '@phosphor-icons/react':
+        specifier: ^2.1.10
+        version: 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.104.5(@types/react@19.3.0)(react@19.3.1)
+      '@tanstack/react-router':
+        specifier: 1.170.46
+        version: 1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-table':
+        specifier: 'catalog:'
+        version: 9.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      class-variance-authority:
+        specifier: ^0.7.1
+        version: 0.7.1
+      cn:
+        specifier: ^0.4.0
+        version: 0.4.0
       effect:
         specifier: 'catalog:'
         version: 4.1.4
+      every-plugin:
+        specifier: workspace:^
+        version: link:../../packages/every-plugin
+      everything-dev:
+        specifier: workspace:^
+        version: link:../../packages/everything-dev
       near-kit:
         specifier: 'catalog:'
         version: 0.20.2(@hot-labs/near-connect@https://codeload.github.com/elliotBraem/near-connect/tar.gz/83355f19408cd98c03b9fa823f9e52cd03929418)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      tw-animate-css:
+        specifier: ^1.4.0
+        version: 1.4.0
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1876,30 +1912,54 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
+      '@module-federation/enhanced':
+        specifier: 'catalog:'
+        version: 2.9.5(@rspack/core@2.2.8(@module-federation/runtime-tools@2.9.5)(@swc/helpers@0.5.23))(typescript@7.0.2)
       '@module-federation/node':
         specifier: 'catalog:'
         version: 2.7.55(@rspack/core@2.2.8(@module-federation/runtime-tools@2.9.5)(@swc/helpers@0.5.23))(typescript@7.0.2)
+      '@module-federation/rsbuild-plugin':
+        specifier: 'catalog:'
+        version: 2.9.5(@rsbuild/core@2.2.8(@module-federation/runtime-tools@2.9.5))(@rspack/core@2.2.8(@module-federation/runtime-tools@2.9.5)(@swc/helpers@0.5.23))(typescript@7.0.2)
       '@module-federation/runtime-tools':
         specifier: 'catalog:'
         version: 2.9.5
+      '@rsbuild/core':
+        specifier: 'catalog:'
+        version: 2.2.8(@module-federation/runtime-tools@2.9.5)
+      '@rsbuild/plugin-react':
+        specifier: 'catalog:'
+        version: 2.1.0(@rsbuild/core@2.2.8(@module-federation/runtime-tools@2.9.5))(@rspack/core@2.2.8(@module-federation/runtime-tools@2.9.5)(@swc/helpers@0.5.23))
       '@rspack/cli':
         specifier: 'catalog:'
         version: 2.2.6(@rspack/core@2.2.8(@module-federation/runtime-tools@2.9.5)(@swc/helpers@0.5.23))
       '@rspack/core':
         specifier: 2.2.8
         version: 2.2.8(@module-federation/runtime-tools@2.9.5)(@swc/helpers@0.5.23)
+      '@tailwindcss/postcss':
+        specifier: ^4.1.17
+        version: 4.3.3
+      '@tanstack/router-plugin':
+        specifier: 'catalog:'
+        version: 1.168.48(@rsbuild/core@2.2.8(@module-federation/runtime-tools@2.9.5))(@rspack/core@2.2.8(@module-federation/runtime-tools@2.9.5)(@swc/helpers@0.5.23))(@tanstack/react-router@1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(esbuild@0.28.2)(rolldown@1.2.16)(vite@8.3.2(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
       '@types/node':
         specifier: 'catalog:'
         version: 25.9.9
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
       dotenv:
         specifier: ^17.2.3
         version: 17.4.2
-      every-plugin:
-        specifier: workspace:^
-        version: link:../../packages/every-plugin
-      everything-dev:
-        specifier: workspace:^
-        version: link:../../packages/everything-dev
+      shadcn:
+        specifier: ^4.21.0
+        version: 4.21.1(typescript@7.0.2)
+      tailwindcss:
+        specifier: ^4.1.17
+        version: 4.3.3
       vite-tsconfig-paths:
         specifier: ^5.1.4
         version: 5.1.4(typescript@7.0.2)(vite@8.3.2(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))

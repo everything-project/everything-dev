@@ -1,0 +1,5 @@
+---
+"everything-dev": patch
+---
+
+Forced-remote resolution honors a release pin: set `BOS_RELEASE_PIN=latest-release` and `--ui remote` / `--api remote` / `--auth remote` / `--remote-plugins` resolve from the last released composition's immutable `versions/<v>.json` record (derived from the registry's release tag) instead of the moving `latest` publish (issue #1668). An explicit `BOS_RELEASE_PIN=<version>` pins a specific release. A pinned read fails loud on an absent record, a record without a remote map, a missing release tag, or a registry read failure — a set pin never silently degrades to latest. The regression backcompat plane sets `latest-release` for its stack, so the plane always tests the last released composition: the release train advances the pin, publishes to `latest` never move it, and nothing needs hand-bumping. The backcompat gate skips the leg when the frozen target cannot be established (no tag, registry outage — a pinned leg must not fall back to latest) and fails loud when the tagged record is broken.

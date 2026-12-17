@@ -9,6 +9,7 @@ export declare const DocSummarySchema: z.ZodObject<{
     order: z.ZodNumber;
     status: z.ZodOptional<z.ZodString>;
     statusNote: z.ZodOptional<z.ZodString>;
+    bytes: z.ZodNumber;
 }, z.core.$strip>;
 export declare const DocSchema: z.ZodObject<{
     slug: z.ZodString;
@@ -19,6 +20,7 @@ export declare const DocSchema: z.ZodObject<{
     order: z.ZodNumber;
     status: z.ZodOptional<z.ZodString>;
     statusNote: z.ZodOptional<z.ZodString>;
+    bytes: z.ZodNumber;
     file: z.ZodString;
     raw: z.ZodString;
 }, z.core.$strip>;
@@ -32,6 +34,7 @@ export declare const ListDocsSchema: z.ZodObject<{
         order: z.ZodNumber;
         status: z.ZodOptional<z.ZodString>;
         statusNote: z.ZodOptional<z.ZodString>;
+        bytes: z.ZodNumber;
     }, z.core.$strip>>;
     meta: z.ZodObject<{
         total: z.ZodNumber;
@@ -72,6 +75,7 @@ export declare const contract: {
             order: z.ZodNumber;
             status: z.ZodOptional<z.ZodString>;
             statusNote: z.ZodOptional<z.ZodString>;
+            bytes: z.ZodNumber;
         }, z.core.$strip>>;
         meta: z.ZodObject<{
             total: z.ZodNumber;
@@ -91,6 +95,7 @@ export declare const contract: {
             order: z.ZodNumber;
             status: z.ZodOptional<z.ZodString>;
             statusNote: z.ZodOptional<z.ZodString>;
+            bytes: z.ZodNumber;
             file: z.ZodString;
             raw: z.ZodString;
         }, z.core.$strip>;

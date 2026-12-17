@@ -17,6 +17,7 @@ import { organizationsQueryOptions } from "@/lib/queries/organizations";
 import { userInvitationsQueryOptions, userPasskeysQueryOptions } from "@/lib/queries/user";
 import { isSyntheticEmail } from "@/lib/synthetic-email";
 import { useNearAccount } from "@/lib/use-near-account";
+import { AppsGrid } from "./-apps-grid";
 import { IdentityCard } from "./-identity-card";
 import { InvitationSteps } from "./-invitation-steps";
 import { getNextSteps } from "./-next-steps";
@@ -115,6 +116,7 @@ function Home() {
               />
             )}
           </section>
+          <AppsGrid />
         </div>
         <aside className="flex min-w-0 flex-col gap-6">
           {user ? (

@@ -158,9 +158,13 @@ Remotes in \`bos.app.ts\` are code bundles loaded via Module Federation — the 
 ### Run locally
 
 \`\`\`bash
-pnpm install
+bos install
 bos dev
 \`\`\`
+
+Open the app and sign in with the wallet that owns \`account\` — the seed phase
+provisions it as the app's admin. If \`bos.app.ts\` has no account yet,
+\`bos login\` binds the approving wallet as the owner.
 
 ### Publish
 
