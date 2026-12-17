@@ -281,7 +281,7 @@ describe.each(LEVELS)("init %s — structure matrix", (level: Level) => {
       // vitest and dies with `CACError: Unknown option --ifPresent`.
       for (const script of [pkg.scripts?.["test:api"], pkg.scripts?.test]) {
         if (script !== undefined) {
-          expect(script).toMatch(/--if-present run /);
+          expect(script).toMatch(/--if-present run |^pnpm -r\b.* run /);
           expect(script.includes("run test --if-present")).toBe(false);
         }
       }

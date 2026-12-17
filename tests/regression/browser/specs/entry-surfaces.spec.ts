@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { collectErrors, expectNoHydrationFailure, waitForApp } from "../helpers/page-ready";
+import {
+  collectErrors,
+  dismissHostIntro,
+  expectNoHydrationFailure,
+  waitForApp,
+} from "../helpers/page-ready";
 
 test.describe("Entry surfaces", () => {
   let pageErrors: string[];
@@ -13,6 +18,7 @@ test.describe("Entry surfaces", () => {
   }) => {
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
+    await dismissHostIntro(page);
 
     await expect(page.getByTestId("landing-quickstart")).toBeVisible();
     await expect(page.getByTestId("landing-copy-command")).toBeVisible();
