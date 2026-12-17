@@ -36,7 +36,8 @@ async function generateStarterLocks(): Promise<void> {
       run("node", ["--import", "tsx", "scripts/generate-starter-locks.ts", "--out", locksDir]);
       return;
     } catch (error) {
-      if (attempt === STARTER_LOCK_ATTEMPTS) throw error;
+      const installFailuresOnly = (error as { status?: number }).status === 3;
+      if (attempt === STARTER_LOCK_ATTEMPTS || !installFailuresOnly) throw error;
       const delay =
         STARTER_LOCK_RETRY_DELAYS[Math.min(attempt - 1, STARTER_LOCK_RETRY_DELAYS.length - 1)]!;
       console.log(

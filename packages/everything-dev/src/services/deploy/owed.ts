@@ -1,16 +1,12 @@
 /**
- * Owed-work detection (#571): the publish pipeline derives release work from live
- * state — npm registry reads and the FastKV platform-manifest pointer —
- * never git history. Two facts decide the release step:
- *
- * - `npmOwed` — a publishable workspace's version is not on npm yet
- * - `manifestOwed` — the published pointer's frameworkVersion trails the
- *   repo's (or no pointer exists at all)
- *
- * Unknown states (npm unreachable, FastKV read failure) never block: they
- * read as not-owed, matching the preflight npm gate's tolerance. The
- * cross-check — owed on one side only, with a completed release cycle on
- * record — is drift and fails the publish pipeline loudly (#568's silent-skip class).
+ * Release drift detection (#571, ADR 0078): release work derives from live
+ * state, never git history. The release step is owed when `npmOwed` (a
+ * workspace version is not on npm) or `manifestOwed` (the pointer trails);
+ * the publish step also on tag or lock-asset drift (`publishOwed`). Unknown
+ * states (npm, FastKV, or GitHub unreadable) never block: they read as
+ * not-owed, matching the preflight npm gate's tolerance. The cross-check —
+ * owed on one side only, with a completed release cycle on record — is
+ * drift and fails the publish pipeline loudly (#568's silent-skip class).
  */
 
 import { compareSemver as compareVersions } from "../../utils/semver";

@@ -151,14 +151,7 @@ export async function gatherOwedWork(input: GatherOwedWorkInput): Promise<Gather
     pointer: pointerRead,
     ...(localVersion !== undefined ? { localFrameworkVersion: localVersion } : {}),
     unpublished,
-    ...(input.releaseArtifacts
-      ? {
-          releaseArtifacts: {
-            canonicalTag: input.releaseArtifacts.canonicalTag,
-            missingAssets: input.releaseArtifacts.missingAssets,
-          },
-        }
-      : {}),
+    ...(input.releaseArtifacts ? { releaseArtifacts: input.releaseArtifacts } : {}),
   });
   return { owed, ...(localVersion !== undefined ? { localVersion } : {}), pointerRead };
 }

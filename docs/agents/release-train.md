@@ -40,36 +40,34 @@ pnpm run changeset
   token's push events, and the release silently strands until an unrelated merge fires
   the workflow (the Nov-03 stranding). Parking a release = leaving the version PR
   unmerged.
-- `deploy.yml` is the train: eligibility gate → release delta (every store: npm,
-  pointer, the release's tag + assets) → regression → publish (per-surface
-  `publishOwed`, after regression) → image → `bos deploy --smoke` → invariant →
-  skill-drift dispatch. Stage detail: "The single train" in
-  `.github/workflows/README.md`. Each store reconciles in its own leg (ADR 0078);
-  recovery is re-dispatch from `HEAD` — idempotent, level-triggered, reruns complete
-  partial releases.
+- `deploy.yml` is the train: gate → release delta (npm, the FastKV pointer, the
+  release's tag + assets) → regression (release legs only) → publish (only what has
+  drifted, after the regression is green) → image (pushed before anything is
+  published) → `bos deploy --smoke` → post-train invariant → skill-drift dispatch. The
+  stage-by-stage account is "The single train" in `.github/workflows/README.md`.
+  Recovery is re-dispatch from `HEAD`; each leg converges its own store (ADR 0078).
 - **Prerelease mode never consumes changesets.** While `.changeset/pre.json` is active,
-  pending changesets roll into each rc; they are consumed only when the stable release
-  exits pre mode. Between version-PR merges, deploys run `main` code under the
-  released `frameworkVersion`: the deploy classifies as non-release and no manifest
-  keys or version image tags move.
+  pending changesets roll into each rc (hundreds may sit in `.changeset/` — expected);
+  they are consumed only when the stable release exits pre mode. Between version-PR
+  merges, deploys run `main` code under the released `frameworkVersion`: the deploy
+  classifies as non-release and no manifest keys or version image tags move.
 - **Image tags** mirror `computeImageTags`/`conditionImageTags` in
   `packages/everything-dev/src/services/deploy/image.ts`: on release legs `latest` is
-  held during prereleases and `:rc` tracks the prerelease train; non-release deploys
-  push the `sha-<short>` tag alone, so version tags stay append-only.
+  held during prereleases (so `:latest` keeps serving the last stable image) and `:rc`
+  tracks the prerelease train; non-release deploys push the `sha-<short>` tag alone, so
+  version tags stay append-only.
 - **Registry metadata propagates eventually (ADR 0078).** Deploy's preflight npm gate
-  waits out a missing version with a bounded 15-minute budget instead of refusing
-  ship-ahead-of-registry; the canonical tag is cut before lock generation; lock
-  generation retries with backoff; past a failure the next train's delta converges
-  the missing tag/assets. The invariant verifies the release record with the rest, so
-  a partial release never certifies green.
+  waits a bounded 15 minutes, then refuses; the publish leg cuts the canonical tag
+  first and retries lock generation; the invariant checks the release record.
 - **Smoke before promote:** `bos deploy --smoke` boots the pinned image identity-driven
-  against the just-published config (health/SSR/OpenAPI, `mf check`) and only a green
-  smoke promotes to Railway (pull-only, image-backed; the train repoints the service
-  to `ref@sha256:<digest>` — a workspace-scoped `RAILWAY_API_TOKEN` is required,
-  ADR 0021). A red smoke rolls the config back before failing, so the
+  against the just-published config (health/SSR/OpenAPI, in-image `mf check`, the
+  platform-manifest self-description) and only a green smoke promotes to Railway
+  (pull-only, image-backed; the train repoints the service to `ref@sha256:<digest>` —
+  a workspace-scoped `RAILWAY_API_TOKEN` is required, ADR 0021). A red smoke rolls the
+  config back to the previous FastKV snapshot before failing, so the
   new-config/old-image window never survives the run. Nothing is committed back — the
-  runtime fetches the published config from FastKV. Local runs without a pre-pushed
-  digest build and push the image themselves when docker is available.
+  runtime fetches the published config from FastKV. Without a pre-pushed digest (local
+  runs) `bos deploy` still builds and pushes the image itself when docker is available.
 - **Generated child repos** have a simpler flow: their CI runs `bos deploy`; the image
   ref derives from the platform release manifest (`release:`), the Railway leg repoints
   the service to that pin and redeploys, and the smoke gate boots the pinned digest

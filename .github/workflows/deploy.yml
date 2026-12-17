@@ -4,15 +4,13 @@
 # https://github.com/everything-project/everything-dev/issues
 # The release train (#575): ONE workflow owns push-to-main, end to end —
 #
-#   eligibility gate → release delta → regression (release legs) → publish
-#   leg (publish-owed: npm packages, the canonical release tag, or the
-#   starter-lock assets — each store reconciles its own drift, ADR 0078) →
-#   image (version tags release-conditional) → bos deploy
-#   (preflight → build → upload → config + platform-manifest publish → smoke
-#   → Railway → promote probe) → post-train invariant (npm == pointer ==
-#   slot == image == release record) → adoption → skill-drift dispatch, plus
-#   a pointer audit on every failed or cancelled deploy (a dead train must
-#   not leave an unverified publish live silently).
+#   gate → release delta → regression (release legs) → publish (packages,
+#   canonical tag, starter-lock assets — ADR 0078) → image (version tags
+#   release-conditional) → bos deploy (preflight → build → upload → config +
+#   platform-manifest publish → smoke → Railway → promote probe) → post-train
+#   invariant → adoption → skill-drift dispatch, plus a pointer audit on every
+#   failed or cancelled deploy (a dead train must not leave an unverified
+#   publish live silently).
 #
 # Recovery is re-dispatch from HEAD — every leg is idempotent (npm staging is
 # registry-idempotent, image tags are content-addressed, the config publish
@@ -109,13 +107,14 @@ jobs:
           fi
 
   # Owed-work step (#575): the release decision comes from live state — the
-  # npm registry and the FastKV platform-manifest pointer — through the same
-  # decision core the CLI train uses (computeOwedWork; the script runs it via
-  # tsx over the package source, the registry-sentinel pattern). npm read
-  # failures read as not-owed (the CLI's preflight npm gate re-checks npm
-  # later); a pointer read failure fails the step loud. Outputs drive three
-  # gates: `release` gates the regression + npm legs and the image job's
-  # version tags; `npm_owed` gates the npm leg itself.
+  # npm registry, the FastKV platform-manifest pointer, and the GitHub release
+  # record — through the same decision core the CLI train uses
+  # (computeOwedWork; the script runs it via tsx over the package source, the
+  # registry-sentinel pattern). npm read failures read as not-owed (the CLI's
+  # preflight npm gate re-checks npm later); a pointer read failure fails the
+  # step loud. Outputs drive three gates: `release` gates the regression +
+  # publish legs and the image job's version tags; `publish_owed` (packages,
+  # tag, or assets) gates the publish leg.
   owed:
     name: Detect owed work (npm + platform pointer)
     needs: [gate]
@@ -172,8 +171,7 @@ jobs:
         # --conditions=development matches the deploy step: the script imports
         # through packages/everything-dev/src, whose every-plugin imports
         # resolve src under the development condition (ADR 0018) — no
-        # prerequisite build exists in this job. GH_TOKEN feeds the release
-        # record probe (canonical tag + lock assets, ADR 0078).
+        # prerequisite build exists in this job.
         env:
           GH_TOKEN: ${{ github.token }}
         run: node --import tsx --conditions=development scripts/train-owed-work.mts >> "$GITHUB_OUTPUT"
@@ -191,17 +189,13 @@ jobs:
     with:
       tier: release
 
-  # The publish leg: publish the framework packages, cut the per-package and
-  # canonical release tags, and generate the starter-lock assets — only for
-  # surfaces actually owed (publish-owed = packages OR tag OR assets, ADR
-  # 0078), ONLY after the regression gate went green, and BEFORE the
-  # image/config publish — the manifest a child resolves must never name
-  # packages npm does not serve yet. Every step is idempotent, so the leg
-  # converges a release a previous train left partial (e.g. a lock-assets
-  # failure after publish). `pnpm run release`
-  # (scripts/publish-release-packages.ts) builds every publishable workspace
-  # itself before staging and publishing, so no pre-build here. rc dist-tag
-  # while .changeset/pre.json pre mode is on.
+  # The publish leg: packages, the canonical tag, and the starter-lock assets
+  # — only the surfaces that drifted (ADR 0078), ONLY after the regression
+  # gate went green, and BEFORE the image/config publish — the manifest a
+  # child resolves must never name packages npm does not serve yet. `pnpm run
+  # release` (scripts/publish-release-packages.ts) builds every publishable
+  # workspace itself first, so no pre-build here. rc dist-tag while
+  # .changeset/pre.json pre mode is on.
   npm:
     name: Publish framework packages to npm
     needs: [gate, owed, regression]
@@ -211,7 +205,7 @@ jobs:
       needs.owed.outputs.publish-owed == 'true' &&
       needs.regression.result == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: write
       id-token: write
@@ -617,10 +611,10 @@ jobs:
 
       # Zero-dependency script (no install): reads the workspace version from
       # the checkout, the npm packument, the FastKV pointer + version record,
-      # and the GHCR manifest for the version tag. --expect-digest is the
+      # the GHCR manifest for the version tag, and the GitHub release record
+      # (canonical tag + lock assets, ADR 0078). --expect-digest is the
       # image job's captured digest — the same digest the Railway deploy
-      # pinned. GH_TOKEN feeds the release-record leg (canonical tag +
-      # starter-lock assets, ADR 0078).
+      # pinned.
       - name: Verify the release surfaces agree
         env:
           BOS_IMAGE: ${{ vars.BOS_IMAGE }}
@@ -671,11 +665,12 @@ jobs:
   # id-token scope.
   dispatch-skills:
     name: Dispatch skill drift review
-    needs: [npm]
+    needs: [owed, npm]
     if: >-
       !cancelled() &&
       needs.npm.result == 'success' &&
-      needs.npm.outputs.published == 'true'
+      needs.npm.outputs.published == 'true' &&
+      needs.owed.outputs.npm-owed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
