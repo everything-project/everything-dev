@@ -58,10 +58,8 @@ export const DEFAULT_PARENT_ACCOUNT = "dev.everything.near";
 export const DEFAULT_PARENT_GATEWAY = "everything.dev";
 
 /**
- * Entries that do not make a directory "occupied" for init: a freshly created
- * git repo (`.git` and its metadata files) is a natural scaffold target (#1718),
- * and OS noise must not block either. Anything else — a real file or directory
- * — still refuses the scaffold.
+ * Entries that never make a directory "occupied" for init: VCS metadata and
+ * OS noise. Anything else still refuses the scaffold.
  */
 export const INIT_IGNORED_ENTRIES = new Set([
   ".git",
@@ -489,11 +487,6 @@ export class InitFlowService extends Context.Service<
                   }),
                 );
 
-                // The parent's brand assets never serve from a child (#1722):
-                // the favicon/OG/manifest files are excluded above and the
-                // __root head references to them are stripped, so a scaffold
-                // ships no wrong identity — the child adds its own (see the
-                // branding section in KEEP-OR-CUT.md).
                 if (overrides.includes("ui")) {
                   await timePhase(timings, "strip brand assets", async () =>
                     stripBrandAssets(targetDir, { log: console.log }),
@@ -610,10 +603,6 @@ export class InitFlowService extends Context.Service<
 
               // One post-install resolution feeds types, migrations, and the
               // lock — nothing can resolve before the framework is installed.
-              // The resolution itself runs in-process over the authored
-              // descriptor (no node_modules needed), so --no-install still
-              // gets types and the lock: born-green holds regardless of the
-              // install step (#1719).
               const resolved = await timePhase(timings, "resolve config", () =>
                 openResolution({ cwd: targetDir }).catch((error: unknown) => {
                   flowWarn(

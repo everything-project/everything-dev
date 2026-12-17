@@ -196,14 +196,7 @@ const API_TEMPLATE_PATTERN = ".github/templates/api/**";
  */
 export const AGENT_SURFACE_COPY_EXCLUSIONS = ["ui/public/llms.txt", "ui/public/skill.md"];
 
-/**
- * The parent's brand assets must never serve from a child (#1722): the
- * favicon/OG/manifest set is the parent's identity, the copied `__root` head
- * references all of it, and `site.webmanifest` warns when served cross-origin.
- * The copy excludes them and `stripBrandAssets` removes the head references —
- * the scaffold ships no wrong identity and KEEP-OR-CUT.md carries the
- * branding checklist for the child's own assets.
- */
+/** The parent's brand assets: excluded from the child copy, head refs stripped. */
 export const BRAND_ASSET_COPY_EXCLUSIONS = [
   "ui/public/favicon.ico",
   "ui/public/favicon-96x96.png",
@@ -216,7 +209,6 @@ export const BRAND_ASSET_COPY_EXCLUSIONS = [
   "ui/public/site.webmanifest",
 ] as const;
 
-/** The `__root` hrefs that name an excluded brand asset (#1722). */
 const BRAND_HEAD_MARKERS = [
   "/favicon.ico",
   "/favicon-96x96.png",
@@ -226,11 +218,7 @@ const BRAND_HEAD_MARKERS = [
 
 /**
  * Remove the brand-asset head references from the copied `__root.tsx` and
- * delete any brand asset files the copy already carried (older snapshots).
- * The social-image spread goes too: its `imageUrl` is the parent's OG card,
- * and the remaining og/twitter text is trivially re-derived when the child
- * brands itself. Idempotent; template drift (a stray reference that no
- * longer parses as an entry) throws instead of leaving a broken head behind.
+ * delete any brand asset files the copy already carried.
  */
 export function stripBrandAssets(targetDir: string, options: { log?: (m: string) => void } = {}) {
   const rootPath = join(targetDir, "ui", "src", "routes", "__root.tsx");
@@ -249,10 +237,8 @@ export function stripBrandAssets(targetDir: string, options: { log?: (m: string)
 }
 
 /**
- * Remove the head entries that reference the parent's brand assets plus the
- * social-image spread and its import. Entries are located line-wise with
- * brace-balanced expansion (not exact string match), so formatter rewraps of
- * the template don't silently skip the removal.
+ * Remove the head entries referencing the parent's brand assets, the
+ * social-image spread, and its import. Idempotent; template drift throws.
  */
 export function stripBrandHeadRefs(content: string): string {
   let next = content;
@@ -290,11 +276,9 @@ function removeHeadEntry(next: string, needle: string): string {
 }
 
 /**
- * The full head-entry line span containing `lineAt`: a line starting with
- * `{` or `...` is the entry's first line (expand down until braces close);
- * otherwise the entry opened on an earlier line (expand up to the `{`, then
- * down to the closer). String-aware brace counting — the URLs inside the
- * entries are quoted.
+ * The line span of the head entry containing `lineAt`: a line starting with
+ * `{` or `...` is the entry's first line; otherwise expand up to the
+ * opening brace, then down to its closer.
  */
 function headEntryLines(lines: string[], lineAt: number): { start: number; end: number } {
   const trimmed = lines[lineAt]!.trim();
@@ -390,12 +374,9 @@ export const STARTER_PRODUCT_EXCLUSIONS = [
 ] as const;
 
 /**
- * The /deploys console serves the parent's own api (substrate orchestration,
- * node hosting — #1673); an api-override child runs the slim shell that
- * doesn't carry those routes, so the console's components fail the child's
- * typecheck against the generated contract. Excluded only when the child
- * overrides api — a ui-only child composes the parent's api remotely and
- * keeps the console working (#1717).
+ * Parent-owned api surfaces (the /deploys console) that a local api
+ * override doesn't serve — ui-only children compose the parent's api and
+ * keep them.
  */
 const STARTER_LOCAL_API_EXCLUSIONS = ["_authenticated/_dashboard/deploys.tsx"] as const;
 
@@ -691,11 +672,9 @@ export function PublicShellFooter() {
 }
 
 /**
- * The signed-in nav menu without the dashboard/settings items (#1717): those
- * routes are parent product surfaces a `simple` starter never receives, and
- * TanStack Router's typed route tree rejects the dangling `to=` links at
- * typecheck. Written when the starter excluded the `_authenticated` area —
- * an `advanced` child keeps the template file, where both routes compose.
+ * The signed-in nav menu without the dashboard/settings items — routes a
+ * `simple` starter never receives, which the typed route tree rejects.
+ * Written when the starter excluded the `_authenticated` area.
  */
 export function buildNeutralUserNavMenu(): string {
   return `import { SignOutIcon, UserIcon } from "@phosphor-icons/react";
@@ -961,9 +940,8 @@ function stripProductionFields(entry: Record<string, unknown>): void {
   delete entry.digest;
 }
 
-// KEEP: a pathless entry serializes to nothing, so a copied workspace would
-// never run in dev — the slot would stay remote while the user believes they
-// own the workspace (#1719). Stamps every workspace the scaffold copies.
+// KEEP: a pathless entry serializes to nothing — a copied workspace would
+// never run in dev (the slot stays remote).
 function stampLocalWorkspace(entry: Record<string, unknown>, workspace: string): void {
   if (typeof entry.development === "string" || typeof entry.path === "string") return;
   entry.development = `local:${workspace}`;
@@ -1245,8 +1223,6 @@ export async function personalizeConfig(
     for (const field of inheritableFields) {
       const value = opts[field];
       if (value === undefined) {
-        // Inherited identity never survives init (#1719): the child writes
-        // its own or ships none — absent beats the parent's branding.
         delete config[field];
       } else {
         config[field] = value;
@@ -1368,8 +1344,6 @@ export async function personalizeConfig(
     for (const field of inheritableFields) {
       const value = opts[field];
       if (value === undefined) {
-        // Inherited identity never survives init (#1719): the child writes
-        // its own or ships none — absent beats the parent's branding.
         delete config[field];
       } else {
         config[field] = value;

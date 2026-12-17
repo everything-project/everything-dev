@@ -155,11 +155,8 @@ export async function loadAppDescriptorConfig(resolvedPath: string): Promise<Bos
     try {
       return parseAppDescriptorModule(await importDescriptorModule(resolvedPath), resolvedPath);
     } catch (error) {
-      // A tree without node_modules cannot resolve the descriptor's DSL
-      // import — the in-process evaluation (identity shims, data URL) reads
-      // the same descriptor without an install (#1719: init's --no-install
-      // leg still resolves the composition for the lockfile). Real syntax
-      // errors resurface through the same evaluation.
+      // No node_modules → the DSL import cannot resolve; the in-process
+      // evaluation reads the same descriptor without an install.
       if (!isModuleResolutionError(error)) throw error;
       return loadInProcessDescriptor(readFileSync(resolvedPath, "utf8"), resolvedPath);
     }

@@ -556,12 +556,9 @@ export const KNOWN_DEFECTS: Array<{
   detailMatches?: RegExp;
 }> = [
   {
-    // `simple` scaffolds are born typecheck-green (#1717). Advanced children
-    // keep the parent's dashboard chrome (org switchers, identity, version
-    // card, apps grid) whose queries target the parent's registry api and the
-    // /deploys console — surfaces a child's slim local api doesn't serve.
-    // Born-green for advanced needs the neutral-chrome sweep to cover the
-    // dashboard shell, not just the public header.
+    // Advanced children keep the parent's dashboard chrome, whose queries
+    // target parent-owned registry/deploys api surfaces a child's slim
+    // local api doesn't serve (#1757).
     level: "advanced",
     gates: ["typecheck"],
     reason:

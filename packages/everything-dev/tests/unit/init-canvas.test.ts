@@ -121,7 +121,6 @@ describe("generateStarterCanvas", () => {
     expect(header).toContain("Link");
     const shell = buildNeutralPublicShell();
     expect(shell).not.toContain("focused");
-    // the shell imports nothing from the router — its links were the parent's
     expect(shell).not.toContain('@tanstack/react-router"');
   });
 

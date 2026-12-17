@@ -70,12 +70,10 @@ function withComma(lines: string[]): string[] {
 }
 
 /**
- * Lines for a data value at `indent` — biome-shaped, because the child's
- * `biome check` runs verbatim on the emitted file: objects stay expanded,
- * arrays collapse onto one line while the line fits (key included — the
- * caller decides), long strings break after the member key (strings never
- * split mid-literal). The final line carries no comma; the member/item
- * context adds it (`trailingCommas: "all"`).
+ * Lines for a data value at `indent`, matching biome's data-literal shape:
+ * objects stay expanded, arrays collapse while the line fits, long strings
+ * break after the member key. The final line carries no comma; the
+ * member/item context adds it.
  */
 function valueLines(value: unknown, indent: number, forceExpanded = false): string[] {
   const pad = "  ".repeat(indent);
