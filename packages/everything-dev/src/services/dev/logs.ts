@@ -15,16 +15,18 @@ type LogCategory = "banner" | "build" | "db" | "mf" | "lifecycle" | "shutdown" |
 /** The plane that authored the event. */
 export type LogKind = "unit" | "bos" | "host" | "browser";
 
-export interface RawLogLine {
+export interface LogMeta {
   source: string;
-  line: string;
   isError?: boolean;
-  timestamp?: number;
-  /** Explicit level override for session-authored lines. */
   level?: LogLevel;
+  timestamp?: number;
   kind?: LogKind;
-  stack?: string;
   url?: string;
+}
+
+export interface RawLogLine extends LogMeta {
+  line: string;
+  stack?: string;
 }
 
 export interface LogEvent {
@@ -96,17 +98,10 @@ const countBraces = (line: string): number => {
   return count;
 };
 
-interface PendingMeta {
-  source: string;
-  isError?: boolean;
-  level?: LogLevel;
-  timestamp?: number;
-}
-
 interface NormalizerState {
   pending: string[];
   openBraces: number;
-  meta?: PendingMeta;
+  meta?: LogMeta;
 }
 
 const makeNormalizerState = (): NormalizerState => ({ pending: [], openBraces: 0 });
@@ -123,14 +118,10 @@ const resetState = (state: NormalizerState) => {
 
 interface CompletedEvent {
   text: string;
-  meta: PendingMeta;
+  meta: LogMeta;
 }
 
-const feedLine = (
-  state: NormalizerState,
-  line: string,
-  meta: PendingMeta,
-): CompletedEvent | null => {
+const feedLine = (state: NormalizerState, line: string, meta: LogMeta): CompletedEvent | null => {
   if (state.pending.length === 0) {
     state.meta = meta;
     pushLine(state, line);
@@ -329,14 +320,8 @@ export function createLogPipeline(options: {
     return state;
   };
 
-  const emit = (meta: PendingMeta, text: string) => {
-    const event = classifyEvent({
-      source: meta.source,
-      line: text,
-      isError: meta.isError,
-      level: meta.level,
-      timestamp: meta.timestamp,
-    });
+  const emit = (meta: LogMeta, text: string) => {
+    const event = classifyEvent({ ...meta, line: text });
     sinks.file(event);
     if (!passesLevel(event, level)) return;
     const collapsed = collapser.feed(event);
@@ -350,12 +335,7 @@ export function createLogPipeline(options: {
       const clean = stripAnsi(raw.line);
       if (!clean.trim()) return;
       const state = stateFor(raw.source);
-      const completed = feedLine(state, clean, {
-        source: raw.source,
-        isError: raw.isError,
-        level: raw.level,
-        timestamp: raw.timestamp,
-      });
+      const completed = feedLine(state, clean, raw);
       if (completed !== null) emit(completed.meta, completed.text);
     },
     flushSource: (source) => {

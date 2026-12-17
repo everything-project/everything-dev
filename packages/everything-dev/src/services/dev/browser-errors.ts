@@ -1,19 +1,47 @@
 import { type ClientRequest, request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { Effect, type Scope } from "effect";
 import type { RuntimeConfig } from "../../types";
-import type { LogPipeline } from "./logs";
+import type { LogLevel, LogPipeline } from "./logs";
 import type { AppOrchestrator, ServiceDescriptor } from "./service-descriptor";
 
 const DEFAULT_BACKLOG = 5;
 const DEFAULT_RECONNECT_MS = 2_000;
 const DEFAULT_HEARTBEAT_MS = 30_000;
 
+export const BROWSER_ERROR_SOURCES = [
+  "error",
+  "unhandledrejection",
+  "console",
+  "warn",
+  "resource",
+  "info",
+  "debug",
+] as const;
+// KEEP: seam twin of the host's DEV_ERROR_SOURCES (composition-events) — the
+// dev-error wire payload's source vocabulary; no import path crosses this seam.
+export type BrowserErrorSource = (typeof BROWSER_ERROR_SOURCES)[number];
+
 export interface BrowserErrorReport {
   url: string;
   message: string;
   stack?: string;
+  source?: BrowserErrorSource;
   count?: number;
 }
+
+export const browserErrorLevel = (report: BrowserErrorReport): LogLevel => {
+  switch (report.source) {
+    case "warn":
+      return "warn";
+    case "info":
+      return "info";
+    case "debug":
+      return "debug";
+    default:
+      return "error";
+  }
+};
 
 const MAX_STACK_LINES = 8;
 const MAX_STACK_CHARS = 1024;
@@ -41,7 +69,7 @@ export const formatBrowserErrorLine = (report: BrowserErrorReport): string => {
     pathname = new URL(report.url).pathname || "/";
   } catch {}
   const count = report.count && report.count > 1 ? ` (x${report.count})` : "";
-  const firstLine = `[browser] ${pathname}: ${report.message}${count}`;
+  const firstLine = `${pathname}: ${report.message}${count}`;
   if (typeof report.stack !== "string" || report.stack.length === 0) return firstLine;
   const frames = stackFrames(report.stack, report.message);
   if (frames.length === 0) return firstLine;
@@ -52,9 +80,17 @@ export interface BrowserErrorFeed {
   stop: () => void;
 }
 
+export interface BrowserErrorLine {
+  line: string;
+  level: LogLevel;
+  url?: string;
+}
+
 export interface BrowserErrorFeedOptions {
   port: number;
-  onLine: (line: string, level: "error" | "warn") => void;
+  hostname?: string;
+  secure?: boolean;
+  onLine: (entry: BrowserErrorLine) => void;
   backlog?: number;
   reconnectDelayMs?: number;
   heartbeatTimeoutMs?: number;
@@ -120,7 +156,7 @@ export function startBrowserErrorFeed(options: BrowserErrorFeedOptions): Browser
     if (reconnectTimer !== null) return;
     if (everLive && !warnedDisconnect) {
       warnedDisconnect = true;
-      options.onLine("[browser] error feed disconnected — retrying", "warn");
+      options.onLine({ line: "error feed disconnected — retrying", level: "warn" });
     }
     reconnectTimer = setTimeout(connect, reconnectDelayMs);
     reconnectTimer.unref?.();
@@ -132,9 +168,9 @@ export function startBrowserErrorFeed(options: BrowserErrorFeedOptions): Browser
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
-    const req = httpRequest(
+    const req = (options.secure === true ? httpsRequest : httpRequest)(
       {
-        host: "127.0.0.1",
+        host: options.hostname ?? "127.0.0.1",
         port: options.port,
         path: "/composition-events",
         headers: {
@@ -153,7 +189,7 @@ export function startBrowserErrorFeed(options: BrowserErrorFeedOptions): Browser
         let event = "";
         let data = "";
         let live = false;
-        let replayed: string[] = [];
+        let replayed: BrowserErrorLine[] = [];
         const dispatch = () => {
           if (!event && !data) return;
           const parsed = parseFrame({ event, data });
@@ -164,13 +200,15 @@ export function startBrowserErrorFeed(options: BrowserErrorFeedOptions): Browser
             everLive = true;
             const tail = replayed.slice(-backlog);
             replayed = [];
-            for (const line of tail) options.onLine(line, "error");
+            for (const entry of tail) options.onLine(entry);
             return;
           }
           if (!parsed) return;
           const line = formatBrowserErrorLine(parsed.report);
-          if (live) options.onLine(line, "error");
-          else replayed.push(line);
+          const level = browserErrorLevel(parsed.report);
+          const entry: BrowserErrorLine = { line, level, url: parsed.report.url };
+          if (live) options.onLine(entry);
+          else replayed.push(entry);
         };
         res.on("data", (chunk: string) => {
           armHeartbeat();
@@ -219,6 +257,26 @@ export function startBrowserErrorFeed(options: BrowserErrorFeedOptions): Browser
   };
 }
 
+interface RemoteFeedTarget {
+  hostname: string;
+  port: number;
+  secure: boolean;
+}
+
+const remoteFeedTarget = (url: string): RemoteFeedTarget | null => {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return {
+      hostname: parsed.hostname,
+      port: parsed.port ? Number(parsed.port) : parsed.protocol === "https:" ? 443 : 80,
+      secure: parsed.protocol === "https:",
+    };
+  } catch {
+    return null;
+  }
+};
+
 export const attachBrowserErrorFeed = (input: {
   services: Map<string, ServiceDescriptor>;
   runtimeConfig: RuntimeConfig;
@@ -229,16 +287,24 @@ export const attachBrowserErrorFeed = (input: {
     Effect.sync(() => {
       if (input.runtimeConfig.env !== "development") return null;
       const host = input.services.get("host");
-      if (!host || host.source !== "local") return null;
+      if (!host) return null;
+      const onLine: BrowserErrorFeedOptions["onLine"] = (entry) => {
+        input.pipeline.ingest({
+          source: "browser",
+          line: entry.line,
+          level: entry.level,
+          ...(entry.url === undefined ? {} : { url: entry.url }),
+        });
+        input.pipeline.flushSource("browser");
+      };
+      if (host.source !== "local") {
+        const target = remoteFeedTarget(host.url);
+        if (!target) return null;
+        return startBrowserErrorFeed({ ...target, onLine });
+      }
       const port = input.orchestrator.port ?? host.port ?? host.defaultPort;
       if (!port) return null;
-      return startBrowserErrorFeed({
-        port,
-        onLine: (line, level) => {
-          input.pipeline.ingest({ source: "dev", line, level });
-          input.pipeline.flushSource("dev");
-        },
-      });
+      return startBrowserErrorFeed({ port, onLine });
     }),
     (feed) => Effect.sync(() => feed?.stop()),
   ).pipe(Effect.asVoid);
