@@ -24,7 +24,13 @@ export const statusRenderers: Record<string, ResultRenderer> = {
     console.log(colors.cyan(frames.bottom(52)));
     console.log();
     if (result.extends) console.log(`  ${colors.dim("Extends:")}     ${result.extends}`);
-    if (result.account) console.log(`  ${colors.dim("Account:")}     ${result.account}`);
+    if (result.account) {
+      console.log(`  ${colors.dim("Account:")}     ${result.account}`);
+    } else {
+      console.log(
+        `  ${colors.dim("Account:")}     ${colors.yellow("unbound")} — run ${colors.cyan("bos login")} to bind your wallet`,
+      );
+    }
     if (result.domain) console.log(`  ${colors.dim("Domain:")}      ${result.domain}`);
     console.log();
     console.log(`  ${colors.dim("Packages:")}`);

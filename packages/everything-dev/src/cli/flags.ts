@@ -118,7 +118,9 @@ const flagOf = (plan: FieldPlan): Flag.Flag<unknown> => {
       flag = Flag.Finite(plan.name);
       break;
     case "literals":
-      flag = Flag.Literals(plan.name, plan.shape.choices);
+      flag = plan.shape.repeated
+        ? Flag.Literals(plan.name, plan.shape.choices).pipe(Flag.atLeast(0))
+        : Flag.Literals(plan.name, plan.shape.choices);
       break;
     case "numbers":
       flag = Flag.Finite(plan.name).pipe(Flag.atLeast(0));

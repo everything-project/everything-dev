@@ -9,7 +9,7 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeStdio from "@effect/platform-node/NodeStdio";
 import * as NodeTerminal from "@effect/platform-node/NodeTerminal";
 import { type Cause, Effect, Exit, Layer, Terminal } from "effect";
-import { CliError, Command } from "effect/cli";
+import { CliError, CliOutput, Command } from "effect/cli";
 import { effectLogLayer } from "../services/dev/effect-log";
 import { formatUnknownError } from "../utils/errors";
 import { bosCommands } from "./commands";
@@ -42,6 +42,17 @@ const root = Command.make("bos", {}, () => Effect.void).pipe(
 
 export const cliRoot = root;
 
+/**
+ * Keeps requested help and version output; suppresses the implicit help the
+ * default presenter prints on parse failures (runCli renders those itself).
+ */
+const quietImplicitHelp = Layer.succeed(CliOutput.Presenter, {
+  present: (event) =>
+    event._tag === "Help" && event.reason === "Implicit"
+      ? Effect.void
+      : CliOutput.defaultPresenter.present(event),
+});
+
 const CliLive = Layer.mergeAll(
   CliBoot.layer,
   NodeStdio.layer,
@@ -50,7 +61,20 @@ const CliLive = Layer.mergeAll(
   NodeFileSystem.layer,
   NodePath.layer,
   effectLogLayer(),
-);
+).pipe(Layer.provideMerge(quietImplicitHelp));
+
+/** One `[CLI]` line per parse error, then a `--help` pointer. */
+export const renderCliParseErrors = (errors: ReadonlyArray<unknown>): string[] => {
+  const lines: string[] = [];
+  for (const error of errors) {
+    if (!(error instanceof Object)) continue;
+    const detail =
+      CliError.getUserMessage(error) ?? (error as { message?: string | undefined }).message;
+    if (detail) lines.push(`[CLI] ${detail}`);
+  }
+  if (lines.length > 0) lines.push("[CLI] Run with --help for usage.");
+  return lines;
+};
 
 const isQuitError = (error: unknown): boolean => Terminal.isQuitError(error as object);
 
@@ -78,7 +102,13 @@ export const runCli = async (): Promise<void> => {
   if (errors.some((error) => isQuitError(error))) process.exit(0);
 
   for (const error of errors) {
-    if (isShowHelp(error)) continue;
+    if (isShowHelp(error)) {
+      const help = error as { errors?: ReadonlyArray<unknown> };
+      for (const line of renderCliParseErrors(help.errors ?? [])) {
+        console.error(line);
+      }
+      continue;
+    }
     console.error(
       `[CLI] ${
         (error as object) instanceof Object
