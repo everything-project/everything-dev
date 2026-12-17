@@ -19,6 +19,7 @@ import { registerConfig } from "./handlers/config";
 import { registerDb } from "./handlers/db";
 import { registerDeploy } from "./handlers/deploy";
 import { registerDev } from "./handlers/dev";
+import { registerDoctor } from "./handlers/doctor";
 import { registerImport } from "./handlers/import";
 import { registerInfo } from "./handlers/info";
 import { registerInit } from "./handlers/init";
@@ -177,6 +178,7 @@ export default createPlugin({
     ...registerImport(builder),
     ...registerUpgrade(builder),
     ...registerCompose(builder),
+    ...registerDoctor(builder),
     ...registerInfo(builder),
     ...registerTypesGen(builder),
     ...registerTypesPublish(builder),

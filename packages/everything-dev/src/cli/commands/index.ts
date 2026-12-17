@@ -7,6 +7,7 @@ import { composeRenderers } from "./compose";
 import { configRenderers } from "./config";
 import { dbRenderers } from "./db";
 import { runDev, runStart } from "./dev";
+import { doctorRenderers } from "./doctor";
 import { infoRenderers } from "./info";
 import { runInit } from "./init";
 import { installRenderers } from "./install";
@@ -39,6 +40,7 @@ const rendererFor = (key: string) =>
   cleanRenderers[key] ??
   composeRenderers[key] ??
   dbRenderers[key] ??
+  doctorRenderers[key] ??
   configRenderers[key] ??
   statusRenderers[key] ??
   typesRenderers[key] ??

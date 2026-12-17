@@ -85,7 +85,7 @@ rather than shrinking the map.
 | `.bos/generated/composition-map.json` + `ui/src/lib/composition-map.gen.ts` | what composed, from where, who owns each path — the lookups are in [`composition-map.md`](composition-map.md) |
 | `.bos/generated/types/` | the composed types (plan 113), compiled by `bos types gen` from the records `bos.lock.json` pins: `index.ts` (validators and TypeScript types) and `schema.json` (JSON Schema) |
 | `.bos/bos.resolved-config.json` | what resolution produced. A pinned slot's `digest.manifest` names its versioned manifest relative to its `production` base; a deployment reports what it serves at `/.well-known/version` (`deploymentDigest`, `pointerDigest`, per-remote `remotes`) |
-| `.bos/logs/dev-latest-<pid>.log` + dated `dev-<timestamp>-<pid>.log` | everything every service printed; `bos logs` reads the latest — the truth of last resort when a boot differs from its config |
+| `.bos/logs/dev-latest.log` (stable alias) + dated per-pid logs | everything every service printed; `bos logs` reads the latest; `bos doctor` joins it with session state and serving verdict |
 | `.bos/manifest.json` | the cached release manifest (`source`, `resolvedAt`, `manifest`), the offline stand-in for a live fetch; the old `platform-manifest.json` location is not read |
 | `.bos/deploy-state.json` | the previous deploy's pin per workspace — what a redeploy may skip uploading, not what production serves |
 | `.bos/sync-backup/<timestamp>/` and `bos.lock.json` (generated apps) | copies of template-owned files an upgrade's sync is about to overwrite (newest 10 kept); the lockfile holds the frozen composition plus the `template` sync baseline — the platform root has neither |

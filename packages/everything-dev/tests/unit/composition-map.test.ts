@@ -8,7 +8,9 @@ import {
   composeCompositionMap,
   generateCompositionMapEffect,
   type MapSource,
+  restoreRegressedOwners,
 } from "../../src/services/codegen/composition-map";
+import type { ComposedRoute } from "../../src/services/codegen/composition-map-schema";
 import { lockfileOf } from "../../src/services/lockfile/schema";
 import { decodeBosConfig } from "../../src/services/resolution/parse";
 import type { RuntimeConfig } from "../../src/types";
@@ -818,5 +820,60 @@ describe("generateCompositionMapEffect — unresolved fetch attribution (#652)",
       "nostr (plugin-ui): fetch https://rotted-preview.example.test/ui/manifest.gen.json failed: HTTP 404 Not Found — runtime bos://child.near/child.dev, slot inherited from bos://nostr.nearbuilders.org/nostr via extends",
     );
     expect(error!.message).toContain("fix the source or set BOS_MAP_ALLOW_UNRESOLVED=1");
+  });
+});
+
+describe("restoreRegressedOwners — the never-regress merge (#1765)", () => {
+  const route = (id: string, owner: string): ComposedRoute => ({
+    id,
+    owner,
+    mount: "authenticated",
+    type: "route",
+    path: `/${id.split(":")[1]}`,
+    parentId: null,
+    fullPath: `/${id.split(":")[1]}`,
+    core: false,
+    nav: null,
+  });
+
+  it("restores the previous generation for a still-declared regressed owner", () => {
+    const current = [route("auth:settings", "auth")];
+    const previous = [
+      route("auth:settings", "auth"),
+      route("auth:api-keys", "auth"),
+      route("auth:profile", "auth"),
+    ];
+    const restored = restoreRegressedOwners(current, previous, new Set(["auth"]));
+    expect(restored).toEqual(["auth"]);
+    expect(current.map((entry) => entry.id)).toEqual([
+      "auth:settings",
+      "auth:api-keys",
+      "auth:profile",
+    ]);
+  });
+
+  it("an owner no longer declared this generation is left alone", () => {
+    const current = [route("ui:home", "ui")];
+    const previous = [route("auth:settings", "auth"), route("auth:profile", "auth")];
+    const restored = restoreRegressedOwners(current, previous, new Set(["ui"]));
+    expect(restored).toEqual([]);
+    expect(current).toHaveLength(1);
+  });
+
+  it("an owner that grew or held parity is untouched", () => {
+    const current = [route("auth:settings", "auth"), route("auth:profile", "auth")];
+    const previous = [route("auth:settings", "auth")];
+    const restored = restoreRegressedOwners(current, previous, new Set(["auth"]));
+    expect(restored).toEqual([]);
+    expect(current).toHaveLength(2);
+  });
+
+  it("routes already present are not duplicated", () => {
+    const shared = route("auth:settings", "auth");
+    const current = [shared, route("auth:profile", "auth")];
+    const previous = [shared, route("auth:settings", "auth"), route("auth:api-keys", "auth")];
+    restoreRegressedOwners(current, previous, new Set(["auth"]));
+    const ids = current.map((entry) => entry.id);
+    expect(ids.filter((id) => id === "auth:settings")).toHaveLength(1);
   });
 });

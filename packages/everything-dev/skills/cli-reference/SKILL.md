@@ -9,8 +9,8 @@ metadata:
 
 # CLI Command Reference
 
-The `bos` commands, front door first, organised by workflow category. The full
-list — five loop commands, everything else under **Advanced** — is `bos --help`.
+The `bos` commands, front door first. The full list — five loop commands,
+everything else under **Advanced** — is `bos --help`.
 
 ## The loop — five commands
 
@@ -40,9 +40,9 @@ bos dev --proxy           # local host proxies to remote API/UI
 bos dev --remote-plugins auth --remote-plugins registry  # force specific plugins remote (repeatable flag)
 ```
 
-A ui-local session renders through SSR without a flag (web + node build; +0.59s median per keystroke, measured — plan 078). `--no-ssr` opts out to a web-only build + CSR shell; `--ssr` is a compat no-op. Remote ui sessions keep the CSR shell — production renders unpinned remotes client-side too.
+A ui-local session renders through SSR without a flag (plan 078). `--no-ssr` opts out to a web-only build + CSR shell (`--ssr` is a compat no-op); remote ui sessions keep the CSR shell — production renders unpinned remotes client-side too.
 
-→ [`dev-workflow`](.) skill for port assignments, service-descriptor architecture, hot reload, and debugging.
+→ [`dev-workflow`](.) for ports, the service-descriptor architecture, hot reload, debugging.
 
 ### `bos start`
 
@@ -423,10 +423,12 @@ Requires the `DATABASE_URL` secret to be set on the target plugin. Uses the plug
 
 ## The tasks you will actually be given
 
-**"Regenerate the types."** `bos types gen` — or just `pnpm run typecheck`, which regenerates first and then checks. Never hand-edit `*.gen.ts` files.
+**"Regenerate the types."** `bos types gen` — or `pnpm run typecheck` (regenerates first). Never hand-edit `*.gen.ts` files.
 
 **"Which command deploys?"** `pnpm run deploy` (the full train: preflight → build → upload → publish → image). Config-only is `bos publish`; one plugin is `bos plugin publish <key>`.
 
 **"What release am I on?"** `bos manifest` — the resolved release manifest and its source; `--check` adds the compat gate. `bos upgrade --check` is the manual drift alarm against the latest release.
 
-**"What is running right now?"** `bos ps` for tracked dev processes, `bos status` for health and versions, `.bos/logs/dev-latest.log` for logs.
+**"What is running right now?"** `bos ps` (processes), `bos status` (health/versions), `.bos/logs/dev-latest.log` (logs).
+
+**"Something is red."** `bos doctor` — session, slots, serving verdict, recent errors. `bos compose status` targets the live session first.

@@ -1,7 +1,7 @@
 # Troubleshooting
 
-Extracted from `AGENTS.md` — the failure modes and their fixes. `bos status` is the
-first call for any of these.
+Extracted from `AGENTS.md` — the failure modes and their fixes. `bos doctor` is the
+first call for a broken dev session; `bos status` for release questions.
 
 **Process won't start:**
 
@@ -11,11 +11,8 @@ pnpm run setup  # Ensure dependencies and toolchain
 pnpm run dev    # Restart
 ```
 
-**Module Federation errors:**
-
-- Check the config URLs (authored config / FastKV) are accessible
-- Verify shared dependency versions match in package.json
-- Clear the browser cache
+**Module Federation errors:** config URLs (authored / FastKV) accessible, shared
+dependency versions match in package.json, browser cache cleared.
 
 **Browser regression tests fail on route behavior (a bounce to sign-in, a redirect, a
 404, "who owns this route?"):**
@@ -46,11 +43,10 @@ pnpm run db:push     # Push schema changes (needs a postgres:// URL)
 bos db studio        # Open Drizzle Studio
 ```
 
-**API not responding:** check `bos ps` to see if the API process is running; check
-`.bos/logs/api.log` for errors.
+**API not responding:** `bos doctor` (session, serving verdict, errors); `bos logs` for the wire.
 
-**UI not loading:** verify the host is running (`bos ps`), check the browser console for
-Module Federation errors, clear the browser cache and retry.
+**UI not loading:** `bos doctor --browser` (does route content mount, or only the CSR
+fallback?), then `bos ps`, the browser console, a cache clear.
 
 **Type errors:** run `pnpm run typecheck`. Effect-rule diagnostics (floating effects,
 tag Self mismatches, …) come from `pnpm run lint:effect` — run it when `tsc` is clean
