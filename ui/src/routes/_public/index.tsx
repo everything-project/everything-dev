@@ -74,14 +74,14 @@ function LandingPage() {
   const repository = runtimeConfig?.repository;
   const origin = useRuntimeOrigin(runtimeConfig);
   const prompt = agentConnectorPrompt(origin, runtimeConfig);
-  const [copied, setCopied] = useState(false);
+  const [copiedCommand, setCopiedCommand] = useState(false);
 
-  const copyPrompt = async () => {
-    const copied = await copyText(prompt);
+  const copyCommand = async () => {
+    const copied = await copyText(QUICKSTART);
     if (copied) {
-      setCopied(true);
-      toast.success("Copied — paste it into your agent");
-      setTimeout(() => setCopied(false), 2000);
+      setCopiedCommand(true);
+      toast.success("Copied — run it in your terminal");
+      setTimeout(() => setCopiedCommand(false), 2000);
     } else {
       toast.error("Couldn't copy. Select the text and copy it instead.");
     }
@@ -109,14 +109,14 @@ function LandingPage() {
         </p>
         <pre
           className="max-w-xl overflow-x-auto rounded-lg border border-border bg-card p-4 font-mono text-sm whitespace-pre-wrap text-foreground"
-          data-testid="landing-agent-prompt"
+          data-testid="landing-quickstart"
         >
-          {prompt}
+          {QUICKSTART}
         </pre>
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-          <Button data-testid="landing-copy-agent" onClick={() => void copyPrompt()}>
-            {copied ? <CheckIcon /> : <CopyIcon />}
-            {copied ? "Copied — paste it into your agent" : "Copy for your agent"}
+          <Button data-testid="landing-copy-command" onClick={() => void copyCommand()}>
+            {copiedCommand ? <CheckIcon /> : <CopyIcon />}
+            {copiedCommand ? "Copied" : "Copy the command"}
           </Button>
           <Link
             to="/start"
@@ -136,15 +136,20 @@ function LandingPage() {
           </Link>
         </div>
         <details className="max-w-xl text-sm">
-          <summary className="cursor-pointer text-muted-foreground transition-colors hover:text-foreground">
-            Start from the terminal
-          </summary>
-          <pre
-            className="mt-3 overflow-x-auto rounded-lg border border-border bg-card p-4 font-mono text-sm text-foreground"
-            data-testid="landing-quickstart"
+          <summary
+            className="cursor-pointer text-muted-foreground transition-colors hover:text-foreground"
+            data-testid="landing-see-prompt"
           >
-            {QUICKSTART}
-          </pre>
+            See prompt
+          </summary>
+          <textarea
+            readOnly
+            rows={6}
+            value={prompt}
+            spellCheck={false}
+            data-testid="landing-agent-prompt"
+            className="mt-3 w-full resize-y rounded-lg border border-border bg-card p-4 font-mono text-sm leading-6 text-foreground"
+          />
         </details>
       </section>
 

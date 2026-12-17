@@ -53,6 +53,33 @@ export interface BuildTenantUrlOptions {
   path?: string;
 }
 
+export const BOS_ACCOUNT_QUERY_PARAM = "bos";
+
+export interface BuildGatewayUrlOptions {
+  currentHostname?: string;
+  currentPort?: string;
+}
+
+export function buildGatewayUrl(
+  gatewayId: string,
+  options: BuildGatewayUrlOptions = {},
+): string | null {
+  const gateway = gatewayId.trim().toLowerCase().replace(/\/+$/, "");
+  if (!gateway) return null;
+
+  const currentHostname =
+    options.currentHostname ??
+    (typeof window === "undefined" ? undefined : window.location.hostname);
+  if (currentHostname && isLocalHostname(currentHostname) && isLocalHostname(gateway)) {
+    const currentPort =
+      options.currentPort ?? (typeof window === "undefined" ? "" : window.location.port);
+    const port = currentPort ? `:${currentPort}` : "";
+    return `http://${gateway}${port}`;
+  }
+
+  return `https://${gateway}`;
+}
+
 /**
  * Builds the absolute origin for a tenant, dev-aware.
  *

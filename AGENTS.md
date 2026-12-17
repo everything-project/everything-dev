@@ -409,8 +409,11 @@ table in [the testing doctrine](docs/agents/testing.md).
 
 **Before committing:**
 
+Run only the touched workspace's suite — `pnpm --filter <workspace> run test:vital`.
+The full vital plane is CI's job; eyeballing a visual change is fine.
+
 ```bash
-pnpm run test        # vital plane: ui + api + framework units, parallel (test:all = the full chain)
+pnpm --filter <workspace> run test:vital   # the tests around your change
 pnpm run typecheck   # Type check all packages (TS 7 native; regenerates types first)
 pnpm run lint        # Biome format/style + Effect rules (lint:effect) + the comment/handler/context budget ratchets
 ```
