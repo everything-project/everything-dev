@@ -22,13 +22,13 @@ export declare function probeReleaseArtifacts(
   token?: string,
 ): Promise<ReleaseArtifactsProbe | undefined>;
 
-export interface GatheredOwedWork {
-  owed: {
-    npmOwed: boolean;
-    manifestOwed: boolean;
-    releaseTagOwed: boolean;
-    releaseAssetsOwed: boolean;
-    publishOwed: boolean;
+export interface GatheredReleaseDelta {
+  delta: {
+    npmDrift: boolean;
+    pointerDrift: boolean;
+    tagDrift: boolean;
+    assetsDrift: boolean;
+    publishDrift: boolean;
     release: boolean;
     detail: {
       unpublished: PublishablePackage[];
@@ -44,7 +44,7 @@ export interface GatheredOwedWork {
   };
 }
 
-export interface GatherOwedWorkInput {
+export interface GatherReleaseDeltaInput {
   configDir: string;
   account?: string;
   gateway?: string;
@@ -53,4 +53,4 @@ export interface GatherOwedWorkInput {
   releaseArtifacts?: ReleaseArtifactsProbe;
 }
 
-export declare function gatherOwedWork(input: GatherOwedWorkInput): Promise<GatheredOwedWork>;
+export declare function gatherReleaseDelta(input: GatherReleaseDeltaInput): Promise<GatheredReleaseDelta>;

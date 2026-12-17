@@ -106,30 +106,30 @@ jobs:
             while IFS= read -r f; do echo "  $f"; done <<< "$FILES"
           fi
 
-  # Owed-work step (#575): the release decision comes from live state — the
+  # Release-delta step (#575): the release decision comes from live state — the
   # npm registry, the FastKV platform-manifest pointer, and the GitHub release
   # record — through the same decision core the CLI train uses
-  # (computeOwedWork; the script runs it via tsx over the package source, the
-  # registry-sentinel pattern). npm read failures read as not-owed (the CLI's
+  # (computeReleaseDelta; the script runs it via tsx over the package source, the
+  # registry-sentinel pattern). npm read failures read as clean (the CLI's
   # preflight npm gate re-checks npm later); a pointer read failure fails the
   # step loud. Outputs drive three gates: `release` gates the regression +
-  # publish legs and the image job's version tags; `publish_owed` (packages,
+  # publish legs and the image job's version tags; `publish_drift` (packages,
   # tag, or assets) gates the publish leg.
-  owed:
-    name: Detect owed work (npm + platform pointer)
+  delta:
+    name: Compute release delta (every store)
     needs: [gate]
     if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      release: ${{ steps.owed.outputs.release }}
-      npm-owed: ${{ steps.owed.outputs.npm_owed }}
-      manifest-owed: ${{ steps.owed.outputs.manifest_owed }}
-      tag-owed: ${{ steps.owed.outputs.tag_owed }}
-      assets-owed: ${{ steps.owed.outputs.assets_owed }}
-      publish-owed: ${{ steps.owed.outputs.publish_owed }}
-      local-version: ${{ steps.owed.outputs.local_version }}
-      pointer-version: ${{ steps.owed.outputs.pointer_version }}
+      release: ${{ steps.delta.outputs.release }}
+      npm-drift: ${{ steps.delta.outputs.npm_drift }}
+      pointer-drift: ${{ steps.delta.outputs.pointer_drift }}
+      tag-drift: ${{ steps.delta.outputs.tag_drift }}
+      assets-drift: ${{ steps.delta.outputs.assets_drift }}
+      publish-drift: ${{ steps.delta.outputs.publish_drift }}
+      local-version: ${{ steps.delta.outputs.local_version }}
+      pointer-version: ${{ steps.delta.outputs.pointer_version }}
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (Node 24)
@@ -166,15 +166,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Compute owed work
-        id: owed
+      - name: Compute release delta
+        id: delta
         # --conditions=development matches the deploy step: the script imports
         # through packages/everything-dev/src, whose every-plugin imports
         # resolve src under the development condition (ADR 0018) — no
         # prerequisite build exists in this job.
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node --import tsx --conditions=development scripts/train-owed-work.mts >> "$GITHUB_OUTPUT"
+        run: node --import tsx --conditions=development scripts/train-release-delta.mts >> "$GITHUB_OUTPUT"
 
   # The release gate: the regression matrix must be green before npm sees
   # anything. Tier 'release' = unit + start + backcompat — the production
@@ -183,8 +183,8 @@ jobs:
   # and framework planes are nightly canaries (regression-full.yml's header).
   regression:
     name: Release gate — regression (unit + start)
-    needs: [gate, owed]
-    if: needs.gate.outputs.deploy == 'true' && needs.owed.outputs.release == 'true'
+    needs: [gate, delta]
+    if: needs.gate.outputs.deploy == 'true' && needs.delta.outputs.release == 'true'
     uses: ./.github/workflows/regression-full.yml
     with:
       tier: release
@@ -198,11 +198,11 @@ jobs:
   # .changeset/pre.json pre mode is on.
   npm:
     name: Publish framework packages to npm
-    needs: [gate, owed, regression]
+    needs: [gate, delta, regression]
     if: >-
       !cancelled() &&
       needs.gate.outputs.deploy == 'true' &&
-      needs.owed.outputs.publish-owed == 'true' &&
+      needs.delta.outputs.publish-drift == 'true' &&
       needs.regression.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -279,19 +279,19 @@ jobs:
   # preinstalled Node reads the workspace version.
   image:
     name: Build and push runtime image
-    needs: [gate, owed, npm]
+    needs: [gate, delta, npm]
     # A release leg builds the image when the publish leg succeeded OR nothing
-    # in it was owed (manifest-owed-only releases — e.g. the re-dispatch after
+    # in it had drifted (pointer-drift-only releases — e.g. the re-dispatch after
     # a post-publish failure). Gating on `release != 'true'` instead of
-    # `publish-owed != 'true'` made that state skip the image, the deploy, and
+    # `publish-drift != 'true'` made that state skip the image, the deploy, and
     # every downstream leg while the run stayed green: the release stranded
-    # until a fresh changeset made the publish surfaces owed again.
+    # until a fresh changeset made the publish surfaces drift again.
     if: >-
       !cancelled() &&
       needs.gate.outputs.deploy == 'true' &&
-      needs.owed.result == 'success' &&
+      needs.delta.result == 'success' &&
       (needs.npm.result == 'success' ||
-       (needs.npm.result == 'skipped' && needs.owed.outputs.publish-owed != 'true'))
+       (needs.npm.result == 'skipped' && needs.delta.outputs.publish-drift != 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
@@ -319,7 +319,7 @@ jobs:
         # changes.
         env:
           BOS_IMAGE: ${{ vars.BOS_IMAGE }}
-          RELEASE_LEG: ${{ needs.owed.outputs.release == 'true' && '1' || '0' }}
+          RELEASE_LEG: ${{ needs.delta.outputs.release == 'true' && '1' || '0' }}
         run: |
           set -euo pipefail
           IMAGE="${BOS_IMAGE:-ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')}"
@@ -420,14 +420,14 @@ jobs:
 
   deploy:
     name: Deploy Production
-    needs: [gate, owed, npm, image]
+    needs: [gate, delta, npm, image]
     # Mirrors the image job's condition — see the comment there.
     if: >-
       !cancelled() &&
       needs.gate.outputs.deploy == 'true' &&
       needs.image.result == 'success' &&
       (needs.npm.result == 'success' ||
-       (needs.npm.result == 'skipped' && needs.owed.outputs.publish-owed != 'true'))
+       (needs.npm.result == 'skipped' && needs.delta.outputs.publish-drift != 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs:
@@ -590,10 +590,10 @@ jobs:
   # Skips entirely on non-release pushes (nothing moved to disagree).
   invariant:
     name: Post-train invariant (npm == pointer == slot == image)
-    needs: [gate, owed, npm, image, deploy]
+    needs: [gate, delta, npm, image, deploy]
     if: >-
       !cancelled() &&
-      needs.owed.outputs.release == 'true' &&
+      needs.delta.outputs.release == 'true' &&
       needs.deploy.result == 'success' &&
       needs.image.result == 'success'
     runs-on: ubuntu-24.04
@@ -665,12 +665,12 @@ jobs:
   # id-token scope.
   dispatch-skills:
     name: Dispatch skill drift review
-    needs: [owed, npm]
+    needs: [delta, npm]
     if: >-
       !cancelled() &&
       needs.npm.result == 'success' &&
       needs.npm.outputs.published == 'true' &&
-      needs.owed.outputs.npm-owed == 'true'
+      needs.delta.outputs.npm-drift == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

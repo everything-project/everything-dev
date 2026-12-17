@@ -1,11 +1,11 @@
 /**
  * Release drift detection (#571, ADR 0078): release work derives from live
- * state, never git history. The release step is owed when `npmOwed` (a
- * workspace version is not on npm) or `manifestOwed` (the pointer trails);
- * the publish step also on tag or lock-asset drift (`publishOwed`). Unknown
+ * state, never git history. The release leg fires when `npmDrift` (a
+ * workspace version is not on npm) or `pointerDrift` (the pointer trails);
+ * the publish step also on tag or lock-asset drift (`publishDrift`). Unknown
  * states (npm, FastKV, or GitHub unreadable) never block: they read as
- * not-owed, matching the preflight npm gate's tolerance. The cross-check —
- * owed on one side only, with a completed release cycle on record — is
+ * clean, matching the preflight npm gate's tolerance. The cross-check —
+ * drifted on one side only, with a completed release cycle on record — is
  * drift and fails the publish pipeline loudly (#568's silent-skip class).
  */
 
@@ -19,7 +19,7 @@ export interface PointerRead {
   frameworkVersion?: string;
 }
 
-export interface OwedWorkDetail {
+export interface ReleaseDeltaDetail {
   /** Publishable workspaces whose version npm does not serve yet. */
   unpublished: Array<{ name: string; version: string }>;
   localFrameworkVersion?: string;
@@ -29,15 +29,15 @@ export interface OwedWorkDetail {
   pointerExists: boolean;
 }
 
-export interface OwedWork {
-  npmOwed: boolean;
-  manifestOwed: boolean;
-  releaseTagOwed: boolean;
-  releaseAssetsOwed: boolean;
-  publishOwed: boolean;
-  /** The release step — any owed work. Drives release-conditional image tags. */
+export interface ReleaseDelta {
+  npmDrift: boolean;
+  pointerDrift: boolean;
+  tagDrift: boolean;
+  assetsDrift: boolean;
+  publishDrift: boolean;
+  /** The release leg — any drift. Drives release-conditional image tags. */
   release: boolean;
-  detail: OwedWorkDetail;
+  detail: ReleaseDeltaDetail;
 }
 
 export type UnpublishedPackage = { name: string; version: string };
@@ -53,16 +53,16 @@ export interface ReleaseArtifactsRead {
  * preflight npm gate already hard-fails unpublished versions before the
  * build, so in-pipeline the release classifier is the pointer alone).
  */
-export function computeOwedWork(input: {
+export function computeReleaseDelta(input: {
   pointer: PointerRead;
   localFrameworkVersion?: string;
   unpublished?: UnpublishedPackage[];
   releaseArtifacts?: ReleaseArtifactsRead;
-}): OwedWork {
+}): ReleaseDelta {
   const unpublished = input.unpublished ?? [];
-  const npmOwed = unpublished.length > 0;
+  const npmDrift = unpublished.length > 0;
   const { pointer, localFrameworkVersion, releaseArtifacts } = input;
-  const manifestOwed =
+  const pointerDrift =
     pointer.state === "unknown"
       ? false
       : pointer.state === "absent"
@@ -72,15 +72,15 @@ export function computeOwedWork(input: {
               pointer.frameworkVersion !== undefined &&
               compareVersions(pointer.frameworkVersion, localFrameworkVersion) < 0,
           );
-  const releaseTagOwed = releaseArtifacts?.canonicalTag === false;
-  const releaseAssetsOwed = (releaseArtifacts?.missingAssets?.length ?? 0) > 0;
+  const tagDrift = releaseArtifacts?.canonicalTag === false;
+  const assetsDrift = (releaseArtifacts?.missingAssets?.length ?? 0) > 0;
   return {
-    npmOwed,
-    manifestOwed,
-    releaseTagOwed,
-    releaseAssetsOwed,
-    publishOwed: npmOwed || releaseTagOwed || releaseAssetsOwed,
-    release: npmOwed || manifestOwed,
+    npmDrift,
+    pointerDrift,
+    tagDrift,
+    assetsDrift,
+    publishDrift: npmDrift || tagDrift || assetsDrift,
+    release: npmDrift || pointerDrift,
     detail: {
       unpublished,
       ...(localFrameworkVersion ? { localFrameworkVersion } : {}),

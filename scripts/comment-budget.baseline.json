@@ -236,7 +236,7 @@
     "packages/everything-dev/src/services/deploy/manifest-signature.ts": 24,
     "packages/everything-dev/src/services/deploy/manifest-verify.ts": 2,
     "packages/everything-dev/src/services/deploy/output.ts": 7,
-    "packages/everything-dev/src/services/deploy/owed.ts": 27,
+    "packages/everything-dev/src/services/deploy/release-delta.ts": 27,
     "packages/everything-dev/src/services/deploy/platform-manifest.ts": 79,
     "packages/everything-dev/src/services/deploy/platform.ts": 21,
     "packages/everything-dev/src/services/deploy/post-publish.ts": 108,

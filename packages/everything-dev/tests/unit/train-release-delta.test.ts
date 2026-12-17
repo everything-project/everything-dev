@@ -2,13 +2,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-// @ts-expect-error root CI script — types via scripts/train-owed-work.d.mts
+// @ts-expect-error root CI script — types via scripts/train-release-delta.d.mts
 import {
-  gatherOwedWork,
+  gatherReleaseDelta,
   probeNpmPublished,
   probeReleaseArtifacts,
   publishablePackages,
-} from "../../../../scripts/train-owed-work.mts";
+} from "../../../../scripts/train-release-delta.mts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -20,9 +20,9 @@ const npmFetch = (missing: string[] = []) =>
     return json({}, missing.includes(name) ? 404 : 200);
   }) as typeof fetch;
 
-describe("train owed-work — publishable package scan", () => {
+describe("train release delta — publishable package scan", () => {
   it("keeps non-private named packages, skips private and malformed ones", () => {
-    const dir = mkdtempSync(join(tmpdir(), "owed-packages-"));
+    const dir = mkdtempSync(join(tmpdir(), "delta-packages-"));
     try {
       mkdirSync(join(dir, "packages", "a"), { recursive: true });
       mkdirSync(join(dir, "packages", "b"), { recursive: true });
@@ -50,7 +50,7 @@ describe("train owed-work — publishable package scan", () => {
   });
 });
 
-describe("train owed-work — npm probe", () => {
+describe("train release delta — npm probe", () => {
   it("200 → published, 404 → missing, other statuses and throws → unknown", async () => {
     expect(await probeNpmPublished({ name: "known", version: "1.0.0" }, npmFetch())).toBe(true);
     expect(
@@ -65,7 +65,7 @@ describe("train owed-work — npm probe", () => {
   });
 });
 
-describe("train owed-work — the train's decision core over live state", () => {
+describe("train release delta — the train's decision core over live state", () => {
   const savedFetch = globalThis.fetch;
   afterEach(() => {
     globalThis.fetch = savedFetch;
@@ -83,7 +83,7 @@ describe("train owed-work — the train's decision core over live state", () => 
   };
 
   const fixtureDir = (version: string) => {
-    const dir = mkdtempSync(join(tmpdir(), "owed-work-"));
+    const dir = mkdtempSync(join(tmpdir(), "delta-work-"));
     mkdirSync(join(dir, "packages", "everything-dev"), { recursive: true });
     writeFileSync(
       join(dir, "packages", "everything-dev", "package.json"),
@@ -92,19 +92,19 @@ describe("train owed-work — the train's decision core over live state", () => 
     return dir;
   };
 
-  it("pointer trailing the local version → the release leg is owed", async () => {
+  it("pointer trailing the local version → the release leg fires", async () => {
     const dir = fixtureDir("2.0.0-rc.2");
     try {
       globalThis.fetch = pointerFetch({ schemaVersion: 1, version: "2.0.0-rc.1", digest: "x" });
-      const gathered = await gatherOwedWork({
+      const gathered = await gatherReleaseDelta({
         configDir: dir,
         account: "root.near",
         gateway: "root.example",
         fetchImpl: npmFetch(),
       });
-      expect(gathered.owed.release).toBe(true);
-      expect(gathered.owed.manifestOwed).toBe(true);
-      expect(gathered.owed.npmOwed).toBe(false);
+      expect(gathered.delta.release).toBe(true);
+      expect(gathered.delta.pointerDrift).toBe(true);
+      expect(gathered.delta.npmDrift).toBe(false);
       expect(gathered.localVersion).toBe("2.0.0-rc.2");
       expect(gathered.pointerRead.frameworkVersion).toBe("2.0.0-rc.1");
     } finally {
@@ -112,19 +112,19 @@ describe("train owed-work — the train's decision core over live state", () => 
     }
   });
 
-  it("an unpublished package makes the npm leg owed even with the pointer current", async () => {
+  it("an unpublished package makes the npm surface drift even with the pointer current", async () => {
     const dir = fixtureDir("2.0.0-rc.1");
     try {
       globalThis.fetch = pointerFetch({ schemaVersion: 1, version: "2.0.0-rc.1", digest: "x" });
-      const gathered = await gatherOwedWork({
+      const gathered = await gatherReleaseDelta({
         configDir: dir,
         account: "root.near",
         gateway: "root.example",
         fetchImpl: npmFetch(["everything-dev"]),
       });
-      expect(gathered.owed.npmOwed).toBe(true);
-      expect(gathered.owed.release).toBe(true);
-      expect(gathered.owed.detail.unpublished).toEqual([
+      expect(gathered.delta.npmDrift).toBe(true);
+      expect(gathered.delta.release).toBe(true);
+      expect(gathered.delta.detail.unpublished).toEqual([
         { name: "everything-dev", version: "2.0.0-rc.1" },
       ]);
     } finally {
@@ -136,18 +136,18 @@ describe("train owed-work — the train's decision core over live state", () => 
     const dir = fixtureDir("2.0.0-rc.1");
     try {
       globalThis.fetch = pointerFetch(undefined);
-      const first = await gatherOwedWork({
+      const first = await gatherReleaseDelta({
         configDir: dir,
         account: "root.near",
         gateway: "root.example",
         fetchImpl: npmFetch(),
       });
       expect(first.pointerRead.state).toBe("absent");
-      expect(first.owed.manifestOwed).toBe(true);
+      expect(first.delta.pointerDrift).toBe(true);
 
       globalThis.fetch = pointerFetch(undefined, 503);
       await expect(
-        gatherOwedWork({
+        gatherReleaseDelta({
           configDir: dir,
           account: "root.near",
           gateway: "root.example",
@@ -159,56 +159,56 @@ describe("train owed-work — the train's decision core over live state", () => 
     }
   });
 
-  it("pointer at the local version with everything on npm → nothing owed", async () => {
+  it("pointer at the local version with everything on npm → no drift", async () => {
     const dir = fixtureDir("2.0.0-rc.1");
     try {
       globalThis.fetch = pointerFetch({ schemaVersion: 1, version: "2.0.0-rc.1", digest: "x" });
-      const gathered = await gatherOwedWork({
+      const gathered = await gatherReleaseDelta({
         configDir: dir,
         account: "root.near",
         gateway: "root.example",
         fetchImpl: npmFetch(),
       });
-      expect(gathered.owed.release).toBe(false);
+      expect(gathered.delta.release).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it("a missing canonical release makes the tag and publish legs owed without flipping release", async () => {
+  it("a missing canonical release makes the tag and publish surfaces drift without flipping release", async () => {
     const dir = fixtureDir("2.0.0-rc.1");
     try {
       globalThis.fetch = pointerFetch({ schemaVersion: 1, version: "2.0.0-rc.1", digest: "x" });
-      const gathered = await gatherOwedWork({
+      const gathered = await gatherReleaseDelta({
         configDir: dir,
         account: "root.near",
         gateway: "root.example",
         fetchImpl: npmFetch(),
         releaseArtifacts: { canonicalTag: false, missingAssets: ["simple-ui.pnpm-lock.yaml"] },
       });
-      expect(gathered.owed.releaseTagOwed).toBe(true);
-      expect(gathered.owed.releaseAssetsOwed).toBe(true);
-      expect(gathered.owed.publishOwed).toBe(true);
-      expect(gathered.owed.release).toBe(false);
+      expect(gathered.delta.tagDrift).toBe(true);
+      expect(gathered.delta.assetsDrift).toBe(true);
+      expect(gathered.delta.publishDrift).toBe(true);
+      expect(gathered.delta.release).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it("missing assets alone make the assets surface owed; a present tag stays clean", async () => {
+  it("missing assets alone make the assets surface drift; a present tag stays clean", async () => {
     const dir = fixtureDir("2.0.0-rc.1");
     try {
       globalThis.fetch = pointerFetch({ schemaVersion: 1, version: "2.0.0-rc.1", digest: "x" });
-      const gathered = await gatherOwedWork({
+      const gathered = await gatherReleaseDelta({
         configDir: dir,
         account: "root.near",
         gateway: "root.example",
         fetchImpl: npmFetch(),
         releaseArtifacts: { canonicalTag: true, missingAssets: ["advanced-full.pnpm-lock.yaml"] },
       });
-      expect(gathered.owed.releaseAssetsOwed).toBe(true);
-      expect(gathered.owed.releaseTagOwed).toBe(false);
-      expect(gathered.owed.publishOwed).toBe(true);
+      expect(gathered.delta.assetsDrift).toBe(true);
+      expect(gathered.delta.tagDrift).toBe(false);
+      expect(gathered.delta.publishDrift).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -218,23 +218,23 @@ describe("train owed-work — the train's decision core over live state", () => 
     const dir = fixtureDir("2.0.0-rc.1");
     try {
       globalThis.fetch = pointerFetch({ schemaVersion: 1, version: "2.0.0-rc.1", digest: "x" });
-      const gathered = await gatherOwedWork({
+      const gathered = await gatherReleaseDelta({
         configDir: dir,
         account: "root.near",
         gateway: "root.example",
         fetchImpl: npmFetch(),
         releaseArtifacts: { canonicalTag: undefined, missingAssets: undefined },
       });
-      expect(gathered.owed.releaseTagOwed).toBe(false);
-      expect(gathered.owed.releaseAssetsOwed).toBe(false);
-      expect(gathered.owed.publishOwed).toBe(false);
+      expect(gathered.delta.tagDrift).toBe(false);
+      expect(gathered.delta.assetsDrift).toBe(false);
+      expect(gathered.delta.publishDrift).toBe(false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 });
 
-describe("train owed-work — the release-record probe", () => {
+describe("train release delta — the release-record probe", () => {
   it("404 → tag missing with every asset expected", async () => {
     const fetchImpl = (async () => json({}, 404)) as typeof fetch;
     const probe = await probeReleaseArtifacts("o/r", "2.0.0-rc.1", fetchImpl);

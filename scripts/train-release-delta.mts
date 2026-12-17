@@ -3,10 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readFrameworkVersion } from "../packages/everything-dev/src/services/deploy/image";
 import {
-  computeOwedWork,
-  type OwedWork,
+  computeReleaseDelta,
+  type ReleaseDelta,
   type PointerRead,
-} from "../packages/everything-dev/src/services/deploy/owed";
+} from "../packages/everything-dev/src/services/deploy/release-delta";
 import { ManifestTagSchema } from "../packages/everything-dev/src/services/platform/manifest-schema";
 import { readManifestTag } from "../packages/everything-dev/src/services/registry/pointer";
 import {
@@ -105,13 +105,13 @@ export async function probeReleaseArtifacts(
   };
 }
 
-export interface GatheredOwedWork {
-  owed: OwedWork;
+export interface GatheredReleaseDelta {
+  delta: ReleaseDelta;
   localVersion?: string;
   pointerRead: PointerRead;
 }
 
-export interface GatherOwedWorkInput {
+export interface GatherReleaseDeltaInput {
   configDir: string;
   account?: string;
   gateway?: string;
@@ -120,7 +120,7 @@ export interface GatherOwedWorkInput {
   releaseArtifacts?: ReleaseArtifactsProbe;
 }
 
-export async function gatherOwedWork(input: GatherOwedWorkInput): Promise<GatheredOwedWork> {
+export async function gatherReleaseDelta(input: GatherReleaseDeltaInput): Promise<GatheredReleaseDelta> {
   const fetchImpl = input.fetchImpl ?? fetch;
   const localVersion = readFrameworkVersion(input.configDir);
   const packages = publishablePackages(input.configDir);
@@ -129,7 +129,7 @@ export async function gatherOwedWork(input: GatherOwedWorkInput): Promise<Gather
     const published = await probeNpmPublished(pkg, fetchImpl);
     if (published === false) unpublished.push(pkg);
     else if (published === null) {
-      console.warn(`  npm read failed for ${pkg.name}@${pkg.version} — treated as not owed`);
+      console.warn(`  npm read failed for ${pkg.name}@${pkg.version} — treated as clean`);
     }
   }
   const account = input.account ?? DEFAULT_PARENT_ACCOUNT;
@@ -147,13 +147,13 @@ export async function gatherOwedWork(input: GatherOwedWorkInput): Promise<Gather
         `${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  const owed = computeOwedWork({
+  const delta = computeReleaseDelta({
     pointer: pointerRead,
     ...(localVersion !== undefined ? { localFrameworkVersion: localVersion } : {}),
     unpublished,
     ...(input.releaseArtifacts ? { releaseArtifacts: input.releaseArtifacts } : {}),
   });
-  return { owed, ...(localVersion !== undefined ? { localVersion } : {}), pointerRead };
+  return { delta, ...(localVersion !== undefined ? { localVersion } : {}), pointerRead };
 }
 
 async function gatherReleaseArtifacts(): Promise<ReleaseArtifactsProbe | undefined> {
@@ -164,7 +164,7 @@ async function gatherReleaseArtifacts(): Promise<ReleaseArtifactsProbe | undefin
   if (!repository || !version) return undefined;
   const probe = await probeReleaseArtifacts(repository, version, fetch, token);
   if (probe === undefined) {
-    console.warn("  release-artifact read failed — canonical tag and assets treated as not owed");
+    console.warn("  release-artifact read failed — canonical tag and assets treated as clean");
   }
   return probe;
 }
@@ -177,31 +177,31 @@ function arg(name: string): string | undefined {
 async function main(): Promise<void> {
   const rootDir = join(import.meta.dirname, "..");
   const releaseArtifacts = await gatherReleaseArtifacts();
-  const gathered = await gatherOwedWork({
+  const gathered = await gatherReleaseDelta({
     configDir: rootDir,
     ...(arg("--account") !== undefined ? { account: arg("--account") } : {}),
     ...(arg("--gateway") !== undefined ? { gateway: arg("--gateway") } : {}),
     ...(releaseArtifacts ? { releaseArtifacts } : {}),
   });
-  const { owed } = gathered;
+  const { delta } = gathered;
   console.log(
     [
-      `release=${owed.release}`,
-      `npm_owed=${owed.npmOwed}`,
-      `manifest_owed=${owed.manifestOwed}`,
-      `tag_owed=${owed.releaseTagOwed}`,
-      `assets_owed=${owed.releaseAssetsOwed}`,
-      `publish_owed=${owed.publishOwed}`,
+      `release=${delta.release}`,
+      `npm_drift=${delta.npmDrift}`,
+      `pointer_drift=${delta.pointerDrift}`,
+      `tag_drift=${delta.tagDrift}`,
+      `assets_drift=${delta.assetsDrift}`,
+      `publish_drift=${delta.publishDrift}`,
       `local_version=${gathered.localVersion ?? ""}`,
-      `pointer_version=${owed.detail.pointerFrameworkVersion ?? ""}`,
+      `pointer_version=${delta.detail.pointerFrameworkVersion ?? ""}`,
     ].join("\n"),
   );
   console.error(
     [
       "Release delta evidence (stdout lines feed $GITHUB_OUTPUT):",
-      ...owed.detail.unpublished.map((pkg) => `  not on npm: ${pkg.name}@${pkg.version}`),
+      ...delta.detail.unpublished.map((pkg) => `  not on npm: ${pkg.name}@${pkg.version}`),
       `  local framework version: ${gathered.localVersion ?? "unknown"}`,
-      `  pointer framework version: ${owed.detail.pointerFrameworkVersion ?? "unset"}`,
+      `  pointer framework version: ${delta.detail.pointerFrameworkVersion ?? "unset"}`,
       `  canonical tag: ${
         releaseArtifacts?.canonicalTag === undefined
           ? "unread"
@@ -212,8 +212,8 @@ async function main(): Promise<void> {
       ...((releaseArtifacts?.missingAssets?.length ?? 0) > 0
         ? (releaseArtifacts?.missingAssets ?? []).map((name) => `  missing asset: ${name}`)
         : []),
-      `  release leg: ${owed.release} (npmOwed=${owed.npmOwed}, manifestOwed=${owed.manifestOwed})`,
-      `  publish leg: ${owed.publishOwed} (tagOwed=${owed.releaseTagOwed}, assetsOwed=${owed.releaseAssetsOwed})`,
+      `  release leg: ${delta.release} (npmDrift=${delta.npmDrift}, pointerDrift=${delta.pointerDrift})`,
+      `  publish leg: ${delta.publishDrift} (tagDrift=${delta.tagDrift}, assetsDrift=${delta.assetsDrift})`,
     ].join("\n"),
   );
 }

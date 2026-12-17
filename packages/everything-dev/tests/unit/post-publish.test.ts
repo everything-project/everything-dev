@@ -545,9 +545,9 @@ describe("runPostPublish", () => {
         samples: 1,
         neverReachable: false,
       }),
-      detectOwedWork: vi.fn().mockResolvedValue({
-        npmOwed: false,
-        manifestOwed: false,
+      detectReleaseDelta: vi.fn().mockResolvedValue({
+        npmDrift: false,
+        pointerDrift: false,
         release: false,
         detail: { unpublished: [], pointerExists: false },
       }),
