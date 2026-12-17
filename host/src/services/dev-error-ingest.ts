@@ -94,7 +94,7 @@ const CLIENT_SCRIPT = `(function () {
 
 export function devErrorScriptHtml(nonce?: string): string {
   const nonceAttr = nonce ? ` nonce="${nonce}"` : "";
-  return `<script${nonceAttr}>${CLIENT_SCRIPT}</script>`;
+  return `<script${nonceAttr} data-bos-dev-error-reporter>${CLIENT_SCRIPT}</script>`;
 }
 
 export function devErrorStreamTransform(nonce?: string): TransformStream<Uint8Array, Uint8Array> {

@@ -11,6 +11,8 @@ const HYDRATION_PATTERNS = [
   "Hydration failed because the server rendered",
   "Expected server HTML to contain a matching",
   "did not match server-rendered HTML",
+  "react.dev/errors/418",
+  "react.dev/errors/425",
 ];
 
 export function collectErrors(page: Page): PageErrors {

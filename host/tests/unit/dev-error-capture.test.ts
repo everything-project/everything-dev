@@ -54,6 +54,13 @@ const runCapture = (
 };
 
 describe("the dev-error capture script", () => {
+  it("the emitted script tag carries the marker the client bootstrap strips", () => {
+    expect(devErrorScriptHtml()).toMatch(/^<script data-bos-dev-error-reporter>/);
+    expect(devErrorScriptHtml("nonce-1")).toMatch(
+      /^<script nonce="nonce-1" data-bos-dev-error-reporter>/,
+    );
+  });
+
   it("captures console.warn message-level — no stack field on the wire", () => {
     const sent = runCapture((context) => {
       (context.console as { warn: (...args: unknown[]) => void }).warn("watch out", { a: 1 });

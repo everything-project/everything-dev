@@ -301,6 +301,12 @@ function isServerRendered(): boolean {
   return window.$_TSR !== undefined;
 }
 
+function removeHostDevErrorReporter(): void {
+  document.querySelectorAll("script[data-bos-dev-error-reporter]").forEach((node) => {
+    node.remove();
+  });
+}
+
 function watchHydrationConsumed() {
   const bootstrapWatch = setInterval(() => {
     if (window.$_TSR === undefined) {
@@ -351,6 +357,8 @@ export async function hydrate(options: CoreHydrateOptions) {
     mark(`$_TSR present: ${Boolean(window.$_TSR)}`);
 
     const composed = await composeFromPayload(runtimeConfig, coreRouteConfig, coreManifest);
+
+    removeHostDevErrorReporter();
 
     const { router, queryClient: builtClient } = routerFactory({
       routeTree: composed?.routeTree,
