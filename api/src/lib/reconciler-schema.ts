@@ -20,6 +20,9 @@ export const ReconcilerStatusSchema = z.object({
       stageUrl: z.string().optional(),
       lastCheckedAt: z.string().optional(),
       lastConvergedAt: z.string().optional(),
+      cohort: z.string().optional(),
+      healthySince: z.string().optional(),
+      heldByCohort: z.string().optional(),
     }),
   ),
 });

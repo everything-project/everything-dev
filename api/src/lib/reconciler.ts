@@ -1,5 +1,9 @@
 import { Context, Data, Effect, Layer } from "effect";
-import { HostingAdapter, type RuntimeDescriptor } from "everything-dev/hosting";
+import {
+  HostingAdapter,
+  type InstanceSnapshot,
+  type RuntimeDescriptor,
+} from "everything-dev/hosting";
 import { withSecrets } from "everything-dev/hosting/secrets";
 import {
   type DeployHistoryReadError,
@@ -24,17 +28,20 @@ export interface ReconcilerWatchEntry {
   readonly stage?: string | undefined;
   readonly image?: string | undefined;
   readonly domain?: string | undefined;
+  readonly cohort?: string | undefined;
 }
 
 export interface ReconcilerConfig {
   readonly watch: readonly ReconcilerWatchEntry[];
   readonly pollIntervalMs: number;
+  readonly cohortGateMs?: number | undefined;
 }
 
 export interface NamespaceReconcileState {
   readonly account: string;
   readonly gateway: string;
   readonly stage: string;
+  cohort?: string | undefined;
   lastSeenDigest: string | undefined;
   convergedDigest: string | undefined;
   bootAssumed: boolean;
@@ -42,6 +49,8 @@ export interface NamespaceReconcileState {
   stageUrl: string | undefined;
   lastCheckedAt: string | undefined;
   lastConvergedAt: string | undefined;
+  healthySince: string | undefined;
+  heldByCohort: string | undefined;
 }
 
 export interface ReconcilerStatusSnapshot {
@@ -53,20 +62,30 @@ export interface ReconcilerStatusSnapshot {
 export type ReconcileDecision =
   | { readonly action: "noop" }
   | { readonly action: "baseline"; readonly pointerDigest: string }
-  | { readonly action: "converge"; readonly pointerDigest: string };
+  | {
+      readonly action: "converge";
+      readonly pointerDigest: string;
+      readonly reason: "pointer" | "image-drift";
+    };
 
 export function decideReconcile(
   state: { running: boolean | undefined; converged: string | undefined },
   latest: string | undefined,
+  images?: { serving?: string | undefined; desired?: string | undefined },
 ): ReconcileDecision {
   if (latest === undefined) return { action: "noop" };
   if (state.converged === undefined) {
     if (state.running === true) return { action: "baseline", pointerDigest: latest };
-    return { action: "converge", pointerDigest: latest };
+    return { action: "converge", pointerDigest: latest, reason: "pointer" };
   }
-  return latest === state.converged
-    ? { action: "noop" }
-    : { action: "converge", pointerDigest: latest };
+  if (latest !== state.converged) {
+    return { action: "converge", pointerDigest: latest, reason: "pointer" };
+  }
+  const { serving, desired } = images ?? {};
+  if (desired !== undefined && serving !== undefined && serving !== desired) {
+    return { action: "converge", pointerDigest: latest, reason: "image-drift" };
+  }
+  return { action: "noop" };
 }
 
 export const stageNameFor = (entry: ReconcilerWatchEntry): string =>
@@ -109,6 +128,7 @@ export interface ReconcilerDeps {
       }) => Effect.Effect<Record<string, string>, RuntimeProvisionError>)
     | undefined;
   readonly platformDatabaseUrl?: string | undefined;
+  readonly now?: (() => number) | undefined;
 }
 
 const namespaceKey = (entry: ReconcilerWatchEntry): string => `${entry.account}/${entry.gateway}`;
@@ -121,7 +141,8 @@ export function buildReconciler(
   tick: () => Effect.Effect<ReconcilerStatusSnapshot>;
 } {
   const pollIntervalMs = clampPollInterval(config.pollIntervalMs);
-  const now = (): string => new Date().toISOString();
+  const nowMs = deps.now ?? Date.now;
+  const now = (): string => new Date(nowMs()).toISOString();
 
   const states = new Map<string, NamespaceReconcileState>();
   for (const entry of config.watch) {
@@ -129,6 +150,7 @@ export function buildReconciler(
       account: entry.account,
       gateway: entry.gateway,
       stage: stageNameFor(entry),
+      cohort: entry.cohort,
       lastSeenDigest: undefined,
       convergedDigest: undefined,
       bootAssumed: false,
@@ -136,8 +158,49 @@ export function buildReconciler(
       stageUrl: undefined,
       lastCheckedAt: undefined,
       lastConvergedAt: undefined,
+      healthySince: undefined,
+      heldByCohort: undefined,
     });
   }
+
+  const healthySinceMs = new Map<string, number>();
+  const cohortOf = (entry: ReconcilerWatchEntry): string => entry.cohort ?? "default";
+  const cohortOrder = (): string[] => {
+    const order: string[] = [];
+    for (const entry of config.watch) {
+      const cohort = cohortOf(entry);
+      if (!order.includes(cohort)) order.push(cohort);
+    }
+    return order;
+  };
+  const markHealthy = (entry: ReconcilerWatchEntry): void => {
+    const key = namespaceKey(entry);
+    const since = healthySinceMs.get(key) ?? nowMs();
+    healthySinceMs.set(key, since);
+    const state = states.get(key);
+    if (state) state.healthySince = new Date(since).toISOString();
+  };
+  const breakHealthy = (entry: ReconcilerWatchEntry): void => {
+    healthySinceMs.delete(namespaceKey(entry));
+    const state = states.get(namespaceKey(entry));
+    if (state) state.healthySince = undefined;
+  };
+  const cohortAdmitted = (entry: ReconcilerWatchEntry): { admitted: boolean; waiting?: string } => {
+    const gateMs = config.cohortGateMs ?? 0;
+    if (gateMs <= 0) return { admitted: true };
+    const order = cohortOrder();
+    const index = order.indexOf(cohortOf(entry));
+    if (index <= 0) return { admitted: true };
+    const previous = order[index - 1];
+    const peers = config.watch.filter((watched) => cohortOf(watched) === previous);
+    const healthy =
+      peers.length > 0 &&
+      peers.every((peer) => {
+        const since = healthySinceMs.get(namespaceKey(peer));
+        return since !== undefined && nowMs() - since >= gateMs;
+      });
+    return healthy ? { admitted: true } : { admitted: false, waiting: previous };
+  };
 
   const snapshot = (): ReconcilerStatusSnapshot => ({
     enabled: true,
@@ -164,25 +227,37 @@ export function buildReconciler(
       const state = states.get(namespaceKey(entry));
       if (!state) return;
 
+      const admission = cohortAdmitted(entry);
+      if (!admission.admitted) {
+        state.heldByCohort = admission.waiting;
+        return;
+      }
+      state.heldByCohort = undefined;
+
       const row = yield* latestDeploy(entry);
       state.lastCheckedAt = now();
       if (row?.pointerDigest !== undefined) state.lastSeenDigest = row.pointerDigest;
 
-      let running: boolean | undefined;
+      let observed: InstanceSnapshot | undefined;
       if (state.convergedDigest === undefined && row) {
-        const observed = yield* observeStage(entry);
-        running = observed.running;
+        observed = yield* observeStage(entry);
+      } else if (state.convergedDigest !== undefined) {
+        observed = yield* observeStage(entry);
       }
+      const running = observed?.running;
+      const desiredImage = entry.image ?? row?.imageRef ?? undefined;
 
       const decision = decideReconcile(
         { running, converged: state.convergedDigest },
         row?.pointerDigest,
+        { serving: observed?.image, desired: desiredImage },
       );
 
       if (decision.action === "baseline") {
         state.convergedDigest = decision.pointerDigest;
         state.bootAssumed = true;
         state.drift = undefined;
+        markHealthy(entry);
         return;
       }
 
@@ -191,6 +266,7 @@ export function buildReconciler(
         const pointerDigestValue = decision.pointerDigest;
         const image = entry.image ?? row.imageRef;
         if (!image) {
+          breakHealthy(entry);
           return yield* new ReconcileConvergenceError({
             message: `no image pin in force for ${entry.account}/${entry.gateway} — publish a platform manifest or set the watch entry's image`,
           });
@@ -230,7 +306,11 @@ export function buildReconciler(
           deps.adapter.deploy(descriptor),
           "reconciler.converge.deploy",
           {
-            attributes: { "bos.stage": descriptor.stage, "bos.image": descriptor.image },
+            attributes: {
+              "bos.stage": descriptor.stage,
+              "bos.image": descriptor.image,
+              "bos.converge.reason": decision.reason,
+            },
           },
         );
         state.convergedDigest = pointerDigestValue;
@@ -238,25 +318,29 @@ export function buildReconciler(
         state.stageUrl = deployed.url;
         state.lastConvergedAt = now();
         state.drift = undefined;
+        markHealthy(entry);
         yield* Effect.logInfo(
-          `[Reconciler] ${entry.account}/${entry.gateway} converged on ${pointerDigestValue.slice(0, 8)} (${image})`,
+          `[Reconciler] ${entry.account}/${entry.gateway} converged on ${pointerDigestValue.slice(0, 8)} (${image}) — ${decision.reason}`,
         );
         return;
       }
 
-      const observed = yield* observeStage(entry);
+      if (observed === undefined) return;
       if (observed.running) {
         state.drift = undefined;
+        markHealthy(entry);
         return;
       }
       const healed = yield* deps.adapter.restart(state.stage);
       state.stageUrl = healed.url;
       state.drift = undefined;
+      markHealthy(entry);
     }).pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {
           const reason = describeError(error);
           markDrift(entry, reason);
+          breakHealthy(entry);
           yield* Effect.logWarning(
             `[Reconciler] ${entry.account}/${entry.gateway} drifted: ${reason}`,
           );

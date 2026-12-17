@@ -173,11 +173,27 @@ export default createPlugin.withPlugins<PluginsClient>()({
                     .min(1)
                     .optional()
                     .describe("Explicit image — overrides the platform-manifest pin in force"),
+                  cohort: z
+                    .string()
+                    .min(1)
+                    .optional()
+                    .describe(
+                      "Rollout cohort — namespaces of the previous cohort (in watch order) must sit healthy for cohortGateMs before this one converges",
+                    ),
                 }),
               )
               .default([])
               .describe(
                 "Platform-hosted namespaces to converge. Never include the runtime this api shell runs in.",
+              ),
+            cohortGateMs: z
+              .number()
+              .int()
+              .min(0)
+              .max(86400000)
+              .optional()
+              .describe(
+                "Cohort gate window (ms): the previous cohort must stay healthy this long before the next cohort converges. Unset or 0 — no gating",
               ),
             pollIntervalMs: z
               .number()
@@ -283,7 +299,11 @@ export default createPlugin.withPlugins<PluginsClient>()({
         watch.length === 0
           ? ReconcilerDisabled
           : ReconcilerLive(
-              { watch, pollIntervalMs: reconciler?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS },
+              {
+                watch,
+                pollIntervalMs: reconciler?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
+                cohortGateMs: reconciler?.cohortGateMs,
+              },
               config.secrets.API_DATABASE_URL,
             );
       return reconcilerLayer.pipe(

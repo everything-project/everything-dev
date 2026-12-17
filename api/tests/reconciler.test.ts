@@ -31,7 +31,7 @@ interface Harness {
   setDeploys: (rows: DeploySummary[]) => void;
   setSecrets: (values: Record<string, string>) => void;
   setCurrent: (snapshot: { running: boolean; image?: string }) => void;
-  failDeploy: (reason: string) => void;
+  failDeploy: (reason: string | undefined) => void;
   descriptorOf: (
     call: number,
   ) => { stage: string; image: string; identityEnv: Record<string, string> } | undefined;
@@ -45,7 +45,12 @@ const statusOf = (h: Harness): Promise<ReconcilerStatusSnapshot> =>
   Effect.runPromise(h.reconciler.status());
 
 function makeHarness(
-  options: Partial<ReconcilerWatchEntry> & { pollIntervalMs?: number } = {},
+  options: Partial<ReconcilerWatchEntry> & {
+    pollIntervalMs?: number;
+    cohortGateMs?: number;
+    now?: () => number;
+    entries?: ReconcilerWatchEntry[];
+  } = {},
 ): Harness {
   let deploys: DeploySummary[] = [];
   let secrets: Record<string, string> = {};
@@ -61,21 +66,16 @@ function makeHarness(
   }> = [];
 
   const deps: ReconcilerDeps = {
+    now: options.now,
     history: {
       listDeploys: vi.fn((input: { account: string; gateway: string; limit: number }) => {
         if (historyError)
           return Effect.fail({ _tag: "DeployHistoryReadError", message: historyError });
-        expect(input.account).toBe(NS.account);
-        expect(input.gateway).toBe(NS.gateway);
         return Effect.succeed(deploys.slice(0, input.limit));
       }),
     },
     secrets: {
-      resolve: vi.fn((input: { account: string; gateway: string }) => {
-        expect(input.account).toBe(NS.account);
-        expect(input.gateway).toBe(NS.gateway);
-        return Effect.succeed(secrets);
-      }),
+      resolve: vi.fn((input: { account: string; gateway: string }) => Effect.succeed(secrets)),
     },
     adapter: {
       deploy: vi.fn((descriptor) => {
@@ -108,19 +108,18 @@ function makeHarness(
       restart: vi.fn(() => Effect.fail({ _tag: "InstanceNotFound", stage: "unused" })),
       stop: vi.fn(() => Effect.fail({ _tag: "InstanceNotFound", stage: "unused" })),
     },
-    provisionDatabases: vi.fn((input: { account: string; gateway: string }) => {
-      expect(input.account).toBe(NS.account);
-      expect(input.gateway).toBe(NS.gateway);
-      return Effect.succeed({
+    provisionDatabases: vi.fn((input: { account: string; gateway: string }) =>
+      Effect.succeed({
         API_DATABASE_URL: "postgres://platform@db:5432/runtime_x_api",
         AUTH_DATABASE_URL: "postgres://platform@db:5432/runtime_x_auth",
-      });
-    }),
+      }),
+    ),
   } as unknown as ReconcilerDeps;
 
   const reconciler = buildReconciler(deps, {
-    watch: [{ ...ENTRY, ...options }],
+    watch: options.entries ?? [{ ...ENTRY, ...options }],
     pollIntervalMs: options.pollIntervalMs ?? 15000,
+    cohortGateMs: options.cohortGateMs,
   });
 
   return {
@@ -164,6 +163,7 @@ describe("decideReconcile (pure)", () => {
     expect(decideReconcile({ running: false, converged: undefined }, "fp-1")).toEqual({
       action: "converge",
       pointerDigest: "fp-1",
+      reason: "pointer",
     });
   });
 
@@ -177,7 +177,38 @@ describe("decideReconcile (pure)", () => {
     expect(decideReconcile({ running: true, converged: "fp-1" }, "fp-2")).toEqual({
       action: "converge",
       pointerDigest: "fp-2",
+      reason: "pointer",
     });
+  });
+
+  it("converges on image drift when the pointer is stable", () => {
+    expect(
+      decideReconcile({ running: true, converged: "fp-1" }, "fp-1", {
+        serving: "ghcr.io/x:v1",
+        desired: "ghcr.io/x:v2",
+      }),
+    ).toEqual({
+      action: "converge",
+      pointerDigest: "fp-1",
+      reason: "image-drift",
+    });
+  });
+
+  it("does not fire image drift without a known serving image", () => {
+    expect(
+      decideReconcile({ running: true, converged: "fp-1" }, "fp-1", {
+        desired: "ghcr.io/x:v2",
+      }).action,
+    ).toBe("noop");
+  });
+
+  it("no-ops when the serving image matches the desired pin", () => {
+    expect(
+      decideReconcile({ running: true, converged: "fp-1" }, "fp-1", {
+        serving: "ghcr.io/x:v1",
+        desired: "ghcr.io/x:v1",
+      }).action,
+    ).toBe("noop");
   });
 });
 
@@ -327,6 +358,100 @@ describe("reconciler tick", () => {
     h.setCurrent({ running: false });
     await runTick(h);
     expect(h.descriptorOf(1)?.image).toBe("nginx:alpine");
+  });
+
+  it("converges on image drift at a stable pointer", async () => {
+    const h = makeHarness();
+    h.setDeploys([deployRow()]);
+    h.setCurrent({ running: true, image: "ghcr.io/everything-project/everything-dev:v1" });
+    await runTick(h);
+    h.setDeploys([deployRow({ imageRef: "ghcr.io/everything-project/everything-dev:v2" })]);
+    h.setCurrent({ running: true, image: "ghcr.io/everything-project/everything-dev:v1" });
+    const snapshot = await runTick(h);
+    expect(h.descriptorOf(1)?.image).toBe("ghcr.io/everything-project/everything-dev:v2");
+    const ns = snapshot.namespaces[0];
+    expect(ns?.healthySince).toBeTruthy();
+    expect(ns?.heldByCohort).toBeUndefined();
+  });
+
+  it("does not fire image drift when the serving image is unknown", async () => {
+    const h = makeHarness();
+    h.setDeploys([deployRow()]);
+    h.setCurrent({ running: true, image: "ghcr.io/everything-project/everything-dev:v1" });
+    await runTick(h);
+    h.setDeploys([deployRow({ imageRef: "ghcr.io/everything-project/everything-dev:v2" })]);
+    h.setCurrent({ running: true, image: undefined });
+    await runTick(h);
+    expect(h.descriptorOf(1)).toBeUndefined();
+  });
+
+  it("honors the entry image override on image drift", async () => {
+    const h = makeHarness({ image: "override:v9" });
+    h.setDeploys([deployRow()]);
+    h.setCurrent({ running: true, image: "nginx:alpine" });
+    await runTick(h);
+    h.setCurrent({ running: true, image: "nginx:1.25" });
+    const snapshot = await runTick(h);
+    expect(h.descriptorOf(1)?.image).toBe("override:v9");
+    expect(snapshot.namespaces[0]?.convergedDigest).toBe("fp-1");
+  });
+
+  it("holds a cohort until the previous cohort sits healthy for the gate window", async () => {
+    let nowMs = 1_000_000;
+    const h = makeHarness({
+      entries: [
+        { account: "app1.near", gateway: "app1.dev" },
+        { account: "app2.near", gateway: "app2.dev", cohort: "fleet" },
+      ],
+      cohortGateMs: 60000,
+      now: () => nowMs,
+    });
+    h.setDeploys([deployRow()]);
+    h.setCurrent({ running: true, image: "ghcr.io/everything-project/everything-dev:v1" });
+    const boot = await runTick(h);
+    expect(boot.namespaces[1]?.heldByCohort).toBe("default");
+    expect(boot.namespaces[0]?.healthySince).toBeTruthy();
+
+    nowMs += 1000;
+    const early = await runTick(h);
+    expect(early.namespaces[1]?.heldByCohort).toBe("default");
+
+    nowMs += 61000;
+    const admitted = await runTick(h);
+    expect(admitted.namespaces[1]?.heldByCohort).toBeUndefined();
+    expect(admitted.namespaces[1]?.bootAssumed).toBe(true);
+    expect(admitted.namespaces[1]?.healthySince).toBeTruthy();
+  });
+
+  it("drift in the previous cohort re-holds the next cohort", async () => {
+    let nowMs = 1_000_000;
+    const h = makeHarness({
+      entries: [
+        { account: "app1.near", gateway: "app1.dev" },
+        { account: "app2.near", gateway: "app2.dev", cohort: "fleet" },
+      ],
+      cohortGateMs: 60000,
+      now: () => nowMs,
+    });
+    h.setDeploys([deployRow()]);
+    h.setCurrent({ running: true, image: "ghcr.io/everything-project/everything-dev:v1" });
+    await runTick(h);
+
+    nowMs += 61000;
+    h.setDeploys([deployRow({ pointerDigest: "fp-2" })]);
+    h.failDeploy("boom");
+    const failed = await runTick(h);
+    expect(failed.namespaces[0]?.drift?.reason).toContain("boom");
+    expect(failed.namespaces[1]?.heldByCohort).toBe("default");
+
+    h.failDeploy(undefined as unknown as string);
+    const recovered = await runTick(h);
+    expect(recovered.namespaces[0]?.drift).toBeUndefined();
+    expect(recovered.namespaces[1]?.heldByCohort).toBe("default");
+
+    nowMs += 61000;
+    const admitted = await runTick(h);
+    expect(admitted.namespaces[1]?.heldByCohort).toBeUndefined();
   });
 
   it("records drift on a history read failure and recovers on the next tick", async () => {
