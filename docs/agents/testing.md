@@ -1,8 +1,9 @@
 # Testing doctrine — when to test, where, and what the framework covers
 
 Companion to [`change-placement.md`](change-placement.md) and [`coding-standards.md`](coding-standards.md).
-The commands are the `test:*` scripts in the root `package.json` (`pnpm run test` runs `test:ui`, `test:api`,
-`test:e2e` and `test:framework`; `test:regression:*` drives the stack suites). This is the *judgement layer*:
+The commands are the `test:*` scripts in the root `package.json` (`pnpm run test` = the vital plane — ui, api, and the framework
+packages' unit slices, in parallel; `pnpm run test:all` adds the slow tail: `test:e2e`, `test:framework`; `test:regression:*`
+drives the stack suites). This is the *judgement layer*:
 which layer owns a test, what the framework already covers, and how to write a regression test that fits the setup.
 Write a test only for a seam **you own** that nothing else pins — the rest is *Unnecessary tests*.
 

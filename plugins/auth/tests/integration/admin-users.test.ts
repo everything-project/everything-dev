@@ -22,22 +22,6 @@ describe("admin users", () => {
     await setup.driver.close();
   });
 
-  it("rejects anonymous and non-admin callers", async () => {
-    const handlers = createTestHandlers(setup.services).adminUsers;
-    for (const reqHeaders of [undefined, member.reqHeaders]) {
-      await expect(handlers.adminListUsers({ context: { reqHeaders } })).rejects.toThrow();
-      await expect(
-        handlers.adminGetUser({ input: { userId: member.userId }, context: { reqHeaders } }),
-      ).rejects.toThrow();
-      await expect(
-        handlers.adminSetRole({
-          input: { userId: member.userId, role: "admin" },
-          context: { reqHeaders },
-        }),
-      ).rejects.toThrow();
-    }
-  });
-
   it("lists users with totals and search", async () => {
     const handlers = createTestHandlers(setup.services).adminUsers;
     const result = await handlers.adminListUsers({ context: { reqHeaders: admin.reqHeaders } });

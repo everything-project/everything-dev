@@ -120,6 +120,22 @@ if (markerMtime === null || staleInputs.length > 0) {
   );
 }
 
+const distMarker = join(root, "packages/everything-dev/dist/cli.mjs");
+if (!existsSync(distMarker)) {
+  step("build", "cold checkout — building framework dists (test suites import them)");
+  run(
+    "build template",
+    "pnpm",
+    ["run", "build", "template"],
+    "the framework dist build failed — run `pnpm run build` for the full picture, fix it, and re-run `pnpm run setup`",
+  );
+} else {
+  step(
+    "build",
+    "dists present (freshness is the train's job — run `pnpm run build` after editing shipped code)",
+  );
+}
+
 step("verify", "lint:effect + api typecheck smoke");
 run(
   "pnpm run lint:effect",
@@ -141,5 +157,5 @@ run(
 
 step(
   "done",
-  `hooks installed, lint:effect green, api typecheck smoke green — ${seconds(Date.now() - startedAt)} total; unit tests are runnable (\`pnpm run test:ui\`, \`test:api\`, \`test:framework\`)`,
+  `hooks installed, lint:effect green, api typecheck smoke green — ${seconds(Date.now() - startedAt)} total; suites that import shipped dist subpaths (api/ui tests, host e2e) need \`pnpm run build\` after editing shipped code (CI does the same)`,
 );

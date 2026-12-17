@@ -884,7 +884,7 @@ export function buildChildRootScripts(sections: {
   }
   scripts.test =
     testTargets.length > 0
-      ? testTargets.join(" && ")
+      ? "pnpm -r --parallel --stream run test"
       : 'echo "No workspace directories configured"';
 
   // Scripts key off the child's own override selection (what it runs locally),

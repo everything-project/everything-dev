@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Data, Effect, Option, Schedule } from "effect";
+import { Data } from "effect";
 import { MANIFEST_DOCUMENT_PATTERN } from "every-plugin/ui/manifest/contract";
 import { fetchResponse } from "../../utils/http-client";
 import { fetchBosConfigFromFastKv } from "../registry/fastkv";
@@ -69,46 +69,7 @@ async function computeSriHashFromResponse(
   return `sha384-${hash.digest("base64")}`;
 }
 
-export async function computeSriHashForUrl(
-  url: string,
-  options?: SriUrlOptions,
-): Promise<string | null> {
-  return Effect.runPromise(
-    Effect.tryPromise({
-      try: () => computeSriHashOnce(url, options),
-      catch: (error: unknown) => error,
-    }).pipe(
-      Effect.flatMap((hash) => (hash ? Effect.succeed(hash) : Effect.fail(undefined))),
-      Effect.retry({
-        times: 2,
-        schedule: Schedule.exponential("1 seconds", 2),
-      }),
-      Effect.option,
-    ),
-  ).then((outcome) => (Option.isSome(outcome) ? outcome.value : null));
-}
-
-async function computeSriHashOnce(url: string, options?: SriUrlOptions): Promise<string | null> {
-  try {
-    const entryUrl = resolveSriTargetUrl(url, options);
-
-    const response = await fetchResponse(entryUrl, { timeout: "30 seconds" });
-    if (!response.ok) {
-      console.warn(`[SRI] Failed to fetch ${entryUrl}: ${response.status} ${response.statusText}`);
-      return null;
-    }
-    return await computeSriHashFromResponse(response, entryUrl, options);
-  } catch (error) {
-    console.warn(
-      `[SRI] Error computing integrity for ${url}:`,
-      error instanceof Error ? error.message : error,
-    );
-    return null;
-  }
-}
-
 export function resolveEntryUrl(url: string): string {
-  if (url.endsWith("/remoteEntry.js")) return url;
   return `${url.replace(MANIFEST_DOCUMENT_PATTERN, "").replace(/\/$/, "")}/remoteEntry.js`;
 }
 

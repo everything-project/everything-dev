@@ -37,7 +37,8 @@ export interface PidEntry {
 }
 
 function getRegistryDir(): string {
-  return join(homedir(), ".cache", "everything-dev");
+  const override = process.env.BOS_PROCESS_REGISTRY_DIR;
+  return override ? join(override) : join(homedir(), ".cache", "everything-dev");
 }
 
 function ensureRegistryDir(): void {

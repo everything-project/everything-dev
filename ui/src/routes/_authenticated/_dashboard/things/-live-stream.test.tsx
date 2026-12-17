@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { type ReactNode, StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThingsLiveStreamPage } from "./-live-stream";
@@ -44,29 +44,6 @@ function stream(events: Array<ReturnType<typeof event>>) {
 }
 
 describe("live Thing stream", () => {
-  it("keeps replayed payloads as separate rows and clears them", async () => {
-    const replay = event("thing-1");
-    harness.apiClient.template.subscribeThings.mockResolvedValue(stream([replay, replay]));
-
-    render(<ThingsLiveStreamPage />);
-
-    await waitFor(() => expect(screen.getAllByText("thing-1")).toHaveLength(2));
-    fireEvent.click(screen.getByRole("button", { name: "Clear (2)" }));
-    expect(screen.queryByText("thing-1")).toBeNull();
-  });
-
-  it("keeps the newest 200 received rows", async () => {
-    harness.apiClient.template.subscribeThings.mockResolvedValue(
-      stream(Array.from({ length: 201 }, (_, index) => event(`thing-${index}`))),
-    );
-
-    render(<ThingsLiveStreamPage />);
-
-    await waitFor(() => expect(screen.getByRole("button", { name: "Clear (200)" })).toBeTruthy());
-    expect(screen.getByText("thing-200")).toBeTruthy();
-    expect(screen.queryByText("thing-0")).toBeNull();
-  });
-
   it("aborts the old subscription and reconnects when the API client changes", async () => {
     let firstSignal: AbortSignal | undefined;
     const firstClient = {

@@ -478,10 +478,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "computeSriHash",
   },
   {
-    "kind": "function",
-    "name": "computeSriHashForUrl",
-  },
-  {
     "kind": "interface",
     "name": "DeployResultEntry",
   },

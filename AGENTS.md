@@ -1,5 +1,7 @@
 > **Building an app on this platform?** Don't start here — run `bos init` to scaffold a child repo and work there, starting from the `everything-dev-app` skill. This file is guidance for developing the framework itself.
 
+**Fresh checkouts:** run `pnpm run setup` first; suites importing shipped dist subpaths (api/ui tests, host e2e) also need `pnpm run build` on a cold checkout. **Intent scope:** the skill-check block below is frontend-only (`ui/src`, TanStack) — skip `intent list`/`intent load` for framework, CLI, plugin-backend, or workflow work.
+
 <!-- intent-skills:start -->
 ## Skill Loading
 
@@ -408,7 +410,7 @@ table in [the testing doctrine](docs/agents/testing.md).
 **Before committing:**
 
 ```bash
-pnpm run test        # ui, api, host e2e and the three framework packages (plugin suites and tests/regression run through their own scripts)
+pnpm run test        # vital plane: ui + api + framework units, parallel (test:all = the full chain)
 pnpm run typecheck   # Type check all packages (TS 7 native; regenerates types first)
 pnpm run lint        # Biome format/style + Effect rules (lint:effect) + the comment/handler/context budget ratchets
 ```

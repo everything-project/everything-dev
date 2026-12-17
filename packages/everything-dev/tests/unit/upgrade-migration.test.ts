@@ -36,6 +36,9 @@ describe("describeMigrationFailure", () => {
 });
 
 describe("diffCatalogEntries", () => {
+  const driftAlarm = (updates: Array<{ from: string | undefined }>): boolean =>
+    updates.some((u) => u.from !== undefined);
+
   it("flags existing entries whose version moves", () => {
     const updates = diffCatalogEntries(
       { "my-lib": "^2.0.0", "my-tool": "^3.0.0" },
@@ -45,6 +48,7 @@ describe("diffCatalogEntries", () => {
       { name: "my-lib", from: "^1.5.0", to: "^2.0.0" },
       { name: "my-tool", from: undefined, to: "^3.0.0" },
     ]);
+    expect(driftAlarm(updates)).toBe(true);
   });
 
   it("does not count purely-additive chain entries the child does not consume", () => {
@@ -53,6 +57,7 @@ describe("diffCatalogEntries", () => {
       { "already-mine": "^1.0.0", "new-chain-only": "^9.0.0" },
     );
     expect(updates).toEqual([]);
+    expect(driftAlarm(updates)).toBe(false);
   });
 
   it("never treats the framework packages themselves as drift", () => {

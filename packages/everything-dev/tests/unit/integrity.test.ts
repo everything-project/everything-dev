@@ -1,29 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  computeSriHash,
-  computeSriHashForUrl,
-  verifySriForUrl,
-} from "../../src/services/deploy/integrity";
+import { computeSriHash, verifySriForUrl } from "../../src/services/deploy/integrity";
 
 describe("integrity", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  it("computes integrity from a streamed response", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response("hello world", {
-          status: 200,
-          headers: { "content-length": "11" },
-        }),
-      ),
-    );
-
-    await expect(computeSriHashForUrl("https://cdn.example.com/ui")).resolves.toBe(
-      computeSriHash("hello world"),
-    );
   });
 
   it("rejects responses whose declared size exceeds the limit", async () => {
@@ -53,8 +33,8 @@ describe("integrity", () => {
     );
 
     await expect(
-      computeSriHashForUrl("https://cdn.example.com/ui", { maxBytes: 8 }),
-    ).resolves.toBeNull();
+      verifySriForUrl("https://cdn.example.com/ui", "sha384-test", { maxBytes: 8 }),
+    ).rejects.toThrow("exceeds max size");
   });
 
   it("verifies integrity against an exact entry url when requested", async () => {

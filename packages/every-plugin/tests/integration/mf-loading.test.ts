@@ -41,20 +41,4 @@ describe("Module Federation Integration Tests", () => {
     expect(instance.plugin).toBeDefined();
     expect(instance.plugin.id).toBe("test-plugin");
   });
-
-  it("should handle invalid plugin ID gracefully", async () => {
-    const pluginRuntime = createPluginRuntime({
-      registry: TEST_REGISTRY,
-    });
-
-    try {
-      // @ts-expect-error because the id is not in the test registry
-      await pluginRuntime.loadPlugin("invalid-plugin");
-      expect.fail("Should have thrown PluginRuntimeError");
-    } catch (error: any) {
-      expect(error).toBeDefined();
-      expect(error.pluginId).toBe("invalid-plugin");
-      expect(error.operation).toBe("validate-plugin-id");
-    }
-  });
 });

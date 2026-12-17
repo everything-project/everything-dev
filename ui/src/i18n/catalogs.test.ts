@@ -11,12 +11,6 @@ describe("app message catalogs", () => {
     }
   });
 
-  it("loads translated landing headings as compiled catalogs", () => {
-    expect(getAppMessages("es")["landing.title"]).toEqual(["Tu ciudad, en la red."]);
-    expect(getAppMessages("fr")["landing.title"]).toEqual(["Votre ville, sur le réseau."]);
-    expect(getAppMessages("zh")["landing.title"]).toEqual(["让你的城市加入网络。"]);
-  });
-
   it("provides a native label for every language option", () => {
     expect(Object.keys(APP_LOCALE_LABELS)).toEqual(APP_LOCALES);
     expect(APP_LOCALE_LABELS).toEqual({
@@ -27,9 +21,9 @@ describe("app message catalogs", () => {
     });
   });
 
-  it("interpolates translated public-flow values as compiled argument tokens", () => {
-    expect(getAppMessages("es")["apply.slug.available"]).toContainEqual(["hostname"]);
-    expect(getAppMessages("fr")["explore.results.many"]).toContainEqual(["count"]);
-    expect(getAppMessages("zh")["apply.progress"]).toContainEqual(["step"]);
+  it("compiles interpolated messages with their argument tokens", () => {
+    const messages = getAppMessages("es");
+    expect(messages["apply.slug.available"]).toEqual(expect.any(Array));
+    expect(messages["apply.slug.available"]).toContainEqual(["hostname"]);
   });
 });

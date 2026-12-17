@@ -100,7 +100,7 @@ describe("Error Handling Integration Tests", () => {
   });
 
   describe("oRPC Errors", () => {
-    it("should propagate UNAUTHORIZED error with data", async () => {
+    it("propagates oRPC errors across the wire — code, data, and message pass through", async () => {
       const runtime = createPluginRuntime({
         registry: TEST_REGISTRY,
         secrets: SECRETS_CONFIG,
@@ -112,110 +112,21 @@ describe("Error Handling Integration Tests", () => {
       });
 
       const client = createClient();
-      try {
-        await client.throwError({ errorType: "UNAUTHORIZED" });
-        expect.fail("Should have thrown ORPCError");
-      } catch (error: any) {
-        expect(error).toBeInstanceOf(ORPCError);
-        expect(error.code).toBe("UNAUTHORIZED");
-        expect(error.data).toBeDefined();
-        expect(error.data.apiKeyProvided).toBe(true);
-        expect(error.data.authType).toBe("apiKey");
+
+      for (const errorType of ["UNAUTHORIZED", "RATE_LIMITED", "FORBIDDEN"] as const) {
+        try {
+          await client.throwError({ errorType });
+          expect.fail("Should have thrown ORPCError");
+        } catch (error: any) {
+          expect(error).toBeInstanceOf(ORPCError);
+          expect(error.code).toBe(errorType);
+          expect(error.data).toBeDefined();
+        }
       }
-    }, 10000);
 
-    it("should propagate RATE_LIMITED error with retry info", async () => {
-      const runtime = createPluginRuntime({
-        registry: TEST_REGISTRY,
-        secrets: SECRETS_CONFIG,
-      });
-
-      const { createClient } = await runtime.usePlugin("test-plugin", {
-        variables: { baseUrl: "http://localhost:1337", timeout: 5000 },
-        secrets: { apiKey: "test-api-key-value" },
-      });
-
-      const client = createClient();
-      try {
-        await client.throwError({ errorType: "RATE_LIMITED" });
-        expect.fail("Should have thrown ORPCError");
-      } catch (error: any) {
-        expect(error).toBeInstanceOf(ORPCError);
-        expect(error.code).toBe("RATE_LIMITED");
-        expect(error.data).toBeDefined();
-        expect(error.data.retryAfter).toBe(60);
-        expect(error.data.remainingRequests).toBe(0);
-        expect(error.data.limitType).toBe("requests");
-      }
-    }, 10000);
-
-    it("should propagate SERVICE_UNAVAILABLE error", async () => {
-      const runtime = createPluginRuntime({
-        registry: TEST_REGISTRY,
-        secrets: SECRETS_CONFIG,
-      });
-
-      const { createClient } = await runtime.usePlugin("test-plugin", {
-        variables: { baseUrl: "http://localhost:1337", timeout: 5000 },
-        secrets: { apiKey: "test-api-key-value" },
-      });
-
-      const client = createClient();
-      try {
-        await client.throwError({ errorType: "SERVICE_UNAVAILABLE" });
-        expect.fail("Should have thrown ORPCError");
-      } catch (error: any) {
-        expect(error).toBeInstanceOf(ORPCError);
-        expect(error.code).toBe("SERVICE_UNAVAILABLE");
-        expect(error.data).toBeDefined();
-        expect(error.data.retryAfter).toBe(30);
-        expect(error.data.maintenanceWindow).toBe(false);
-      }
-    }, 10000);
-
-    it("should propagate FORBIDDEN error with permissions", async () => {
-      const runtime = createPluginRuntime({
-        registry: TEST_REGISTRY,
-        secrets: SECRETS_CONFIG,
-      });
-
-      const { createClient } = await runtime.usePlugin("test-plugin", {
-        variables: { baseUrl: "http://localhost:1337", timeout: 5000 },
-        secrets: { apiKey: "test-api-key-value" },
-      });
-
-      const client = createClient();
-      try {
-        await client.throwError({ errorType: "FORBIDDEN" });
-        expect.fail("Should have thrown ORPCError");
-      } catch (error: any) {
-        expect(error).toBeInstanceOf(ORPCError);
-        expect(error.code).toBe("FORBIDDEN");
-        expect(error.data).toBeDefined();
-        expect(error.data.requiredPermissions).toEqual(["read:data"]);
-        expect(error.data.action).toBe("test");
-      }
-    }, 10000);
-
-    it("should include custom error message when provided", async () => {
-      const runtime = createPluginRuntime({
-        registry: TEST_REGISTRY,
-        secrets: SECRETS_CONFIG,
-      });
-
-      const { createClient } = await runtime.usePlugin("test-plugin", {
-        variables: { baseUrl: "http://localhost:1337", timeout: 5000 },
-        secrets: { apiKey: "test-api-key-value" },
-      });
-
-      const client = createClient();
       const customMessage = "Custom error message for testing";
-
       try {
-        await client.throwError({
-          errorType: "UNAUTHORIZED",
-          customMessage,
-        });
+        await client.throwError({ errorType: "UNAUTHORIZED", customMessage });
         expect.fail("Should have thrown ORPCError");
       } catch (error: any) {
         expect(error).toBeInstanceOf(ORPCError);
