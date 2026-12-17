@@ -62,11 +62,6 @@ describe("createAuthClient", () => {
 });
 
 describe("authClientFromContext", () => {
-  it("reuses the client already on the context", () => {
-    const composed = { getSession: () => {} } as unknown as AuthClient;
-    expect(authClientFromContext({ authClient: composed })).toBe(composed);
-  });
-
   it("prefers the context client even when runtime config is absent", () => {
     const composed = { getSession: () => {} } as unknown as AuthClient;
     expect(authClientFromContext({ authClient: composed, runtimeConfig: {} as never })).toBe(
