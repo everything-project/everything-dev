@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { crumbsFor } from "./breadcrumbs";
+import { GatewayAddressBar } from "./gateway-address-bar";
 import { ThemeToggle } from "./theme-toggle";
 import { useIdentity } from "./use-identity";
 import { useTeamWorkspace } from "./use-team-workspace";
@@ -43,6 +44,8 @@ export function AppHeader({ runtimeConfig }: AppHeaderProps) {
     <header className="sticky top-0 z-10 shrink-0 border-b border-border bg-background">
       <div className="flex h-14 min-w-0 items-center gap-3 pl-4 pr-20 sm:pl-6">
         <SidebarTrigger />
+
+        <GatewayAddressBar runtimeConfig={runtimeConfig} />
 
         <Breadcrumb className="min-w-0 flex-1" data-testid="app-header-breadcrumb">
           <BreadcrumbList className="flex-nowrap">

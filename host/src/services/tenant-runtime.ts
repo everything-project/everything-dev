@@ -8,6 +8,7 @@ import {
 import { resolveEntryUrl } from "everything-dev/deploy/integrity";
 import { type ResolutionIo, walkExtendsChain } from "everything-dev/resolution/session";
 import type { BosConfig, BosConfigInput } from "everything-dev/types";
+import { BOS_ACCOUNT_QUERY_PARAM } from "everything-dev/ui/tenant";
 import { asDigest, fetchVerified } from "everything-dev/verify";
 import type { RuntimePlugin } from "../types";
 import { logger } from "../utils/logger";
@@ -417,14 +418,118 @@ function hasSsrPin(ui: RuntimeConfig["ui"]): boolean {
   return Boolean((ui.ssrEntryUrl || ui.ssrUrl) && ui.ssrIntegrity);
 }
 
+const QUERY_OVERRIDE_PERMISSIONS: TenantPermissions = {
+  allowUiOverrides: true,
+  allowBackendOverrides: false,
+  allowSsr: false,
+};
+
+interface TenantPermissions {
+  allowUiOverrides: boolean;
+  allowBackendOverrides: boolean;
+  allowSsr: boolean;
+}
+
+async function resolveTenantRuntime(
+  baseConfig: RuntimeConfig,
+  tenantAccountId: string,
+  gatewayId: string,
+  permissions: TenantPermissions,
+  options?: ResolveRequestRuntimeOptions,
+): Promise<RequestRuntimeResolution> {
+  const verificationMode = options?.verification ?? "blocking";
+  const bosUrl = `bos://${tenantAccountId}/${gatewayId}`;
+  const remoteConfig = await getRemoteConfigCached(bosUrl, options?.io);
+  const baseBosUrl = `bos://${baseConfig.account}/${gatewayId}`;
+
+  if (!remoteConfig.extendsChain.includes(baseBosUrl)) {
+    throw new TenantRuntimeError(`Tenant config ${bosUrl} must extend ${baseBosUrl}`, 404);
+  }
+
+  if (remoteConfig.config.account !== tenantAccountId) {
+    throw new TenantRuntimeError(
+      `Tenant config ${bosUrl} resolved to account ${remoteConfig.config.account} instead of ${tenantAccountId}`,
+      404,
+    );
+  }
+
+  const tenantRuntimeConfig = await buildRuntimeConfig(
+    remoteConfig.config,
+    process.cwd(),
+    "production",
+    {
+      hostSource: "remote",
+      uiSource: "remote",
+      apiSource: "remote",
+      authSource: "remote",
+    },
+  );
+  const effectiveConfig = buildEffectiveRuntimeConfig(
+    baseConfig,
+    tenantRuntimeConfig,
+    tenantAccountId,
+    permissions.allowUiOverrides,
+    permissions.allowBackendOverrides,
+  );
+
+  if (effectiveConfig.ui.url !== baseConfig.ui.url) {
+    await verifyUiIntegrity(effectiveConfig, verificationMode);
+  }
+
+  for (const [pluginKey, plugin] of Object.entries(effectiveConfig.plugins ?? {})) {
+    const basePlugin = baseConfig.plugins?.[pluginKey];
+    if (!basePlugin?.ui?.url || !plugin.ui?.url) {
+      continue;
+    }
+
+    if (plugin.ui.url !== basePlugin.ui.url) {
+      await verifyPluginUiIntegrity(pluginKey, plugin, verificationMode);
+    }
+  }
+
+  const ssrAllowed = hasSsrPin(effectiveConfig.ui) && permissions.allowSsr;
+
+  return {
+    config: ssrAllowed
+      ? effectiveConfig
+      : {
+          ...effectiveConfig,
+          ui: {
+            ...effectiveConfig.ui,
+            ssrUrl: undefined,
+            ssrIntegrity: undefined,
+            ssrEntryUrl: undefined,
+          },
+        },
+    tenantAccountId,
+    gatewayId,
+    ssrAllowed,
+  };
+}
+
 export async function resolveRequestRuntime(
   baseConfig: RuntimeConfig,
   request: Request,
   options?: ResolveRequestRuntimeOptions,
 ): Promise<RequestRuntimeResolution> {
-  const verificationMode = options?.verification ?? "blocking";
   const url = new URL(request.url);
   const gatewayId = resolveDomain(baseConfig.domain, baseConfig.host.url);
+
+  const requestedAccount = url.searchParams.get(BOS_ACCOUNT_QUERY_PARAM)?.trim().toLowerCase();
+  if (requestedAccount && requestedAccount !== baseConfig.account.toLowerCase()) {
+    const override = await resolveTenantRuntime(
+      baseConfig,
+      requestedAccount,
+      gatewayId,
+      QUERY_OVERRIDE_PERMISSIONS,
+      options,
+    ).catch(() => null);
+    if (override) {
+      logger.info(`[Tenant Runtime] Query override serving ${requestedAccount} on ${gatewayId}`);
+      return override;
+    }
+  }
+
   const bindingResolver = options?.bindingResolver ?? createBindingResolver(baseConfig);
   const binding = await bindingResolver.resolve(url.hostname);
   if (!binding) {
@@ -471,71 +576,15 @@ export async function resolveRequestRuntime(
     };
   }
 
-  const bosUrl = `bos://${tenantAccountId}/${gatewayId}`;
-  const remoteConfig = await getRemoteConfigCached(bosUrl, options?.io);
-  const baseBosUrl = `bos://${baseConfig.account}/${gatewayId}`;
-
-  if (!remoteConfig.extendsChain.includes(baseBosUrl)) {
-    throw new TenantRuntimeError(`Tenant config ${bosUrl} must extend ${baseBosUrl}`, 404);
-  }
-
-  if (remoteConfig.config.account !== tenantAccountId) {
-    throw new TenantRuntimeError(
-      `Tenant config ${bosUrl} resolved to account ${remoteConfig.config.account} instead of ${tenantAccountId}`,
-      404,
-    );
-  }
-
-  const tenantRuntimeConfig = await buildRuntimeConfig(
-    remoteConfig.config,
-    process.cwd(),
-    "production",
-    {
-      hostSource: "remote",
-      uiSource: "remote",
-      apiSource: "remote",
-      authSource: "remote",
-    },
-  );
-  const effectiveConfig = buildEffectiveRuntimeConfig(
+  return resolveTenantRuntime(
     baseConfig,
-    tenantRuntimeConfig,
-    tenantAccountId,
-    binding.allowUiOverrides,
-    binding.allowBackendOverrides,
-  );
-
-  if (effectiveConfig.ui.url !== baseConfig.ui.url) {
-    await verifyUiIntegrity(effectiveConfig, verificationMode);
-  }
-
-  for (const [pluginKey, plugin] of Object.entries(effectiveConfig.plugins ?? {})) {
-    const basePlugin = baseConfig.plugins?.[pluginKey];
-    if (!basePlugin?.ui?.url || !plugin.ui?.url) {
-      continue;
-    }
-
-    if (plugin.ui.url !== basePlugin.ui.url) {
-      await verifyPluginUiIntegrity(pluginKey, plugin, verificationMode);
-    }
-  }
-
-  const ssrAllowed = hasSsrPin(effectiveConfig.ui) && binding.allowSsr;
-
-  return {
-    config: ssrAllowed
-      ? effectiveConfig
-      : {
-          ...effectiveConfig,
-          ui: {
-            ...effectiveConfig.ui,
-            ssrUrl: undefined,
-            ssrIntegrity: undefined,
-            ssrEntryUrl: undefined,
-          },
-        },
     tenantAccountId,
     gatewayId,
-    ssrAllowed,
-  };
+    {
+      allowUiOverrides: binding.allowUiOverrides,
+      allowBackendOverrides: binding.allowBackendOverrides,
+      allowSsr: binding.allowSsr,
+    },
+    options,
+  );
 }

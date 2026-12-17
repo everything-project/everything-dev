@@ -2596,8 +2596,20 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./ui/tenant 1`] = `
 [
   {
+    "kind": "const",
+    "name": "BOS_ACCOUNT_QUERY_PARAM",
+  },
+  {
     "kind": "function",
     "name": "buildDraftFromResolvedConfig",
+  },
+  {
+    "kind": "function",
+    "name": "buildGatewayUrl",
+  },
+  {
+    "kind": "interface",
+    "name": "BuildGatewayUrlOptions",
   },
   {
     "kind": "function",

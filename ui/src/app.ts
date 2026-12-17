@@ -154,8 +154,11 @@ import type { ApiClient } from "./lib/api";
 import type { AuthClient as AuthClientType } from "./lib/auth";
 
 export {
+  BOS_ACCOUNT_QUERY_PARAM,
+  type BuildGatewayUrlOptions,
   type BuildTenantUrlOptions,
   buildDraftFromResolvedConfig,
+  buildGatewayUrl,
   buildTenantUrl,
   computeSsrEntryIntegrity,
   computeSubresourceIntegrity,
