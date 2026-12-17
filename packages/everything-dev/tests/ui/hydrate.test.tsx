@@ -430,6 +430,22 @@ describe("client bootstrap", () => {
     expect(bootstrap.render).toHaveBeenCalledOnce();
   });
 
+  it("strips the host-injected dev-error reporter before hydrating", async () => {
+    document.documentElement.setAttribute("data-everything-ssr", "");
+    const reporter = document.createElement("script");
+    reporter.setAttribute("data-bos-dev-error-reporter", "");
+    reporter.textContent = "window.__BOS_DEV_ERROR_REPORT__ = true;";
+    document.head.append(reporter);
+    bootstrap.config = composeConfig();
+    composeMocks.loadRemote.mockResolvedValue({ routeConfigLoaders: {} });
+    composeMocks.constructTree.mockResolvedValue(composedTree());
+
+    await runHydrate(bootstrap.config);
+
+    expect(document.querySelector("script[data-bos-dev-error-reporter]")).toBeNull();
+    expect(bootstrap.hydrateRoot).toHaveBeenCalledOnce();
+  });
+
   it("falls back to the core-only tree on compose digest mismatch", async () => {
     bootstrap.config = composeConfig();
     composeMocks.loadRemote.mockResolvedValue({ routeConfigLoaders: {} });
