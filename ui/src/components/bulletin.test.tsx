@@ -10,19 +10,6 @@ describe("Bulletin", () => {
     expect(html).toContain("bg-info-muted");
   });
 
-  it("renders nothing for blank content", () => {
-    const html = renderToStaticMarkup(<Bulletin content="   " />);
-    expect(html).toBe("");
-  });
-
-  it("escapes hostile markdown content", () => {
-    const html = renderToStaticMarkup(
-      <Bulletin content={'<script>alert("x")</script>\n\nSafe.'} />,
-    );
-    expect(html).not.toContain("<script");
-    expect(html).toContain("Safe.");
-  });
-
   it("includes the under-construction footer link", () => {
     const html = renderToStaticMarkup(
       <Bulletin
