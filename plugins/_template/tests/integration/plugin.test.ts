@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getPluginClient } from "../setup";
 
 describe("Template Plugin Integration Tests", () => {
-  describe("things CRUD", () => {
+  describe("things CRUD — the integration layer pins the oRPC contract incl. error shapes; service semantics live in the unit suite", () => {
     it("should create, read, list, and delete a thing", async () => {
       const client = await getPluginClient({ userId: "user123" });
 
