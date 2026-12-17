@@ -1,7 +1,6 @@
 import { CaretDownIcon, CaretUpDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import {
   type ColumnDef,
-  createColumnHelper,
   createSortedRowModel,
   type Header,
   type ReactTable,
@@ -29,10 +28,6 @@ export const dataTableFeatures = tableFeatures({
 export type DataTableFeatures = typeof dataTableFeatures;
 
 export type DataTableColumnDef<TData extends RowData> = ColumnDef<DataTableFeatures, TData, any>;
-
-export function createDataTableColumnHelper<TData extends RowData>() {
-  return createColumnHelper<DataTableFeatures, TData>();
-}
 
 export interface DataTableProps<TData extends RowData> {
   columns: DataTableColumnDef<TData>[];

@@ -23,12 +23,16 @@ export const registryAppsQueryOptions = (
     queryKey: registryKeys.apps(filters),
     queryFn: () =>
       client.listRegistryApps({
-        ...(filters.q ? { q: filters.q } : {}),
-        ...(filters.parent ? { parent: filters.parent } : {}),
-        ...(filters.root ? { root: filters.root } : {}),
-        ...(filters.ancestor ? { ancestor: filters.ancestor } : {}),
+        ...compact(filters),
         limit: REGISTRY_PAGE_SIZE,
-        ...(filters.cursor ? { cursor: filters.cursor } : {}),
       }),
     placeholderData: keepPreviousData,
   });
+
+function compact(value: RegistryBrowserFilters): RegistryBrowserFilters {
+  return Object.fromEntries(
+    Object.entries(value).filter((pair): pair is [keyof RegistryBrowserFilters, string] =>
+      Boolean(pair[1]),
+    ),
+  );
+}

@@ -1,5 +1,4 @@
 export {
-  createDataTableColumnHelper,
   DataTable,
   type DataTableColumnDef,
   type DataTableFeatures,
