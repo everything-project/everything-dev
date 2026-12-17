@@ -37,6 +37,12 @@ export {
   walkExtendsChain,
 } from "../registry/resolution";
 export { type Manifest, ManifestSchema } from "./manifest-schema";
+export {
+  classifyUpgrade,
+  type UpgradeClass,
+  type UpgradeClassification,
+  type UpgradeVerdict,
+} from "./upgrade-compat";
 
 import { type Manifest, ManifestSchema } from "./manifest-schema";
 
