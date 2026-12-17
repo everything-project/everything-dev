@@ -1,8 +1,9 @@
 import { CheckIcon, CopyIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createColumnHelper } from "@tanstack/react-table";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { CursorPagination, createDataTableColumnHelper, DataTable } from "@/components/data-table";
+import { CursorPagination } from "@/components/cursor-pagination";
 import { type RegistryApiClient, resolveRegistryClient } from "@/lib/api";
 import { formatRelative, initialsOf, truncateMiddle, useClientValue } from "@/lib/format";
 import {
@@ -15,6 +16,8 @@ import {
   AvatarFallback,
   Badge,
   Button,
+  DataTable,
+  type DataTableFeatures,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
@@ -50,7 +53,7 @@ export const Route = createFileRoute("/_authenticated/registry")({
 
 type RegistryAppRow = Awaited<ReturnType<RegistryApiClient["listRegistryApps"]>>["data"][number];
 
-const columnHelper = createDataTableColumnHelper<RegistryAppRow>();
+const columnHelper = createColumnHelper<DataTableFeatures, RegistryAppRow>();
 
 function RegistryPage() {
   const search = Route.useSearch();

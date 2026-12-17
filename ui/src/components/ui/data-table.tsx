@@ -1,13 +1,6 @@
-import {
-  CaretDownIcon,
-  CaretLeftIcon,
-  CaretRightIcon,
-  CaretUpDownIcon,
-  CaretUpIcon,
-} from "@phosphor-icons/react";
+import { CaretDownIcon, CaretUpDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import {
   type ColumnDef,
-  createColumnHelper,
   createSortedRowModel,
   type Header,
   type ReactTable,
@@ -20,7 +13,8 @@ import {
 } from "@tanstack/react-table";
 import { cn } from "cn";
 import type { ReactNode } from "react";
-import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui";
+import { Button } from "./button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table";
 
 export const dataTableFeatures = tableFeatures({
   rowSortingFeature,
@@ -34,10 +28,6 @@ export const dataTableFeatures = tableFeatures({
 export type DataTableFeatures = typeof dataTableFeatures;
 
 export type DataTableColumnDef<TData extends RowData> = ColumnDef<DataTableFeatures, TData, any>;
-
-export function createDataTableColumnHelper<TData extends RowData>() {
-  return createColumnHelper<DataTableFeatures, TData>();
-}
 
 export interface DataTableProps<TData extends RowData> {
   columns: DataTableColumnDef<TData>[];
@@ -123,53 +113,5 @@ function SortableHeader<TData extends RowData>({
       {content}
       <Icon className={cn("size-3.5", !sorted && "text-muted-foreground")} />
     </Button>
-  );
-}
-
-export function CursorPagination({
-  total,
-  rangeStart,
-  rangeEnd,
-  hasPrevious,
-  hasNext,
-  onPrevious,
-  onNext,
-  testId,
-}: {
-  total: number;
-  rangeStart: number;
-  rangeEnd: number;
-  hasPrevious: boolean;
-  hasNext: boolean;
-  onPrevious: () => void;
-  onNext: () => void;
-  testId: string;
-}) {
-  return (
-    <div className="flex items-center justify-end gap-2" data-testid={testId}>
-      <span className="text-sm text-muted-foreground tabular-nums">
-        {total === 0 ? "0" : `${rangeStart}–${rangeEnd}`} of {total}
-      </span>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={!hasPrevious}
-        onClick={onPrevious}
-        data-testid={`${testId}.prev`}
-      >
-        <CaretLeftIcon />
-        Previous
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={!hasNext}
-        onClick={onNext}
-        data-testid={`${testId}.next`}
-      >
-        Next
-        <CaretRightIcon />
-      </Button>
-    </div>
   );
 }
