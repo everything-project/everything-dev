@@ -477,10 +477,11 @@ async function deriveVersionManifestFields(
       resolved = await resolveRemoteVersion({ base: remote.remoteUrl ?? remote.url, digest });
     } catch (cause) {
       if (isDev) {
+        const message = `Version-manifest digest for "${label}" (${digest.manifest}) failed to resolve — continuing unpinned in development`;
         warnOutsideEffect(
-          `[Config] Version-manifest digest for "${label}" (${digest.manifest}) failed to resolve, ` +
-            `continuing unpinned (development): ${cause instanceof Error ? cause.message : String(cause)}`,
+          `[Config] ${message}: ${cause instanceof Error ? cause.message : String(cause)}`,
         );
+        emitConfigWarning(message);
         return;
       }
       throw cause;

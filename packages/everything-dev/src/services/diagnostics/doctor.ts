@@ -23,6 +23,8 @@ export interface DoctorReportOptions {
     readonly title?: string;
     readonly release?: string;
   } | null;
+  /** The resolution session's drained warnings (#1725) — e.g. unresolved pinned manifests. */
+  readonly resolutionWarnings?: readonly string[];
   readonly tail?: number;
   readonly browser?: boolean;
   readonly timeoutMs?: number;
@@ -51,6 +53,7 @@ export interface DoctorReport {
   readonly slots: readonly ComposeSlot[];
   readonly routes: readonly { path: string | null; owner: string; mount: string }[];
   readonly recentErrors: readonly UnitError[];
+  readonly resolutionWarnings: readonly string[];
   readonly browser?: { readonly status: "passed" | "failed" | "skipped"; readonly detail: string };
   readonly drift: readonly DriftFinding[];
 }
@@ -87,6 +90,7 @@ export async function doctorReport(opts: DoctorReportOptions): Promise<DoctorRep
     slots: pairSlots(artifacts.lock, serving?.reachable ? serving.version : null),
     routes: artifacts.map?.routes ?? [],
     recentErrors,
+    resolutionWarnings: opts.resolutionWarnings ?? [],
     ...(browser ? { browser } : {}),
     drift: artifactDrift(projectDir, artifacts),
   };

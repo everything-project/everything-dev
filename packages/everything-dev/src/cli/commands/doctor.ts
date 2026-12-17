@@ -75,6 +75,13 @@ export const doctorRenderers: Record<string, ResultRenderer> = {
       }
     }
 
+    if (result.resolutionWarnings.length > 0) {
+      console.log(`  ${colors.dim("resolution warnings:")}`);
+      for (const warning of result.resolutionWarnings) {
+        console.log(`    ${colors.yellow("!")} ${warning}`);
+      }
+    }
+
     if (result.recentErrors.length > 0) {
       console.log(`  ${colors.dim("recent errors:")}`);
       for (const entry of result.recentErrors.slice(-8)) {

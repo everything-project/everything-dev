@@ -1631,6 +1631,8 @@ export const DoctorResultSchema = Schema.Struct({
       timestamp: Schema.Number,
     }),
   ),
+  /** Warnings drained from the resolution session — e.g. an unresolved pinned version manifest (#1725). */
+  resolutionWarnings: Schema.Array(Schema.String),
   drift: Schema.Array(
     Schema.Struct({
       kind: Schema.Literals(["artifact-session"]),

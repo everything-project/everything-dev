@@ -29,6 +29,7 @@ export function registerDoctor(builder: BosBuilder) {
             browser: input.browser,
             timeoutMs: input.timeoutMs,
             url: input.url,
+            resolutionWarnings: session ? [...session.warnings] : [],
           });
 
           const serving = report.serving;
@@ -89,6 +90,7 @@ export function registerDoctor(builder: BosBuilder) {
               level: entry.level,
               timestamp: entry.timestamp,
             })),
+            resolutionWarnings: [...report.resolutionWarnings],
             drift: report.drift.map((finding) => ({
               kind: finding.kind,
               detail: finding.detail,
@@ -102,6 +104,7 @@ export function registerDoctor(builder: BosBuilder) {
           identity: {},
           slots: [],
           recentErrors: [],
+          resolutionWarnings: [],
           drift: [],
           error: error instanceof Error ? error.message : String(error),
         }),
