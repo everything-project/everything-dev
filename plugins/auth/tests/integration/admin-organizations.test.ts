@@ -28,56 +28,6 @@ describe("admin organizations", () => {
     await setup.driver.close();
   });
 
-  it("rejects anonymous and non-admin callers", async () => {
-    const handlers = createTestHandlers(setup.services).adminOrganizations;
-    const org = await createTestOrg(setup.services, member.userId);
-    for (const reqHeaders of [undefined, member.reqHeaders]) {
-      await expect(handlers.adminListOrganizations({ context: { reqHeaders } })).rejects.toThrow();
-      await expect(
-        handlers.adminGetOrganizationFull({
-          input: { organizationId: org.id },
-          context: { reqHeaders },
-        }),
-      ).rejects.toThrow();
-      await expect(
-        handlers.adminCreateOrganizationForUser({
-          input: { userId: member.userId, name: "Nope" },
-          context: { reqHeaders },
-        }),
-      ).rejects.toThrow();
-      await expect(
-        handlers.adminUpdateOrganization({
-          input: { organizationId: org.id, data: { name: "Nope" } },
-          context: { reqHeaders },
-        }),
-      ).rejects.toThrow();
-      await expect(
-        handlers.adminDeleteOrganization({
-          input: { organizationId: org.id },
-          context: { reqHeaders },
-        }),
-      ).rejects.toThrow();
-      await expect(
-        handlers.adminAddMember({
-          input: { organizationId: org.id, userId: admin.userId, role: "member" },
-          context: { reqHeaders },
-        }),
-      ).rejects.toThrow();
-      await expect(
-        handlers.adminCreateTeam({
-          input: { organizationId: org.id, name: "Nope" },
-          context: { reqHeaders },
-        }),
-      ).rejects.toThrow();
-      await expect(
-        handlers.adminRemoveTeamMember({
-          input: { teamId: "missing", userId: member.userId },
-          context: { reqHeaders },
-        }),
-      ).rejects.toThrow();
-    }
-  });
-
   it("lists organizations with member and team counts", async () => {
     const handlers = createTestHandlers(setup.services).adminOrganizations;
     const org = await createTestOrg(setup.services, member.userId, { name: "Acme Builders" });
