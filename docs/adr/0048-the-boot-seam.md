@@ -165,3 +165,30 @@ than its interval and cannot tell death from reparenting; the pipe is push,
 exact, and survives wrapper layers by fd inheritance. This is what makes
 `kill -9 bos dev` self-cleaning: every unit's tree tears itself down, and
 the next session's orphan preflight has nothing to find.
+
+## Amendment (2026-12-18, third): the session's parent watch is layered — pipe first, poll only where a parent is watchable
+
+The session orchestrator's liveness poll shipped with a `pid <= 1 → dead`
+guard borrowed from the kill paths' "never signal init" shape — and in a
+liveness predicate the constant inverts: a runtime container's `bos start`
+is a child of the pid-1 entrypoint, so every boot armed the orphan watch
+against a live init and force-exited ~200 ms in. The deploy train's smoke
+gate caught it (the 2026-12-18 run failed at the boot gate; production
+stayed on the rolled-back pointer), but every runtime boot was broken.
+
+The contract is now layered, and the launcher side of the death pipe has one
+home — `everything-dev/dev/supervise` (`spawnSupervised`), shared by the
+unit spawner, the container entrypoint, and future supervisors:
+
+- **The pipe arms wherever a launcher provisioned it**, including a pid-1
+  entrypoint. The container boot now spawns `bos start` supervised, so the
+  session's teardown on launcher death is exact even where a pid-based watch
+  cannot judge.
+- **The liveness poll arms only where a watchable parent exists** (`ppid >
+  1`): a shell or harness whose death `kill(pid, 0)` can verify.
+- **No pipe and `ppid ≤ 1` arms nothing** — a deliberately detached session
+  (reparented to init) cannot be orphaned further, and the kernel owns a pid
+  namespace's teardown.
+
+The kill paths' `pid <= 1` guard keeps its original meaning — never signal
+init — but it is no longer copied into liveness predicates.

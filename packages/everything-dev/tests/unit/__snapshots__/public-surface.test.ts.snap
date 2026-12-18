@@ -861,6 +861,19 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./dev/supervise 1`] = `
+[
+  {
+    "kind": "const",
+    "name": "spawnSupervised",
+  },
+  {
+    "kind": "interface",
+    "name": "SupervisedSpawnInput",
+  },
+]
+`;
+
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./digest 1`] = `
 [
   {

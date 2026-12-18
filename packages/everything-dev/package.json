@@ -37,6 +37,15 @@
       "import": "./dist/services/auth/custody-signer.mjs",
       "require": "./dist/services/auth/custody-signer.cjs"
     },
+    "./dev/supervise": {
+      "development": {
+        "types": "./src/dev/supervise.ts",
+        "import": "./src/dev/supervise.ts"
+      },
+      "types": "./dist/dev/supervise.d.mts",
+      "import": "./dist/dev/supervise.mjs",
+      "require": "./dist/dev/supervise.cjs"
+    },
     "./config": {
       "development": {
         "types": "./src/config.ts",

@@ -3,9 +3,11 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { Effect, Exit, Layer } from "effect";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { spawnSupervised } from "../../src/dev/supervise";
 import { ShellEnvLive } from "../../src/env/project-env";
 import { SupervisorLive } from "../../src/services/boot/adapters";
 import { DevRenderer } from "../../src/services/dev/render";
@@ -19,6 +21,7 @@ import {
   type DevSessionDeps,
   type DevSessionHandle,
   runDevSession,
+  superviseParent,
 } from "../../src/services/dev/session";
 import { reapGroup } from "../../src/services/processes/kill";
 import {
@@ -32,6 +35,7 @@ import { groupMembersOf } from "../helpers/group-members";
 
 const fixtureDir = fileURLToPath(new URL("../fixtures/", import.meta.url));
 const fixturePath = fileURLToPath(new URL("../fixtures/fake-service.mjs", import.meta.url));
+const pipeChildPath = fileURLToPath(new URL("../fixtures/pipe-child.ts", import.meta.url));
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -403,6 +407,56 @@ describe("runDevSession process-death contract (real children)", () => {
     const exit = await done;
     expect(Exit.isSuccess(exit)).toBe(true);
   }, 20_000);
+
+  it("the parent watch fails with ParentDied via the poll when the parent dies", async () => {
+    const died = await Effect.runPromise(Effect.flip(superviseParent(4200, () => false)));
+    expect(died._tag).toBe("ParentDied");
+    expect(died.via).toBe("poll");
+    expect(died.ppid).toBe(4200);
+  }, 10_000);
+
+  it("the parent watch stays quiet while the probe reports the parent alive", async () => {
+    const outcome = await Effect.runPromiseExit(
+      Effect.race(
+        superviseParent(4200, () => true),
+        Effect.sleep("450 millis"),
+      ),
+    );
+    expect(Exit.isSuccess(outcome)).toBe(true);
+  }, 10_000);
+
+  it("the parent watch arms nothing for a pid-1 parent without a pipe — the container-init regression", async () => {
+    const outcome = await Effect.runPromiseExit(
+      Effect.race(
+        superviseParent(1, () => false),
+        Effect.sleep("450 millis").pipe(Effect.as("unwatched")),
+      ),
+    );
+    expect(Exit.isSuccess(outcome)).toBe(true);
+    expect(Exit.isSuccess(outcome) ? outcome.value : "").toBe("unwatched");
+  }, 10_000);
+
+  it("spawnSupervised provisions the death pipe and the child tears down on EOF", async () => {
+    const child = spawnSupervised({
+      command: process.execPath,
+      args: [pipeChildPath],
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    const stdout = child.stdout;
+    if (!stdout) throw new Error("fixture stdout missing");
+    stdout.setEncoding("utf8");
+    await new Promise<void>((resolve) => {
+      stdout.once("data", (chunk: string) => {
+        if (chunk.includes("READY")) resolve();
+      });
+    });
+    await sleep(200);
+    (child.stdio[3] as Writable | null)?.destroy();
+    const code = await new Promise<number>((resolve) => {
+      child.once("exit", (code) => resolve(code ?? 1));
+    });
+    expect(code).toBe(0);
+  }, 10_000);
 
   it("startup adopts a dead session's registry entry and reaps its live orphaned children", async () => {
     const tmp = makeTmp();
