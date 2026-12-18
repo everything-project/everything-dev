@@ -116,7 +116,7 @@ jobs:
   # publish legs and the image job's version tags; `publish_drift` (packages,
   # tag, or assets) gates the publish leg.
   delta:
-    name: Compute release delta (every store)
+    name: Compute release delta
     needs: [gate]
     if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-24.04
