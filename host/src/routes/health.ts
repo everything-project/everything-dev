@@ -39,10 +39,6 @@ export function getMemorySnapshot(): MemorySnapshot {
 
 export function tryGc(): boolean {
   try {
-    if (typeof Bun !== "undefined" && typeof (Bun as any).gc === "function") {
-      (Bun as any).gc(true);
-      return true;
-    }
     if (typeof (globalThis as any).gc === "function") {
       (globalThis as any).gc();
       return true;

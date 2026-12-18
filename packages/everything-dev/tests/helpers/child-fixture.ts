@@ -556,18 +556,7 @@ export const KNOWN_DEFECTS: Array<{
   detailMatches?: RegExp;
   /** Cells this defect applies to — absent matches every composition of the level. */
   compositions?: Composition[];
-}> = [
-  {
-    // Unmasked by the #1757 dashboard-chrome fix; scoped to the advanced@full
-    // host failure so a ui regression anywhere still fails loudly (#1775).
-    level: "advanced",
-    compositions: ["full"],
-    gates: ["typecheck"],
-    reason:
-      "advanced@full host typecheck red — health route Bun globals lack @types/bun and a host test imports the unshipped formal/conform trace (#1775)",
-    detailMatches: /pnpm --dir host run typecheck/,
-  },
-];
+}> = [];
 
 export function findKnownDefect(
   level: Level,
