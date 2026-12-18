@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import { Effect, Queue, Schema, Stream } from "effect";
 import { stripAnsi } from "../dev/logs";
+import { descendantGroupIds } from "../processes/kill";
 import { OrchestratorError, type ProcessHandle, type UnitEvent } from "./units";
 
 const omitUndefined = (value: unknown): unknown => {
@@ -183,21 +184,33 @@ export const spawnDevProcess = (input: {
 
     const terminate = (mode: "graceful" | "force") =>
       Effect.gen(function* () {
-        const groupSignal = (signal: NodeJS.Signals) =>
-          Effect.try(() => {
-            if (pid !== undefined) process.kill(-pid, signal);
-          }).pipe(Effect.ignore);
+        const treeGroups =
+          pid !== undefined
+            ? yield* Effect.try(() => descendantGroupIds(pid)).pipe(
+                Effect.orElseSucceed(() => [pid] as number[]),
+              )
+            : [];
+        const sweep = (signal: NodeJS.Signals) =>
+          Effect.forEach(
+            treeGroups,
+            (group) =>
+              Effect.try(() => process.kill(-group, signal)).pipe(
+                Effect.catch(() => Effect.try(() => process.kill(group, signal))),
+                Effect.ignore,
+              ),
+            { concurrency: "unbounded" },
+          );
         if (mode === "force") {
-          yield* groupSignal("SIGKILL");
+          yield* sweep("SIGKILL");
           yield* Effect.sleep("250 millis");
           return;
         }
-        yield* groupSignal("SIGTERM");
+        yield* sweep("SIGTERM");
         yield* Effect.promise(() =>
           Promise.race([exitPromise, new Promise((r) => setTimeout(r, 3000))]),
         );
         if (!exited) {
-          yield* groupSignal("SIGKILL");
+          yield* sweep("SIGKILL");
           yield* Effect.sleep("250 millis");
         }
       }).pipe(Effect.ignore);

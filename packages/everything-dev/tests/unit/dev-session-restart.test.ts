@@ -23,6 +23,7 @@ import { runDevSession } from "../../src/services/dev/session";
 const mocks = vi.hoisted(() => {
   const state = {
     fakeUnits: [] as Array<{ name: string; pid: number }>,
+    specs: [] as Array<{ name: string; payload: unknown }>,
     queues: {} as Record<string, Queue.Queue<UnitEvent>>,
     kills: [] as string[],
     view: {
@@ -45,6 +46,7 @@ const ScriptedSupervisor = Layer.succeed(Supervisor, {
       const queue = yield* Queue.unbounded<UnitEvent>();
       const pid = 5100 + mocks.fakeUnits.length;
       mocks.fakeUnits.push({ name: unit.name, pid });
+      mocks.specs.push({ name: unit.name, payload: unit.payload });
       mocks.queues[unit.name] = queue;
       return {
         pid,
@@ -98,6 +100,12 @@ const orchestrator = {
   env: {},
 };
 
+const orchestratorWithUi = {
+  packages: ["api", "ui", "host"],
+  description: "restart policy test session (with ui)",
+  env: {},
+};
+
 const statusCalls = () =>
   mocks.view.updateProcess.mock.calls as unknown as Array<
     [name: string, status: string, message?: string]
@@ -139,14 +147,18 @@ const advanceUntil = (predicate: () => boolean) =>
     if (!predicate()) throw new Error("virtual time did not reach the expected transition");
   });
 
-const runDriven = (deps: DevSessionDeps, drive: () => Effect.Effect<void>): Promise<boolean> => {
+const runDriven = (
+  deps: DevSessionDeps,
+  drive: () => Effect.Effect<void>,
+  packages: typeof orchestrator = orchestrator,
+): Promise<boolean> => {
   let handle: DevSessionHandle | null = null;
   const program = Effect.gen(function* () {
     const sessionFiber = yield* Effect.forkChild(
       Effect.scoped(
         runDevSession(
           mocks.tmpRoot,
-          orchestrator as never,
+          packages as never,
           (h) => {
             handle = h;
           },
@@ -159,6 +171,7 @@ const runDriven = (deps: DevSessionDeps, drive: () => Effect.Effect<void>): Prom
               new Map([
                 ["host", makeDescriptor("host")],
                 ["api", makeDescriptor("api")],
+                ["ui", makeDescriptor("ui")],
               ]),
             ),
             DevRuntimeConfigLive(fakeRuntimeConfig),
@@ -217,6 +230,7 @@ describe("the dev restart policy as data, on virtual time (#1580, ADR 0048 §3)"
 
   beforeEach(() => {
     mocks.fakeUnits = [];
+    mocks.specs = [];
     mocks.queues = {};
     mocks.kills = [];
     mocks.view.updateProcess.mockClear();
@@ -349,5 +363,96 @@ describe("the dev restart policy as data, on virtual time (#1580, ADR 0048 §3)"
     } finally {
       randomSpy.mockRestore();
     }
+  }, 30_000);
+
+  it("a crash-restart pending across shutdown never spawns into the teardown", async () => {
+    const policy: RestartPolicy = { maxRestarts: 3, backoffMs: 1_000, jitterFraction: 0 };
+    expect(
+      await runDriven({ restartPolicy: policy }, () =>
+        Effect.gen(function* () {
+          yield* waitUntil(
+            () => countStatus("api", "ready") >= 1 && countStatus("host", "ready") >= 1,
+            "both units ready",
+          );
+          yield* Effect.sync(() => emitExited("api"));
+          yield* waitUntil(
+            () =>
+              statusCalls().some(
+                ([name, status, message]) =>
+                  name === "api" && status === "starting" && message === "restarting (attempt 1)",
+              ),
+            "the restart scheduling status",
+          );
+        }),
+      ),
+    ).toBe(true);
+    expect(countSpawns("api")).toBe(1);
+  }, 30_000);
+
+  it("the ui degrades to static serving at budget exhaustion, once", async () => {
+    const policy: RestartPolicy = { maxRestarts: 0, backoffMs: 1_000, jitterFraction: 0 };
+    expect(
+      await runDriven(
+        { restartPolicy: policy },
+        () =>
+          Effect.gen(function* () {
+            yield* waitUntil(
+              () =>
+                countStatus("api", "ready") >= 1 &&
+                countStatus("ui", "ready") >= 1 &&
+                countStatus("host", "ready") >= 1,
+              "all units ready",
+            );
+            yield* Effect.sync(() => emitExited("ui"));
+            yield* advanceUntil(() => countSpawns("ui") === 2);
+            yield* waitUntil(
+              () => statusCalls().some(([, , message]) => message === "degrading to static"),
+              "the degrade status",
+            );
+            expect(statusCalls()).toContainEqual(["ui", "starting", "degrading to static"]);
+            const uiSpawn = mocks.specs.filter((entry) => entry.name === "ui").at(-1)!;
+            const payload = uiSpawn.payload as { args?: string[]; env?: Record<string, string> };
+            expect(payload.args).toEqual(["run", "dev:built"]);
+            expect(payload.env?.BOS_NO_WATCH).toBe("1");
+            yield* waitUntil(() => countStatus("ui", "ready") >= 2, "the degraded ui ready again");
+
+            yield* Effect.sync(() => emitExited("ui"));
+            yield* waitUntil(
+              () => hasLog("restart limit reached (0) — ui stays down"),
+              "the limit log",
+            );
+            expect(countSpawns("ui")).toBe(2);
+          }),
+        orchestratorWithUi,
+      ),
+    ).toBe(true);
+  }, 30_000);
+
+  it("the orphan watcher fires on parent death, not on a ppid change", async () => {
+    const exitSpy = vi.fn();
+    let alive = true;
+    let ppid = 4200;
+    const deps: DevSessionDeps = {
+      exit: exitSpy,
+      ppid: () => ppid,
+      parentAlive: () => alive,
+    };
+    expect(
+      await runDriven(deps, () =>
+        Effect.gen(function* () {
+          yield* waitUntil(
+            () => countStatus("api", "ready") >= 1 && countStatus("host", "ready") >= 1,
+            "both units ready",
+          );
+          for (let i = 0; i < 6; i++) {
+            ppid += 1;
+            yield* TestClock.adjust(Duration.millis(400));
+          }
+          expect(exitSpy).not.toHaveBeenCalled();
+          alive = false;
+          yield* advanceUntil(() => exitSpy.mock.calls.length > 0);
+        }),
+      ),
+    ).toBe(true);
   }, 30_000);
 });

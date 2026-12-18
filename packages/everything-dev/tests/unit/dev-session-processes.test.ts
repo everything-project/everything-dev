@@ -350,14 +350,39 @@ describe("runDevSession process-death contract (real children)", () => {
     expect(readRegistry().some((e) => e.pid === process.pid)).toBe(false);
   }, 20_000);
 
-  it("the orphan watchdog force-exits the real tree when the session is reparented", async () => {
+  it("the orphan watchdog force-exits the real tree when the session's parent dies", async () => {
+    const tmp = makeTmp();
+    process.env.BO_PID_REGISTRY_PATH = join(tmp, "pids.json");
+    const ports = await grabPorts();
+    let parentAlive = true;
+    const exitCodes: number[] = [];
+    const { done } = startSession(tmp, ports, {
+      exit: (code) => exitCodes.push(code),
+      parentAlive: () => parentAlive,
+    });
+
+    const entry = await awaitRegistryEntry();
+    const childPids = entry.childPids ?? [];
+    recordAll(childPids);
+
+    parentAlive = false;
+
+    await vi.waitFor(() => {
+      expect(exitCodes).toContain(0);
+    });
+    await expectAllDead(childPids);
+    await done;
+    expect(readRegistry().some((e) => e.pid === process.pid)).toBe(false);
+  }, 20_000);
+
+  it("the orphan watchdog stays quiet when the ppid changes but the parent stays alive", async () => {
     const tmp = makeTmp();
     process.env.BO_PID_REGISTRY_PATH = join(tmp, "pids.json");
     const ports = await grabPorts();
     const realPpid = process.ppid;
     let fakePpid = realPpid;
     const exitCodes: number[] = [];
-    const { done } = startSession(tmp, ports, {
+    const { handle, done } = startSession(tmp, ports, {
       exit: (code) => exitCodes.push(code),
       ppid: () => fakePpid,
     });
@@ -368,12 +393,15 @@ describe("runDevSession process-death contract (real children)", () => {
 
     fakePpid = 1;
 
-    await vi.waitFor(() => {
-      expect(exitCodes).toContain(0);
-    });
-    await expectAllDead(childPids);
-    await done;
-    expect(readRegistry().some((e) => e.pid === process.pid)).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(exitCodes).toEqual([]);
+    for (const pid of childPids) {
+      expect(isPidAlive(pid)).toBe(true);
+    }
+
+    handle().shutdown("graceful");
+    const exit = await done;
+    expect(Exit.isSuccess(exit)).toBe(true);
   }, 20_000);
 
   it("startup adopts a dead session's registry entry and reaps its live orphaned children", async () => {
