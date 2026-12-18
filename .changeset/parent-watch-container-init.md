@@ -18,4 +18,9 @@ nothing. The pipe's env marker moves behind `supervisorPipeEnv()`
 (`every-plugin/dev/watch`) so the launcher and the watcher cannot drift, a
 crashed watcher logs loudly instead of leaving the session silently
 unsupervised, and the container entrypoint exits promptly when its host
-child dies instead of idling to the health deadline.
+child dies instead of idling to the health deadline. The same inversion is
+cleaned out of the pid registry: `isEntryLive`/`pruneDeadEffect`/
+`processStartTime` drop records at `pid <= 0`, not `pid <= 1` — a
+containerized session recording itself as pid 1 is alive, not garbage. The
+session's backend adopt loop moves from a hand-rolled poll to the schedule
+idiom.

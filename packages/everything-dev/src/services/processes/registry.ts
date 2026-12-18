@@ -83,7 +83,7 @@ export function isPidAlive(pid: number): boolean {
  * claim as unverifiable and keeps legacy behavior).
  */
 export function processStartTime(pid: number): string | null {
-  if (pid <= 1) return null;
+  if (pid <= 0) return null;
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, "utf-8");
     const close = stat.lastIndexOf(")");
@@ -102,7 +102,7 @@ export function processStartTime(pid: number): string | null {
 }
 
 export function isEntryLive(entry: PidEntry): boolean {
-  if (entry.pid <= 1) return false;
+  if (entry.pid <= 0) return false;
   if (!existsSync(entry.configDir)) return false;
   if (!isPidAlive(entry.pid)) return false;
   if (entry.processStart !== undefined) {
@@ -119,7 +119,7 @@ export function pruneDeadEffect(entries: PidEntry[]): Effect.Effect<PidEntry[]> 
   return Effect.forEach(
     entries,
     (entry) => {
-      if (entry.pid <= 1) return Effect.succeed(null);
+      if (entry.pid <= 0) return Effect.succeed(null);
       return Effect.gen(function* () {
         const dirExists = yield* Effect.promise(() =>
           access(entry.configDir)

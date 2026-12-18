@@ -1027,9 +1027,8 @@ const forkBackendAdopt = (input: {
     let state: AdoptState = initialAdoptState;
     yield* Effect.forkScoped(
       Effect.gen(function* () {
-        while (true) {
-          yield* Effect.sleep(`${DEV_ADOPT_POLL_MS} millis`);
-          const outcome = yield* Effect.gen(function* () {
+        yield* Effect.repeat(
+          Effect.gen(function* () {
             const observations = [];
             for (const [key, sample] of samplers) {
               observations.push({ key, sample: yield* Effect.promise(sample) });
@@ -1048,14 +1047,14 @@ const forkBackendAdopt = (input: {
               });
               input.pipeline.flushSource("dev");
             }
-            return advanced.state;
+            state = advanced.state;
           }).pipe(
             Effect.catchDefect((defect) =>
-              Effect.logError("[Dev] backend adopt tick failed:", defect).pipe(Effect.as(state)),
+              Effect.logError("[Dev] backend adopt tick failed:", defect),
             ),
-          );
-          state = outcome;
-        }
+          ),
+          Schedule.spaced(`${DEV_ADOPT_POLL_MS} millis`),
+        ).pipe(Effect.asVoid);
       }),
     );
   });
