@@ -36,6 +36,14 @@ declare global {
     __CLIENT_PROGRESS__?: string[];
     $_TSR?: unknown;
   }
+
+  interface ImportMetaEnv {
+    DEV: boolean;
+  }
+
+  interface ImportMeta {
+    readonly env: ImportMetaEnv;
+  }
 }
 
 const mark = (message: string) => {
