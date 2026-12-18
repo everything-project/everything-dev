@@ -152,6 +152,19 @@
       "import": "./dist/shared-deps-spec.mjs",
       "require": "./dist/shared-deps-spec.cjs"
     },
+    "./remote-runtime": {
+      "bun": {
+        "types": "./src/remote-runtime/index.ts",
+        "import": "./src/remote-runtime/index.ts"
+      },
+      "development": {
+        "types": "./src/remote-runtime/index.ts",
+        "import": "./src/remote-runtime/index.ts"
+      },
+      "types": "./dist/remote-runtime/index.d.mts",
+      "import": "./dist/remote-runtime/index.mjs",
+      "require": "./dist/remote-runtime/index.cjs"
+    },
     "./build/rspack": {
       "bun": {
         "types": "./src/build/rspack/index.ts",
