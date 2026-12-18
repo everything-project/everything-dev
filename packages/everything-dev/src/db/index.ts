@@ -13,7 +13,7 @@
  */
 
 // workspace configs
-export { PGLITE_DEFAULT_URL, pgliteDefaultUrlForSlug, resolveDatabaseUrl } from "./binding";
+export { pgliteDefaultUrlForSlug, resolveDatabaseUrl } from "./binding";
 export type { MigrationStorage } from "./core";
 export { getMigrationStorage, pluginMigrationSlug, suppressPgQueryQueueDeprecation } from "./core";
 export { createDatabaseDriver, pluginSchemaName } from "./driver";

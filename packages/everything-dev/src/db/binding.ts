@@ -32,7 +32,7 @@ export function bindingEnv(binding: { secretName: string; url: string }): Record
  * copy: a database location is pinned at init, it must not silently follow
  * a framework upgrade.
  */
-export const PGLITE_DEFAULT_URL = `pglite:${defaults.pgliteDefaultDir}`;
+const PGLITE_DEFAULT_URL = `pglite:${defaults.pgliteDefaultDir}`;
 
 /**
  * The per-identity default: `<PGLITE_DEFAULT_URL>/<slug>` (e.g.
