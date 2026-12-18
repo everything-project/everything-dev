@@ -1,5 +1,53 @@
 # every-plugin
 
+## 3.0.0-rc.23
+
+### Patch Changes
+
+- 5d2b3bb: Dev session unit lifecycle contracts (#1734): unit kills sweep the whole
+  descendant process-group closure instead of the single group at the handle
+  pid (pnpm re-leaders groups for its script shells, so the serving rsbuild
+  lived in a group teardown never signaled); crash-restarts can no longer
+  spawn into the teardown window (the pump's backoff respawn used to fire
+  after "[Dev] Shutting down...", leaking a tree the finalizer snapshot
+  missed); the session and dev-server parent-death watchers fire on parent
+  liveness (kill(pid, 0)) instead of any ppid change, which supervisor spawn
+  chains trip without any death; and a dev ui that exhausts its restart budget
+  degrades to static serving (one-shot `dev:built` build on the same port)
+  instead of going dark.
+- 42b012c: The session's parent watch no longer self-terminates container boots. The
+  `pid <= 1 → dead` guard (#1769) inverted a kill-path shape into a liveness
+  predicate: a runtime boot's parent is the pid-1 entrypoint, so every boot
+  armed the orphan watchdog against a live init and force-exited ~200 ms in —
+  the 2026-12-18 deploy train failed at the smoke boot gate (production stayed
+  on the rolled-back pointer). The watch is now layered: the supervisor death
+  pipe arms wherever a launcher provisioned it — the container entrypoint now
+  spawns `bos start` through the new shared `spawnSupervised`
+  (`everything-dev/dev/supervise`, the one home for the launcher side of the
+  protocol, also used by the unit spawner) — while the liveness poll arms only
+  where a watchable parent exists (`ppid > 1`); no pipe and `ppid ≤ 1` arms
+  nothing. The pipe's env marker moves behind `supervisorPipeEnv()`
+  (`every-plugin/dev/watch`) so the launcher and the watcher cannot drift, a
+  crashed watcher logs loudly instead of leaving the session silently
+  unsupervised, and the container entrypoint exits promptly when its host
+  child dies instead of idling to the health deadline. The same inversion is
+  cleaned out of the pid registry: `isEntryLive`/`pruneDeadEffect`/
+  `processStartTime` drop records at `pid <= 0`, not `pid <= 1` — a
+  containerized session recording itself as pid 1 is alive, not garbage. The
+  session's backend adopt loop moves from a hand-rolled poll to the schedule
+  idiom.
+- 1c4529c: The unit parent-death edge becomes the supervisor death pipe (#1771):
+  `spawnDevProcess` passes each unit an extra stdio fd, writes a one-byte
+  handshake, and holds the write end; `every-plugin dev` (serve and core-ui
+  paths) and the dev host arm a watcher on the handshake and shut themselves
+  down on EOF — milliseconds after the supervisor dies, `kill -9 bos dev`
+  included, with no 200ms poll and no pid bookkeeping. Arming requires the
+  supervisor's marker env, a pipe-like fd 3, and the handshake byte, so an
+  unrelated inherited fd 3 can never read as "parent died". The orchestrator's
+  own edge (the user's shell) keeps liveness polling — no pipe exists there.
+  The ppid-change watcher is deleted; `watchParentDeath` is replaced by
+  `watchParentPipe` (exported as `every-plugin/dev-watch-kill` for the host).
+
 ## 3.0.0-rc.22
 
 ### Minor Changes
