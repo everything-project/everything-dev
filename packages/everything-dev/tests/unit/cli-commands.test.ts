@@ -152,6 +152,18 @@ describe("flag parsing through the real compiled specs", () => {
     expect(lines).toContain("--help");
     expect(lines).not.toContain("USAGE");
   });
+
+  it("the retired --deploy flag renders the migration pointer, not a bare unknown-flag error (#1735)", async () => {
+    const probe = await probeCommandInput("publish", ["publish", "--deploy"]);
+    expect(probe.outcome).toBe("failure");
+    const { renderCliParseErrors } = await import("../../src/cli/main");
+    const parseErrors = (probe.error as { errors?: ReadonlyArray<unknown> }).errors ?? [];
+    const lines = renderCliParseErrors(parseErrors).join("\n");
+    expect(lines).toContain("`--deploy` is retired");
+    expect(lines).toContain("`bos publish` is config-only; `bos deploy` runs the full train");
+    expect(lines).toContain("ci.railway.service");
+    expect(lines).not.toContain("USAGE");
+  });
 });
 
 describe("the root surface", () => {

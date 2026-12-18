@@ -131,7 +131,7 @@ async function getReleaseTrainSkipReason(config: BosConfig): Promise<boolean> {
         console.warn(
           `[SharedIdentity] Remote bundle ${base} is on a different release train ` +
             `(${name}@${version} vs local ${expectedVersion}) — remote runtime smoke suites are skipped. ` +
-            `Run "bos publish --deploy --packages local" to recover, ` +
+            `Run "bos deploy --packages local" to recover, ` +
             `or set BOS_RUNTIME_REMOTE_ALLOW_STALE_TRAIN=1 to force.`,
         );
         return false;
@@ -180,7 +180,7 @@ export async function getRuntimeRemoteScenarios(): Promise<RuntimeRemoteScenario
   const trainAvailable = await getReleaseTrainSkipReason(config);
   const remoteClientSkipReason = trainAvailable
     ? getScenarioSkipReason(config, "remote-client")
-    : "Remote host/plugin bundles are on a different release train than the local runtime; run `bos publish --deploy --packages local` first or set BOS_RUNTIME_REMOTE_ALLOW_STALE_TRAIN=1";
+    : "Remote host/plugin bundles are on a different release train than the local runtime; run `bos deploy --packages local` first or set BOS_RUNTIME_REMOTE_ALLOW_STALE_TRAIN=1";
   const remoteSsrSkipReason = getScenarioSkipReason(config, "remote-ssr");
   const remoteProxySkipReason = getScenarioSkipReason(config, "remote-proxy");
   const remoteSsrTotalSkip = remoteSsrSkipReason ?? remoteClientSkipReason;

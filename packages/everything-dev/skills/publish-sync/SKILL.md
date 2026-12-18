@@ -22,19 +22,21 @@ rspack  FastKV
 Publish the resolved config to the configured FastKV registry path for the app account/domain:
 
 ```bash
-bos publish                        # Publish config only
-bos publish --deploy               # Build/deploy all workspaces first, then publish
-bos publish --deploy --packages local   # Build/deploy only the workspaces owned locally (recommended for CI)
-bos publish --dry-run              # Preview without sending
+bos deploy                         # The full train: preflight → build → upload → publish (+ host legs by config tier)
+bos deploy --packages local        # Build/upload only the workspaces owned locally (recommended for CI)
+bos deploy --dry-run               # Preview without sending
+bos publish                        # Config-only republish (no build, no host legs — the hotfix/rollback path)
+bos publish --dry-run              # Preview the republish without sending
 bos publish --network testnet
-bos publish --packages ui,api      # Manual subset
 ```
+
+The execution tier derives from the authored config, never a flag: with `ci.railway.service` (or an owned image) `bos deploy` also ships the host legs (runtime image, optional smoke gate, Railway redeploy); without one it ends at the publish and the platform's shared host serves the config. `bos publish` never builds or redeploys — authored edits merge over the live config.
 
 `--packages` accepts a comma-separated key list, `all` (default), or `local`. `local` selects only the entries whose `development` field starts with `local:`, so it auto-tracks whatever plugins or apps live in this repo without you editing workflow files when a plugin is added. CI deploy configuration should use `--packages local` exclusively; remote-only plugins can't be redeployed from this repo and will fail with a missing-local-path error.
 
 The registry transaction is signed in-process via near-kit — key resolution order: explicit key → `NEAR_PRIVATE_KEY` / `BOS_NEAR_PRIVATE_KEY` env → `~/.near-credentials/<network>/<account>.json` → near-cli-rs OS keychain (`sign-with-keychain`, interactive only). Publishes are skipped when FastKV already holds an identical config. Reads are indexed by tx signer, so the config resolves at `bos://<account>/<gateway>` only when signed by `<account>` itself — see the `registry` skill for the namespace=signer law and composing other runtimes (`bos registry use`).
 
-After `bos publish --deploy`:
+After `bos deploy`:
 1. Each workspace builds; the publish writes deterministic bundle URLs (`https://<domain>/bundles/<account>/<gateway>/<workspace>/`)
 2. Pipeline state (production URLs, integrity) goes to FastKV. For legacy JSON-form projects, `bos.config.json` is also updated locally; for the authored `bos.app.ts` form, nothing is written back — the authoring surface never holds pipeline state
 3. Config is published to the FastKV registry at `{account}/bos/gateways/{gateway}/bos.config.json`
@@ -82,7 +84,7 @@ You don't need to wait for CI/CD to see changes in production. Publish your own 
    ```
 3. `bos login` — one browser approval installs the session, the scoped deploy key, and the publish key the publish path signs with (a function-call key restricted to `__fastdata_kv`, allowance-capped, exported to the near-cli-rs keystore). Headless machines: `bos login --key` mints the same publish key without a browser — set `NEAR_PRIVATE_KEY` only where the keystore isn't readable (CI). `bos logout` revokes the session and removes the exported key.
 4. Update `bos.config.json`: set `account` to your NEAR account, add `"extends": "bos://<parent-account>/<parent-gateway>"`, keep `domain` as the parent gateway
-5. `bos publish --deploy` — builds workspaces, writes deterministic bundle URLs, publishes config to FastKV at `bos://<your-account>/<gateway>`
+5. `bos deploy` — builds workspaces, writes deterministic bundle URLs, publishes config to FastKV at `bos://<your-account>/<gateway>` (self-deploy tier once `ci.railway.service` is set in a later step — until then the train ends at the publish)
 6. Deploy to Railway (one-click [template](https://railway.com/deploy/everything-dev-template?referralCode=MuB_vg&utm_medium=integration&utm_source=template&utm_campaign=generic) or `railway up`), set `BOS_ACCOUNT`, `BOS_GATEWAY` (same as parent), `BETTER_AUTH_SECRET` — the host fetches your config from FastKV and serves live
 
 **Railway variables** (the template deploys the everything.dev Docker image):
@@ -152,7 +154,7 @@ bos build --force        # Force rebuild
 }
 ```
 
-These are auto-generated during `bos publish --deploy` and verified at runtime by the host.
+These are auto-generated during `bos deploy` and verified at runtime by the host.
 
 ## Configuration
 
@@ -195,7 +197,7 @@ For remix-host browsing with the apps plugin:
 
 ### What bos dev writes vs bos publish writes
 
-See `everything-dev#extends-config` for the full table. In short: `bos dev` and `bos build` write to `.bos/bos.resolved-config.json` (gitignored); `bos publish --deploy`, `bos plugin publish`, and `bos upgrade` (pin stamping) write to the authored config — `bos.app.ts` for TS-form projects, `bos.config.json` for legacy JSON-form children. Pipeline state (deploy-injected URLs) is written back only for JSON-form.
+See `everything-dev#extends-config` for the full table. In short: `bos dev` and `bos build` write to `.bos/bos.resolved-config.json` (gitignored); `bos deploy`, `bos plugin publish`, and `bos upgrade` (pin stamping) write to the authored config — `bos.app.ts` for TS-form projects, `bos.config.json` for legacy JSON-form children. Pipeline state (deploy-injected URLs) is written back only for JSON-form.
 
 ## Troubleshooting
 
@@ -213,7 +215,7 @@ bos status            # Check remote health
 
 ### Integrity verification
 
-During `bos publish --deploy`, integrity SRI hashes are auto-generated for each remote entry and stored in the published config (FastKV; also written back to `bos.config.json` for legacy JSON-form children). At runtime, the host:
+During `bos deploy`, integrity SRI hashes are auto-generated for each remote entry and stored in the published config (FastKV; also written back to `bos.config.json` for legacy JSON-form children). At runtime, the host:
 - Verifies integrity on first load using bounded streaming (not full-response buffering)
 - Uses stale-while-revalidate for asset requests to avoid latency spikes
 - Blocks HTML and SSR requests on integrity mismatch
@@ -233,7 +235,7 @@ The host treats this as a soft failure and continues serving with the plugin mis
 
 ```bash
 bos mf check                          # exit 0 = all manifests compatible
-bos publish --deploy --packages local # ship a fresh bundle + republish to FastKV
+bos deploy --packages local # ship a fresh bundle + republish to FastKV
 ```
 
 The check fetches `<host>/mf-manifest.json` and every `<plugin>/mf-manifest.json`, asserting:
@@ -249,7 +251,7 @@ cd plugins/<key>
 bos plugin publish <key>             # rebuild + pin the workspace's production URL, then publish config
 ```
 
-Then from the repo root: `bos publish --deploy --packages local` and `bos mf check` to confirm.
+Then from the repo root: `bos deploy --packages local` and `bos mf check` to confirm.
 
 In CI, this runs as a `bos mf check` step on every push/PR (`packages/everything-dev/src/cli.ts:mfCheck`). Treat a failed run as "this bundle is stale; a plugin needs to be redeployed" — never disable.
 
@@ -267,7 +269,7 @@ bos dev                # Restart
 
 **"Roll back a bad publish."** `bos rollback --previous` — republishes a verified FastKV snapshot without touching git; the manual path is `git checkout <ref> -- bos.app.ts` + `bos publish`.
 
-**"Deploy my own runtime under my own account."** NEAR account + `bos login` (headless: `bos login --key`); authored config sets your `account` + `extends` the parent and keeps `domain` as the parent gateway; `bos publish --deploy`; run the image with `BOS_ACCOUNT` / `BOS_GATEWAY`.
+**"Deploy my own runtime under my own account."** NEAR account + `bos login` (headless: `bos login --key`); authored config sets your `account` + `extends` the parent and keeps `domain` as the parent gateway; `bos deploy`; run the image with `BOS_ACCOUNT` / `BOS_GATEWAY`.
 
 ## What comes back when it refuses
 

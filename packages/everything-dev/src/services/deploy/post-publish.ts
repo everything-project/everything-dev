@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import process from "node:process";
 import type { DeployLegOutcome } from "../../contract";
 import { colors, icons } from "../../utils/theme";
@@ -32,6 +30,12 @@ import { parseGhcrImageRef, probeAnonymousPull } from "./registry-visibility";
 import type { DeployRender } from "./render";
 import { rollbackToPreviousSnapshot } from "./rollback-flow";
 import { runSmoke } from "./smoke";
+import {
+  type ExecutionTier,
+  HOSTED_IMAGE_SKIP,
+  HOSTED_RAILWAY_SKIP,
+  HOSTED_SMOKE_SKIP,
+} from "./tier";
 
 export type { DeployLegOutcome };
 export type DeployLegStatus = DeployLegOutcome["status"];
@@ -323,6 +327,15 @@ export interface PostPublishInput {
   requireSmoke?: boolean;
   imageDigestInput?: string;
   railwayService?: string;
+  /** The execution tier (#1735), resolved once in the deploy stage from the
+   * authored config (the `--service` override ?? `ci.railway.service`) plus
+   * the root-runtime markers — hosted trains stop at the publish. */
+  executionTier: ExecutionTier;
+  /** A Dockerfile at the config root — resolved beside the tier in the deploy stage. */
+  hasDockerfile: boolean;
+  /** `BOS_IMAGE` — resolved beside the tier in the deploy stage, so both tier
+   * derivations read the same seam. */
+  imageEnv?: string;
   registry?: string;
   network?: "mainnet" | "testnet";
   privateKey?: string;
@@ -351,6 +364,7 @@ export interface PostPublishInput {
 }
 
 export interface PostPublishOutcome {
+  tier: ExecutionTier;
   image?: string;
   imageDigest?: string;
   service?: string;
@@ -417,10 +431,39 @@ export async function runPostPublish(
   let imageDigest: string | undefined;
   let service: string | undefined;
 
-  const hasDockerfile = existsSync(join(input.sessionRoot, "Dockerfile"));
+  if (input.executionTier === "hosted") {
+    legs.image = { status: "skipped", detail: HOSTED_IMAGE_SKIP };
+    render?.line(colors.yellow(`  Image skipped: ${HOSTED_IMAGE_SKIP}`));
+    if (input.imageDigestInput) {
+      render?.line(
+        colors.yellow(
+          "  --image-digest / BOS_IMAGE_DIGEST is set but the hosted tier runs no image legs — nothing pins it",
+        ),
+      );
+    }
+    if (input.smoke) {
+      legs.smoke = { status: "skipped", detail: HOSTED_SMOKE_SKIP };
+      render?.line(colors.yellow(`  Post-publish smoke skipped: ${HOSTED_SMOKE_SKIP}`));
+    }
+    legs.railway = { status: "skipped", detail: HOSTED_RAILWAY_SKIP };
+    render?.line(colors.yellow(`  Railway deploy skipped: ${HOSTED_RAILWAY_SKIP}`));
+    const probeBaseUrl =
+      input.probeBaseUrl ??
+      (input.runtimeConfig?.domain ? `https://${input.runtimeConfig.domain}` : undefined);
+    legs.adoption = await runAdoptionLeg(input, deps, { probeBaseUrl, promotionVerified: false });
+    if (legs.adoption.status === "failed") {
+      return {
+        tier: input.executionTier,
+        legs,
+        failure: `Config published but ${legs.adoption.detail}`,
+      };
+    }
+    return { tier: input.executionTier, legs };
+  }
+
   const tier = resolveRuntimeTier({
-    imageEnv: process.env.BOS_IMAGE,
-    hasDockerfile,
+    imageEnv: input.imageEnv,
+    hasDockerfile: input.hasDockerfile,
   });
 
   let childPin: ChildImagePin | undefined;
@@ -435,7 +478,7 @@ export async function runPostPublish(
       const detail = `Image pin failed: ${message}`;
       legs.image = { status: "failed", detail };
       render?.line(colors.yellow(`  ${detail}`));
-      return { legs, failure: `Config published but ${detail}` };
+      return { tier: input.executionTier, legs, failure: `Config published but ${detail}` };
     }
   }
 
@@ -448,7 +491,7 @@ export async function runPostPublish(
     }),
     digestHandover: input.imageDigestInput,
     hasDocker: await deps.hasDocker(),
-    hasDockerfile,
+    hasDockerfile: input.hasDockerfile,
     smokeRequested: input.smoke,
   });
 
@@ -522,6 +565,7 @@ export async function runPostPublish(
         legs.image = { status: "failed", detail: imageError };
         render?.line(colors.yellow(`  ${imageError}`));
         return {
+          tier: input.executionTier,
           legs,
           failure: `Config published but ${imageError}`,
         };
@@ -561,7 +605,7 @@ export async function runPostPublish(
               "Package settings → Danger Zone → Change visibility → Public), then re-run this deploy.",
           ),
         );
-        return { legs, failure: `Config published but ${detail}` };
+        return { tier: input.executionTier, legs, failure: `Config published but ${detail}` };
       }
     }
   }
@@ -648,6 +692,7 @@ export async function runPostPublish(
           if (!input.account || !input.domain) {
             render?.line(colors.yellow("  Rollback skipped: no registry identity in the session"));
             return {
+              tier: input.executionTier,
               legs,
               failure: `Post-publish smoke failed (${cause}) — config NOT rolled back: no registry identity`,
             };
@@ -672,6 +717,7 @@ export async function runPostPublish(
             : `config NOT rolled back: ${rollback.error ?? "unknown"}`;
           render?.line(colors.yellow(`  ${rollbackNote}`));
           return {
+            tier: input.executionTier,
             legs,
             failure: `Post-publish smoke failed (${cause}) — ${rollbackNote}`,
           };
@@ -726,6 +772,7 @@ export async function runPostPublish(
     render?.blank();
     render?.line(colors.yellow(`  Railway deploy failed: ${railwayStep.detail}`));
     return {
+      tier: input.executionTier,
       legs,
       failure: `Config published but ${railwayStep.detail}`,
     };
@@ -773,7 +820,14 @@ export async function runPostPublish(
             `for service "${railwayStep.service}".`;
           legs.railway = { status: "failed", detail };
           render?.line(colors.yellow(`  ${detail}`));
-          return { legs, image, imageDigest, service, failure: `Config published but ${detail}` };
+          return {
+            tier: input.executionTier,
+            legs,
+            image,
+            imageDigest,
+            service,
+            failure: `Config published but ${detail}`,
+          };
         }
         if (deployment?.status === "success") {
           render?.line(
@@ -812,6 +866,7 @@ export async function runPostPublish(
           legs.railway = { status: "failed", detail };
           render?.line(colors.yellow(`  ${detail}`));
           return {
+            tier: input.executionTier,
             legs,
             image,
             imageDigest,
@@ -839,6 +894,7 @@ export async function runPostPublish(
       legs.railway = { status: "failed", detail: railError };
       render?.line(colors.yellow(`  ${railError}`));
       return {
+        tier: input.executionTier,
         legs,
         image,
         imageDigest,
@@ -851,6 +907,7 @@ export async function runPostPublish(
   legs.adoption = await runAdoptionLeg(input, deps, { probeBaseUrl, promotionVerified });
   if (legs.adoption.status === "failed") {
     return {
+      tier: input.executionTier,
       legs,
       image,
       imageDigest,
@@ -859,7 +916,7 @@ export async function runPostPublish(
     };
   }
 
-  return { image, imageDigest, service, legs };
+  return { tier: input.executionTier, image, imageDigest, service, legs };
 }
 
 /** The adoption step (#1465) — published is not deployed until a host adopts it. */

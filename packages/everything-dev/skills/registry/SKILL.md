@@ -45,9 +45,9 @@ Or in code: `registryClientShape.read({ kind: "runtimeConfig", ref: "bos://<acco
 
 The thin tag names `versions/<v>.json`, which carries the platform release manifest (ADR 0034): framework/every-plugin versions, the release catalog, exact shared-dep versions, the hashed template inventory, the compat floor, and the release's slot-pin map (`remotes`, ADR 0034's release-scoped inheritance) — image `ref` + tags, never the digest. The record is immutable: a divergent republish of the same version is refused, loud (ADR 0040), and a record that once published resolves forever — release pins never go stale when the thin tag flips. The release leg writes both keys on the **same atomic transaction** as the config and the audit manifest (the tag and record ride the same atomic transaction as the config and the audit trail — all land or none do); only release legs write them (children, config-only publishes, staging, and non-release deploys write nothing), and the pointer read that classifies the leg is a hard gate — a registry failure publishes nothing rather than guessing the compat floor. Children resolve it through the extends chain like the catalog — the root runtime owns it.
 
-## Writing (bos publish)
+## Writing (bos deploy / bos publish)
 
-`bos publish [--deploy]` signs the registry transaction **in-process** via near-kit — no near-cli-rs, no external binary:
+`bos deploy` and `bos publish` sign the registry transaction **in-process** via near-kit — no near-cli-rs, no external binary:
 
 1. Key resolution: explicit key → `NEAR_PRIVATE_KEY` / `BOS_NEAR_PRIVATE_KEY` env → `~/.near-credentials/<network>/<account>.json` (near-cli-rs compatible, via `FileKeyStore`) → near-cli-rs OS keychain (`sign-with-keychain`, interactive terminals only).
 2. The transaction is a function call on the namespace contract (`__fastdata_kv`) with `{ "apps/<account>/<gateway>/bos.config.json": "<config json>" }`, gas `300 Tgas`, deposit `0`.

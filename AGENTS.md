@@ -144,8 +144,8 @@ bos upgrade --check      # Manual drift alarm: exit 1 when updates are available
 bos lock                 # Freeze the resolved composition + sync baseline into bos.lock.json — commit it in an app repo; --check is the CI drift gate
 bos clean                # Remove regenerable .bos state (logs, staging, caches) — --dry-run previews; never touches db, session, ports, deploy-state
 bos manifest             # Show the resolved release manifest (--check adds the compat gate)
-bos publish              # Re-publish the resolved config to FastKV (config-only; authored hand-edits merge over what's live)
-bos deploy               # The deploy train (--smoke boots the pinned image against the published config before promoting)
+bos publish              # Config-only republish to FastKV (authored edits merge over what's live — no build, no host legs)
+bos deploy               # The deploy train — execution tier derives from the authored config (#1735): self-deploy (ci.railway.service or an owned image) runs the runtime image + Railway legs too; hosted ends at the publish. --smoke boots the pinned image before promoting
 ```
 
 **Publish → user:** what a deploy changes (hot UI bundles vs boot-frozen backends),
