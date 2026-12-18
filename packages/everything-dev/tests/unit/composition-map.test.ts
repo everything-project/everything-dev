@@ -31,6 +31,30 @@ function source(
 }
 
 describe("composeCompositionMap — the static model of constructTree (#594)", () => {
+  it("emits route ids unique across every source — the runtime inventory keys on them (#1787)", () => {
+    const map = composeCompositionMap([
+      source("ui", [
+        { id: "_public", type: "layout", mount: "public" },
+        { id: "_public/index", type: "route", path: "/", parent: "_public" },
+        { id: "_public/about", type: "route", path: "/about", parent: "_public" },
+      ]),
+      source("votes", [
+        { id: "_authenticated", type: "layout", mount: "authenticated" },
+        {
+          id: "_authenticated/vote-feed",
+          type: "route",
+          path: "/votes",
+          parentId: "_authenticated",
+        },
+      ]),
+    ]);
+    const ids = map.routes.map((route) => route.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    const leaves = map.routes.filter((route) => route.type === "route" && route.fullPath);
+    expect(leaves.length).toBeGreaterThanOrEqual(3);
+  });
+
   it("composes mount-level and nested plugin routes with full paths", () => {
     const map = composeCompositionMap([
       source("ui", [

@@ -1,5 +1,15 @@
 # Plan 118: Regression suites pin only the framework — scope cut + nightly swap
 
+> **2026-12-17 — partial supersession**: the browser-spec half below (Step 1) was
+> refined and landed by [ADR 0083](../adr/0083-regression-specs-pin-mechanics.md)
+> (issue #1787): specs carrying framework contracts were **rewritten** to the
+> mechanics/journeys contract rather than deleted — `mobile-native` keeps the
+> framework document contract, `deploys` keeps the owner-gated rollback arc,
+> `docs-plugin` keeps its composed navigation journeys, and `route-explorer`'s
+> route enumeration was replaced with map-derived class sampling. Steps 2–6
+> (playwright projections, Go script routing, churn wiring into the nightly dev
+> plane) remain open.
+>
 > **Executor instructions**: Follow this plan step by step. Run every
 > verification command and confirm the expected result before moving to the
 > next step. If anything in the "STOP conditions" section occurs, stop and

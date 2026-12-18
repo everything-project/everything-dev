@@ -4,7 +4,17 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import { collectErrors, expectNoHydrationFailure, waitForApp } from "../helpers/page-ready";
-import { injectCookies } from "../helpers/seeded";
+import { injectAdminCookies } from "../helpers/seeded";
+
+/**
+ * Route composition mechanics (ADR 0083) — one sample per route class,
+ * derived from the runtime composition map. Route churn neither grows this
+ * suite nor breaks it. The properties underneath the samples are owned by
+ * the framework suites: route-id uniqueness and map/engine parity in
+ * packages/everything-dev/tests/unit/composition-map.test.ts, mount-guard
+ * behavior in packages/everything-dev/tests/ui/mount-guards.test.ts, and
+ * per-route journeys by the specs that exist for them.
+ */
 
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const RUNTIME_MAP_PATH = join(REPO_ROOT, ".bos", "generated", "composition-map.json");
@@ -15,6 +25,7 @@ interface CompositionMapRoute {
   mount: string | null;
   type: string;
   fullPath: string | null;
+  core: boolean;
 }
 
 interface CompositionMap {
@@ -60,8 +71,19 @@ const AUTHED_ONLY_MOUNTS = new Set(["admin", "authenticated"]);
 const isAuthedOnly = (route: CompositionMapRoute) =>
   route.mount !== null && AUTHED_ONLY_MOUNTS.has(route.mount);
 
-const authedOnlyRoutes = visitable.filter(isAuthedOnly);
-const publicRoutes = visitable.filter((route) => !isAuthedOnly(route));
+const byPath = (a: CompositionMapRoute, b: CompositionMapRoute) =>
+  (a.fullPath ?? a.id).localeCompare(b.fullPath ?? b.id);
+
+const firstOf = (routes: CompositionMapRoute[]) => [...routes].sort(byPath)[0] ?? null;
+
+const corePublicRoute = firstOf(visitable.filter((route) => route.core && !isAuthedOnly(route)));
+const pluginPublicRoute = firstOf(visitable.filter((route) => !route.core && !isAuthedOnly(route)));
+const authedOnlyRoute = firstOf(visitable.filter(isAuthedOnly));
+
+const publicClasses = [
+  { kind: "core surface", route: corePublicRoute },
+  { kind: "plugin surface", route: pluginPublicRoute },
+] as const;
 
 const BROKEN_SURFACE_MARKERS = [
   "Application error",
@@ -115,20 +137,30 @@ async function expectRouteRenderedClean(page: Page, route: CompositionMapRoute) 
   expectNoHydrationFailure(pageErrors);
 }
 
-test.describe(`route explorer [${MODE}] — the composed surface, derived from the composition map`, () => {
-  test("the derived inventory accounts for every composed leaf route", async () => {
+test.describe(`route explorer [${MODE}] — composition mechanics sampled from the map`, () => {
+  test("the leaf inventory partitions into visitable and instance-backed routes", async () => {
     await test
       .info()
       .attach(
-        "instance-backed routes (their records come from journey fixtures; the explorer visits them through those journeys)",
+        "instance-backed routes (their records come from journey fixtures; the explorer samples classes, not routes)",
         { body: instanceBacked.map((route) => route.fullPath ?? route.id).join("\n") || "(none)" },
       );
-    const accounted = new Set([...visitable, ...instanceBacked].map((route) => route.id));
-    expect(accounted.size).toBe(visitable.length + instanceBacked.length);
+    const leaves = [...visitable, ...instanceBacked];
+    expect(leaves.length).toBeGreaterThan(0);
+    expect(new Set(leaves.map((route) => route.id)).size).toBe(leaves.length);
+    for (const route of visitable) {
+      expect(route.fullPath, `${route.id} must not need an instance`).not.toContain("$");
+    }
+    for (const route of instanceBacked) {
+      expect(route.fullPath, `${route.id} must need an instance`).toContain("$");
+    }
   });
 
-  for (const route of publicRoutes) {
-    test(`a signed-out visitor renders ${route.fullPath} clean`, async ({ page }) => {
+  for (const { kind, route } of publicClasses) {
+    test(`the composed ${kind} renders clean for a signed-out visitor`, async ({ page }) => {
+      test.skip(!route, "this composition has no route in this class");
+      if (!route) return;
+
       const pageErrors = collectErrors(page);
       const failedRequests = collectFailedRequests(page);
 
@@ -171,32 +203,25 @@ test.describe(`route explorer [${MODE}] — the composed surface, derived from t
     });
   }
 
-  for (const route of authedOnlyRoutes) {
-    test(`a signed-out visitor is redirected to sign-in from ${route.fullPath}`, async ({
-      page,
-    }) => {
-      const pageErrors = collectErrors(page);
+  test("an authed-only mount bounces signed-out visitors to sign-in and renders clean signed-in", async ({
+    page,
+  }) => {
+    test.skip(!authedOnlyRoute, "this composition has no authed-only route");
+    if (!authedOnlyRoute) return;
 
-      await page.goto(route.fullPath!, { waitUntil: "domcontentloaded" });
-      await page.waitForURL(/\/login/, { timeout: 15000, waitUntil: "commit" });
+    await page.goto(authedOnlyRoute.fullPath!, { waitUntil: "domcontentloaded" });
+    await page.waitForURL(/\/login/, { timeout: 15000, waitUntil: "commit" });
 
-      expect(
-        new URL(page.url()).pathname,
-        where(route, `landed on ${page.url()} instead of the sign-in surface`),
-      ).toBe("/login");
-      await expect(
-        page.getByTestId("login.heading"),
-        where(route, "the sign-in surface did not render after the redirect"),
-      ).toBeVisible({ timeout: 10000 });
+    expect(
+      new URL(page.url()).pathname,
+      where(authedOnlyRoute, `landed on ${page.url()} instead of the sign-in surface`),
+    ).toBe("/login");
+    await expect(
+      page.getByTestId("login.heading"),
+      where(authedOnlyRoute, "the sign-in surface did not render after the redirect"),
+    ).toBeVisible({ timeout: 10000 });
 
-      expectNoHydrationFailure(pageErrors);
-    });
-  }
-
-  for (const route of visitable) {
-    test(`a signed-in visitor renders ${route.fullPath} clean`, async ({ page }) => {
-      await injectCookies(page);
-      await expectRouteRenderedClean(page, route);
-    });
-  }
+    await injectAdminCookies(page);
+    await expectRouteRenderedClean(page, authedOnlyRoute);
+  });
 });
