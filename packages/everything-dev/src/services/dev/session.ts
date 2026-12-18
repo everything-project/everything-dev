@@ -668,7 +668,9 @@ export const runDevSession = (
               }
               return;
             }
-            if (handle.pid !== undefined && handle.pid > 1) reapGroup(handle.pid);
+            if (handle.pid !== undefined && handle.pid > 1 && !isPidAlive(handle.pid)) {
+              reapGroup(handle.pid);
+            }
             if (!readyUnits.has(pkg)) {
               startFailures.push(pkg);
               exitedBeforeReady.add(pkg);

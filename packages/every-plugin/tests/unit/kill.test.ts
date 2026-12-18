@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { killChildEscalating, watchParentDeath } from "../../src/dev/watch-kill";
+import { describe, expect, it } from "vitest";
+import { killChildEscalating } from "../../src/dev/kill";
 
 interface FakeChildOptions {
   exitsOnSignal?: NodeJS.Signals | null;
@@ -54,57 +54,5 @@ describe("killChildEscalating", () => {
     child.exitCode = 0;
     await killChildEscalating(child as never, 50);
     expect(killCalls).toEqual([]);
-  });
-}, 10000);
-
-describe("watchParentDeath", () => {
-  it("fires once and stops when the parent pid is no longer alive", async () => {
-    vi.useFakeTimers();
-    let alive = true;
-    const onDeath = vi.fn();
-    const watch = watchParentDeath(onDeath, { intervalMs: 10, isParentAlive: () => alive });
-    alive = false;
-    await vi.advanceTimersByTimeAsync(50);
-    expect(onDeath).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(100);
-    expect(onDeath).toHaveBeenCalledTimes(1);
-    watch.stop();
-    vi.useRealTimers();
-  });
-
-  it("does not fire when the ppid changes but the original parent stays alive", async () => {
-    vi.useFakeTimers();
-    let ppid = 100;
-    const onDeath = vi.fn();
-    const watch = watchParentDeath(onDeath, {
-      intervalMs: 10,
-      getPpid: () => ppid,
-      isParentAlive: (pid) => pid === 100,
-    });
-    ppid = 1;
-    await vi.advanceTimersByTimeAsync(100);
-    expect(onDeath).not.toHaveBeenCalled();
-    watch.stop();
-    vi.useRealTimers();
-  });
-
-  it("does not fire while the parent stays alive", async () => {
-    vi.useFakeTimers();
-    const onDeath = vi.fn();
-    const watch = watchParentDeath(onDeath, { intervalMs: 10, isParentAlive: () => true });
-    await vi.advanceTimersByTimeAsync(100);
-    expect(onDeath).not.toHaveBeenCalled();
-    watch.stop();
-    vi.useRealTimers();
-  });
-
-  it("does not fire for a live parent through the default kill(pid, 0) probe", async () => {
-    vi.useFakeTimers();
-    const onDeath = vi.fn();
-    const watch = watchParentDeath(onDeath, { intervalMs: 10 });
-    await vi.advanceTimersByTimeAsync(100);
-    expect(onDeath).not.toHaveBeenCalled();
-    watch.stop();
-    vi.useRealTimers();
   });
 }, 10000);
