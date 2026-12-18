@@ -121,22 +121,27 @@ describe("provider replacement — a child ui is the active provider (verdict 07
   const installClassification = () =>
     reports.find((entry) => entry.gate === "install")?.classification;
 
-  it.each(GATES)("gate %s", (gate: string, ctx) => {
-    const report = reports.find((entry) => entry.gate === gate);
-    expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
-    // The classified install red is the sentinel; downstream gates never ran (#1604).
-    if (gate !== "install" && installClassification()?.kind === "catalog-unresolved") {
-      ctx.skip();
-      return;
-    }
-    const classification = report?.classification;
-    expect(
-      report?.ok,
-      classification
-        ? catalogUnresolvedSummary(classification)
-        : (report?.detail ?? `gate ${gate} failed`),
-    ).toBe(true);
-  });
+  // A plain loop, not it.each: vitest 4 passes each-callbacks the case value
+  // only — no context — so ctx.skip() inside an it.each body is a latent
+  // TypeError on the exact path (a classified sentinel) it exists for.
+  for (const gate of GATES) {
+    it(`gate ${gate}`, (ctx) => {
+      const report = reports.find((entry) => entry.gate === gate);
+      expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
+      // The classified install red is the sentinel; downstream gates never ran (#1604).
+      if (gate !== "install" && installClassification()?.kind === "catalog-unresolved") {
+        ctx.skip();
+        return;
+      }
+      const classification = report?.classification;
+      expect(
+        report?.ok,
+        classification
+          ? catalogUnresolvedSummary(classification)
+          : (report?.detail ?? `gate ${gate} failed`),
+      ).toBe(true);
+    });
+  }
 
   it("the catalog-ahead-of-npm install failure names the missing range", (ctx) => {
     const classification = installClassification();
