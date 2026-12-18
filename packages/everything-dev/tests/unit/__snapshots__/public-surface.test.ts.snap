@@ -482,6 +482,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "DeployResultEntry",
   },
   {
+    "kind": "function",
+    "name": "fetchVerifiedEntryText",
+  },
+  {
     "kind": "class",
     "name": "IntegrityRegistry",
   },
@@ -492,10 +496,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "function",
     "name": "verifyConfigAgainstChain",
-  },
-  {
-    "kind": "function",
-    "name": "verifySriForUrl",
   },
 ]
 `;
