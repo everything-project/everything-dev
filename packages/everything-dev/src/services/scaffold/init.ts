@@ -175,7 +175,10 @@ export function buildInitPatterns(
 
   if (has("ui")) patterns.push("ui/**");
   if (has("api")) patterns.push(API_TEMPLATE_PATTERN);
-  if (has("host")) patterns.push("host/**");
+  if (has("host")) {
+    patterns.push("host/**");
+    patterns.push("formal/conform/trace.mts");
+  }
   if (has("plugins")) {
     for (const plugin of plugins ?? []) {
       const dirName = pluginDirMap?.[plugin] ?? plugin;
