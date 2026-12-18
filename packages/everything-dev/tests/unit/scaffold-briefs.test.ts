@@ -59,7 +59,7 @@ describe("the generated child AGENTS.md quick commands resolve (drift guard)", (
 
 describe("no shipped brief teaches a retired command", () => {
   it('"bos sync" appears in no skill, template, or generated brief', async () => {
-    const { readdirSync, readFileSync } = await import("node:fs");
+    const { existsSync, readdirSync, readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const repoRoot = join(import.meta.dirname, "..", "..", "..", "..");
     const surfaces: string[] = [];
@@ -75,7 +75,11 @@ describe("no shipped brief teaches a retired command", () => {
         }
       }
     };
-    for (const dir of [".agents/skills", "packages/everything-dev/skills"]) {
+    const packageSkillTrees = readdirSync(join(repoRoot, "packages"), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join("packages", entry.name, "skills"))
+      .filter((dir) => existsSync(join(repoRoot, dir)));
+    for (const dir of [".agents/skills", ...packageSkillTrees]) {
       walk(join(repoRoot, dir), 0);
     }
     expect(surfaces.length).toBeGreaterThan(0);
