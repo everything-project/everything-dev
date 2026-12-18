@@ -36,20 +36,12 @@ declare global {
     __CLIENT_PROGRESS__?: string[];
     $_TSR?: unknown;
   }
-
-  interface ImportMetaEnv {
-    DEV: boolean;
-  }
-
-  interface ImportMeta {
-    readonly env: ImportMetaEnv;
-  }
 }
 
 const mark = (message: string) => {
   const progress = window.__CLIENT_PROGRESS__ ?? [];
   window.__CLIENT_PROGRESS__ = [...progress, message];
-  if (import.meta.env.DEV) console.log(`[Hydrate] ${message}`);
+  if (process.env.NODE_ENV !== "production") console.log(`[Hydrate] ${message}`);
 };
 
 function isAbsoluteHttpUrl(value: string | undefined): value is string {
