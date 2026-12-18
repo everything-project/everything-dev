@@ -422,10 +422,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "reexport",
-    "name": "PGLITE_DEFAULT_URL",
-  },
-  {
-    "kind": "reexport",
     "name": "pgliteDefaultUrlForSlug",
   },
   {
