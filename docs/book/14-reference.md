@@ -55,6 +55,7 @@ credentials — a session or an `x-api-key` header:
 | Docs | `/docs`, `/docs/book`, `/docs/adr` | The map, the manual, the ledger — as pages |
 | Docs read API | `/api/docs`, `/api/docs/{slug}`, `/api/docs/nav` | The same corpus as JSON, with raw markdown |
 | MCP | `POST /api/mcp` · `/.well-known/mcp.json` | Tools generated from the OpenAPI spec; `catalog_search` sizes the catalog before `tools/list` (ADR 0076); the discovery descriptor |
+| Agent card | `/.well-known/agent-card.json` | The A2A discovery card — name, MCP endpoint, auth scheme, and the skill/spec links an agent harness auto-discovers |
 | OpenAPI | `/api`, `/api/spec.json` | Scalar docs; the machine-readable spec |
 | Typed RPC | `/api/rpc/{procedure}`, `/api/rpc/{plugin}/{procedure}` | Typed JSON-RPC |
 | Deployed state | `/.well-known/version` | Deployment digest and per-remote digests |
