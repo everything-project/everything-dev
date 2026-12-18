@@ -42,7 +42,10 @@ export const DocSchema = DocSummarySchema.extend({
     .describe(
       "The doc's file relative to the repository root — the base its relative links resolve against",
     ),
-  raw: z.string().describe("Raw markdown body, frontmatter stripped"),
+  raw: z
+    .string()
+    .optional()
+    .describe("Raw markdown body, frontmatter stripped. Omitted in concise mode — see outline."),
 });
 
 export const ListDocsSchema = z.object({
@@ -111,15 +114,35 @@ export const contract = oc.router({
       method: "GET",
       path: "/docs/{+slug}",
       summary: "Get a doc by slug",
-      description: "Returns a single doc's metadata and raw markdown body.",
+      description:
+        "Returns a single doc's metadata and raw markdown body. response_format=concise returns the heading outline and omits the body — read the outline first, fetch detailed only when a section list answers.",
       tags: ["Docs"],
     })
     .input(
       z.object({
         slug: z.string().min(1, "Slug is required").describe("Mount-qualified slug"),
+        response_format: z
+          .enum(["concise", "detailed"])
+          .default("detailed")
+          .describe(
+            "concise: heading outline only (~1% of the body's tokens, no raw). detailed: the full raw markdown",
+          ),
       }),
     )
-    .output(z.object({ doc: DocSchema }))
+    .output(
+      z.object({
+        doc: DocSchema,
+        outline: z
+          .array(
+            z.object({
+              level: z.number().describe("Heading level 1–6"),
+              text: z.string().describe("Heading text"),
+            }),
+          )
+          .optional()
+          .describe("The doc's headings in document order — present only in concise mode"),
+      }),
+    )
     .errors(Errors),
 
   getNav: oc
