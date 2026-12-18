@@ -14,7 +14,7 @@ vi.mock("@module-federation/enhanced/runtime", () => ({
 }));
 
 vi.mock("everything-dev/deploy/integrity", () => ({
-  verifySriForUrl: verifySriForUrlMock,
+  fetchVerifiedEntryText: verifySriForUrlMock,
 }));
 
 const { loadRouterModule, FederationLoader } = await import("../../src/services/federation/loader");
@@ -69,7 +69,7 @@ describe("loadRouterModule failure paths", () => {
     runtimeStored = runtime;
     disposeLifecycle = () => runtime.dispose();
     vi.clearAllMocks();
-    verifySriForUrlMock.mockResolvedValue(undefined);
+    verifySriForUrlMock.mockResolvedValue("// verified entry source");
     const loader = await runtimeStored!.runPromise(FederationLoader);
     sessionStored = loader.ensureSession([
       { name: "ui", entry: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js" },

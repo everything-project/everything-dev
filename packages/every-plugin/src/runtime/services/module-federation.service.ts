@@ -1,8 +1,9 @@
 import { createInstance, getInstance } from "@module-federation/enhanced/runtime";
 import { setGlobalFederationInstance } from "@module-federation/runtime-core";
+import type { RemoteEntryExports } from "@module-federation/runtime-core/types";
 import { Context, Effect, Layer } from "effect";
 import { DEV_ENTRY_FILENAME } from "../../build/artifact-names";
-import { asDigest, PinnedFetch } from "../../integrity";
+import { asDigest, evalEntrySource, PinnedFetch } from "../../integrity";
 import { purgeRemoteEntryCache } from "../../remote-entry";
 import type { AnyPlugin } from "../../types";
 import { isManifestDocumentUrl } from "../../ui/manifest/contract";
@@ -99,27 +100,44 @@ const releasePin = (state: RemoteEntryState, holder: symbol) => {
 
 const entryIntegrityPlugin = {
   name: "every-plugin:entry-integrity",
-  loadEntry: async ({ remoteInfo }: { remoteInfo: { name: string; entry: string } }) => {
+  loadEntry: async ({
+    remoteInfo,
+  }: {
+    remoteInfo: { name: string; entry: string; entryGlobalName?: string };
+  }) => {
+    const globalScope = globalThis as Record<string, unknown>;
     const state = stateOf(remoteInfo.name);
     const expected = state.pin;
-    if (expected) {
-      const checked = await Effect.runPromise(
-        PinnedFetch.use((pinned) =>
-          pinned.fetchVerified(remoteInfo.entry, asDigest(expected)),
-        ).pipe(Effect.provide(PinnedFetch.layer()), Effect.result),
-      );
-      if (checked._tag === "Failure") {
-        throw new Error(
-          `remote entry ${remoteInfo.entry} failed its integrity pin (${checked.failure._tag})`,
-          { cause: checked.failure },
-        );
-      }
-      state.verified.set(remoteInfo.entry, expected);
-    } else {
+    if (!expected) {
       state.verified.delete(remoteInfo.entry);
+      state.loadedUrl = remoteInfo.entry;
+      return undefined;
     }
+    const globalName = remoteInfo.entryGlobalName || `__FEDERATION_${remoteInfo.name}:custom__`;
+    const existing = globalScope[globalName] as RemoteEntryExports | undefined;
+    if (existing) {
+      state.loadedUrl = remoteInfo.entry;
+      return existing;
+    }
+    const checked = await Effect.runPromise(
+      PinnedFetch.use((pinned) => pinned.fetchVerified(remoteInfo.entry, asDigest(expected))).pipe(
+        Effect.provide(PinnedFetch.layer()),
+        Effect.result,
+      ),
+    );
+    if (checked._tag === "Failure") {
+      throw new Error(
+        `remote entry ${remoteInfo.entry} failed its integrity pin (${checked.failure._tag})`,
+        { cause: checked.failure },
+      );
+    }
+    state.verified.set(remoteInfo.entry, expected);
     state.loadedUrl = remoteInfo.entry;
-    return undefined;
+    return evalEntrySource(new TextDecoder().decode(checked.success), {
+      entry: remoteInfo.entry,
+      name: remoteInfo.name,
+      entryGlobalName: globalName,
+    }) as RemoteEntryExports | undefined;
   },
 };
 

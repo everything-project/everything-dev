@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import path from "node:path";
+import vm from "node:vm";
 import { Context, Data, Duration, Effect, Layer, Schedule } from "effect";
 import { API_PLUGIN_MANIFEST_FILE, ApiPluginManifestSchema } from "./api-plugin-manifest";
 import type { WorkspaceVersionManifest } from "./version-manifest";
@@ -25,6 +28,48 @@ export class ProvenanceUnknown extends Data.TaggedError("ProvenanceUnknown")<{
 }> {}
 
 export type FetchAndCheckError = IntegrityMismatch | ProvenanceUnknown;
+
+/**
+ * Evaluate entry source text exactly the way MF's node loader would have
+ * (`createScriptNode`): the wrapped-Function vm script, `runInThisContext`,
+ * a require anchored at the entry URL for file/node schemes and the process
+ * cwd otherwise, `__dirname`/`__filename` from the URL path. Callers hand in
+ * bytes they verified against a pin, so the eval'd container is provably the
+ * checked container (#1553) — MF never fetches the URL a second time.
+ */
+export const evalEntrySource = (
+  source: string,
+  remoteInfo: { entry: string; name: string; entryGlobalName?: string },
+): unknown => {
+  const urlObj = new URL(remoteInfo.entry);
+  const filename = path.basename(urlObj.pathname);
+  const urlDirname = urlObj.pathname.split("/").slice(0, -1).join("/");
+  const script = new vm.Script(
+    `(function(exports, module, require, __dirname, __filename) {${source}\n})`,
+    { filename, importModuleDynamically: vm.constants?.USE_MAIN_CONTEXT_DEFAULT_LOADER },
+  );
+  const requireBase =
+    urlObj.protocol === "file:" || urlObj.protocol === "node:"
+      ? urlObj.href
+      : path.join(process.cwd(), "__mf_require_base__.js");
+  const scriptContext: {
+    exports: Record<string, unknown>;
+    module: { exports: Record<string, unknown> };
+  } = {
+    exports: {},
+    module: { exports: {} },
+  };
+  script.runInThisContext()(
+    scriptContext.exports,
+    scriptContext.module,
+    createRequire(requireBase),
+    urlDirname,
+    filename,
+  );
+  const globalName = remoteInfo.entryGlobalName || `__FEDERATION_${remoteInfo.name}:custom__`;
+  const globalScope = globalThis as Record<string, unknown>;
+  return globalScope[globalName] ?? scriptContext.module.exports;
+};
 
 export type PinnedVersion = { readonly base: string } & Pick<
   WorkspaceVersionManifest,

@@ -1,6 +1,6 @@
 import { Cache, Cause, Clock, Context, Duration, Effect, Exit, Layer, Schedule } from "effect";
 import type { BosEnv } from "everything-dev/config";
-import { verifySriForUrl } from "everything-dev/deploy/integrity";
+import { fetchVerifiedEntryText } from "everything-dev/deploy/integrity";
 import {
   type ConstructedTree,
   type ConstructInput,
@@ -56,8 +56,9 @@ interface CachedLoad {
  * Invariants:
  *
  * 1. Integrity is verified before every expose load that carries one —
- *    verified entries cache 5 minutes; a FAILED verification is not
- *    negative-cached (it re-verifies on the next request).
+ *    verified entries' SOURCE TEXT caches 5 minutes and the load evaluates
+ *    that text (#1553: the verified bytes are the bytes that run); a FAILED
+ *    verification is not negative-cached (it re-verifies on the next request).
  * 2. Successful loads cache 5 minutes; a FAILED load negative-caches 10
  *    seconds so a downed remote is probed once per window, not once per
  *    request. In-flight lookups are shared.
@@ -97,13 +98,13 @@ export class FederationLoader extends Context.Service<
     Effect.gen(function* () {
       const runtime = yield* CompositionRuntime;
 
-      const integrityCache = yield* Cache.makeWith<string, void, unknown>(
+      const integrityCache = yield* Cache.makeWith<string, string, unknown>(
         (key) => {
           const { entryUrl, integrity } = parseIntegrityKey(key);
           return Effect.gen(function* () {
             const startedAt = yield* Clock.currentTimeMillis;
-            yield* Effect.tryPromise({
-              try: () => verifySriForUrl(entryUrl, integrity, { resolveEntryUrl: false }),
+            const text = yield* Effect.tryPromise({
+              try: () => fetchVerifiedEntryText(entryUrl, integrity),
               catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
             }).pipe(Effect.timeout(INTEGRITY_VERIFY_TIMEOUT));
             yield* Effect.logDebug("integrity verify").pipe(
@@ -112,6 +113,7 @@ export class FederationLoader extends Context.Service<
                 durationMs: (yield* Clock.currentTimeMillis) - startedAt,
               }),
             );
+            return text;
           });
         },
         {
@@ -170,6 +172,9 @@ export class FederationLoader extends Context.Service<
       }): Effect.Effect<void, FederationError> => {
         if (!params.integrity) return Effect.void;
         return Cache.get(integrityCache, integrityKey(params.entryUrl, params.integrity)).pipe(
+          Effect.flatMap((text) =>
+            Effect.sync(() => runtime.registerVerifiedEntry(params.entryUrl, text)),
+          ),
           Effect.mapError(
             (cause) =>
               new FederationError({

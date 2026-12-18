@@ -1,5 +1,7 @@
 import { createInstance } from "@module-federation/enhanced/runtime";
+import type { RemoteEntryExports } from "@module-federation/runtime-core/types";
 import { Context, Effect, Layer, Semaphore } from "effect";
+import { evalEntrySource } from "every-plugin";
 import { recordCompositionEvent } from "../composition-events";
 import { FederationError } from "../errors";
 
@@ -49,6 +51,36 @@ function bypassInstanceModuleCache(mf: ModuleFederationInstance, remoteName: str
   } catch {}
 }
 
+export interface VerifiedEntryRemoteInfo {
+  readonly name: string;
+  readonly entry: string;
+  readonly entryGlobalName?: string;
+}
+
+/**
+ * The runtime plugin that makes SSR pins one-fetch: when the loader has
+ * verified text cached for a remote's entry URL, the `loadEntry` hook
+ * evaluates THAT text and returns the container — MF's truthy hook contract
+ * replaces its own fetch, so the bytes that pass the check are provably the
+ * bytes that run (#1553). No cached text → `undefined` → MF loads as before
+ * (dev's unverified loads).
+ */
+export const createVerifiedEntryPlugin = (
+  getVerifiedText: (entryUrl: string) => string | undefined,
+): {
+  name: string;
+  loadEntry: (args: {
+    remoteInfo: VerifiedEntryRemoteInfo;
+  }) => Promise<RemoteEntryExports | undefined>;
+} => ({
+  name: "host:ssr-verified-entry",
+  loadEntry: async ({ remoteInfo }: { remoteInfo: VerifiedEntryRemoteInfo }) => {
+    const text = getVerifiedText(remoteInfo.entry);
+    if (text === undefined) return undefined;
+    return evalEntrySource(text, remoteInfo) as RemoteEntryExports | undefined;
+  },
+});
+
 /**
  * The shared Module Federation composition instance, swapped by generation.
  *
@@ -94,6 +126,10 @@ export class CompositionRuntime extends Context.Service<
     readonly initializeShareScope: (
       mf: ModuleFederationInstance,
     ) => Effect.Effect<void, FederationError>;
+    /** Cache the verified entry source text for `entryUrl` — the next load
+     * of that entry evaluates this text instead of re-fetching (#1553).
+     * Bounded FIFO; an evicted entry simply re-verifies on the next load. */
+    readonly registerVerifiedEntry: (entryUrl: string, text: string) => void;
   }
 >()("host/services/federation/CompositionRuntime") {
   static readonly layer = Layer.effect(
@@ -105,6 +141,16 @@ export class CompositionRuntime extends Context.Service<
       let declaredNames: ReadonlySet<string> | null = null;
       const retired: ModuleFederationInstance[] = [];
       const shareScopePermits = Semaphore.makeUnsafe(1);
+      const verifiedEntries = new Map<string, string>();
+      const registerVerifiedEntry = (entryUrl: string, text: string): void => {
+        verifiedEntries.delete(entryUrl);
+        verifiedEntries.set(entryUrl, text);
+        while (verifiedEntries.size > 64) {
+          const oldest = verifiedEntries.keys().next().value;
+          if (oldest === undefined) break;
+          verifiedEntries.delete(oldest);
+        }
+      };
 
       const createGeneration = (entries: Map<string, string>) => {
         if (instance) {
@@ -128,6 +174,7 @@ export class CompositionRuntime extends Context.Service<
             entry,
             alias: name,
           })),
+          plugins: [createVerifiedEntryPlugin((entryUrl) => verifiedEntries.get(entryUrl))],
         });
         registeredEntries.clear();
         for (const [name, entry] of entries) registeredEntries.set(name, entry);
@@ -216,6 +263,7 @@ export class CompositionRuntime extends Context.Service<
         bypassModuleCache: (session, remoteName) =>
           bypassInstanceModuleCache(session.mf, remoteName),
         initializeShareScope,
+        registerVerifiedEntry,
       });
     }),
   );

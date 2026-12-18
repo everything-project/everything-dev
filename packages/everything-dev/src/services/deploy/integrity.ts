@@ -24,11 +24,11 @@ function getMaxSriResponseBytes(options?: SriUrlOptions): number {
   return options?.maxBytes ?? DEFAULT_MAX_SRI_RESPONSE_BYTES;
 }
 
-async function computeSriHashFromResponse(
+async function readResponseBody(
   response: Response,
   url: string,
   options?: SriUrlOptions,
-): Promise<string> {
+): Promise<Uint8Array> {
   const maxBytes = getMaxSriResponseBytes(options);
   const contentLengthHeader = response.headers.get("content-length");
 
@@ -45,8 +45,8 @@ async function computeSriHashFromResponse(
     throw new Error(`[SRI] Missing response body for ${url}`);
   }
 
-  const hash = createHash("sha384");
   const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
   let totalBytes = 0;
 
   while (true) {
@@ -63,10 +63,16 @@ async function computeSriHashFromResponse(
       );
     }
 
-    hash.update(value);
+    chunks.push(value);
   }
 
-  return `sha384-${hash.digest("base64")}`;
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
 }
 
 export function resolveEntryUrl(url: string): string {
@@ -85,11 +91,17 @@ class SriVerificationError extends Data.TaggedError("SriVerificationError")<{
   }
 }
 
-export async function verifySriForUrl(
+/**
+ * Fetch a pinned entry once, verify its SRI over the received bytes, and
+ * return those bytes as text — the caller evaluates exactly this text (#1553:
+ * a verify pass that discards the bytes hands the load back to MF, which
+ * re-fetches the URL and evaluates whatever arrives).
+ */
+export async function fetchVerifiedEntryText(
   url: string,
   expectedIntegrity: string,
   options?: SriUrlOptions,
-): Promise<void> {
+): Promise<string> {
   const entryUrl = resolveSriTargetUrl(url, options);
 
   const response = await fetchResponse(entryUrl, { timeout: "30 seconds" });
@@ -99,13 +111,16 @@ export async function verifySriForUrl(
     );
   }
 
-  const computed = await computeSriHashFromResponse(response, entryUrl, options);
+  const bytes = await readResponseBody(response, entryUrl, options);
+  const computed = `sha384-${createHash("sha384").update(bytes).digest("base64")}`;
 
   if (computed !== expectedIntegrity) {
     throw new Error(
       `[SRI] Integrity check failed for ${entryUrl}\n  Expected: ${expectedIntegrity}\n  Computed: ${computed}`,
     );
   }
+
+  return new TextDecoder().decode(bytes);
 }
 
 export class IntegrityRegistry {

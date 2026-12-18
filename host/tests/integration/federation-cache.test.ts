@@ -12,14 +12,14 @@ const createInstanceMock = vi.fn((options?: { name?: string; remotes?: unknown[]
   moduleCache: new Map(),
   options: { name: options?.name ?? "host-ssr-compose", remotes: options?.remotes ?? [] },
 }));
-const verifySriForUrlMock = vi.fn();
+const fetchVerifiedEntryTextMock = vi.fn();
 
 vi.mock("@module-federation/enhanced/runtime", () => ({
   createInstance: createInstanceMock,
 }));
 
 vi.mock("everything-dev/deploy/integrity", () => ({
-  verifySriForUrl: verifySriForUrlMock,
+  fetchVerifiedEntryText: fetchVerifiedEntryTextMock,
 }));
 
 const {
@@ -107,7 +107,7 @@ describe("loadRouterModule cache", () => {
   beforeEach(async () => {
     await startFederationLifecycle();
     vi.clearAllMocks();
-    verifySriForUrlMock.mockResolvedValue(undefined);
+    fetchVerifiedEntryTextMock.mockResolvedValue("// verified entry");
   });
 
   it("reloads the router module when the deployed SSR coordinates change", async () => {
@@ -157,17 +157,15 @@ describe("loadRouterModule cache", () => {
     expect(secondInstance?.remotes?.[0]?.entry).toBe(
       "https://cdn.example.com/ui-ssr/remoteEntry.server.bbb.js",
     );
-    expect(verifySriForUrlMock).toHaveBeenNthCalledWith(
+    expect(fetchVerifiedEntryTextMock).toHaveBeenNthCalledWith(
       1,
       "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
       "sha384-ssr-a",
-      { resolveEntryUrl: false },
     );
-    expect(verifySriForUrlMock).toHaveBeenNthCalledWith(
+    expect(fetchVerifiedEntryTextMock).toHaveBeenNthCalledWith(
       2,
       "https://cdn.example.com/ui-ssr/remoteEntry.server.bbb.js",
       "sha384-ssr-b",
-      { resolveEntryUrl: false },
     );
   });
 
@@ -197,7 +195,7 @@ describe("loadRouterModule cache", () => {
     expect(first).toBe(router.default);
     expect(second).toBe(router.default);
     expect(createInstanceMock).toHaveBeenCalledTimes(1);
-    expect(verifySriForUrlMock).toHaveBeenCalledTimes(1);
+    expect(fetchVerifiedEntryTextMock).toHaveBeenCalledTimes(1);
   });
 
   it("fails loudly for local ui without an SSR entry — source composition owns that path", async () => {
@@ -223,7 +221,7 @@ describe("loadRouterModule cache", () => {
       ),
     ).rejects.toThrow(/no integrity digest/);
     expect(loadRemoteMock).not.toHaveBeenCalled();
-    expect(verifySriForUrlMock).not.toHaveBeenCalled();
+    expect(fetchVerifiedEntryTextMock).not.toHaveBeenCalled();
   });
 
   it("loads a dev local container without integrity — the loopback pin needs no digest", async () => {
@@ -249,7 +247,7 @@ describe("loadRouterModule cache", () => {
 
     expect(loaded).toBe(router.default);
     expect(loadRemoteMock).toHaveBeenCalledWith("ui/Router", { from: "build" });
-    expect(verifySriForUrlMock).not.toHaveBeenCalled();
+    expect(fetchVerifiedEntryTextMock).not.toHaveBeenCalled();
   });
 
   it("reuses the MF instance across cached reloads of the same remote", async () => {
@@ -310,22 +308,21 @@ describe("loadRouterModule cache", () => {
     });
     const session = await openSession("https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js");
 
-    verifySriForUrlMock.mockRejectedValueOnce(new Error("integrity mismatch"));
+    fetchVerifiedEntryTextMock.mockRejectedValueOnce(new Error("integrity mismatch"));
     await expect(runLoaded(loadRouterModule(config, undefined, session))).rejects.toThrow(
       /integrity mismatch/,
     );
     expect(loadRemoteMock).not.toHaveBeenCalled();
 
-    verifySriForUrlMock.mockResolvedValue(undefined);
+    fetchVerifiedEntryTextMock.mockResolvedValue("// verified entry");
     const second = await runLoaded(loadRouterModule(config, undefined, session));
 
     expect(second).toBe(router.default);
-    expect(verifySriForUrlMock).toHaveBeenCalledTimes(2);
-    expect(verifySriForUrlMock).toHaveBeenNthCalledWith(
+    expect(fetchVerifiedEntryTextMock).toHaveBeenCalledTimes(2);
+    expect(fetchVerifiedEntryTextMock).toHaveBeenNthCalledWith(
       2,
       "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
       "sha384-ssr-a",
-      { resolveEntryUrl: false },
     );
   });
 });
@@ -334,7 +331,7 @@ describe("ui expose loads (routeConfig / compose)", () => {
   beforeEach(async () => {
     await startFederationLifecycle();
     vi.clearAllMocks();
-    verifySriForUrlMock.mockResolvedValue(undefined);
+    fetchVerifiedEntryTextMock.mockResolvedValue("// verified entry");
   });
 
   function uiEntry(options?: { ssrUrl?: string; localPath?: string }) {
@@ -363,7 +360,7 @@ describe("ui expose loads (routeConfig / compose)", () => {
     expect(instanceOptions?.remotes?.[0]?.entry).toBe(
       "http://localhost:4113/remoteEntry.server.js",
     );
-    expect(verifySriForUrlMock).not.toHaveBeenCalled();
+    expect(fetchVerifiedEntryTextMock).not.toHaveBeenCalled();
   });
 
   it("loads the core compose module without default-unwrap (named constructTree)", async () => {
@@ -406,7 +403,7 @@ describe("loadExposeLookup attempt diagnostics", () => {
   beforeEach(async () => {
     await startFederationLifecycle();
     vi.clearAllMocks();
-    verifySriForUrlMock.mockResolvedValue(undefined);
+    fetchVerifiedEntryTextMock.mockResolvedValue("// verified entry");
   });
 
   it("logs one debug line per attempt — number, outcome, duration — across retries (#1203)", async () => {
