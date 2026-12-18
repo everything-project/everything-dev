@@ -92,6 +92,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0077](./0077-handler-convention-ratchet.md) | New routes are Effect-native, and a ratchet holds the line | Accepted |
 | [0078](./0078-release-ledger-reconciliation.md) | The release ledger and full-scope reconciliation — every store drifts, every leg converges its own | Accepted |
 | [0080](./0080-diagnostics-layering.md) | Diagnostics layering: readers, joins, surfaces — every reader exists exactly once | Accepted |
+| [0081](./0081-gateway-hostname-dev-mode.md) | Gateway-hostname dev mode — one port, service hostnames | Proposed (direction) |
 
 ## Gaps and renumberings
 
