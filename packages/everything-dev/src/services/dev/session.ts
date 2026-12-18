@@ -31,7 +31,7 @@ import {
   type UnitHandle,
   type UnitSpec,
 } from "../boot/units";
-import { reapGroup } from "../processes/kill";
+import { reapGroup, reapTree } from "../processes/kill";
 import {
   isPidAlive,
   markSessionReady,
@@ -52,6 +52,7 @@ import {
 } from "./adopt";
 import { remoteUiCsrNotice } from "./boot";
 import { attachBrowserErrorFeed } from "./browser-errors";
+import { resolveDirectSpawn } from "./dev-entry";
 import {
   attachEffectLogSink,
   detachEffectLogSink,
@@ -149,7 +150,7 @@ const adoptOrphanedChildren = (configDir: string): void => {
       for (const childPid of entry.childPids ?? []) {
         if (childPid === process.pid) continue;
         if (isPidAlive(childPid)) {
-          reapGroup(childPid);
+          reapTree(childPid);
           reaped.push(childPid);
         }
       }
@@ -179,6 +180,7 @@ export interface DevSessionDeps {
   forceTimeoutMs?: number;
   reap?: (pid: number) => void;
   ppid?: () => number;
+  parentAlive?: (pid: number) => boolean;
   /** Test seam: scale the readiness deadline down (real HTTP probes against
    * nothing would otherwise burn the full window in unit tests). */
   readinessDeadlineMs?: number;
@@ -189,6 +191,16 @@ const envReadinessDeadlineMs = (): number | null => {
   const raw = getProcessEnv("BOS_READINESS_DEADLINE_MS");
   const parsed = raw ? Number(raw) : Number.NaN;
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+};
+
+const defaultParentAlive = (pid: number): boolean => {
+  if (pid <= 1) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
 };
 
 export const runDevSession = (
@@ -225,7 +237,7 @@ export const runDevSession = (
     );
 
     const exit = deps.exit ?? ((code: number) => process.exit(code));
-    const reap = deps.reap ?? reapGroup;
+    const reap = deps.reap ?? reapTree;
     const forceTimeoutMs = deps.forceTimeoutMs ?? 5000;
     const ppidNow = deps.ppid ?? (() => process.ppid);
 
@@ -314,8 +326,11 @@ export const runDevSession = (
       { interactive: useInteractive, onForceExit: () => handleRef?.shutdown("force") },
     );
 
+    let shuttingDown = false;
+
     const force = () => {
       markForceExitInFlight();
+      shuttingDown = true;
       try {
         restoreView();
       } catch {}
@@ -356,6 +371,7 @@ export const runDevSession = (
 
     const sessionHandle: DevSessionHandle = {
       shutdown: (mode) => {
+        shuttingDown = true;
         if (mode === "force") {
           force();
           return;
@@ -379,11 +395,17 @@ export const runDevSession = (
       Effect.gen(function* () {
         yield* armForce;
 
+        const terminatedSnapshot = new Set(handles.values());
         yield* Effect.forEach(
           [...handles.values()],
           (h) => h.terminate("graceful").pipe(Effect.ignore),
           { concurrency: "unbounded" },
         );
+
+        for (const handle of handles.values()) {
+          if (terminatedSnapshot.has(handle)) continue;
+          yield* handle.terminate("graceful").pipe(Effect.ignore);
+        }
 
         yield* Effect.sleep("200 millis");
 
@@ -471,10 +493,11 @@ export const runDevSession = (
 
     yield* Effect.forkScoped(
       Effect.gen(function* () {
+        const parentAlive = deps.parentAlive ?? defaultParentAlive;
         const initialPpid = ppidNow();
         while (true) {
           yield* Effect.sleep("200 millis");
-          if (ppidNow() === initialPpid) continue;
+          if (parentAlive(initialPpid)) continue;
           yield* Effect.logError(
             "[Dev] Parent process died — force exiting (orphaned service tree)",
           );
@@ -495,28 +518,34 @@ export const runDevSession = (
         pkg === "host" && orchestrator.port
           ? orchestrator.port
           : (descriptor.port ?? descriptor.defaultPort);
+      const spawnCommand = (cwd: string, command: string, args: readonly string[]) => {
+        const direct = resolveDirectSpawn(cwd, command, args);
+        return direct ?? { command, args: [...args] };
+      };
       // Host-paths slots (plan 069 phase 2): no slot process serves HTTP —
       // the unit is just the workspace's watcher, and readiness is
       // spawn-alive (the host loads the dist through its own paths).
       const isHostPathSlot = descriptor.source === "local" && isHostPathSlotUrl(descriptor.url);
       if (descriptor.source === "local" && isHostPathSlot) {
+        const cwd = descriptor.localPath!;
+        const rspack = spawnCommand(cwd, "pnpm", [
+          "exec",
+          "rspack",
+          "build",
+          "--watch",
+          "--mode",
+          "development",
+          "--config",
+          ".every-plugin/rspack.config.generated.mjs",
+        ]);
         return {
           name: pkg,
           phase,
           payload: {
             _tag: "process",
-            command: "pnpm",
-            args: [
-              "exec",
-              "rspack",
-              "build",
-              "--watch",
-              "--mode",
-              "development",
-              "--config",
-              ".every-plugin/rspack.config.generated.mjs",
-            ],
-            cwd: descriptor.localPath!,
+            command: rspack.command,
+            args: rspack.args,
+            cwd,
             port: 0,
             env: descriptor.env,
           },
@@ -524,13 +553,18 @@ export const runDevSession = (
         };
       }
       if (isBuilderKind(descriptor.kind)) {
+        const builderSpawn = spawnCommand(
+          descriptor.localPath!,
+          descriptor.command ?? "pnpm",
+          descriptor.args ?? [],
+        );
         return {
           name: pkg,
           phase,
           payload: {
             _tag: "process",
-            command: descriptor.command ?? "pnpm",
-            args: descriptor.args ?? [],
+            command: builderSpawn.command,
+            args: builderSpawn.args,
             cwd: descriptor.localPath!,
             port: descriptor.port ?? 0,
             env: descriptor.env,
@@ -566,13 +600,18 @@ export const runDevSession = (
           },
         };
       }
+      const serveSpawn = spawnCommand(
+        descriptor.localPath,
+        descriptor.command ?? "pnpm",
+        descriptor.args ?? ["run", "dev"],
+      );
       return {
         name: pkg,
         phase,
         payload: {
           _tag: "process",
-          command: descriptor.command ?? "pnpm",
-          args: descriptor.args ?? ["run", "dev"],
+          command: serveSpawn.command,
+          args: serveSpawn.args,
           cwd: descriptor.localPath,
           port,
           env: descriptor.env,
@@ -584,10 +623,31 @@ export const runDevSession = (
       };
     };
 
+    const staticUnitSpecFor = (pkg: string): UnitSpec => {
+      const spec = unitSpecFor(pkg);
+      const payload = spec.payload;
+      if (payload._tag !== "process") return spec;
+      return {
+        ...spec,
+        payload: {
+          ...payload,
+          command: "pnpm",
+          args: ["run", "dev:built"],
+          env: { ...payload.env, BOS_NO_WATCH: "1" },
+        },
+      };
+    };
+
     const failurePolicy: FailurePolicy =
       runtimeConfig.env === "development" ? "tolerant" : "strict";
     const restartPolicy = deps.restartPolicy ?? defaultRestartPolicy;
     const restartAttempts = new Map<string, number>();
+    const degradedUnits = new Set<string>();
+    const canDegradeToStatic = (pkg: string): boolean =>
+      runtimeConfig.env === "development" &&
+      pkg === "ui" &&
+      !degradedUnits.has(pkg) &&
+      services.get(pkg)?.source === "local";
     const serviceTimings: Array<{ name: string; durationMs: number }> = [];
     const spawnTimes = new Map<string, number>();
 
@@ -608,7 +668,9 @@ export const runDevSession = (
               }
               return;
             }
-            if (handle.pid !== undefined && handle.pid > 1) reapGroup(handle.pid);
+            if (handle.pid !== undefined && handle.pid > 1 && !isPidAlive(handle.pid)) {
+              reapGroup(handle.pid);
+            }
             if (!readyUnits.has(pkg)) {
               startFailures.push(pkg);
               exitedBeforeReady.add(pkg);
@@ -627,8 +689,25 @@ export const runDevSession = (
               callbacks.onLog(pkg, "build complete (one-shot)", false);
               return;
             }
+            if (shuttingDown) return;
             const attempts = restartAttempts.get(pkg) ?? 0;
             if (attempts >= restartPolicy.maxRestarts) {
+              if (canDegradeToStatic(pkg)) {
+                degradedUnits.add(pkg);
+                restartAttempts.delete(pkg);
+                readyUnits.delete(pkg);
+                const delay = restartDelayMs(restartPolicy, attempts + 1);
+                callbacks.onLog(
+                  pkg,
+                  `restart budget exhausted — degrading to static serving (one-shot build)`,
+                  true,
+                );
+                callbacks.onStatus(pkg, "starting", "degrading to static");
+                yield* Effect.forkScoped(
+                  Effect.sleep(`${delay} millis`).pipe(Effect.andThen(startUnit(spec.name))),
+                );
+                return;
+              }
               callbacks.onLog(
                 pkg,
                 `restart limit reached (${restartPolicy.maxRestarts}) — ${pkg} stays down`,
@@ -729,7 +808,8 @@ export const runDevSession = (
 
     const startUnit = (pkg: string): Effect.Effect<void, never, Scope.Scope> =>
       Effect.gen(function* () {
-        const spec = unitSpecFor(pkg);
+        if (shuttingDown) return;
+        const spec = degradedUnits.has(pkg) ? staticUnitSpecFor(pkg) : unitSpecFor(pkg);
         const startedAtMs = yield* Clock.currentTimeMillis;
         if (!spawnTimes.has(pkg)) spawnTimes.set(pkg, startedAtMs);
         const handle = yield* supervisor.spawn(spec).pipe(

@@ -6,6 +6,7 @@ import {
   ensureGeneratedUiRsbuildConfig,
   hasCoreUiWorkspace,
 } from "./build/ui/generated-config";
+import { watchParentPipe } from "./dev/watch";
 
 function run(
   cmd: string,
@@ -18,14 +19,18 @@ function run(
       env: { ...process.env, ...env },
       shell: process.platform === "win32",
     });
-    child.on("exit", (code) =>
+    supervisedChild = child;
+    child.on("exit", (code) => {
+      if (supervisedChild === child) supervisedChild = null;
       code === 0
         ? resolve()
-        : reject(new Error(`${cmd} ${args.join(" ")} exited with code ${code}`)),
-    );
+        : reject(new Error(`${cmd} ${args.join(" ")} exited with code ${code}`));
+    });
     child.on("error", reject);
   });
 }
+
+let supervisedChild: ReturnType<typeof spawn> | null = null;
 
 export async function emitContractTypes(): Promise<void> {
   const status = await generateContractTypes();
@@ -72,8 +77,18 @@ export function runCliCommand(raw: string, args: string[] = []): Promise<void> {
         return runCoreUi(["build", ...args]);
       case "preview":
         return runCoreUi(["preview", ...args]);
-      case "dev":
+      case "dev": {
+        watchParentPipe(() => {
+          const child = supervisedChild;
+          if (child) {
+            try {
+              child.kill("SIGTERM");
+            } catch {}
+          }
+          process.exit(0);
+        });
         return runCoreUi(["dev", ...args]);
+      }
       default:
         return Promise.reject(
           new Error(`Unknown every-plugin command for a core ui workspace: ${raw}`),

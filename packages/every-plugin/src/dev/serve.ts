@@ -15,7 +15,8 @@ import {
 import { PLUGIN_ERROR_STATUS_MAP } from "../errors";
 import { loadRemoteWithRetry } from "../remote-entry";
 import { startDirectModuleHost } from "./host";
-import { killChildEscalating, watchParentDeath } from "./watch-kill";
+import { killChildEscalating } from "./kill";
+import { watchParentPipe } from "./watch";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -369,11 +370,13 @@ export async function startPluginDevServer(
     process.exit(0);
   });
 
-  watchParentDeath(async () => {
-    const timeout = setTimeout(() => process.exit(0), 3000);
-    await close();
-    clearTimeout(timeout);
-    process.exit(0);
+  watchParentPipe(() => {
+    void (async () => {
+      const timeout = setTimeout(() => process.exit(0), 3000);
+      await close();
+      clearTimeout(timeout);
+      process.exit(0);
+    })();
   });
 
   return { port, close };

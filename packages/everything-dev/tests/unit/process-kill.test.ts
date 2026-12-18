@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import {
   ownerOfPort,
   resetLsofCacheForTests,
 } from "../../src/infra/port-ownership";
-import { killProcessGroupEscalating, reapGroup } from "../../src/services/processes/kill";
+import { killProcessGroupEscalating, reapGroup, reapTree } from "../../src/services/processes/kill";
 import { isPidAlive } from "../../src/services/processes/registry";
 import { groupMembersOf } from "../helpers/group-members";
 
@@ -135,6 +135,96 @@ describe("process-kill escalation", () => {
       const alive = (await groupMembersOf(parent.pid)).filter((pid) => isPidAlive(pid));
       if (alive.length === 0) break;
       if (Date.now() > deadline) throw new Error(`group members survived: ${alive.join(", ")}`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }, 15000);
+
+  it("reapTree takes down descendants that re-leadered their own group", async () => {
+    const script = [
+      "const { spawn } = require('node:child_process');",
+      "const inner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'],",
+      "  { detached: true, stdio: 'ignore' });",
+      "console.log(inner.pid);",
+      "setInterval(() => {}, 1000);",
+    ].join("\n");
+    const path = join(tempDir, `tree-root-${Date.now()}.cjs`);
+    writeFileSync(path, script, { mode: 0o755 });
+    const root = spawn(process.execPath, [path], {
+      detached: true,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const rootPid = root.pid!;
+    cleanup.push(processGroupId(rootPid));
+    const innerPid = await new Promise<number>((resolve, reject) => {
+      let buffer = "";
+      root.stdout!.on("data", (chunk: Buffer) => {
+        buffer += chunk.toString();
+        const pid = Number(buffer.trim());
+        if (Number.isFinite(pid) && pid > 0) resolve(pid);
+      });
+      root.once("exit", () => reject(new Error("tree root exited before reporting its child")));
+      setTimeout(() => reject(new Error("no inner pid within 5s")), 5000).unref?.();
+    });
+    cleanup.push(processGroupId(innerPid));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const pgidOf = (pid: number): number =>
+      Number(
+        spawnSync("ps", ["-o", "pgid=", "-p", String(pid)], { encoding: "utf8" }).stdout?.trim(),
+      );
+    expect(pgidOf(innerPid)).not.toBe(pgidOf(rootPid));
+
+    reapTree(rootPid);
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      if (!isPidAlive(rootPid) && !isPidAlive(innerPid)) break;
+      if (Date.now() > deadline) {
+        throw new Error(
+          `tree survived reapTree: root=${isPidAlive(rootPid)} inner=${isPidAlive(innerPid)}`,
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }, 15000);
+
+  it("killProcessGroupEscalating sweeps the descendant closure too", async () => {
+    const script = [
+      "const { spawn } = require('node:child_process');",
+      "const inner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'],",
+      "  { detached: true, stdio: 'ignore' });",
+      "console.log(inner.pid);",
+      "setInterval(() => {}, 1000);",
+    ].join("\n");
+    const path = join(tempDir, `tree-root-esc-${Date.now()}.cjs`);
+    writeFileSync(path, script, { mode: 0o755 });
+    const root = spawn(process.execPath, [path], {
+      detached: true,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const rootPid = root.pid!;
+    cleanup.push(processGroupId(rootPid));
+    const innerPid = await new Promise<number>((resolve, reject) => {
+      let buffer = "";
+      root.stdout!.on("data", (chunk: Buffer) => {
+        buffer += chunk.toString();
+        const pid = Number(buffer.trim());
+        if (Number.isFinite(pid) && pid > 0) resolve(pid);
+      });
+      root.once("exit", () => reject(new Error("tree root exited before reporting its child")));
+      setTimeout(() => reject(new Error("no inner pid within 5s")), 5000).unref?.();
+    });
+    cleanup.push(processGroupId(innerPid));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    await Effect.runPromise(killProcessGroupEscalating(rootPid, { terminateMs: 300 }));
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      if (!isPidAlive(rootPid) && !isPidAlive(innerPid)) break;
+      if (Date.now() > deadline) {
+        throw new Error(
+          `tree survived escalation: root=${isPidAlive(rootPid)} inner=${isPidAlive(innerPid)}`,
+        );
+      }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }, 15000);

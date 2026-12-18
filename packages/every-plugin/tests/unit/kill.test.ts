@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { killChildEscalating, watchParentDeath } from "../../src/dev/watch-kill";
+import { describe, expect, it } from "vitest";
+import { killChildEscalating } from "../../src/dev/kill";
 
 interface FakeChildOptions {
   exitsOnSignal?: NodeJS.Signals | null;
@@ -54,31 +54,5 @@ describe("killChildEscalating", () => {
     child.exitCode = 0;
     await killChildEscalating(child as never, 50);
     expect(killCalls).toEqual([]);
-  });
-}, 10000);
-
-describe("watchParentDeath", () => {
-  it("fires once and stops when the ppid changes", async () => {
-    vi.useFakeTimers();
-    let ppid = 100;
-    const onDeath = vi.fn();
-    const watch = watchParentDeath(onDeath, { intervalMs: 10, getPpid: () => ppid });
-    ppid = 1;
-    await vi.advanceTimersByTimeAsync(50);
-    expect(onDeath).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(100);
-    expect(onDeath).toHaveBeenCalledTimes(1);
-    watch.stop();
-    vi.useRealTimers();
-  });
-
-  it("does not fire while the ppid is stable", async () => {
-    vi.useFakeTimers();
-    const onDeath = vi.fn();
-    const watch = watchParentDeath(onDeath, { intervalMs: 10, getPpid: () => 100 });
-    await vi.advanceTimersByTimeAsync(100);
-    expect(onDeath).not.toHaveBeenCalled();
-    watch.stop();
-    vi.useRealTimers();
   });
 }, 10000);

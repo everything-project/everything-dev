@@ -33,26 +33,3 @@ export const killChildEscalating = async (
   const exited = await waitForExit(child, terminateMs);
   if (!exited) child.kill("SIGKILL");
 };
-
-export interface WatchParentDeathOptions {
-  intervalMs?: number;
-  getPpid?: () => number;
-  onParentDeath?: () => void | Promise<void>;
-}
-
-export const watchParentDeath = (
-  onParentDeath: () => void | Promise<void>,
-  opts?: Omit<WatchParentDeathOptions, "onParentDeath">,
-): { stop: () => void } => {
-  const getPpid = opts?.getPpid ?? (() => process.ppid);
-  const intervalMs = opts?.intervalMs ?? 200;
-  const initialPpid = getPpid();
-  const timer = setInterval(() => {
-    if (getPpid() !== initialPpid) {
-      clearInterval(timer);
-      void onParentDeath();
-    }
-  }, intervalMs);
-  timer.unref?.();
-  return { stop: () => clearInterval(timer) };
-};
