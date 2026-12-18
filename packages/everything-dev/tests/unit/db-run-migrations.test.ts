@@ -102,7 +102,7 @@ describe("db migration runners (008 characterization)", () => {
     expect(sluggedRows.rows.map((r) => r.hash)).toEqual(["hash-mig_one"]);
   });
 
-  it("adoption: a pre-flip workspace's rows move from the shared journal to its own, once", async () => {
+  it("a pre-flip workspace re-applies its history under its own journal — the shared journal is never read", async () => {
     const db = makeDb();
     const migrations = [
       migration(0, "mig_one", ['CREATE TABLE IF NOT EXISTS "t1" (id int)']),
@@ -117,11 +117,11 @@ describe("db migration runners (008 characterization)", () => {
       ["sibling-plugin-hash", "1730000000000"],
     ]);
 
-    // First boot on the per-workspace journal: adopt, then apply nothing.
+    // First boot: the shared journal is not consulted — migrations re-apply in full (#1474).
     const applied = await runMigration(
       apiMigrationRunner(db as unknown as MigrationDatabase, migrations, SLUGGED_JOURNAL),
     );
-    expect(applied).toBe(0);
+    expect(applied).toBe(2);
 
     const sluggedRows = (await db.execute(
       sql`SELECT hash FROM "drizzle"."__drizzle_migrations_testsuite" ORDER BY id`,
@@ -138,7 +138,7 @@ describe("db migration runners (008 characterization)", () => {
       "sibling-plugin-hash",
     ]);
 
-    // Rerun is a no-op — adoption is idempotent.
+    // Rerun is a no-op.
     const rerun = await runMigration(
       apiMigrationRunner(db as unknown as MigrationDatabase, migrations, SLUGGED_JOURNAL),
     );
