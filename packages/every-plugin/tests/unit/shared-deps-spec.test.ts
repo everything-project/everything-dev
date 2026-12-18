@@ -14,6 +14,7 @@ import {
   UI_SHARED_DEPS,
 } from "every-plugin/shared-deps-spec";
 import { describe, expect, it } from "vitest";
+import { processExternalNames } from "../../src/remote-runtime/shared-contract";
 import { MF_CORE_SHARED_DEPS } from "../../src/runtime/mf-config";
 
 const workspaceRoot = path.resolve(process.cwd(), "../..");
@@ -23,16 +24,18 @@ const namesOf = (specs: readonly SharedDependencySpec[]) => specs.map((spec) => 
 describe("shared-deps-spec canonical list", () => {
   it("pins the core (server/runtime) list consolidated from the rspack and runtime copies", () => {
     expect(namesOf(CORE_SHARED_DEPS).sort()).toEqual(
-      [
-        "every-plugin",
-        "effect",
-        "zod",
-        "@orpc/contract",
-        "@orpc/client",
-        "@orpc/server",
-        "everything-dev/db",
-      ].sort(),
+      ["every-plugin", "effect", "zod", "@orpc/contract", "@orpc/client", "@orpc/server"].sort(),
     );
+  });
+
+  it("does not share everything-dev/db — a server-only process singleton resolves by the require cache", () => {
+    // Plan 124 amends ADR 0070: the db module's one-instance guarantee lives
+    // in the PGlite registry + the require cache, not in share-scope
+    // negotiation; container imports ride the `/^everything-dev\//` bundler
+    // external (the ui builds' existing treatment), which also deletes the
+    // undeclared every-plugin → everything-dev edge.
+    expect(namesOf(CORE_SHARED_DEPS)).not.toContain("everything-dev/db");
+    expect(processExternalNames).toContain("everything-dev/db");
   });
 
   it("does not share the @orpc/openapi family — their share-scope consumption breaks plugin loading", () => {
@@ -153,9 +156,7 @@ describe("consumer derivation (structural — replaces the drift sync test)", ()
       expect(config?.version).toBe(
         spec.resolution === "self"
           ? config?.version
-          : resolveSharedVersion(spec.name, {
-              resolution: spec.resolution === "subpath" ? "subpath" : "package",
-            }),
+          : resolveSharedVersion(spec.name, { resolution: "package" }),
       );
       if (spec.critical) {
         expect(config?.requiredVersion).toBe(config?.version);

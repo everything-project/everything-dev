@@ -57,7 +57,7 @@ describe("coreShareEntries", () => {
   });
 
   it("fails loud when the loader table is missing a declared core name", () => {
-    const { "everything-dev/db": _dropped, ...partial } = CORE_LOADERS;
+    const { zod: _dropped, ...partial } = CORE_LOADERS;
     expect(() => coreShareEntries(partial)).toThrow(SharedProvisionError);
   });
 });

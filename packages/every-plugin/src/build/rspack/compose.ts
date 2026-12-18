@@ -27,7 +27,15 @@ export interface PluginBaseConfigOptions {
   rspack?: Partial<PluginBaseConfig>;
 }
 
-const BUNDLER_EXTERNAL_DEFAULTS = ["pg", "@electric-sql/pglite"] as const;
+const BUNDLER_EXTERNAL_DEFAULTS = [
+  "pg",
+  "@electric-sql/pglite",
+  // Platform-owned process singletons: server-only modules resolved from the
+  // host process by the require cache — one instance by construction, never
+  // bundled per container (ADR 0070 as amended by plan 124; the ui builds
+  // apply the same `/^everything-dev\//` external).
+  /^everything-dev\//,
+] as const;
 
 export function pluginExternals(overrides?: (string | RegExp)[]): (string | RegExp)[] {
   const seen = new Set<string>();

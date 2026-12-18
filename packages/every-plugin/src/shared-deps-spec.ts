@@ -69,12 +69,14 @@ export const CORE_SHARED_DEPS = [
   { name: "@orpc/contract", singleton: true, critical: true, resolution: "package" },
   { name: "@orpc/client", singleton: true, critical: true, resolution: "package" },
   { name: "@orpc/server", singleton: true, critical: true, resolution: "package" },
-  {
-    name: "everything-dev/db",
-    singleton: true,
-    critical: true,
-    resolution: "subpath",
-  },
+  // everything-dev/db left the share set (plan 124, amending ADR 0070): it is
+  // a server-only process singleton by construction — one PGlite registry per
+  // process (ADR 0044) with nothing to negotiate (one framework-pinned
+  // version everywhere) — so container imports resolve it from the host
+  // process by the require cache instead (the `/^everything-dev\//` bundler
+  // external, the same treatment the ui builds already apply). The
+  // everything-dev/db share's provider import was the undeclared
+  // every-plugin → everything-dev edge; the demotion deletes it.
   // v1's proven sharing set, restored: @orpc/openapi, @orpc/experimental-effect,
   // and @orpc/publisher joined this list in the v2 fleet-spec pass and their
   // share-scope consumption broke plugin loading at runtime
