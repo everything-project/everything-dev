@@ -8,12 +8,6 @@ import {
 } from "every-plugin/remote-runtime";
 import { readBundleCache, writeBundleCache } from "everything-dev/registry/bundle-cache";
 
-/**
- * The host process's UI provision table — literal specifiers, each kept
- * dynamic (`webpackIgnore`) so the bundler never pulls react into the host
- * bundle: at share time the module resolves from the host process's own
- * dependency graph, which is the copy every SSR container consumes.
- */
 export const UI_SHARED_LOADERS: SharedLoaderTable = {
   react: () => import(/* webpackIgnore: true */ "react"),
   "react-dom": () => import(/* webpackIgnore: true */ "react-dom"),
