@@ -33,5 +33,5 @@ export class HostSharedUnresolvable extends Data.TaggedError("HostSharedUnresolv
   }
 }
 
-const describeCause = (cause: unknown): string =>
+export const describeCause = (cause: unknown): string =>
   cause instanceof Error ? cause.message : String(cause);

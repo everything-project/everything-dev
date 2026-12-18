@@ -29,7 +29,7 @@ const makeIntegritySpineMock = vi.hoisted(() =>
   vi.fn(() => ({
     pin: warmMock,
     unpin: async () => {},
-    digestOf: async () => undefined,
+    digestOf: () => undefined,
     warm: warmMock,
     hookHandler: async () => undefined,
   })),

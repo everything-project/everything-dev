@@ -5,10 +5,10 @@ import {
   BundleCacheNone,
   type BundleCacheService,
   type IntegritySpine,
+  liveVerifiedFetch,
   makeIntegritySpine,
-  PinLedgerMemoryLive,
+  memoryPinLedger,
   type PinLedgerService,
-  VerifiedFetchLive,
   type VerifiedFetchService,
 } from "../../src/remote-runtime";
 
@@ -54,7 +54,7 @@ const build = (deps: {
   makeIntegritySpine({
     verifiedFetch: deps.verifiedFetch,
     cache: deps.cache,
-    ledger: deps.ledger ?? PinLedgerMemoryLive(),
+    ledger: deps.ledger ?? memoryPinLedger(),
   });
 
 describe("IntegritySpine — the one verified-fetch pipeline", () => {
@@ -141,7 +141,7 @@ describe("IntegritySpine — the one verified-fetch pipeline", () => {
     const fetchMock = vi.fn(async () => new Response("nope", { status: 500 }));
     vi.stubGlobal("fetch", fetchMock);
     const spine = build({
-      verifiedFetch: VerifiedFetchLive(),
+      verifiedFetch: liveVerifiedFetch(),
       cache: BundleCacheNone,
     });
     const digest = computeSri(ENTRY_BODY);

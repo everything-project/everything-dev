@@ -2,6 +2,7 @@ import { createInstance } from "@module-federation/enhanced/runtime";
 import { Context, Effect, Layer } from "effect";
 import {
   IntegritySpine,
+  installFetchHook,
   purgeInstanceRemotes,
   SharedProvision,
   uiShareEntries,
@@ -94,9 +95,17 @@ export class CompositionRuntime extends Context.Service<
       yield* provision
         .assertResolvable(ssrProvidedSharedNames)
         .pipe(Effect.mapError((cause) => new HostServerError({ cause })));
-      const uiShared = yield* provision
-        .buildSharedMap(uiShareEntries(UI_SHARED_LOADERS))
-        .pipe(Effect.mapError((cause) => new HostServerError({ cause })));
+      // uiShareEntries throws sync — route the failure through the typed channel.
+      const uiShared = yield* Effect.try({
+        try: () => uiShareEntries(UI_SHARED_LOADERS),
+        catch: (cause) => new HostServerError({ cause }),
+      }).pipe(
+        Effect.flatMap((entries) =>
+          provision
+            .buildSharedMap(entries)
+            .pipe(Effect.mapError((cause) => new HostServerError({ cause }))),
+        ),
+      );
 
       let instance: ModuleFederationInstance | null = null;
       let generation = 0;
@@ -128,12 +137,7 @@ export class CompositionRuntime extends Context.Service<
           })),
           shared: uiShared,
         });
-        const loaderHook = (
-          instance as unknown as {
-            loaderHook?: { lifecycle?: { fetch?: { on?: (handler: unknown) => void } } };
-          }
-        ).loaderHook;
-        loaderHook?.lifecycle?.fetch?.on?.(spine.hookHandler);
+        installFetchHook(instance, spine.hookHandler);
         registeredEntries.clear();
         for (const [name, entry] of entries) registeredEntries.set(name, entry);
         return instance;

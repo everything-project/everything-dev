@@ -9,6 +9,7 @@ import {
   hasCoreUiWorkspace,
 } from "./build/ui/generated-config";
 import { watchParentPipe } from "./dev/watch";
+import { processExternalPrefixes } from "./remote-runtime/shared-contract";
 
 function run(
   cmd: string,
@@ -64,7 +65,7 @@ async function runRspack(): Promise<void> {
   assertExternalizedNamesResolve({
     distRoot: joinPath(process.cwd(), "dist"),
     cwd: process.cwd(),
-    prefixes: ["everything-dev/"],
+    prefixes: processExternalPrefixes,
   });
 
   const uiConfig = ensureGeneratedUiRsbuildConfig(process.cwd());

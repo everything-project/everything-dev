@@ -1,4 +1,5 @@
 import type { RsbuildPlugin } from "@rsbuild/core";
+import { processExternalPrefixes } from "../../remote-runtime/shared-contract";
 import { assertExternalizedNamesResolve, assertNoUiSingletonEmbed } from "../ssr-external-probe";
 
 /**
@@ -16,7 +17,7 @@ export function assertSsrExternalIntegrity(distRoot: string, cwd: string): Rsbui
         assertExternalizedNamesResolve({
           distRoot,
           cwd,
-          prefixes: ["everything-dev/"],
+          prefixes: processExternalPrefixes,
         });
       });
     },

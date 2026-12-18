@@ -10,6 +10,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { describeCause } from "../remote-runtime/errors";
 
 /** A bundled react-family copy registers these symbols inside its own bytes;
  * chunks that only import react externally never contain them. */
@@ -95,7 +96,7 @@ export function assertExternalizedNamesResolve(input: {
       failures.push(
         `  ${specifier}\n    referenced by:\n${[...files]
           .map((file) => `      ${file}`)
-          .join("\n")}\n    (${cause instanceof Error ? cause.message : String(cause)})`,
+          .join("\n")}\n    (${describeCause(cause)})`,
       );
     }
   }

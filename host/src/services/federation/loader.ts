@@ -1,5 +1,4 @@
 import { Cache, Cause, Clock, Context, Effect, Exit, Layer, Schedule } from "effect";
-import { SharedProvision } from "every-plugin/remote-runtime";
 import type { BosEnv } from "everything-dev/config";
 import {
   type ConstructedTree,
@@ -63,11 +62,14 @@ export class FederationLoader extends Context.Service<
   FederationLoader,
   {
     /** Open (or join) the composition session for one compose's desired
-     * remote entry set — see `CompositionRuntime.ensureRemotes`. */
+     * remote entry set — see `CompositionRuntime.ensureRemotes`. The
+     * session's pinned entries register and warm BEFORE the session
+     * returns: the first compose after a swap pays verify latency once, in
+     * parallel, and the fetch hook then serves the cache. */
     readonly ensureSession: (
-      remotes: { name: string; entry: string }[],
+      remotes: { name: string; entry: string; integrity?: string }[],
       declared?: ReadonlySet<string>,
-    ) => CompositionSession;
+    ) => Effect.Effect<CompositionSession, FederationError>;
     /** Register the pin and warm the verified bytes for one entry — the
      * fail-fast verification the fetch hook then serves (one network fetch). */
     readonly verifyIntegrity: (params: {
@@ -189,13 +191,35 @@ export class FederationLoader extends Context.Service<
       };
 
       return FederationLoader.of({
-        ensureSession: (remotes, declared) => runtime.ensureRemotes(remotes, declared),
+        ensureSession: (remotes, declared) =>
+          Effect.gen(function* () {
+            const session = runtime.ensureRemotes(remotes, declared);
+            yield* Effect.forEach(
+              remotes,
+              (remote) =>
+                verifyIntegrity({
+                  remoteName: remote.name,
+                  entryUrl: remote.entry,
+                  integrity: remote.integrity,
+                }).pipe(
+                  Effect.catch((cause) =>
+                    Effect.logWarning(
+                      `[Federation] warm failed for ${remote.name} (${remote.entry}): ${
+                        cause.cause instanceof Error ? cause.cause.message : String(cause.cause)
+                      }`,
+                    ),
+                  ),
+                ),
+              { concurrency: "unbounded", discard: true },
+            );
+            return session;
+          }),
         verifyIntegrity,
         loadExpose,
         loadRouterModule,
       });
     }),
-  ).pipe(Layer.provide(CompositionRuntime.layer), Layer.provide(SharedProvision.layer));
+  ).pipe(Layer.provide(CompositionRuntime.layer));
 }
 
 const exposeCacheKey = (generation: number, params: ExposeLoadParams) =>

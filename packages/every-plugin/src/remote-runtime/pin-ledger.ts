@@ -16,7 +16,7 @@ export interface PinLedgerService {
 
 /** The in-memory ledger — the plugin-runtime plane's default and the test
  * fixture. */
-export const PinLedgerMemoryLive = (): PinLedgerService => {
+export const memoryPinLedger = (): PinLedgerService => {
   const ledger = new Map<string, string>();
   return {
     pin: (url, digest) =>

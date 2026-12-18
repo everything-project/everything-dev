@@ -138,8 +138,11 @@ The nuance worth recording: `initializeSharing` is not forbidden — it is a
 provisioning is possible (its eager cascade pulls every shared module
 registered so far, which is exactly why it must never run reflexively as a
 setup step). The reflexive calls are gone; provision-at-creation is the
-only way shares exist. Enforcement is structural: the instance factory
-takes the share map as input, so an unprovisioned instance cannot be
-constructed, and the generation-swap regression covers the retired
-generation's slot purge (`force: true` via MF's public API — the private
-`removeRemote` mirrors are gone).
+only way shares exist. Enforcement is structural where the factory is owned:
+the compose instance factory takes the share map as a required input and the
+seam's `NodeSpawner` makes `shared` a required field of `NodeConfig` — an
+unprovisioned composition instance cannot be constructed. The boot plane's
+registry instance (`getFederationInstance`) carries no share map by design:
+its loads consume bundled copies, and provision is the composition planes'
+duty. Generation retirement purges through the public `force: true` path
+(the private `removeRemote` mirrors are gone).

@@ -1,14 +1,12 @@
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
 import { Effect } from "effect";
 import {
   HOST_PROVIDED_DEPS,
+  liveVerifiedFetch,
   makeIntegritySpine,
-  PinLedgerMemoryLive,
+  memoryPinLedger,
   type SharedLoaderTable,
-  VerifiedFetchLive,
 } from "every-plugin/remote-runtime";
+import { tryResolveSharedVersion } from "every-plugin/shared-deps-spec";
 import { readBundleCache, writeBundleCache } from "everything-dev/registry/bundle-cache";
 
 export const UI_SHARED_LOADERS: SharedLoaderTable = {
@@ -26,32 +24,20 @@ export const ssrProvidedSharedNames = HOST_PROVIDED_DEPS.ui.map((spec) => spec.n
 
 let installedVersionsCache: Record<string, string> | undefined;
 
-const packageVersionOf = (requireResolve: (request: string) => string, name: string): string => {
-  const entry = requireResolve(name);
-  let dir = dirname(entry);
-  for (let depth = 0; depth < 6; depth += 1) {
-    const manifest = join(dir, "package.json");
-    try {
-      const version = (JSON.parse(readFileSync(manifest, "utf8")) as { version?: string }).version;
-      if (version) return version;
-    } catch {}
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return "unknown";
-};
-
+/**
+ * The host process's own versions for the names it provides at SSR share
+ * time — the container-vs-process comparator's process truth, resolved by
+ * the spec's one version walker (`tryResolveSharedVersion`, non-throwing:
+ * an unresolvable probe reads "unknown" and falls through to the runtime's
+ * strictVersion negotiation as the backstop). Memoized — the host's
+ * dependency graph is fixed for the process lifetime.
+ */
 export const installedUiSharedVersions = (): Record<string, string> => {
   installedVersionsCache ??= Object.fromEntries(
-    HOST_PROVIDED_DEPS.ui.map((spec) => {
-      const require = createRequire(import.meta.url);
-      try {
-        return [spec.name, packageVersionOf((request) => require.resolve(request), spec.name)];
-      } catch {
-        return [spec.name, "unknown"];
-      }
-    }),
+    HOST_PROVIDED_DEPS.ui.map((spec) => [
+      spec.name,
+      tryResolveSharedVersion(spec.name) ?? "unknown",
+    ]),
   );
   return installedVersionsCache;
 };
@@ -79,7 +65,7 @@ const ssrBundleCache = {
  * at their composition root instead. */
 export const makeSsrSpine = () =>
   makeIntegritySpine({
-    verifiedFetch: VerifiedFetchLive(),
+    verifiedFetch: liveVerifiedFetch(),
     cache: ssrBundleCache,
-    ledger: PinLedgerMemoryLive(),
+    ledger: memoryPinLedger(),
   });

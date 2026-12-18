@@ -1,7 +1,16 @@
 import { Effect, Logger, ManagedRuntime, References } from "effect";
-import { computeSri, ProvenanceUnknown } from "every-plugin/integrity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeConfig } from "../../src/services/config";
+import {
+  DIGEST_A,
+  DIGEST_B,
+  ENTRY_BODY_A,
+  ENTRY_BODY_B,
+  entryFixture,
+  fakeVerifiedFetchFor,
+  URL_A,
+  URL_B,
+} from "../helpers/verified-entry-fixture";
 
 const loadRemoteMock = vi.fn();
 const initializeSharingMock = vi.fn(() => []);
@@ -34,39 +43,21 @@ import type { FederationLoader as FederationLoaderTag } from "../../src/services
 let lifecycle: ManagedRuntime.ManagedRuntime<FederationLoaderTag, never> | undefined;
 let disposeLifecycle: (() => Promise<void>) | undefined;
 
-const { entryFetchMock, entryBodies } = vi.hoisted(() => {
-  const bodies = new Map<string, string>();
-  const fetchMock = vi.fn(async (input: string | URL | Request) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const body = bodies.get(url);
-    if (body === undefined) throw new Error(`no fixture body for ${url}`);
-    return new Response(body, { status: 200, headers: { "content-type": "text/javascript" } });
-  });
-  return { entryFetchMock: fetchMock, entryBodies: bodies };
+const { bodies: entryBodies, entryFetchMock } = entryFixture({
+  [URL_A]: ENTRY_BODY_A,
+  [URL_B]: ENTRY_BODY_B,
 });
-const ENTRY_BODY_A = 'globalThis.__entryA = "honest";';
-const ENTRY_BODY_B = 'globalThis.__entryB = "honest";';
-const DIGEST_A = computeSri(ENTRY_BODY_A);
-const DIGEST_B = computeSri(ENTRY_BODY_B);
-const URL_A = "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js";
-const URL_B = "https://cdn.example.com/ui-ssr/remoteEntry.server.bbb.js";
 
 async function startFederationLifecycle() {
-  const { BundleCacheNone, makeIntegritySpine, PinLedgerMemoryLive } = await import(
+  const { BundleCacheNone, makeIntegritySpine, memoryPinLedger } = await import(
     "every-plugin/remote-runtime"
   );
   const runtime = ManagedRuntime.make(
     FederationLifecycle.layerWith({
       spine: makeIntegritySpine({
-        verifiedFetch: {
-          fetch: (url: string) =>
-            Effect.tryPromise({
-              try: () => entryFetchMock(url),
-              catch: (cause) => new ProvenanceUnknown({ url, cause }),
-            }),
-        },
+        verifiedFetch: fakeVerifiedFetchFor(entryFetchMock),
         cache: BundleCacheNone,
-        ledger: PinLedgerMemoryLive(),
+        ledger: memoryPinLedger(),
       }),
     }),
   );
@@ -87,7 +78,9 @@ const runLoaded = <A, E>(effect: Effect.Effect<A, E, FederationLoaderTag>): Prom
 const openSession = async (entryUrl: string): Promise<CompositionSession> => {
   if (!lifecycle) throw new Error("federation lifecycle not started");
   const loader = await lifecycle.runPromise(FederationLoader);
-  return loader.ensureSession([{ name: "ui", entry: entryUrl }]);
+  return await Effect.runPromise(
+    loader.ensureSession([{ name: "ui", entry: entryUrl }]) as Effect.Effect<CompositionSession>,
+  );
 };
 
 /** A session that never touches the MF instance — for loads that must fail

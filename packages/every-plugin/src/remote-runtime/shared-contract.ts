@@ -7,16 +7,18 @@ import {
   shareConfigFor,
   UI_SHARED_DEPS,
 } from "../shared-deps-spec";
-import { SharedProvisionError } from "./errors";
+import { describeCause, SharedProvisionError } from "./errors";
 import type { SharedLoaderTable, SharedMapEntry } from "./remote-runtime";
 
 /**
  * The deps this platform's node-plane instances provide to Module
  * Federation — derived from the spec (the single source of names and
- * criticality), never hand-listed. Five derivations consume this one
- * statement: the shared-map builders, the boot resolvability assert, the
- * image prune keep-set, the build probe's externalized-name check, and the
- * bundler externals assembly.
+ * criticality), never hand-listed. The consumers of this one statement: the
+ * provision builders (shared-map assembly for the host and the runtime), the
+ * boot resolvability assert, and the externalized-name policy — the bundler
+ * externals and the build probe derive their `everything-dev/` prefix from
+ * `processExternalPrefixes` below, and the image prune seeds its keep-set
+ * from `every-plugin/shared-deps-spec` (the spec these lists derive from).
  *
  * - `core` — share-scope provision from the host process (the runtime
  *   mf-config's set).
@@ -35,6 +37,15 @@ export const HOST_PROVIDED_DEPS = {
 
 export const processExternalNames: readonly string[] = HOST_PROVIDED_DEPS.process;
 
+/** The bare-specifier prefixes the node-plane bundlers externalize and the
+ * SSR build probe resolves — derived from `processExternalNames` (scoped
+ * names collapse to their base package; subpaths share the base's require
+ * cache). The one statement the rspack externals and the build probe
+ * consume, so a second process external cannot be missed by either. */
+export const processExternalPrefixes: readonly string[] = [
+  ...new Set(HOST_PROVIDED_DEPS.process.map((name) => `${name.split("/")[0]}/`)),
+];
+
 export const coreShareEntries = (
   loaders: SharedLoaderTable,
   options: { readonly ownVersion?: string } = {},
@@ -49,7 +60,7 @@ export const coreShareEntries = (
     throw new SharedProvisionError({
       plane: "core",
       dep: "core shared set",
-      detail: cause instanceof Error ? cause.message : String(cause),
+      detail: describeCause(cause),
     });
   }
   return Object.entries(config).map(([dep, entry]) => {
@@ -77,7 +88,7 @@ export const uiShareEntries = (
       throw new SharedProvisionError({
         plane: "ui",
         dep: spec.name,
-        detail: cause instanceof Error ? cause.message : String(cause),
+        detail: describeCause(cause),
       });
     }
     const load = loaders[spec.name];

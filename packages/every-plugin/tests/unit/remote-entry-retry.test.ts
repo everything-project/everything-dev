@@ -2,23 +2,8 @@ import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModuleFederationError } from "../../src/errors";
 import type { PluginLoadAttemptInfo } from "../../src/remote-entry";
-import {
-  loadRemoteWithRetry,
-  purgeRemoteEntryCache,
-  waitForRemoteEntryReady,
-} from "../../src/remote-entry";
+import { loadRemoteWithRetry, waitForRemoteEntryReady } from "../../src/remote-entry";
 import { classifyPluginFailure } from "../../src/runtime/errors";
-
-const poisonEntryCache = (remoteUrl: string) => {
-  const globalLoading: Record<string, unknown> =
-    ((globalThis as Record<string, unknown>).__GLOBAL_LOADING_REMOTE_ENTRY__ as
-      | Record<string, unknown>
-      | undefined) ?? {};
-  const poisoned = Promise.reject(new Error("poisoned"));
-  poisoned.catch(() => {});
-  globalLoading[`12:${remoteUrl}`] = poisoned;
-  (globalThis as Record<string, unknown>).__GLOBAL_LOADING_REMOTE_ENTRY__ = globalLoading;
-};
 
 // The readiness poll fetches the real URL; tests stub `load`, so skip the
 // poll entirely (0 = no cold-compile wait).
@@ -39,7 +24,6 @@ describe("loadRemoteWithRetry", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    purgeRemoteEntryCache("https://remote.test/remoteEntry.js");
   });
 
   it("succeeds on the first attempt without retrying", async () => {
@@ -72,22 +56,6 @@ describe("loadRemoteWithRetry", () => {
     );
     expect(result).toBe("loaded");
     expect(calls).toBe(3);
-  });
-
-  it("purges the poisoned global entry cache between attempts", async () => {
-    const remoteUrl = "https://remote.test/remoteEntry.js";
-    poisonEntryCache(remoteUrl);
-    let calls = 0;
-    const load = vi.fn(() => {
-      calls += 1;
-      return calls < 2 ? Promise.reject(new Error("request timeout")) : Promise.resolve("ok");
-    });
-    await Effect.runPromise(
-      loadRemoteWithRetry({ label: "t", remoteUrl, load, ...READINESS_NEVER }),
-    );
-    const globalLoading = (globalThis as Record<string, unknown>)
-      .__GLOBAL_LOADING_REMOTE_ENTRY__ as Record<string, unknown>;
-    expect(Object.keys(globalLoading)).toHaveLength(0);
   });
 
   it("fails fast on permanent (non-retryable) failures", async () => {
@@ -130,22 +98,6 @@ describe("loadRemoteWithRetry", () => {
     );
     expect(load).toHaveBeenCalledTimes(1);
     expect(classifyPluginFailure(error)).toMatchObject({ kind: "mf", retryable: false });
-  });
-
-  it("does not purge the entry cache on success paths", async () => {
-    const remoteUrl = "https://remote.test/remoteEntry.js";
-    poisonEntryCache(remoteUrl);
-    await Effect.runPromise(
-      loadRemoteWithRetry({
-        label: "t",
-        remoteUrl,
-        load: () => Promise.resolve("ok"),
-        ...READINESS_NEVER,
-      }),
-    );
-    const globalLoading = (globalThis as Record<string, unknown>)
-      .__GLOBAL_LOADING_REMOTE_ENTRY__ as Record<string, unknown>;
-    expect(Object.keys(globalLoading)).toHaveLength(1);
   });
 
   it("reports every attempt through onAttempt with classification", async () => {

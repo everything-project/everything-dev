@@ -5,9 +5,9 @@ import { createInstance } from "@module-federation/enhanced/runtime";
 import { setGlobalFederationInstance } from "@module-federation/runtime-core";
 import {
   BundleCacheNone,
+  liveVerifiedFetch,
   makeIntegritySpine,
-  PinLedgerMemoryLive,
-  VerifiedFetchLive,
+  memoryPinLedger,
 } from "every-plugin/remote-runtime";
 import type { RouterModule } from "../../src/types";
 import { type StaticDistServer, startStaticDistServer } from "./static-dist-server";
@@ -122,9 +122,9 @@ export async function loadBundledRouterModule(): Promise<{
   });
   setGlobalFederationInstance(mf as any);
   const spine = makeIntegritySpine({
-    verifiedFetch: VerifiedFetchLive(),
+    verifiedFetch: liveVerifiedFetch(),
     cache: BundleCacheNone,
-    ledger: PinLedgerMemoryLive(),
+    ledger: memoryPinLedger(),
   });
   (mf as any).loaderHook?.lifecycle?.fetch?.on?.(spine.hookHandler);
 

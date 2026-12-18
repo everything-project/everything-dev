@@ -5,7 +5,13 @@ import type { RuntimeConfig } from "../../src/services/config";
 const usePluginMock = vi.fn();
 
 vi.mock("@module-federation/enhanced/runtime", () => ({
-  createInstance: () => null,
+  createInstance: () => ({
+    loadRemote: vi.fn(),
+    registerRemotes: vi.fn(),
+    registerShared: vi.fn(),
+    registerPlugins: vi.fn(),
+    loaderHook: { lifecycle: { fetch: { on: vi.fn() } } },
+  }),
   getInstance: () => null,
 }));
 vi.mock("every-plugin", () => ({

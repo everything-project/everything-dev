@@ -45,7 +45,7 @@ export interface NodeConfig {
    * scope map by object identity at container init — provision precedes and
    * is visible to every container without any `initializeSharing` call.
    */
-  readonly shared?: Record<string, SharedProvideEntry>;
+  readonly shared: Record<string, SharedProvideEntry>;
 }
 
 export interface NodeLoadOptions {

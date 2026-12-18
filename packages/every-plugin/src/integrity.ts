@@ -33,7 +33,7 @@ export class ProvenanceUnknown extends Data.TaggedError("ProvenanceUnknown")<{
         ? this.cause.message
         : typeof this.cause === "string"
           ? this.cause
-          : "unreachable";
+          : "unknown cause";
     return `the origin for ${this.url} could not be verified (${detail})`;
   }
 }

@@ -489,10 +489,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "kind": "function",
     "name": "verifyConfigAgainstChain",
   },
-  {
-    "kind": "function",
-    "name": "verifySriForUrl",
-  },
 ]
 `;
 
@@ -1370,6 +1366,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "function",
     "name": "bundleCacheRoot",
+  },
+  {
+    "kind": "const",
+    "name": "bundleCacheService",
   },
   {
     "kind": "function",

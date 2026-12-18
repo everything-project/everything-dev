@@ -583,27 +583,28 @@ export const runServer = (input: ServerInput): ServerHandle => {
   const SnapshotLive = RuntimeSnapshot.layer(
     input.composeCache ? { composeState: input.composeCache } : undefined,
   ).pipe(Layer.provide(ConfigLive));
+  const SpineLive = Layer.succeed(IntegritySpine, makeSsrSpine());
   const CoordinatorLive = SnapshotCoordinator.layer.pipe(
     Layer.provide(SnapshotLive),
-    Layer.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
+    Layer.provide(SpineLive),
   );
   const WatchLive = SnapshotWatch.layer(watchIntervalMs()).pipe(
     Layer.provide(CoordinatorLive),
     Layer.provide(SnapshotLive),
     Layer.provide(ConfigLive),
     Layer.provide(InstanceReplacement.layer),
-    Layer.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
+    Layer.provide(SpineLive),
   );
   const ReconcilerLive = SnapshotReconciler.layer(watchIntervalMs()).pipe(
     Layer.provide(CoordinatorLive),
     Layer.provide(ConfigLive),
     Layer.provide(InstanceReplacement.layer),
-    Layer.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
+    Layer.provide(SpineLive),
   );
   const telemetry = telemetryConfig(process.env);
   const ServerLive = Layer.mergeAll(
     Layer.provideMerge(SecurityMiddleware.Live, AppLive),
-    FederationLifecycle.layer.pipe(Layer.provide(Layer.succeed(IntegritySpine, makeSsrSpine()))),
+    FederationLifecycle.layer.pipe(Layer.provide(SpineLive)),
     Layer.provideMerge(CoordinatorLive, SnapshotLive),
     WatchLive,
     ReconcilerLive,

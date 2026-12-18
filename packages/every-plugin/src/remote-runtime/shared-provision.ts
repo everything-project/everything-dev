@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { Context, Effect, Layer } from "effect";
-import { HostSharedUnresolvable, SharedProvisionError } from "./errors";
+import { describeCause, HostSharedUnresolvable, SharedProvisionError } from "./errors";
 import type { SharedMapEntry, SharedProvideEntry } from "./remote-runtime";
 
 const REQUIRE_BASE_FILE = "__mf_require_base__.js";
@@ -56,7 +56,7 @@ export class SharedProvision extends Context.Service<
                 : new SharedProvisionError({
                     plane: "core",
                     dep: "shared map",
-                    detail: cause instanceof Error ? cause.message : String(cause),
+                    detail: describeCause(cause),
                   }),
           }),
         assertResolvable: (names) =>
@@ -71,7 +71,7 @@ export class SharedProvision extends Context.Service<
                 catch: (cause): HostSharedUnresolvable =>
                   new HostSharedUnresolvable({
                     dep: name,
-                    detail: cause instanceof Error ? cause.message : String(cause),
+                    detail: describeCause(cause),
                   }),
               }),
             { discard: true },

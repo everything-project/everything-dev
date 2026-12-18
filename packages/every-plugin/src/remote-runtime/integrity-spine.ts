@@ -1,9 +1,12 @@
 import { Cache, Context, Duration, Effect, Exit } from "effect";
 import { computeSri, type FetchAndCheckError, IntegrityMismatch } from "../integrity";
 import type { BundleCacheService } from "./bundle-cache";
+import { BundleCacheNone } from "./bundle-cache";
 import { normalizeManifestDocument } from "./fetch-hook";
 import type { PinLedgerService } from "./pin-ledger";
+import { memoryPinLedger } from "./pin-ledger";
 import type { VerifiedFetchService } from "./verified-fetch";
+import { liveVerifiedFetch } from "./verified-fetch";
 
 const VERIFIED_CAPACITY = 128;
 const VERIFIED_TTL = Duration.minutes(5);
@@ -44,9 +47,10 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
   const fetchAndVerify = (
     url: string,
     digest: string,
+    init?: RequestInit,
   ): Effect.Effect<Uint8Array, FetchAndCheckError> =>
     Effect.gen(function* () {
-      const res = yield* deps.verifiedFetch.fetch(url);
+      const res = yield* deps.verifiedFetch.fetch(url, init);
       const bytes = new Uint8Array(yield* Effect.promise(() => res.arrayBuffer()));
       const computed = computeSri(bytes);
       if (computed === digest) {
@@ -63,9 +67,16 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
       return yield* new IntegrityMismatch({ url, expected: digest, actual: computed });
     });
 
+  const requestInitOf = new Map<string, RequestInit | undefined>();
+
   const verified = Effect.runSync(
     Cache.makeWith<string, Uint8Array, FetchAndCheckError>(
-      (key) => fetchAndVerify(entryOf(key), digestOf(key)),
+      (key) => {
+        const url = entryOf(key);
+        const init = requestInitOf.get(url);
+        requestInitOf.delete(url);
+        return fetchAndVerify(url, digestOf(key), init);
+      },
       {
         capacity: VERIFIED_CAPACITY,
         timeToLive: (exit) => (Exit.isSuccess(exit) ? VERIFIED_TTL : Duration.zero),
@@ -87,6 +98,7 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
     if (normalized) return normalized;
     const digest = deps.ledger.digestOf(url);
     if (!digest) return undefined;
+    requestInitOf.set(url, init);
     return Effect.runPromise(
       Effect.map(Cache.get(verified, cacheKey(url, digest)), (bytes) => serve(url, bytes)),
     );
@@ -100,6 +112,23 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
     hookHandler,
   });
 };
+
+/**
+ * The standalone-default spine — `makeIntegritySpine` over the process's real
+ * fetch, no disk cache, and a fresh memory ledger. The default expression
+ * every plane that does not thread its own deps composes (write-once: the
+ * pieces are the seam's exports; only this composition would otherwise be
+ * duplicated). Overrides replace individual deps wholesale.
+ */
+export const makeStandaloneSpine = (
+  overrides?: Partial<IntegritySpineDeps>,
+): IntegritySpine["Service"] =>
+  makeIntegritySpine({
+    verifiedFetch: liveVerifiedFetch(),
+    cache: BundleCacheNone,
+    ledger: memoryPinLedger(),
+    ...overrides,
+  });
 
 export class IntegritySpine extends Context.Service<
   IntegritySpine,

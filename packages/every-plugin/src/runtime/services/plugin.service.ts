@@ -1,10 +1,5 @@
 import { Context, Effect, Exit, Layer, Scope } from "effect";
-import {
-  BundleCacheNone,
-  makeIntegritySpine,
-  PinLedgerMemoryLive,
-  VerifiedFetchLive,
-} from "../../remote-runtime";
+import { makeStandaloneSpine, memoryPinLedger } from "../../remote-runtime";
 import type {
   AnyPlugin,
   AnyPluginConstructor,
@@ -104,14 +99,8 @@ export const PluginServiceLive = (
   const servicesLayer = Layer.mergeAll(
     ModuleFederationServiceLayer({
       appSharedEntries: runtimeOptions?.appSharedEntries ?? [],
-      spine:
-        runtimeOptions?.spine ??
-        makeIntegritySpine({
-          verifiedFetch: VerifiedFetchLive(),
-          cache: BundleCacheNone,
-          ledger: PinLedgerMemoryLive(),
-        }),
-      ledger: runtimeOptions?.ledger ?? PinLedgerMemoryLive(),
+      spine: runtimeOptions?.spine ?? makeStandaloneSpine(),
+      ledger: runtimeOptions?.ledger ?? memoryPinLedger(),
     }),
     SecretsServiceDefault,
     RegistryServiceDefault,

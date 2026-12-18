@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type { CacheOptions, Compiler, RspackPluginInstance } from "@rspack/core";
+import { processExternalPrefixes } from "../../remote-runtime/shared-contract";
 import { DevGenerationPlugin } from "./dev-generation-plugin";
 import { FixMfDataUriPlugin } from "./fix-mf-data-uri-plugin";
 import { EmitPluginManifest, EveryPluginBuild } from "./plugin";
@@ -27,7 +28,13 @@ export interface PluginBaseConfigOptions {
   rspack?: Partial<PluginBaseConfig>;
 }
 
-const BUNDLER_EXTERNAL_DEFAULTS = ["pg", "@electric-sql/pglite", /^everything-dev\//] as const;
+const BUNDLER_EXTERNAL_DEFAULTS = [
+  "pg",
+  "@electric-sql/pglite",
+  ...processExternalPrefixes.map(
+    (prefix) => new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+  ),
+] as const;
 
 export function pluginExternals(overrides?: (string | RegExp)[]): (string | RegExp)[] {
   const seen = new Set<string>();

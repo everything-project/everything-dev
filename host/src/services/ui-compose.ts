@@ -858,12 +858,17 @@ export const composeUi = Effect.fn("composeUi")(function* (
   );
   if (recoveredVariants.length > 0) return recoveredVariants[0]!;
   pluginEntries.sort((a, b) => a.source.key.localeCompare(b.source.key));
-  const session: CompositionSession = loader.ensureSession(
+  const session: CompositionSession = yield* loader.ensureSession(
     [
-      { name: core.mfName, entry: requireSsrEntryUrl(coreEntry, config.env) },
+      {
+        name: core.mfName,
+        entry: requireSsrEntryUrl(coreEntry, config.env),
+        integrity: core.remote?.ssrIntegrity,
+      },
       ...pluginEntries.map(({ source, entry }) => ({
         name: source.mfName,
         entry: requireSsrEntryUrl(entry, config.env),
+        integrity: source.remote?.ssrIntegrity,
       })),
     ],
     new Set(sources.map(({ mfName }) => mfName)),

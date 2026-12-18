@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Effect } from "effect";
+import type { BundleCacheService } from "every-plugin/remote-runtime";
 
 /**
  * Bundle disk cache — last-known-good bytes (ADR 0011): when origin bytes
@@ -65,3 +67,25 @@ export async function writeBundleCache(url: string, bytes: Uint8Array): Promise<
     // cache writes are best-effort — never fail the serving path
   }
 }
+
+/** The bundle cache as the seam's `BundleCacheService` — read failures and
+ * write failures degrade to null/no-op (cache writes are best-effort, never
+ * the serving path). One adapter for both planes that hold a disk cache
+ * (everything-dev's boot spine, the host's SSR spine); the seam stays
+ * ignorant of the storage layout. */
+export const bundleCacheService: BundleCacheService = {
+  read: (url) =>
+    Effect.promise(async () => {
+      try {
+        return await readBundleCache(url);
+      } catch {
+        return null;
+      }
+    }),
+  write: (url, bytes) =>
+    Effect.promise(async () => {
+      try {
+        await writeBundleCache(url, bytes);
+      } catch {}
+    }),
+};

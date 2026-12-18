@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
-import { createInstance, getInstance } from "@module-federation/enhanced/runtime";
+import { createInstance } from "@module-federation/enhanced/runtime";
 import { setGlobalFederationInstance } from "@module-federation/runtime-core";
 import { Effect } from "effect";
 import {
@@ -14,9 +14,9 @@ import {
 import { isEffectCriticalSharedDep } from "every-plugin/build/rspack";
 import {
   type IntegritySpine,
-  makeIntegritySpine,
+  installFetchHook,
+  makeStandaloneSpine,
   type PinLedgerService,
-  VerifiedFetchLive,
 } from "every-plugin/remote-runtime";
 import type { SharedConfigInput } from "every-plugin/shared-deps-spec";
 import { CORE_UI_PLUGIN_KEY, CORE_UI_REQUIRED_CAPABILITIES } from "every-plugin/ui/manifest";
@@ -26,28 +26,11 @@ import { fetchRaw } from "../../utils/http-client";
 import { satisfiesConstraint } from "../../utils/semver";
 import type { IntegrityRegistry } from "../deploy/integrity";
 import { pinnedManifestDocumentUrl, resolveRemoteVersion } from "../deploy/version-manifest";
-import { readBundleCache, writeBundleCache } from "../registry/bundle-cache";
+import { bundleCacheService } from "../registry/bundle-cache";
 
 type FederationInstance = ReturnType<typeof createInstance>;
 
 let mfInstance: FederationInstance | null = null;
-
-const bundleCacheAdapter = {
-  read: (url: string) =>
-    Effect.promise(async () => {
-      try {
-        return await readBundleCache(url);
-      } catch {
-        return null;
-      }
-    }),
-  write: (url: string, bytes: Uint8Array) =>
-    Effect.promise(async () => {
-      try {
-        await writeBundleCache(url, bytes);
-      } catch {}
-    }),
-};
 
 const assertAppSharedResolvable = (names: readonly string[]): void => {
   const require = createRequire(join(process.cwd(), "__mf_require_base__.js"));
@@ -63,21 +46,29 @@ const assertAppSharedResolvable = (names: readonly string[]): void => {
   }
 };
 
+/**
+ * The boot plane's instance owner — keyed on THIS module's own state, never
+ * on MF's mutable last-instance pointer (the compose plane's
+ * `createInstance` calls pollute that pointer; adopting whatever it holds
+ * would graft the boot plane onto a foreign generation). The one
+ * `setGlobalFederationInstance` claim on this plane: MF's node path routes
+ * global entry/chunk state through the slot, and the boot plane's
+ * `loadRemoteModule` is what the orchestrator's host load rides.
+ */
 export function getFederationInstance(): FederationInstance {
-  if (mfInstance) return mfInstance;
-
-  const existing = getInstance();
-  if (existing) {
-    mfInstance = existing as FederationInstance;
+  if (!mfInstance) {
+    const instance = createInstance({
+      name: "host",
+      remotes: [],
+    }) as FederationInstance | null;
+    if (!instance) {
+      throw new Error(
+        "Module Federation's createInstance returned no instance — the runtime core failed to initialize, so the boot plane cannot own its instance",
+      );
+    }
+    mfInstance = instance;
     setGlobalFederationInstance(mfInstance as any);
-    return mfInstance;
   }
-
-  mfInstance = createInstance({
-    name: "host",
-    remotes: [],
-  }) as FederationInstance;
-  setGlobalFederationInstance(mfInstance as any);
   return mfInstance;
 }
 
@@ -107,14 +98,19 @@ export function createPluginRuntime<TRegistry extends Record<string, PluginRegis
   };
   const spine =
     options?.spine ??
-    makeIntegritySpine({
-      verifiedFetch: VerifiedFetchLive(),
-      cache: bundleCacheAdapter,
+    makeStandaloneSpine({
+      cache: bundleCacheService,
       ledger,
     });
   if (options?.appShared) {
     assertAppSharedResolvable(Object.keys(options.appShared));
   }
+  // The boot plane's integrity by construction: the spine's fetch hook is
+  // installed on the boot instance HERE, at the wrapper that owns the spine
+  // and the deploy flow's ledger — not by adoption-order luck (the
+  // orchestrator's `loadRemoteModule("host/Server")` rides this instance's
+  // hook for every entry and chunk fetch).
+  installFetchHook(getFederationInstance(), spine.hookHandler);
   return createManagedPluginRuntime(config, {
     spine,
     appShared: options?.appShared,

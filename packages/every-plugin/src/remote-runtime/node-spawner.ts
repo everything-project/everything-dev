@@ -1,18 +1,21 @@
 import { createInstance } from "@module-federation/enhanced/runtime";
 import { Context, Effect, Layer } from "effect";
 import { NodeError } from "./errors";
+import { installFetchHook } from "./instance-internals";
 import { IntegritySpine } from "./integrity-spine";
 import type { NodeConfig, NodeHandle, NodeLoadOptions } from "./remote-runtime";
 
 export type MfInstance = ReturnType<typeof createInstance>;
 
 /**
- * The ONLY `createInstance` call site in the platform. Every node-plane MF
- * instance is born here: shared provisioned at creation (containers receive
- * the scope map by object identity at container init), the verified-fetch
- * hook installed at creation (exactly once — there is no second installation
- * path for an idempotency flag to guard), and no `initializeSharing` call
- * (its eager cascade loads every registered remote's entry).
+ * The seam's one `createInstance` call site — the L1 adoption target (ADR
+ * 0072): when the compose and runtime planes migrate onto it, every
+ * node-plane MF instance is born here with the properties the plan pins —
+ * shared provisioned at creation (containers receive the scope map by
+ * object identity at container init), the verified-fetch hook installed at
+ * creation (exactly once — there is no second installation path for an
+ * idempotency flag to guard), and no `initializeSharing` call (its eager
+ * cascade loads every registered remote's entry).
  */
 export class NodeSpawner extends Context.Service<
   NodeSpawner,
@@ -33,12 +36,7 @@ export class NodeSpawner extends Context.Service<
                 remotes: [],
                 shared: config.shared ?? {},
               });
-              const loaderHook = (
-                mf as unknown as {
-                  loaderHook?: { lifecycle?: { fetch?: { on?: (handler: unknown) => void } } };
-                }
-              ).loaderHook;
-              loaderHook?.lifecycle?.fetch?.on?.(spine.hookHandler);
+              installFetchHook(mf, spine.hookHandler);
               return makeNodeHandle(config, mf);
             },
             catch: (cause) => new NodeError({ node: config.name, cause }),

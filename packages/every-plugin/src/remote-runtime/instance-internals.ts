@@ -35,6 +35,17 @@ export const purgeInstanceRemotes = (instance: MfInstance, only?: readonly strin
   }
 };
 
+/** Install the spine's handler on an instance's declared fetch hook — the one
+ * cast site for the loaderHook shape MF does not type publicly. */
+export const installFetchHook = (instance: MfInstance, handler: unknown): void => {
+  const loaderHook = (
+    instance as unknown as {
+      loaderHook?: { lifecycle?: { fetch?: { on?: (handler: unknown) => void } } };
+    }
+  ).loaderHook;
+  loaderHook?.lifecycle?.fetch?.on?.(handler);
+};
+
 export const inferEntryType = (entry: string): "manifest" | "script" => {
   if (isManifestDocumentUrl(entry)) return "manifest";
   if (/\/remoteEntry(\.[a-f0-9]{8,})?\.js$/.test(entry)) return "script";

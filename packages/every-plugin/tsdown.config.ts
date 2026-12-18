@@ -24,7 +24,6 @@ export default defineConfig({
   },
   // sonner stays external — inlining it drags the CJS-interop helper into browser bundles (node:module).
   deps: { neverBundle: ["effect", "zod", "sonner", /^@orpc\/.*/, /^@module-federation\/.*/] },
-  plugins: [],
   async onSuccess() {
     for (const file of ["cli.mjs", join("dev", "serve.mjs")]) {
       const filepath = join("dist", file);

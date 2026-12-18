@@ -2,9 +2,9 @@ import path from "node:path";
 import { createInstance } from "@module-federation/enhanced/runtime";
 import {
   BundleCacheNone,
+  liveVerifiedFetch,
   makeIntegritySpine,
-  PinLedgerMemoryLive,
-  VerifiedFetchLive,
+  memoryPinLedger,
 } from "every-plugin/remote-runtime";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RouterModule, RuntimeConfig } from "@/types";
@@ -112,9 +112,9 @@ describe("SSR head liveness across a federation generation swap", () => {
       remotes: [{ name: "ui", entry: entryA, alias: "ui" }],
     });
     const spine = makeIntegritySpine({
-      verifiedFetch: VerifiedFetchLive(),
+      verifiedFetch: liveVerifiedFetch(),
       cache: BundleCacheNone,
-      ledger: PinLedgerMemoryLive(),
+      ledger: memoryPinLedger(),
     });
     (
       mf as unknown as {

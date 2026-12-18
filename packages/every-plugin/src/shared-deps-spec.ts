@@ -261,12 +261,29 @@ export function resolveSharedVersion(
   options: SharedDependencyResolutionOptions = {},
 ): string {
   const searched: string[] = [];
+  const version = tryResolveSharedVersion(name, { ...options, searched });
+  if (version) return version;
+  throw new SharedDependencyResolutionError(name, searched);
+}
+
+/**
+ * The one version walker, non-throwing: resolves the installed version of a
+ * bare specifier (package or subpath resolution), or `null` when the name
+ * does not resolve. `resolveSharedVersion` throws through this; auditors
+ * and comparators that must tolerate an unresolvable probe (the host's
+ * container-vs-process gate) call it directly instead of keeping a second
+ * walker. Pass `searched` to collect the probe's tried locations for an
+ * error message.
+ */
+export function tryResolveSharedVersion(
+  name: string,
+  options: SharedDependencyResolutionOptions & { searched?: string[] } = {},
+): string | null {
+  const searched = options.searched ?? [];
   const { workspaceRoot, resolution = "package" } = options;
 
   if (resolution === "subpath") {
-    const version = resolveSubpathVersion(name, workspaceRoot, searched);
-    if (version) return version;
-    throw new SharedDependencyResolutionError(name, searched);
+    return resolveSubpathVersion(name, workspaceRoot, searched);
   }
 
   const roots: Array<string | undefined> = workspaceRoot ? [workspaceRoot, undefined] : [undefined];
@@ -280,7 +297,7 @@ export function resolveSharedVersion(
       searched.push(searchedNote(name));
     }
   }
-  throw new SharedDependencyResolutionError(name, searched);
+  return null;
 }
 
 function resolveOwnVersion(searched: string[]): string {

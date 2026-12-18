@@ -21,21 +21,6 @@ const RETRY_MAX_DELAY_MS = 5_000;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Deletes the failed remote's keys from the process-global entry cache.
- * Belt-and-braces (mf#5006 auto-evicts since MF 2.9.1; we pin 2.9.4) —
- * failure paths only; deleting a resolved entry forces a wasteful re-eval.
- */
-export const purgeRemoteEntryCache = (remoteUrl: string): void => {
-  const globalLoading = (globalThis as Record<string, unknown>).__GLOBAL_LOADING_REMOTE_ENTRY__ as
-    | Record<string, unknown>
-    | undefined;
-  if (!globalLoading) return;
-  for (const key of Object.keys(globalLoading)) {
-    if (key.endsWith(`:${remoteUrl}`)) delete globalLoading[key];
-  }
-};
-
 /** KEEP: Null for non-dev targets — hashed production entries never get a marker probe. */
 const devGenerationUrlOf = (entryUrl: string): string | null => {
   const clean = entryUrl.split(/[?#]/)[0] ?? entryUrl;
@@ -160,8 +145,9 @@ export interface PluginLoadRetryOptions<T> {
 
 /**
  * The one plugin-load retry policy: wait for readiness (marker or entry
- * poll), then load with capped exponential backoff, purging the poisoned
- * global entry cache between attempts so each retry genuinely re-fetches.
+ * poll), then load with capped exponential backoff. Rejected entry
+ * promises evict themselves from the global slot (mf#5006, verified by the
+ * mf-entry-eviction repro) — no manual scrub rides the retry loop.
  * Recovery follows `classifyPluginFailure().retryable` — transient failures
  * retry until the budget runs out, permanent ones fail fast. Fails with the
  * ORIGINAL error from `load` (the host builds `PluginBootstrapError.cause`
@@ -195,7 +181,6 @@ export const loadRemoteWithRetry = <T>(
   let lastSignature: string | undefined;
   const reportFailure = (error: unknown): void => {
     attempt += 1;
-    purgeRemoteEntryCache(remoteUrl);
     const classification = classifyPluginFailure(error);
     if (onAttempt) {
       onAttempt(error, { attempt, classification });

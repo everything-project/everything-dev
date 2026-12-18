@@ -1,15 +1,11 @@
-import { createInstance, getInstance } from "@module-federation/enhanced/runtime";
-import { setGlobalFederationInstance } from "@module-federation/runtime-core";
+import { createInstance } from "@module-federation/enhanced/runtime";
 import { Context, Effect, Layer } from "effect";
 import { DEV_ENTRY_FILENAME } from "../../build/artifact-names";
-import { purgeRemoteEntryCache } from "../../remote-entry";
 import {
-  BundleCacheNone,
   type IntegritySpine,
-  makeIntegritySpine,
-  PinLedgerMemoryLive,
+  makeStandaloneSpine,
+  memoryPinLedger,
   type PinLedgerService,
-  VerifiedFetchLive,
 } from "../../remote-runtime";
 import { purgeInstanceRemotes } from "../../remote-runtime/instance-internals";
 import type { SharedMapEntry } from "../../remote-runtime/remote-runtime";
@@ -108,14 +104,8 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
   Layer.effect(
     ModuleFederationService,
     Effect.gen(function* () {
-      const spine =
-        options.spine ??
-        makeIntegritySpine({
-          verifiedFetch: VerifiedFetchLive(),
-          cache: BundleCacheNone,
-          ledger: PinLedgerMemoryLive(),
-        });
-      const ledger = options.ledger ?? PinLedgerMemoryLive();
+      const spine = options.spine ?? makeStandaloneSpine();
+      const ledger = options.ledger ?? memoryPinLedger();
       const holder = Symbol("plugin-runtime");
 
       interface RemoteEntryState {
@@ -191,32 +181,25 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
         }),
       );
 
-      const createOrAdoptInstance = Effect.sync(() => {
-        try {
-          const shared = buildSharedConfig(options.appSharedEntries);
-          let instance = getInstance();
+      const createOwnInstance = Effect.try({
+        try: () => {
+          // The runtime plane owns its instance outright — created fresh
+          // with the full shared map and the hook at creation (ADR 0049 §7).
+          return createInstance({
+            name: "host",
+            remotes: [],
+            shared: buildSharedConfig(options.appSharedEntries),
+            plugins: [entryIntegrityPlugin],
+          });
+        },
+        catch: (cause) => new Error(`Failed to initialize Module Federation: ${String(cause)}`),
+      }).pipe(
+        // MF init failure is unrecoverable boot breakage — the defect
+        // channel, not a typed failure the layer's consumers could handle.
+        Effect.orDie,
+      );
 
-          if (!instance) {
-            instance = createInstance({
-              name: "host",
-              remotes: [],
-              shared,
-              plugins: [entryIntegrityPlugin],
-            });
-
-            setGlobalFederationInstance(instance);
-          } else {
-            instance.registerShared(shared);
-            instance.registerPlugins([entryIntegrityPlugin]);
-          }
-
-          return instance;
-        } catch (error) {
-          throw new Error(`Failed to initialize Module Federation: ${String(error)}`);
-        }
-      });
-
-      const mf = yield* createOrAdoptInstance;
+      const mf = yield* createOwnInstance;
 
       return {
         registerRemote: (pluginId: string, remote: { url: string; integrity?: string }) =>
@@ -255,6 +238,21 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
             }
             yield* Effect.logDebug(`[MF][${pluginId}] Registering as "${remoteName}"`);
 
+            // The shared-identity gate at REGISTRATION time — skew refuses to join.
+            const identityError = yield* Effect.promise(() =>
+              buildSharedIdentityError(pluginId, url),
+            );
+            if (identityError) {
+              yield* Effect.logError(
+                `[MF][${pluginId}] ❌ shared identity mismatch: ${
+                  identityError.cause instanceof Error
+                    ? identityError.cause.message
+                    : String(identityError.cause ?? "shared identity mismatch")
+                }`,
+              );
+              return yield* identityError;
+            }
+
             const type = isManifestDocumentUrl(url)
               ? ("manifest" as const)
               : url.endsWith(`/${DEV_ENTRY_FILENAME}`)
@@ -289,7 +287,6 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
               releasePin(state, holder);
               yield* ledger.unpin(url);
             }
-            purgeRemoteEntryCache(url);
             yield* Effect.try({
               try: () => purgeInstanceRemotes(mf, [remoteName]),
               catch: (cause): ModuleFederationError =>
@@ -306,20 +303,6 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
           Effect.gen(function* () {
             const remoteName = yield* resolveRemoteSelfName(pluginId, url);
             yield* Effect.logDebug(`[MF][${pluginId}] Loading remote ${remoteName}`);
-
-            const identityError = yield* Effect.promise(() =>
-              buildSharedIdentityError(pluginId, url),
-            );
-            if (identityError) {
-              yield* Effect.logError(
-                `[MF][${pluginId}] ❌ shared identity mismatch: ${
-                  identityError.cause instanceof Error
-                    ? identityError.cause.message
-                    : String(identityError.cause ?? "shared identity mismatch")
-                }`,
-              );
-              return yield* identityError;
-            }
 
             const modulePath = `${remoteName}/plugin`;
 
@@ -413,7 +396,7 @@ export interface ModuleFederationServiceShape {
    * clears every memoized slot for the remote: the registration, the module
    * cache, the evaluated entry exports (`globalThis[entryGlobalName]`), and
    * the process-global entry-load promise (`__GLOBAL_LOADING_REMOTE_ENTRY__`,
-   * mirrored through `purgeRemoteEntryCache`). Best effort: a remote that was
+   * mirrored through the slot purge MF performs itself). Best effort: a remote that was
    * never registered (module-registered plugins) is a no-op, and a failed
    * removal degrades to a stale container on the next load.
    */

@@ -1,7 +1,14 @@
 import { Cause, Effect, Exit, ManagedRuntime } from "effect";
-import { computeSri, ProvenanceUnknown } from "every-plugin/integrity";
+import { ProvenanceUnknown } from "every-plugin/integrity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeConfig } from "../../src/services/config";
+import {
+  DIGEST_A,
+  ENTRY_BODY_A,
+  entryFixture,
+  fakeVerifiedFetchFor,
+  URL_A,
+} from "../helpers/verified-entry-fixture";
 
 const loadRemoteMock = vi.fn();
 const createInstanceMock = vi.fn(() => ({
@@ -53,40 +60,27 @@ function createRemoteConfig(options?: {
   } as RuntimeConfig;
 }
 
-const ENTRY_BODY_A = 'globalThis.__entryA = "honest";';
-const DIGEST_A = computeSri(ENTRY_BODY_A);
-const URL_A = "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js";
-const { bodiesRef, entryFetchMock } = vi.hoisted(() => {
-  const bodies = new Map<string, string>();
-  const bodiesRef = { current: bodies };
-  return {
-    bodiesRef,
-    entryFetchMock: vi.fn(async (input: string | URL | Request) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      const body = bodiesRef.current.get(url);
-      if (body === undefined) throw new Error(`no fixture body for ${url}`);
-      return new Response(body, { status: 200, headers: { "content-type": "text/javascript" } });
-    }),
-  };
-});
-bodiesRef.current.set(URL_A, ENTRY_BODY_A);
+const { entryFetchMock } = entryFixture({ [URL_A]: ENTRY_BODY_A });
 
 const startFederationRuntime = async (fetchResponse?: () => Promise<Response>) => {
-  const { BundleCacheNone, makeIntegritySpine, PinLedgerMemoryLive } = await import(
+  const { BundleCacheNone, makeIntegritySpine, memoryPinLedger } = await import(
     "every-plugin/remote-runtime"
   );
   const runtime = ManagedRuntime.make(
     FederationLifecycle.layerWith({
       spine: makeIntegritySpine({
-        verifiedFetch: {
-          fetch: (url: string) =>
-            Effect.tryPromise({
-              try: () => (fetchResponse ? fetchResponse() : entryFetchMock(url)),
-              catch: (cause) => new ProvenanceUnknown({ url, cause }),
-            }),
-        },
+        verifiedFetch: fetchResponse
+          ? {
+              fetch: () =>
+                Effect.tryPromise({
+                  try: () => fetchResponse(),
+                  catch: (cause) =>
+                    new ProvenanceUnknown({ url: "https://cdn.example.com/ui-ssr", cause }),
+                }),
+            }
+          : fakeVerifiedFetchFor(entryFetchMock),
         cache: BundleCacheNone,
-        ledger: PinLedgerMemoryLive(),
+        ledger: memoryPinLedger(),
       }),
     }),
   );
@@ -104,9 +98,11 @@ describe("loadRouterModule failure paths", () => {
     disposeLifecycle = () => runtime.dispose();
     vi.clearAllMocks();
     const loader = await runtimeStored!.runPromise(FederationLoader);
-    sessionStored = loader.ensureSession([
-      { name: "ui", entry: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js" },
-    ]);
+    sessionStored = await Effect.runPromise(
+      loader.ensureSession([
+        { name: "ui", entry: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js" },
+      ]) as Effect.Effect<import("../../src/services/federation/instance").CompositionSession>,
+    );
   });
 
   afterEach(async () => {

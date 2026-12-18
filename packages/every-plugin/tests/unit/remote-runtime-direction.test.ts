@@ -3,7 +3,6 @@ import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SEAM_DIR = resolve(import.meta.dirname, "../../src/remote-runtime");
-const PKG_SRC = resolve(import.meta.dirname, "../../src");
 
 const seamFiles = (): string[] => {
   const out: string[] = [];
@@ -101,6 +100,36 @@ describe("the remote-runtime seam's dependency direction (plan 124)", () => {
     }
   });
 
+  it("MF's global registry is claimed by exactly one file platform-wide — the boot-plane owner", () => {
+    const platformSrcRoots = [
+      resolve(import.meta.dirname, "../../src"),
+      resolve(import.meta.dirname, "../../../everything-dev/src"),
+      resolve(import.meta.dirname, "../../../host/src"),
+    ];
+    const claimants: string[] = [];
+    const scan = (dir: string): void => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry);
+        if (statSync(full).isDirectory()) {
+          scan(full);
+        } else if (entry.endsWith(".ts")) {
+          const source = readFileSync(full, "utf8");
+          if (/setGlobalFederationInstance\(/.test(source) || /getInstance\(\)/.test(source)) {
+            claimants.push(full);
+          }
+        }
+      }
+    };
+    for (const root of platformSrcRoots) {
+      if (!statSync(root, { throwIfNoEntry: false })) continue;
+      scan(root);
+    }
+    expect(
+      claimants,
+      `MF's global registry must be claimed by exactly one file, found: ${claimants.join(", ")}`,
+    ).toHaveLength(1);
+  });
+
   it("derives the contract from the spec — no hand-listed shared names", () => {
     const contract = readFileSync(join(SEAM_DIR, "shared-contract.ts"), "utf8");
     expect(contract).toContain("CORE_SHARED_DEPS");
@@ -109,6 +138,6 @@ describe("the remote-runtime seam's dependency direction (plan 124)", () => {
     expect(contract).not.toMatch(/"@orpc\/[a-z-]+"/);
     expect(contract).not.toMatch(/"@tanstack\/[a-z-]+"/);
     expect(contract).not.toMatch(/"@lingui\/[a-z-]+"/);
-    expect(PKG_SRC.length).toBeGreaterThan(0);
+    expect(seamFiles().length).toBeGreaterThan(0);
   });
 });
