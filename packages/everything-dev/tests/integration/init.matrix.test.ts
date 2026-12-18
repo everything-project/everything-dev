@@ -572,9 +572,6 @@ describe.each(INSTALL_CELLS)("init $level@$composition — born healthy (install
   const installClassification = () =>
     reports.find((entry) => entry.gate === "install")?.classification;
 
-  // A plain loop, not it.each: vitest 4 passes each-callbacks the case value
-  // only — no context — so ctx.skip() inside an it.each body is a latent
-  // TypeError on the exact path (a classified sentinel) it exists for.
   for (const gate of INSTALL_GATES) {
     it(`gate ${gate}`, (ctx) => {
       const report = reports.find((entry) => entry.gate === gate);

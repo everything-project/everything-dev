@@ -74,11 +74,9 @@ export const catalogUnresolvedSummary = (classification: CatalogUnresolved): str
   `${classification.kind}: ${classification.missing} — ${classification.hint}`;
 
 /**
- * The other expected mid-train red: the source tree is one publish ahead of
- * the inherited baseline, so the published auth remote (rc.N) refuses the
- * local ui's singleton (rc.N+1) and the composed document degrades. Not a
- * born-healthy defect — the nightly proves the composition once the train
- * lands and the baseline catches up to the source.
+ * The mirror of the catalog-unresolved sentinel: a version bump leaves the
+ * source one publish ahead of the inherited baseline, and the published auth
+ * remote refuses the local ui's singleton until the train lands.
  */
 export interface SharedSingletonSkew {
   kind: "shared-singleton-skew";
@@ -96,7 +94,7 @@ export const SHARED_SKEW_RE =
 export const skewSummary = (classification: SharedSingletonSkew): string =>
   `${classification.kind}: ${classification.provided} provided, baseline needs ${classification.required} — ${classification.hint}`;
 
-/** The dev session's structured log — the host's MF refusals land here, not on the piped stdout. */
+/** The dev session's structured log — the host's MF refusals never reach the piped stdout. */
 export const readDevLog = (dir: string): string => {
   try {
     return readFileSync(join(dir, ".bos", "logs", "dev-latest.log"), "utf8");
@@ -436,7 +434,7 @@ export interface BootEvidence {
   readonly uiStatus: number;
   /** Gate 6 — the api answered before its budget elapsed. */
   readonly apiStatus: number;
-  /** Gate 6 — the composed host answered before its budget elapsed — the port the browser-mount gate navigates. */
+  /** Gate 6 — the composed host answered before its budget elapsed. */
   readonly hostStatus: number;
   /** The full boot log — the clean-log assertions read this. */
   readonly log: string;
@@ -556,10 +554,6 @@ export const bootChild = (
 
         evidence.uiStatus = yield* waitFor(ports.ui, "ui", 240_000);
         evidence.apiStatus = yield* waitFor(ports.api, "api", 60_000);
-        // The host composes and binds last — ui and api can be serving while
-        // the host port is still refused, and the browser-mount gate has no
-        // retry of its own (it navigates once). Waiting here is what makes
-        // "gate boot" mean the app a browser can actually open.
         evidence.hostStatus = yield* waitFor(ports.host, "host", 60_000);
         evidence.log = handle.log;
         return handle;

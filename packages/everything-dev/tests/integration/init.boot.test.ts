@@ -168,11 +168,6 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
                   if (result.status === "failed") {
                     const errors = result.consoleErrors?.slice(0, 3).join(" | ");
                     const detail = errors ? `${result.detail} — ${errors}` : result.detail;
-                    // The gate only sees the symptom (a degraded compose); the
-                    // reason — the shared-identity refusal — lands in the dev
-                    // session's structured log, not the piped stdout. Surface
-                    // the skew pair so the fleet classifier recognizes the
-                    // mid-train state.
                     const skew = SHARED_SKEW_RE.exec(
                       `${booted?.log ?? ""}${readDevLog(child.dir)}`,
                     );
@@ -202,21 +197,14 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
   const installClassification = () =>
     reports.find((entry) => entry.gate === "install")?.classification;
 
-  // A plain loop, not it.each: vitest 4 passes each-callbacks the case value
-  // only — no context — so ctx.skip() inside an it.each body is a latent
-  // TypeError on the exact path (a classified sentinel) it exists for.
   for (const gate of BOOT_GATES) {
     it(`gate ${gate}`, (ctx) => {
       const report = reports.find((entry) => entry.gate === gate);
       expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
-      // The classified install red is the sentinel; downstream gates never ran (#1604).
       if (gate !== "install" && installClassification()?.kind === "catalog-unresolved") {
         ctx.skip();
         return;
       }
-      // The classified skew is the other sentinel: the composition cannot prove
-      // born-healthy while the train is mid-publish (source rc.N+1, baseline
-      // rc.N) — the nightly owns that proof once the baseline catches up.
       if (report?.classification?.kind === "shared-singleton-skew") {
         ctx.skip();
         return;
