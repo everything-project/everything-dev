@@ -1,6 +1,6 @@
 import { NodeHttpClient } from "@effect/platform-node";
 import { Layer } from "effect";
-import { Otlp, OtlpExporter, OtlpSerialization } from "effect/observability";
+import { Otlp, type OtlpExporter, OtlpSerialization } from "effect/observability";
 
 export interface TelemetryConfig {
   readonly baseUrl: string;

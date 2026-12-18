@@ -196,7 +196,6 @@ const ensureAuthSurface = (
       return { writes, notes };
     }
 
-    // Need SessionData type — check if it's imported/defined
     const hasSessionData = /SessionData/.test(source);
 
     if (!hasSessionData) {

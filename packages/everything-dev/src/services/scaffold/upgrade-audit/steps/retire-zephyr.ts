@@ -125,7 +125,6 @@ const stripUnusedImports = (source: string, path: string, notes: string[]): stri
     }
   }
 
-  // Drop the shouldDeploy declaration when nothing references it anymore.
   const declMatch = next.match(/const shouldDeploy = process\.env\.DEPLOY === "true";\n/);
   if (declMatch && !next.replace(declMatch[0], "").includes("shouldDeploy")) {
     next = next.replace(declMatch[0], "");

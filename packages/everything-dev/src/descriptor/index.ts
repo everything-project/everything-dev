@@ -10,10 +10,8 @@
  *  - serialize — source-level serialization (emitted into child repos)
  */
 
-// constructors
 export { API, App, applyDevOverlay, Plugin, UI } from "./constructors";
 export type { AppDeployEntry, DeployMap } from "./resolve";
-// resolve
 export {
   ATTACHMENT_FIELDS,
   configInputToDescriptor,
@@ -39,7 +37,6 @@ export type {
   UiInput,
   UiRef,
 } from "./schema";
-// schema
 export {
   ApiRefSchema,
   AppDescriptorSchema,
@@ -49,5 +46,4 @@ export {
   PluginAttachmentRefSchema,
   UiRefSchema,
 } from "./schema";
-// serialize
 export { serializeAppDescriptorSource } from "./serialize";

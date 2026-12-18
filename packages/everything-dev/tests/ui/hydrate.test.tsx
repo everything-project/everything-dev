@@ -413,7 +413,6 @@ describe("client bootstrap", () => {
 
     await runHydrate(bootstrap.config);
 
-    // the healthy remote composes; the broken one drops
     expect(composeMocks.constructTree).toHaveBeenCalledOnce();
     const input = composeMocks.constructTree.mock.calls[0]![0] as {
       plugins: Array<{ key: string; mfName: string }>;

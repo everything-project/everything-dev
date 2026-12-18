@@ -334,8 +334,6 @@ describe("stampRemotesFromRelease", () => {
       }),
     });
     expect(outcome.stamped).toEqual(["app.auth", "app.auth.ui"]);
-    // the child's plugin set is exactly what it declared — the parent's
-    // plugins must not appear (and never schema-invalidated ui stamps)
     expect(payload.plugins).toEqual(authored.plugins);
   });
 });

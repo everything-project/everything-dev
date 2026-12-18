@@ -23,7 +23,6 @@ export interface RollbackVerification {
   remotes: RollbackRemoteCheck[];
 }
 
-// verify chain (re-exported for the ./deploy/rollback surface)
 export { collectRemoteDescriptors } from "../verify/chain";
 
 export async function verifyRollbackSnapshot(

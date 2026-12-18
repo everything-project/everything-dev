@@ -155,7 +155,7 @@ describe("resolveRelease — the resolution state machine (ticket 03)", () => {
   it("a pinned record read failure with a cache that is NOT the pin → Unresolved(unreachable)", async () => {
     const h = harness({
       throwOnRecord: new Error("registry unreachable"),
-      cache: { pin: "1.0.0", fresh: true }, // cached release ≠ the pinned 2.0.0
+      cache: { pin: "1.0.0", fresh: true },
     });
     const outcome = await resolveRelease({
       query: pinned("2.0.0"),

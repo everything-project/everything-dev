@@ -55,6 +55,11 @@ Signals of an excuse: the comment is the only thing making the code acceptable
 `//#region`, shebangs, and `// @generated` are instructions to tools. The budget
 script already excludes them; leave them alone.
 
+**JSDoc doc-blocks (`/** … */`) are documentation, not commentary** — the budget
+counts inline prose only (ADR 0082), so `--list` won't show them and deleting them
+doesn't move the baseline. They still get judged in review: a tautological
+docblock is deletable on sight, but the audit below governs inline prose.
+
 ## 3. Act
 
 **Delete** tautologies and stale comments outright.

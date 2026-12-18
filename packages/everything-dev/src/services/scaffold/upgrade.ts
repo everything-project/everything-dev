@@ -360,7 +360,6 @@ export const upgradeTemplateEffect = Effect.fn("upgrade.templateEffect")(functio
     }
   }
 
-  // Phase 1: apply package updates, install, then re-exec migrations from the new package
   yield* runTimedPhase("apply", timings, "apply package updates", async () => {
     if (inheritedCatalogPackageNames.length > 0) {
       syncRootCatalogWithParent(projectDir, sourceRootCatalog);

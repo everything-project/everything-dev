@@ -145,8 +145,6 @@ describe("dated log pruning (#596)", () => {
     const staleLatest = join(logsDir, "dev-latest-99999.log");
     writeFileSync(staleLatest, "#stale\n");
     utimesSync(staleLatest, oldDate(30), oldDate(30));
-    // protected: a live session's dated log (recent mtime), the canonical
-    // dev-latest.log, and the regression stacks' non-dated logs
     const live = join(logsDir, datedName(80));
     writeFileSync(live, "#live\n");
     writeFileSync(join(logsDir, "dev-latest.log"), "#canonical\n");

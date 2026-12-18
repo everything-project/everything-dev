@@ -98,8 +98,6 @@ describe("buildWorkspaceTargets", () => {
       _args: string[],
       opts: { onChunk?: (stream: "stdout" | "stderr", chunk: Buffer) => void } | undefined,
     ) => {
-      // Simulate a plugin build via the chunk stream: a banner line, a
-      // WARNING box, ordinary noise.
       opts?.onChunk?.("stderr", Buffer.from("$ every-plugin build\n"));
       opts?.onChunk?.("stderr", Buffer.from("WARNING in ./src/index.ts\n"));
       opts?.onChunk?.("stderr", Buffer.from("  ⚠ something smells (rsbuild)\n\n"));

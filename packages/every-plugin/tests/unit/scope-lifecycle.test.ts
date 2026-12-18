@@ -391,7 +391,6 @@ describe("Scope lifecycle", () => {
       secrets: {},
     });
 
-    // First call fails — PluginRuntimeError carries the message in .cause
     const err1 = await runtime
       .usePlugin("retry-plugin", { variables: {}, secrets: {} })
       .catch((e) => e);
@@ -400,7 +399,6 @@ describe("Scope lifecycle", () => {
     expect(err1.cause?.message).toContain("transient failure #1");
     expect(callCount).toBe(1);
 
-    // Second call fails too — failure entry was evicted, so it retries
     const err2 = await runtime
       .usePlugin("retry-plugin", { variables: {}, secrets: {} })
       .catch((e) => e);
@@ -408,7 +406,6 @@ describe("Scope lifecycle", () => {
     expect(err2.cause?.message).toContain("transient failure #2");
     expect(callCount).toBe(2);
 
-    // Third call succeeds
     const result = await runtime.usePlugin("retry-plugin", { variables: {}, secrets: {} });
     expect(result).toBeDefined();
     expect(callCount).toBe(3);
@@ -496,16 +493,13 @@ describe("Scope lifecycle", () => {
       secrets: {},
     });
 
-    // router should be constructed exactly once
     expect(routerCallCount).toBe(1);
     expect(secondResult.router).toBe(result.router);
 
-    // createClient should not call createRouter again
     const client = result.createClient();
     expect(client).toBeDefined();
     expect(routerCallCount).toBe(1);
 
-    // Second createClient still reuses the same router
     const client2 = result.createClient();
     expect(client2).toBeDefined();
     expect(routerCallCount).toBe(1);
@@ -639,7 +633,6 @@ describe("Scope lifecycle", () => {
     expect(await client.next()).toBe(1);
     expect(await client.next()).toBe(2);
 
-    // raw router call with injected effect context
     expect(
       await call(result.router.next, undefined, {
         context: { "effect/context": result.initialized.effectContext },

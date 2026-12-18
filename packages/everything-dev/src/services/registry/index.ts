@@ -16,7 +16,6 @@
  */
 
 export type { Manifest, ManifestTag } from "../platform/manifest-schema";
-// platform manifest schema
 export {
   CUTOVER_RELEASE,
   digestOfManifest,
@@ -30,7 +29,6 @@ export type {
   ReadManifestCacheOptions,
   WriteManifestCacheOptions,
 } from "./cache";
-// cache
 export {
   MANIFEST_CACHE_TTL_MS,
   readManifestCache,
@@ -44,7 +42,6 @@ export type {
   RegistryListInput,
   RegistryListResult,
 } from "./client";
-// client
 export {
   latestUrlFor,
   networkIdForAccount,
@@ -62,10 +59,8 @@ export type {
   ConfirmVerdict,
   TxStatus,
 } from "./confirm";
-// confirm
 export { confirmPublish, describeConfirmTimeout, TX_UNKNOWN_GRACE_MS } from "./confirm";
 export type { DeployRecord, DeployRecordLockfile, PlatformManifestPin } from "./deploy-record";
-// deploy-record
 export {
   DeployRecordLockfileSchema,
   DeployRecordSchema,
@@ -73,7 +68,6 @@ export {
   PlatformManifestPinSchema,
 } from "./deploy-record";
 export type { CompositionRef, CompositionRefParts, RegistryKey } from "./keys";
-// keys
 export {
   compositionRefOf,
   compositionRefOfString,
@@ -99,7 +93,6 @@ export type {
   ResolvePlatformManifestOptions,
   TagServes,
 } from "./resolution";
-// resolution
 export {
   resolvePlatformManifest,
   resolveRelease,

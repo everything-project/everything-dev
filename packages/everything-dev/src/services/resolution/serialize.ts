@@ -53,9 +53,7 @@ export function writeResolvedConfig(
   const content = `${JSON.stringify(output, null, 2)}\n`;
   try {
     if (readFileSync(resolvedPath, "utf-8") === content) return;
-  } catch {
-    // file doesn't exist yet
-  }
+  } catch {}
   // Atomic rename, not a plain write: concurrent dev sessions in one config
   // dir are a supported flow, and a plain write can hand the other session a
   // half-written file (torn read) — a missing plugins.localPath then flips

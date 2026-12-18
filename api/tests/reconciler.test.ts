@@ -75,7 +75,7 @@ function makeHarness(
       }),
     },
     secrets: {
-      resolve: vi.fn((input: { account: string; gateway: string }) => Effect.succeed(secrets)),
+      resolve: vi.fn((_input: { account: string; gateway: string }) => Effect.succeed(secrets)),
     },
     adapter: {
       deploy: vi.fn((descriptor) => {
@@ -108,7 +108,7 @@ function makeHarness(
       restart: vi.fn(() => Effect.fail({ _tag: "InstanceNotFound", stage: "unused" })),
       stop: vi.fn(() => Effect.fail({ _tag: "InstanceNotFound", stage: "unused" })),
     },
-    provisionDatabases: vi.fn((input: { account: string; gateway: string }) =>
+    provisionDatabases: vi.fn((_input: { account: string; gateway: string }) =>
       Effect.succeed({
         API_DATABASE_URL: "postgres://platform@db:5432/runtime_x_api",
         AUTH_DATABASE_URL: "postgres://platform@db:5432/runtime_x_auth",

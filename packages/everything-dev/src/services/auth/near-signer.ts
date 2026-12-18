@@ -110,9 +110,7 @@ export async function resolveSigningStrategy(opts: {
   try {
     const resolved = await resolveSigningKey(opts);
     return { strategy: "near-kit", privateKey: resolved.privateKey, source: resolved.source };
-  } catch {
-    // fall through to the near-cli-rs keychain
-  }
+  } catch {}
 
   if (process.stdin.isTTY && (await isNearCliInstalled())) {
     return { strategy: "near-cli-keychain" };

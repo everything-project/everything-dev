@@ -364,15 +364,12 @@ export const ModuleFederationServiceDefault = Layer.effect(
               if (typeof container === "function") {
                 Constructor = container;
               } else if (container.default) {
-                // Default export
                 Constructor = container.default;
               } else {
-                // Named export fallback - prioritize exports with 'binding' property (plugin classes)
                 Constructor = Object.values(container).find(
                   (exp) => typeof exp === "function" && (exp as any).binding !== undefined,
                 );
 
-                // Fallback to any function export if no binding found
                 if (!Constructor) {
                   Constructor = Object.values(container).find(
                     (exp) => typeof exp === "function" && exp.prototype?.constructor === exp,
@@ -395,7 +392,6 @@ export const ModuleFederationServiceDefault = Layer.effect(
                 );
               }
 
-              // Validate it looks like a plugin constructor (has binding property)
               if (!(Constructor as any).binding) {
                 const containerInfo =
                   typeof container === "object"

@@ -174,9 +174,7 @@ describe("resolveApp", () => {
     expect(resolved.account).toBe("dev.everything.near");
     expect(resolved.title).toBe("City Nodes");
     expect(resolved.app?.ui).toEqual({ development: "local:ui" });
-    // inherited from base
     expect(resolved.app?.auth).toMatchObject({ development: "local:plugins/auth" });
-    // api entry merged child-wins, secrets unioned
     expect(resolved.app?.api).toEqual({
       development: "local:api",
       variables: { platformAccount: "dev.everything.near" },
@@ -227,7 +225,6 @@ describe("resolveApp", () => {
       ssr: "https://ssr.example",
       ssrIntegrity: "sha384-ssr",
     });
-    // inherited slot, deploy map still applies
     expect(resolved.app?.auth).toMatchObject({ development: "local:plugins/auth" });
     expect(resolved.plugins?.apps).toMatchObject({ production: "https://apps.example" });
   });
@@ -308,7 +305,6 @@ describe("authored release (ADR 0034)", () => {
     expect(input.starter).toBe("advanced");
     const descriptor = configInputToDescriptor(input);
     expect(descriptor.starter).toBe("advanced");
-    // but the resolved config never carries it
     const resolved = resolveApp("child", { child: App({ name: "child", starter: "advanced" }) });
     expect(resolved.starter).toBeUndefined();
   });
@@ -363,7 +359,6 @@ describe("applyDevOverlay", () => {
       development: "local:api",
       variables: { platformAccount: "dev-proxy.near" },
     });
-    // the original resolved config is untouched
     expect(resolved.app?.api).toMatchObject({
       variables: { platformAccount: "dev.everything.near" },
     });

@@ -89,9 +89,7 @@ const probeStack = (port: number, host: string): Effect.Effect<PortStackState> =
       server.removeAllListeners();
       try {
         server.close();
-      } catch {
-        // ignore
-      }
+      } catch {}
       finish("occupied");
     });
   });

@@ -62,8 +62,6 @@ const genConfig = (base: string): RuntimeConfig =>
     plugins: {},
   }) as unknown as RuntimeConfig;
 
-// ---- federation: one composition instance, generation-addressed containers --
-
 let mf: ReturnType<typeof createInstance> | null = null;
 const loadedEntryByRemote = new Map<string, string>();
 
@@ -101,8 +99,6 @@ const loadExpose = async <T>(expose: string, unwrapDefault: boolean): Promise<T>
   const resolved = mod as { default?: unknown };
   return (unwrapDefault ? resolved?.default : (mod as T)) as T;
 };
-
-// ---- mocks: route the real loaders through the generation-addressed instance
 
 const { loadUiComposeModuleMock, loadCoreUiRouteConfigMock, loadRouterModuleMock } = vi.hoisted(
   () => ({
@@ -181,8 +177,6 @@ const wireRealLoaders = () => {
   );
 };
 
-// ---- assertions helpers ------------------------------------------------------
-
 async function consumeStream(stream: ReadableStream | null | undefined): Promise<string> {
   if (!stream) return "";
   const reader = stream.getReader();
@@ -209,8 +203,6 @@ function runtimeConfigInBootstrap(html: string): { assetsUrl?: string } | undefi
   const raw = html.match(/window\.__RUNTIME_CONFIG__=(\{.*?\});\s*\n?\s*function __hydrate/s)?.[1];
   return raw ? (JSON.parse(raw) as { assetsUrl?: string }) : undefined;
 }
-
-// ---- the test -----------------------------------------------------------------
 
 describe("SSR head liveness across a serving swap (full host pipeline)", () => {
   beforeAll(async () => {
@@ -282,13 +274,11 @@ describe("SSR head liveness across a serving swap (full host pipeline)", () => {
         };
       };
 
-      // warm + pre-swap render — head carries gen0 assets and its own nonce
       const renderA = makeRender(NONCE_A);
       const htmlWarm = yield* Effect.promise(renderA);
       expect(cspNonceInBootstrap(htmlWarm)).toBe(NONCE_A);
       expect(htmlWarm).toContain(serverA.baseUrl);
 
-      // adopt the published (gen1) pointer — pre-warm + atomic swap
       derivedBase = serverB.baseUrl;
       const outcome = yield* adoptPublishedPointer({
         snapshot,
@@ -307,7 +297,6 @@ describe("SSR head liveness across a serving swap (full host pipeline)", () => {
       });
       expect(outcome.status).toBe("swapped");
 
-      // post-swap render — head must carry ONLY the new generation
       const renderB = makeRender(NONCE_B);
       const htmlB = yield* Effect.promise(renderB);
 

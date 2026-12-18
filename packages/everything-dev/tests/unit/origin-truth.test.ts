@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { syncEnvFile } from "../../src/env/project-env";
 import { preflightLocalInfra } from "../../src/infra/preflight";
 import { mergeGeneratedOverFileEnv } from "../../src/services/boot/process";
@@ -105,8 +105,4 @@ describe("origin truth (BASE_URL/CORS_ORIGIN are generated-owned)", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
-});
-
-afterEach(() => {
-  // no shared state
 });

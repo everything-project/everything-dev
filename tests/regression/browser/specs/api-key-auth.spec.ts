@@ -40,7 +40,6 @@ test("created API key authenticates REST, plugin RPC, and MCP", async ({ page, r
 
   expectNoHydrationFailure(errors);
 
-  // Positive legs: the key authenticates REST, plugin RPC, and MCP.
   const ping = await request.get("/api/ping", { headers: { "x-api-key": apiKey } });
   expect(ping.status()).toBe(200);
 

@@ -31,7 +31,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0014](./0014-single-ceremony-passkey-sign-up.md) | Single-ceremony passkey sign-up | Accepted |
 | [0015](./0015-platform-bundle-storage-orpc-file-transport.md) | Platform bundle storage — file transport as oRPC contract concern | Partially superseded; child half reinstated by [0020](./0020-child-bundle-storage-r2.md) |
 | [0016](./0016-unified-log-pipeline.md) | Unified log pipeline — stream broadcast with levels | Accepted |
-| [0017](./0017-session-gas-keys.md) | Session gas keys primary, relayer fallback | Accepted (amended 2026-10-01 — connector decision reversed) |
+| [0017](./0017-session-gas-keys.md) | Session gas keys primary, relayer fallback | Accepted (amended 2026-10-01 — connector decision reversed; 2026-12-17 — the RPC endpoint split) |
 | [0018](./0018-session-single-owner.md) | One owner for the session read path (`everything-dev/ui/auth` singleton) | Accepted |
 | [0019](./0019-migration-serialization-advisory-lock.md) | Migrations serialize on a journal-scoped Postgres advisory transaction lock | Accepted (per-workspace journals in [0045](./0045-per-workspace-migration-journals.md)) |
 | [0020](./0020-child-bundle-storage-r2.md) | Child bundle storage — R2-backed CDN distribution for all namespaces | Accepted |
@@ -91,8 +91,10 @@ One row per record; the status column restates the record's own `Status` line.
 | [0076](./0076-mcp-catalog-budget.md) | The MCP surface budgets itself — catalog search before full listings | Accepted |
 | [0077](./0077-handler-convention-ratchet.md) | New routes are Effect-native, and a ratchet holds the line | Accepted |
 | [0078](./0078-release-ledger-reconciliation.md) | The release ledger and full-scope reconciliation — every store drifts, every leg converges its own | Accepted |
+| [0079](./0079-managed-tier.md) | The managed tier — hosting converges, the platform builds | Proposed |
 | [0080](./0080-diagnostics-layering.md) | Diagnostics layering: readers, joins, surfaces — every reader exists exactly once | Accepted |
 | [0081](./0081-gateway-hostname-dev-mode.md) | Gateway-hostname dev mode — one port, service hostnames | Proposed (direction) |
+| [0082](./0082-comment-budget-counts-inline-prose.md) | The comment budget counts inline prose — JSDoc is documentation, not commentary | Accepted |
 
 ## Gaps and renumberings
 

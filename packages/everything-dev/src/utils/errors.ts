@@ -35,9 +35,7 @@ export function formatUnknownError(error: unknown): string {
     try {
       const serialized = JSON.stringify(error, null, 2);
       if (serialized && serialized !== "{}" && serialized !== "[]") return serialized;
-    } catch {
-      // circular or non-serializable — fall through to the tagged form
-    }
+    } catch {}
     return Object.prototype.toString.call(error);
   }
   return Object.prototype.toString.call(error);

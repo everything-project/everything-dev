@@ -4,7 +4,6 @@ import { createPlugin } from "every-plugin";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-// Define a simple test contract
 const testContract = oc.router({
   publicRoute: oc
     .route({
@@ -53,7 +52,7 @@ describe("Context Schema", () => {
           protectedRoute: builder.protectedRoute.use(requireAuth).handler(async ({ context }) => {
             return {
               message: "protected response",
-              userId: context.userId, // Guaranteed non-null due to middleware
+              userId: context.userId,
             };
           }),
         };
@@ -85,15 +84,12 @@ describe("Context Schema", () => {
       }),
     });
 
-    // Verify the context schema is properly exposed
     expect(plugin.binding.context).toBeDefined();
     expect(typeof plugin.binding.context.parse).toBe("function");
 
-    // Should be able to parse valid context
     const validContext = { userId: "user123", sessionId: "sess456" };
     expect(() => plugin.binding.context.parse(validContext)).not.toThrow();
 
-    // Should reject invalid context
     const invalidContext = { userId: 123, invalidField: "test" };
     expect(() => plugin.binding.context.parse(invalidContext)).toThrow();
   });

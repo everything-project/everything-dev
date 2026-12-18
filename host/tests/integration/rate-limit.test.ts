@@ -174,7 +174,6 @@ describe("host rate limiting", () => {
         })
       ).status,
     ).toBe(429);
-    // oRPC transport is exempt from the mutation tier...
     expect(
       (
         await rawRequest(`${origin}/api/rpc/example`, {
@@ -185,7 +184,6 @@ describe("host rate limiting", () => {
         })
       ).status,
     ).toBe(200);
-    // ...and reads keep their own bucket after the write bucket saturated.
     expect((await get("/api/ping", "127.0.0.1", { "x-forwarded-for": "192.0.2.20" })).status).toBe(
       200,
     );

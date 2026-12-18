@@ -2,7 +2,6 @@
  * Public config surface (ADR 0031 #425): concern modules live in
  * `services/resolution/` — this barrel keeps `./config` stable.
  */
-// config loading — the authored-config loader chain
 export {
   CircularExtendsError,
   ConfigLoadError,
@@ -19,7 +18,6 @@ export {
   resetConfigPathCache,
   resolveConfigComposableEntries,
 } from "./services/resolution/load";
-// extends merging — ordered merge + extends-ref resolution
 export type { BosEnv } from "./services/resolution/merge";
 export { mergeBosConfigWithExtends, resolveExtendsRef } from "./services/resolution/merge";
 // the config parse door — one decode entry for config-shaped JSON (#1475)
@@ -32,7 +30,6 @@ export {
   decodeBosConfig,
   decodeBosConfigReport,
 } from "./services/resolution/parse";
-// runtime building — the resolved runtime for host + plugins
 export {
   buildRuntimeConfig,
   buildRuntimeConfigEffect,
@@ -41,7 +38,6 @@ export {
   resolveLocalDevelopmentPath,
   resolveUiRuntimeName,
 } from "./services/resolution/runtime";
-// resolved-config serialization — the .bos resolved-config lifecycle
 export {
   getResolvedConfigPath,
   loadGeneratedResolvedConfig,
@@ -50,6 +46,5 @@ export {
   resolveBosConfigPath,
   writeResolvedConfig,
 } from "./services/resolution/serialize";
-// shared config types
 export type { BosConfig, RuntimeConfig } from "./types";
 export { BosConfigSchema } from "./types";

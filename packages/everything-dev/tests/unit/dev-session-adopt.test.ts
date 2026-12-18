@@ -88,9 +88,7 @@ describe("dev backend adopt — child replacement on a plugin rebuild", () => {
     for (const pid of reaped.splice(0)) {
       try {
         reapGroup(pid);
-      } catch {
-        // already gone
-      }
+      } catch {}
     }
   });
 

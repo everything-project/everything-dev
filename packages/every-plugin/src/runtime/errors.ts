@@ -426,7 +426,6 @@ export const classifyPluginFailure = (error: unknown): PluginFailureClassificati
   return { kind: "unknown", retryable: false, message };
 };
 
-// Convert ORPC errors from plugin procedures to PluginRuntimeError
 export const wrapORPCError = (
   orpcError: ORPCError<string, unknown>,
   pluginId?: string,
@@ -472,7 +471,6 @@ export const extractFromFiberFailure = (error: unknown): unknown => {
   return error;
 };
 
-// Universal error converter for the runtime
 export const toPluginRuntimeError = (
   error: unknown,
   pluginId?: string,

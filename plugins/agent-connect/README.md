@@ -52,7 +52,5 @@ The `naa_` partner key and `ngt_` grant tokens never reach a browser.
 
 ## Upstream-first
 
-Needs that require protocol changes go upstream (NEAR-Intents-Agent-API: `sdk-typescript`,
-`skills`; private: `api`, `agent-connect`) — never forked locally. The vendored skill
-(`.agents/skills/near-intents-agent-api`) is the rules source and drift-tracked via
-`skills-lock.json`.
+Needs that require protocol changes go upstream (NEAR-Intents-Agent-API: `sdk-typescript`;
+private: `api`, `agent-connect`) — never forked locally.

@@ -175,9 +175,7 @@ const adoptOrphanedChildren = (configDir: string): void => {
     }
     const deadPids = new Set(entries.map((entry) => entry.pid));
     writeRegistry(readRegistry().filter((entry) => !deadPids.has(entry.pid)));
-  } catch {
-    // best-effort; registry hygiene is non-critical for the running session
-  }
+  } catch {}
 };
 
 const isInteractiveSupported = (): boolean => {
@@ -487,9 +485,7 @@ export const runDevSession = (
         yield* Effect.sync(() => {
           try {
             unregisterPid(process.pid);
-          } catch {
-            // best-effort; pruneDead cleans stale entries on next ps/kill
-          }
+          } catch {}
         });
 
         pipeline.flush();
@@ -854,9 +850,7 @@ export const runDevSession = (
       if (childPids.length === 0) return;
       try {
         updateChildPids(process.pid, childPids);
-      } catch {
-        // best-effort; registry hygiene is non-critical for the running session
-      }
+      } catch {}
     };
 
     const startUnit = (pkg: string): Effect.Effect<void, never, Scope.Scope> =>

@@ -670,10 +670,10 @@ describe("clipLine", () => {
   });
 
   it("clips at the exact column boundary", () => {
-    const exactly20 = "12345678901234567890"; // exactly 20 chars
+    const exactly20 = "12345678901234567890";
     expect(clipLine(exactly20, 20)).toBe(exactly20);
 
-    const over20 = "123456789012345678901"; // 21 chars
+    const over20 = "123456789012345678901";
     const clipped = clipLine(over20, 20);
     expect(clipped.endsWith("…")).toBe(true);
   });

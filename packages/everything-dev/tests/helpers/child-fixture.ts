@@ -427,14 +427,10 @@ const killStaleBootPorts = (ports: Record<string, number> = BOOT_PORTS): void =>
         if (/^\d+$/.test(trimmed)) {
           try {
             process.kill(Number(trimmed), "SIGKILL");
-          } catch {
-            // already gone
-          }
+          } catch {}
         }
       }
-    } catch {
-      // lsof unavailable — nothing to clear
-    }
+    } catch {}
   }
 };
 

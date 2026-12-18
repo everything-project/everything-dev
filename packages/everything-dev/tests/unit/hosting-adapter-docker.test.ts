@@ -38,9 +38,7 @@ function dockerInspectField(field: string, name: string): string {
 function removeContainer(name: string): void {
   try {
     execFileSync("docker", ["rm", "-f", name], { stdio: "pipe" });
-  } catch {
-    // nothing to clean up
-  }
+  } catch {}
 }
 
 function execInContainer(name: string, script: string): boolean {

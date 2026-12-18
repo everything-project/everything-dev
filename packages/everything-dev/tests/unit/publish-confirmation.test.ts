@@ -155,7 +155,7 @@ describe("confirmPublish — the publish-confirmation state machine", () => {
     ];
     const h = harness(legs, { txHash: "tx1" });
     h.serveHistory("tx1");
-    h.serve(CONFIG_KEY, { v: 1 }); // config verifies; manifest never serves
+    h.serve(CONFIG_KEY, { v: 1 });
     const verdict = await h.outcome;
     expect(verdict).toMatchObject({ ok: false, unverified: ["manifest"] });
     expect(
@@ -165,7 +165,7 @@ describe("confirmPublish — the publish-confirmation state machine", () => {
 
   it("the tx probe is informative only — after two absent probes it falls back to content polling", async () => {
     const h = harness([configEntry({ v: 1 })], { txHash: "tx1" });
-    h.serve(CONFIG_KEY, { v: 1 }); // content serves; history never shows the tx
+    h.serve(CONFIG_KEY, { v: 1 });
     h.serveHistory(undefined);
     h.serveHistory(undefined);
     h.serveHistory(undefined);

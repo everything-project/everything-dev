@@ -2,14 +2,12 @@ import "@orpc/openapi/extensions/route";
 import { eventIterator, oc } from "@orpc/contract";
 import { PluginErrors } from "every-plugin";
 import { z } from "zod";
-// Define schemas for your data types
 export const testItemSchema = z.object({
   externalId: z.string().describe("Unique identifier for the test item"),
   content: z.string().describe("Content of the test item"),
   raw: z.unknown().describe("Original API response data"),
 });
 
-// Schema for streaming events
 export const streamEventSchema = z.object({
   item: testItemSchema,
   state: z.object({
@@ -21,7 +19,6 @@ export const streamEventSchema = z.object({
   }),
 });
 
-// Schema for background producer events
 export const backgroundEventSchema = z.object({
   id: z.string().describe("Event identifier"),
   index: z.number().describe("Sequential event index"),
@@ -29,7 +26,6 @@ export const backgroundEventSchema = z.object({
 });
 
 export const testContract = oc.router({
-  // Basic single item fetch
   getById: oc
     .route({
       method: "GET",
@@ -51,7 +47,6 @@ export const testContract = oc.router({
     )
     .errors(PluginErrors),
 
-  // Basic bulk fetch
   getBulk: oc
     .route({
       method: "GET",
@@ -72,7 +67,6 @@ export const testContract = oc.router({
     )
     .errors(PluginErrors),
 
-  // Simple streaming
   simpleStream: oc
     .route({
       method: "GET",
@@ -91,7 +85,6 @@ export const testContract = oc.router({
     .output(eventIterator(streamEventSchema))
     .errors(PluginErrors),
 
-  // Empty stream
   emptyStream: oc
     .route({
       method: "GET",
@@ -109,7 +102,6 @@ export const testContract = oc.router({
     .output(eventIterator(streamEventSchema))
     .errors(PluginErrors),
 
-  // Consolidated error testing procedure
   throwError: oc
     .route({
       method: "POST",
@@ -130,7 +122,6 @@ export const testContract = oc.router({
     .output(z.object({ message: z.string() }))
     .errors(PluginErrors),
 
-  // Config validation testing
   requiresSpecialConfig: oc
     .route({
       method: "GET",
@@ -154,7 +145,6 @@ export const testContract = oc.router({
     )
     .errors(PluginErrors),
 
-  // Background producer streaming
   listenBackground: oc
     .route({
       method: "GET",
@@ -181,7 +171,6 @@ export const testContract = oc.router({
     .output(eventIterator(backgroundEventSchema))
     .errors(PluginErrors),
 
-  // Utility to manually enqueue background events
   enqueueBackground: oc
     .route({
       method: "POST",
@@ -203,7 +192,6 @@ export const testContract = oc.router({
     )
     .errors(PluginErrors),
 
-  // Simple ping for testing client dispatch
   ping: oc
     .route({
       method: "GET",
@@ -220,7 +208,6 @@ export const testContract = oc.router({
     )
     .errors(PluginErrors),
 
-  // Variable serialization testing
   useClient: oc
     .route({
       method: "POST",

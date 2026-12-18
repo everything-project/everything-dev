@@ -68,8 +68,6 @@ export class Supervisor extends Context.Service<
   }
 >()("everything-dev/boot/Supervisor") {}
 
-// ── spawned-unit pre-bridge shape + shared supervision types ──
-
 /** A spawned unit, pre-bridge: the adapters assemble the public `UnitHandle`
  * (events stream, terminate) around this. Stdout is display-only — no
  * readiness, no error classification lives here (ADR 0048). */

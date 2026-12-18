@@ -226,10 +226,6 @@ export function registerUpgrade(builder: BosBuilder) {
         );
       }
 
-      // The interactive plan (TTY only): show the version delta and the
-      // exact files, let the user toggle per file, offer the post-upgrade
-      // clean. `--force` and non-TTY runs keep the classic behavior.
-      // A declined plan reports cancelled — nothing was written.
       const decision = yield* Effect.tryPromise({
         try: () => planUpgradeInteraction(projectDir, input),
         catch: (cause) => new UpgradePhaseFailure({ phase: "prepare", cause }),

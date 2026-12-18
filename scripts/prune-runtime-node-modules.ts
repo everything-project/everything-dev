@@ -175,7 +175,6 @@ function* walkDistFiles(dir: string): Generator<string> {
   }
 }
 
-// Skip imports whose keyword sits inside a string, template literal, or comment — generated source is not an import.
 function codeMask(source: string): Uint8Array {
   const mask = new Uint8Array(source.length);
   const templateDepths: number[] = [];

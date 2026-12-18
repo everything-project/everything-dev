@@ -699,7 +699,6 @@ export function detectDrift(
     const missingTables = expectedTables.filter((t) => !existing.has(t));
 
     if (appliedCount === 0 && missingTables.length === 0) {
-      // Journal is empty but all expected tables already exist.
       return {
         status: "untracked-existing-schema",
         expectedTables,

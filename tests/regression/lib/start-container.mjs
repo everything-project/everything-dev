@@ -47,9 +47,7 @@ const waitForDatabases = async () => {
     try {
       const protocol = new URL(url).protocol;
       if (protocol !== "postgres:" && protocol !== "postgresql:") continue;
-    } catch {
-      // malformed URL — the stack will surface it
-    }
+    } catch {}
     const parsed = new URL(url);
     let reachable = false;
     while (Date.now() < deadline && !reachable) {
@@ -245,9 +243,7 @@ const main = async () => {
     try {
       const res = await fetch(`${regressionEnv.baseUrl}/health`);
       ready = res.ok;
-    } catch {
-      /* not up yet */
-    }
+    } catch {}
     if (!ready && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 1_000));
     }

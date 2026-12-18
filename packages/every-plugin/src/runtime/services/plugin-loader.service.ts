@@ -266,7 +266,6 @@ export const PluginLoaderServiceDefault = Layer.effect(
         Effect.gen(function* () {
           const { plugin } = pluginInstance;
 
-          // Validate and hydrate config
           const validatedVariables = yield* validate(
             plugin.configSchema.variables as z.ZodSchema<
               InferSchemaOutput<T["configSchema"]["variables"]>
@@ -285,7 +284,6 @@ export const PluginLoaderServiceDefault = Layer.effect(
             ),
           );
 
-          // Validate secrets
           const validatedSecrets = yield* validate(
             plugin.configSchema.secrets as z.ZodSchema<
               InferSchemaOutput<T["configSchema"]["secrets"]>
@@ -304,7 +302,6 @@ export const PluginLoaderServiceDefault = Layer.effect(
             ),
           );
 
-          // Hydrate secrets in variables
           const hydratedConfig = yield* secretsService.hydrateSecrets({
             variables: validatedVariables,
             secrets: validatedSecrets,
@@ -333,7 +330,6 @@ export const PluginLoaderServiceDefault = Layer.effect(
           // resources (DB pools, caches) release on plugin shutdown.
           const scope = yield* Scope.make();
 
-          // Build the plugin's Layer within the scope.
           // On failure, close the scope immediately so scoped resources
           // (DB pools, caches) are released — otherwise every failed
           // initialization leaks until the process exits.

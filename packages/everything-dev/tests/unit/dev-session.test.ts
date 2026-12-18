@@ -220,9 +220,7 @@ describe("runDevSession quit correctness", () => {
   afterEach(() => {
     try {
       rmSync(mocks.registryPath, { force: true });
-    } catch {
-      // ignore
-    }
+    } catch {}
   });
 
   it("kills spawned units and exits cleanly when graceful shutdown fires during startup", async () => {

@@ -298,10 +298,15 @@ export interface SubAccountLifecycleCtx extends SubAccountTxCtx {
 }
 
 export interface SubAccountConfig {
+  /** NEAR account the sub-account is created under. */
   parentAccount?: string;
+  /** Deposit attached to the creation transaction (e.g. "0.1 NEAR"); the storage requirement defaults it. */
   minDeposit?: string;
+  /** Grant the parent a full-access key instead of the default function-access key. */
   parentHasFullAccess?: boolean;
+  /** Deploy contract code: raw `wasm` bytes, or `fromPublished` by account/code hash. */
   deploy?: { wasm: Uint8Array } | { fromPublished: { accountId?: string; codeHash?: string } };
+  /** Call one method on the sub-account right after creation. */
   init?: {
     methodName: string;
     args: object | ((ctx: SubAccountTxCtx) => object);

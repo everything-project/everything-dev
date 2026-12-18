@@ -112,7 +112,6 @@ describe("RuntimeSnapshot service", () => {
         }).pipe(Effect.provide(snapshotLayer)),
       ),
     );
-    // every read observed one of the two complete states — never a hybrid
     expect(observed.length).toBeGreaterThan(0);
     for (const integrity of observed) {
       expect(["sha384-ui-entry", "sha384-ui-entry-v2"]).toContain(integrity);
@@ -192,7 +191,6 @@ vi.mock("../../src/services/tenant-runtime", async (importOriginal) => {
   return {
     ...actual,
     resolveRequestRuntime: (...args: unknown[]) => {
-      // capture the base the caller passed, then delegate to the real one
       lastBase = args[0] as RuntimeConfig;
       return actual.resolveRequestRuntime(
         ...(args as Parameters<typeof actual.resolveRequestRuntime>),
