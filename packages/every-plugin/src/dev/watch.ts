@@ -5,6 +5,10 @@ const DEATH_PIPE_FD = 3;
 
 export const SUPERVISOR_PIPE_HANDSHAKE = "B";
 
+export const supervisorPipeEnv = (): Record<string, string> => ({
+  BOS_PARENT_PIPE: "1",
+});
+
 const supervisorPipeReady = (): boolean => {
   if (process.env.BOS_PARENT_PIPE !== "1") return false;
   try {

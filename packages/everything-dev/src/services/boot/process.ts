@@ -1,8 +1,7 @@
-import { spawn } from "node:child_process";
 import path from "node:path";
-import { Readable, type Writable } from "node:stream";
+import { Readable } from "node:stream";
 import { Effect, Queue, Schema, Stream } from "effect";
-import { SUPERVISOR_PIPE_HANDSHAKE } from "every-plugin/dev/watch";
+import { spawnSupervised } from "../../dev/supervise";
 import { binDirsFor } from "../dev/dev-entry";
 import { stripAnsi } from "../dev/logs";
 import { descendantGroupIds } from "../processes/kill";
@@ -118,7 +117,6 @@ export const spawnDevProcess = (input: {
     );
 
     envVars.BOS_RUNTIME_CONFIG = input.runtimeConfigEnv;
-    envVars.BOS_PARENT_PIPE = "1";
 
     const binDirs = binDirsFor(fullCwd);
     if (binDirs.length > 0) {
@@ -134,16 +132,14 @@ export const spawnDevProcess = (input: {
       resolveExit = resolve;
     });
 
-    const cmd = spawn(command, args, {
+    const cmd = spawnSupervised({
+      command,
+      args,
       cwd: fullCwd,
       env: envVars,
-      stdio: ["ignore", "pipe", "pipe", "pipe"],
+      stdio: ["ignore", "pipe", "pipe"],
       detached: true,
     });
-
-    const deathPipe = cmd.stdio[3] as Writable | null;
-    deathPipe?.on("error", () => {});
-    deathPipe?.write(SUPERVISOR_PIPE_HANDSHAKE);
 
     const pid = cmd.pid ?? undefined;
 
@@ -159,7 +155,6 @@ export const spawnDevProcess = (input: {
     };
 
     cmd.once("exit", (code, signal) => {
-      (cmd.stdio[3] as Writable | null)?.destroy();
       markExited(code ?? (signal ? 1 : 0), signal ?? undefined);
     });
     cmd.once("error", (err) => {

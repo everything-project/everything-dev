@@ -1,6 +1,19 @@
 import path from "node:path";
-import { Clock, DateTime, Deferred, Effect, Exit, Fiber, Layer, type Scope, Stream } from "effect";
+import {
+  Clock,
+  Data,
+  DateTime,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Schedule,
+  type Scope,
+  Stream,
+} from "effect";
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
+import { watchParentPipe } from "every-plugin/dev/watch";
 import {
   type BootMetrics,
   type BootMetricsService,
@@ -193,8 +206,16 @@ const envReadinessDeadlineMs = (): number | null => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 };
 
-const defaultParentAlive = (pid: number): boolean => {
-  if (pid <= 1) return false;
+export class ParentDied extends Data.TaggedError("ParentDied")<{
+  readonly ppid: number;
+  readonly via: "pipe" | "poll";
+}> {
+  override get message(): string {
+    return `parent process (pid ${this.ppid}) died via the ${this.via} watch`;
+  }
+}
+
+const isParentPidAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
@@ -202,6 +223,38 @@ const defaultParentAlive = (pid: number): boolean => {
     return (error as NodeJS.ErrnoException).code === "EPERM";
   }
 };
+
+const parentWatchPollInterval = "200 millis";
+
+const pollParentDeath = (
+  initialPpid: number,
+  isAlive: (pid: number) => boolean,
+): Effect.Effect<void, ParentDied> =>
+  Effect.repeat(
+    Effect.sync(() => isAlive(initialPpid)).pipe(
+      Effect.filterOrFail(
+        (alive) => alive,
+        () => new ParentDied({ ppid: initialPpid, via: "poll" }),
+      ),
+    ),
+    Schedule.spaced(parentWatchPollInterval),
+  ).pipe(Effect.asVoid);
+
+const pipeParentDeath = (initialPpid: number): Effect.Effect<never, ParentDied> =>
+  Effect.callback<never, ParentDied>((resume) => {
+    const watcher = watchParentPipe(() =>
+      resume(Effect.fail(new ParentDied({ ppid: initialPpid, via: "pipe" }))),
+    );
+    return Effect.sync(() => watcher.stop());
+  });
+
+export const superviseParent = (
+  initialPpid: number,
+  isAlive: (pid: number) => boolean = isParentPidAlive,
+): Effect.Effect<void, ParentDied> =>
+  pipeParentDeath(initialPpid).pipe(
+    Effect.raceFirst(initialPpid > 1 ? pollParentDeath(initialPpid, isAlive) : Effect.never),
+  );
 
 export const runDevSession = (
   configDir: string,
@@ -493,17 +546,17 @@ export const runDevSession = (
 
     yield* Effect.forkScoped(
       Effect.gen(function* () {
-        const parentAlive = deps.parentAlive ?? defaultParentAlive;
-        const initialPpid = ppidNow();
-        while (true) {
-          yield* Effect.sleep("200 millis");
-          if (parentAlive(initialPpid)) continue;
-          yield* Effect.logError(
-            "[Dev] Parent process died — force exiting (orphaned service tree)",
-          );
-          force();
-        }
-      }),
+        const parentDied = yield* Effect.flip(superviseParent(ppidNow(), deps.parentAlive));
+        yield* Effect.logError(
+          `[Dev] Parent process died (${parentDied.via} watch) — force exiting (orphaned service tree)`,
+        );
+        force();
+      }).pipe(
+        Effect.catchDefect((defect) =>
+          Effect.logError(`[Dev] parent watch crashed — session runs unsupervised: ${defect}`),
+        ),
+        Effect.ignore,
+      ),
     );
 
     onSessionReady?.(sessionHandle);
@@ -974,9 +1027,8 @@ const forkBackendAdopt = (input: {
     let state: AdoptState = initialAdoptState;
     yield* Effect.forkScoped(
       Effect.gen(function* () {
-        while (true) {
-          yield* Effect.sleep(`${DEV_ADOPT_POLL_MS} millis`);
-          const outcome = yield* Effect.gen(function* () {
+        yield* Effect.repeat(
+          Effect.gen(function* () {
             const observations = [];
             for (const [key, sample] of samplers) {
               observations.push({ key, sample: yield* Effect.promise(sample) });
@@ -995,14 +1047,14 @@ const forkBackendAdopt = (input: {
               });
               input.pipeline.flushSource("dev");
             }
-            return advanced.state;
+            state = advanced.state;
           }).pipe(
             Effect.catchDefect((defect) =>
-              Effect.logError("[Dev] backend adopt tick failed:", defect).pipe(Effect.as(state)),
+              Effect.logError("[Dev] backend adopt tick failed:", defect),
             ),
-          );
-          state = outcome;
-        }
+          ),
+          Schedule.spaced(`${DEV_ADOPT_POLL_MS} millis`),
+        ).pipe(Effect.asVoid);
       }),
     );
   });

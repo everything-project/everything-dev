@@ -136,6 +136,7 @@ export default defineConfig({
     "src/contract.meta.ts",
     "src/services/dev/logs.ts",
     "src/services/dev/adopt.ts",
+    "src/dev/supervise.ts",
     "src/db/index.ts",
     "src/services/federation/service.ts",
     "src/services/deploy/integrity.ts",
