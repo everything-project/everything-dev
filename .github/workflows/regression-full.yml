@@ -134,7 +134,13 @@ jobs:
     # conformance instead (the 40+45-minute budgets were the
     # load-sensitivity #1215 recorded). Runs for both tiers — the
     # born-healthy gates are release decisions too.
-    needs: [unit-backcompat]
+    #
+    # Parallel with the planes — no `needs`. The old `needs: [unit-backcompat]`
+    # was a cost gate (skip the expensive scaffold when the cheap plane went
+    # red), but it masked this lane's own gates: the browser-mount gate (#1764)
+    # stayed unexercised through a red-unit nightly stretch and broke the next
+    # release train. A red plane elsewhere is independent signal; this lane
+    # always runs.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -166,6 +172,12 @@ jobs:
 
       - name: Build framework dists
         run: pnpm run build template
+
+      - name: Install Playwright chromium
+        # The browser-mount gate drives a headless chromium (`bos smoke --url`)
+        # and fails loud on a missing browser instead of green-skipping, so the
+        # lane pays the same install as the browser planes (#1491, #1764).
+        run: pnpm run test:regression:browser:install
 
       - name: Init scaffold matrix (structure + install lanes)
         run: pnpm --filter everything-dev exec vitest run tests/integration/init.matrix.test.ts
