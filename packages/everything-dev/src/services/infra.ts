@@ -23,7 +23,7 @@ const VESTIGIAL_SECRETS = new Set([
  * shared server. The two-database split (auth separate from everything
  * else) survives independent of compose.
  */
-export const PGLITE_TEST_DATABASE_URL = defaults.pgliteTestUrl;
+const PGLITE_TEST_DATABASE_URL = defaults.pgliteTestUrl;
 
 export interface DatabaseConvention {
   secret: string;
