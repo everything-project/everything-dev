@@ -97,11 +97,11 @@ export declare const contract: {
             createdAt: string;
         };
         score: number;
-    }, unknown, void>>, object>;
+    }, unknown, void>>, Record<never, never>>;
     ping: import("@orpc/contract").ProcedureContract<import("@orpc/contract").InitialInputSchema, z.ZodObject<{
         status: z.ZodLiteral<"ok">;
         timestamp: z.ZodString;
-    }, z.core.$strip>, object>;
+    }, z.core.$strip>, Record<never, never>>;
     listenBackground: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         maxResults: z.ZodOptional<z.ZodNumber>;
         lastEventId: z.ZodOptional<z.ZodString>;
@@ -113,12 +113,12 @@ export declare const contract: {
         id: string;
         index: number;
         timestamp: number;
-    }, unknown, void>>, object>;
+    }, unknown, void>>, Record<never, never>>;
     enqueueBackground: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         id: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>, z.ZodObject<{
         ok: z.ZodBoolean;
-    }, z.core.$strip>, object>;
+    }, z.core.$strip>, Record<never, never>>;
     createThing: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         thingId: z.ZodString;
         payload: z.ZodUnknown;
@@ -168,7 +168,7 @@ export declare const contract: {
             hasMore: z.ZodBoolean;
             nextCursor: z.ZodNullable<z.ZodString>;
         }, z.core.$strip>;
-    }, z.core.$strip>, object>;
+    }, z.core.$strip>, Record<never, never>>;
     subscribeThings: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         thingId: z.ZodOptional<z.ZodString>;
         type: z.ZodOptional<z.ZodString>;
@@ -183,7 +183,7 @@ export declare const contract: {
         type: string;
         action: string;
         timestamp: string;
-    }, unknown, void>>, object>;
+    }, unknown, void>>, Record<never, never>>;
     deleteThing: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         thingId: z.ZodString;
     }, z.core.$strip>, z.ZodObject<{
