@@ -29,11 +29,6 @@ describe("shared-deps-spec canonical list", () => {
   });
 
   it("does not share everything-dev/db — a server-only process singleton resolves by the require cache", () => {
-    // Plan 124 amends ADR 0070: the db module's one-instance guarantee lives
-    // in the PGlite registry + the require cache, not in share-scope
-    // negotiation; container imports ride the `/^everything-dev\//` bundler
-    // external (the ui builds' existing treatment), which also deletes the
-    // undeclared every-plugin → everything-dev edge.
     expect(namesOf(CORE_SHARED_DEPS)).not.toContain("everything-dev/db");
     expect(processExternalNames).toContain("everything-dev/db");
   });
