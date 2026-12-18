@@ -40,30 +40,6 @@ test.describe("Host surface", () => {
     expectNoHydrationFailure(pageErrors);
   });
 
-  for (const width of [390, 768, 1024, 1280]) {
-    test(`no horizontal overflow at ${width}px`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 800 });
-
-      for (const path of ["/", "/docs"]) {
-        await page.goto(path, { waitUntil: "domcontentloaded" });
-        await waitForApp(page);
-
-        const overflow = await page.evaluate(() => {
-          const region = document.querySelector(
-            "[data-scroll-restoration-id='host-window-content']",
-          );
-          const documentOverflow =
-            document.documentElement.scrollWidth - document.documentElement.clientWidth;
-          const regionOverflow = region ? region.scrollWidth - region.clientWidth : 0;
-          return Math.max(documentOverflow, regionOverflow);
-        });
-        expect(overflow, `${path} overflows horizontally at ${width}px`).toBeLessThanOrEqual(1);
-      }
-
-      expectNoHydrationFailure(pageErrors);
-    });
-  }
-
   test("the sphere opens the menu, inspect swaps the view, escape restores it and focus", async ({
     page,
   }) => {

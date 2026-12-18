@@ -18,7 +18,7 @@ the ledger row wins: a suite's row states the claim it evidences and its honest 
 |---|---|---|
 | **Unit** — no stack; PGlite where a database is needed | `packages/*/tests/unit`, colocated `ui/src/**/*.test.ts(x)` | pure logic, service behavior, reducers |
 | **Integration** — the real plugin router in-process, auth context injected by the harness (`api/tests/setup.ts`) | `api/tests`, `plugins/*/src/__tests__`, `packages/*/tests/integration`, `packages/everything-dev/tests/ui` | contract behavior: who may do what to which resource, error shapes, transactions |
-| **Regression** — the full composed `bos dev` stack, real browser, real remote auth UI | `tests/regression/browser/specs` | rendered journeys (sessions, SSR/CSR compose, navigation, admin flows) and anything jsdom cannot reproduce (cookie handling, hydration, loading states, module loading) |
+| **Regression** — the full composed `bos dev` stack, real browser, real remote auth UI | `tests/regression/browser/specs` | composition mechanics + journeys sampled from the map; anything jsdom cannot reproduce (ADR 0083) |
 
 ## When each tier runs
 
@@ -147,3 +147,4 @@ init delivers something new, update the rows in the matrix, not a per-file copy.
    outcome, not that owner's internals.
 6. Run it once in isolation (`--grep`) and once in the batch; both green is the completion criterion — the serial
    runner is where shared-state surprises show up.
+7. Pin a mechanic or a journey, never a route inventory (ADR 0083).
