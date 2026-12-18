@@ -31,7 +31,6 @@ describe("#5006 — rejected entry promises never linger in the global slot", ()
     mf.registerRemotes([
       {
         name: "down",
-        // port 9 (discard) — connection refused immediately, no network wait
         entry: "https://127.0.0.1:9/evict-probe-entry.js",
         type: "script",
       },
