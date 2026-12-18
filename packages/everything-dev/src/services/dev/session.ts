@@ -52,6 +52,7 @@ import {
 } from "./adopt";
 import { remoteUiCsrNotice } from "./boot";
 import { attachBrowserErrorFeed } from "./browser-errors";
+import { resolveDirectSpawn } from "./dev-entry";
 import {
   attachEffectLogSink,
   detachEffectLogSink,
@@ -517,28 +518,34 @@ export const runDevSession = (
         pkg === "host" && orchestrator.port
           ? orchestrator.port
           : (descriptor.port ?? descriptor.defaultPort);
+      const spawnCommand = (cwd: string, command: string, args: readonly string[]) => {
+        const direct = resolveDirectSpawn(cwd, command, args);
+        return direct ?? { command, args: [...args] };
+      };
       // Host-paths slots (plan 069 phase 2): no slot process serves HTTP —
       // the unit is just the workspace's watcher, and readiness is
       // spawn-alive (the host loads the dist through its own paths).
       const isHostPathSlot = descriptor.source === "local" && isHostPathSlotUrl(descriptor.url);
       if (descriptor.source === "local" && isHostPathSlot) {
+        const cwd = descriptor.localPath!;
+        const rspack = spawnCommand(cwd, "pnpm", [
+          "exec",
+          "rspack",
+          "build",
+          "--watch",
+          "--mode",
+          "development",
+          "--config",
+          ".every-plugin/rspack.config.generated.mjs",
+        ]);
         return {
           name: pkg,
           phase,
           payload: {
             _tag: "process",
-            command: "pnpm",
-            args: [
-              "exec",
-              "rspack",
-              "build",
-              "--watch",
-              "--mode",
-              "development",
-              "--config",
-              ".every-plugin/rspack.config.generated.mjs",
-            ],
-            cwd: descriptor.localPath!,
+            command: rspack.command,
+            args: rspack.args,
+            cwd,
             port: 0,
             env: descriptor.env,
           },
@@ -546,13 +553,18 @@ export const runDevSession = (
         };
       }
       if (isBuilderKind(descriptor.kind)) {
+        const builderSpawn = spawnCommand(
+          descriptor.localPath!,
+          descriptor.command ?? "pnpm",
+          descriptor.args ?? [],
+        );
         return {
           name: pkg,
           phase,
           payload: {
             _tag: "process",
-            command: descriptor.command ?? "pnpm",
-            args: descriptor.args ?? [],
+            command: builderSpawn.command,
+            args: builderSpawn.args,
             cwd: descriptor.localPath!,
             port: descriptor.port ?? 0,
             env: descriptor.env,
@@ -588,13 +600,18 @@ export const runDevSession = (
           },
         };
       }
+      const serveSpawn = spawnCommand(
+        descriptor.localPath,
+        descriptor.command ?? "pnpm",
+        descriptor.args ?? ["run", "dev"],
+      );
       return {
         name: pkg,
         phase,
         payload: {
           _tag: "process",
-          command: descriptor.command ?? "pnpm",
-          args: descriptor.args ?? ["run", "dev"],
+          command: serveSpawn.command,
+          args: serveSpawn.args,
           cwd: descriptor.localPath,
           port,
           env: descriptor.env,
@@ -614,6 +631,7 @@ export const runDevSession = (
         ...spec,
         payload: {
           ...payload,
+          command: "pnpm",
           args: ["run", "dev:built"],
           env: { ...payload.env, BOS_NO_WATCH: "1" },
         },
