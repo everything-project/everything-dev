@@ -27,6 +27,37 @@ export const fileOfSlug = (slug: string, source: string): string => {
   return `docs/${slug}.md`;
 };
 
+export interface OutlineHeading {
+  readonly level: number;
+  readonly text: string;
+}
+
+/**
+ * The doc's heading outline — the concise view behind `getBySlug`'s
+ * `response_format: "concise"` (#1664): an agent reads the section list for
+ * ~1% of the body's tokens and fetches detailed only when a section list
+ * answers. Fenced code blocks never contribute headings, including one left
+ * unclosed to the end of the file.
+ */
+export const parseOutline = (raw: string): OutlineHeading[] => {
+  const headings: OutlineHeading[] = [];
+  let fence: string | null = null;
+  for (const line of raw.split("\n")) {
+    const marker = /^\s*(```|~~~)/.exec(line)?.[1];
+    if (marker) {
+      if (!fence) fence = marker;
+      else if (fence === marker) fence = null;
+      continue;
+    }
+    if (fence) continue;
+    const heading = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    if (heading?.[1] && heading[2]) {
+      headings.push({ level: heading[1].length, text: heading[2] });
+    }
+  }
+  return headings;
+};
+
 export interface NavNode {
   label: string;
   slug: string | null;
