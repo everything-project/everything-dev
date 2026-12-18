@@ -220,7 +220,7 @@ For full per-request host/plugin/auth/api swapping, see `docs/plans/` for design
 ### Typical Session
 
 1. `pnpm run dev` to start development
-2. UI available at http://localhost:3003, API at http://localhost:3001, Auth at http://localhost:3002
+2. Open the composed app: http://localhost:3000 (API :3001, auth :3002) — :3003 is build output, not the app
 3. Check `.bos/logs/` for process logs if issues occur
 4. Use `bos kill` to clean up processes when done
 
@@ -467,7 +467,7 @@ failures (`bos mf check`), database issues, and the browser regression-test conv
 - `bos.app.ts` — the authored runtime configuration (committed)
 - `.env` — optional. Secrets only (see `.env.example`); the zero-config defaults need none.
 
-Key ports: 3003 — UI dev server, 3001 — API dev server.
+Key ports: 3000 — host (the composed app), 3001 — API, 3002 — auth.
 
 ## Agent communication surface
 

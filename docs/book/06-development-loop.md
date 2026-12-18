@@ -41,12 +41,12 @@ to SIGKILL and verifying the ports are actually free.
 `~/.cache/everything-dev/templates/` — the release template tarball
 (`<ref>.tar.gz`), starter-composition locks (`locks/<release>/<composition>.pnpm-lock.yaml`),
 and each tarball's resolved-commit sidecar. Release refs are immutable
-([ADR 0034](../adr/0034-release-manifest.md)), so entries never go stale: a warm
+([ADR 0034](../adr/0034-platform-release-manifest.md)), so entries never go stale: a warm
 spawn downloads nothing and installs with a frozen lockfile, and a corrupt entry is
 discarded and re-fetched on the next use. Deleting the directory is always safe —
 it is a performance cache, never a source of truth; the release record and the
 registry are. The dev session also stamps every spawned unit with `BOS_DEV_SERVER`
-(see [ADR 0048](../adr/0048-dev-supervision.md)), which is what flips a build to
+(see [ADR 0048](../adr/0048-the-boot-seam.md)), which is what flips a build to
 the dev shape — unhashed entry filenames and the generation marker the host's
 plugin loading consumes. Builds outside a dev session — deploys, container builds —
 never see the stamp, and that is the contract: build shape for anything that
