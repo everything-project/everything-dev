@@ -62,6 +62,15 @@ func TestBootSurface(t *testing.T) {
 		regtest.MustContain(t, body, "window.__RUNTIME_CONFIG__")
 		regtest.MustContain(t, body, "<title>")
 
+		// Modes without the SSR pipeline (backcompat pins a remote ui —
+		// remote ui sessions serve the client shell by design, production
+		// does the same for unpinned remotes) can only assert the shell
+		// shape. SSR modes gate the rendered content below.
+		if !ssrMode() {
+			regtest.MustContain(t, body, `<div class="shell">`)
+			return
+		}
+
 		// SSR content gate: the start:ssr stack serves production SSR. When
 		// the server render fails, the host falls back to the client shell —
 		// status 200, valid HTML, both assertions above still pass — so the

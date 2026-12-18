@@ -45,6 +45,14 @@ func TestProfileMetadata(t *testing.T) {
 	if !regtest.HTMLContainsTitle(body) {
 		t.Fatal("profile HTML missing <title> tag")
 	}
+
+	// The account id and the social-card meta are per-route SSR output — the
+	// no-SSR modes (backcompat's remote ui) serve the client shell, which
+	// carries neither.
+	if !ssrMode() {
+		return
+	}
+
 	if !strings.Contains(body, accountID) {
 		t.Fatalf("profile HTML missing account id %q", accountID)
 	}
