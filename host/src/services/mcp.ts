@@ -101,6 +101,7 @@ export function buildMcpDescriptor(origin: string): Record<string, unknown> | nu
     },
     docs: `${origin}/api`,
     spec: `${origin}/api/spec.json`,
+    agentCard: `${origin}/.well-known/agent-card.json`,
     ...(mcpCatalogStats
       ? {
           catalog: {
@@ -108,6 +109,43 @@ export function buildMcpDescriptor(origin: string): Record<string, unknown> | nu
             tools: mcpCatalogStats.tools,
             approxListTokens: mcpCatalogStats.approxListTokens,
             note: "tools/list size estimate in tokens (4 chars/token). Use the searchTool to find tools by name without listing the full catalog. Tool names are disclosed only to authenticated callers.",
+          },
+        }
+      : {}),
+  };
+}
+
+/**
+ * The A2A discovery card (#1658) — the well-known file agent harnesses
+ * auto-discover. Same config gate and catalog posture as the MCP descriptor;
+ * the card points AT the descriptor rather than restating it.
+ */
+export function buildAgentCard(origin: string): Record<string, unknown> | null {
+  const config = mcpDescriptorConfig;
+  if (!config) return null;
+  return {
+    name: config.title ?? config.account,
+    origin,
+    url: `${origin}/api/mcp`,
+    transport: "streamable-http",
+    authentication: {
+      type: "api-key",
+      header: "x-api-key",
+      login: "bos login",
+    },
+    links: {
+      skills: `${origin}/skill.md`,
+      llms: `${origin}/llms.txt`,
+      docs: `${origin}/api`,
+      spec: `${origin}/api/spec.json`,
+      descriptor: `${origin}/.well-known/mcp.json`,
+    },
+    ...(mcpCatalogStats
+      ? {
+          catalog: {
+            tools: mcpCatalogStats.tools,
+            approxListTokens: mcpCatalogStats.approxListTokens,
+            posture: "tool counts are public; tool names require authentication",
           },
         }
       : {}),

@@ -15,7 +15,7 @@ vi.mock("../../src/services/auth", () => ({
   buildPluginContext: () => authContext,
 }));
 
-const { buildMcpDescriptor, closeMcpServer, mountMcpRoute } = await import(
+const { buildAgentCard, buildMcpDescriptor, closeMcpServer, mountMcpRoute } = await import(
   "../../src/services/mcp"
 );
 
@@ -79,6 +79,25 @@ describe("mountMcpRoute endpoint", () => {
     const descriptor = buildMcpDescriptor("https://host.example");
     expect(descriptor?.endpoint).toBe("https://host.example/api/mcp");
     expect((descriptor!.auth as { header: string }).header).toBe("x-api-key");
+    expect(descriptor?.agentCard).toBe("https://host.example/.well-known/agent-card.json");
+  });
+
+  it("serves the A2A agent card pointing at the descriptor", () => {
+    const card = buildAgentCard("https://host.example") as {
+      name: string;
+      origin: string;
+      url: string;
+      authentication: { header: string; login: string };
+      links: Record<string, string>;
+    };
+    expect(card).not.toBeNull();
+    expect(card.name).toBe("Test MCP");
+    expect(card.origin).toBe("https://host.example");
+    expect(card.url).toBe("https://host.example/api/mcp");
+    expect(card.authentication).toMatchObject({ header: "x-api-key", login: "bos login" });
+    expect(card.links.descriptor).toBe("https://host.example/.well-known/mcp.json");
+    expect(card.links.skills).toBe("https://host.example/skill.md");
+    expect(card.links.spec).toBe("https://host.example/api/spec.json");
   });
 
   it("lists schema-derived tools over the wire", async () => {

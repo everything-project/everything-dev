@@ -41,7 +41,7 @@ import { FederationContainers } from "./services/federation/containers";
 import { FederationLifecycle } from "./services/federation/lifecycle";
 import { FederationLoader } from "./services/federation/loader";
 import { InstanceReplacement } from "./services/instance-replacement";
-import { buildMcpDescriptor, closeMcpServer } from "./services/mcp";
+import { buildAgentCard, buildMcpDescriptor, closeMcpServer } from "./services/mcp";
 import { PluginsService } from "./services/plugins";
 import { deploymentDigest, RuntimeSnapshot } from "./services/runtime-snapshot";
 import { SnapshotCoordinator } from "./services/snapshot-coordinator";
@@ -414,6 +414,12 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
       const descriptor = buildMcpDescriptor(new URL(c.req.url).origin);
       if (!descriptor) return c.notFound();
       return c.json(descriptor);
+    });
+
+    app.get("/.well-known/agent-card.json", (c: Context<HonoEnv>) => {
+      const card = buildAgentCard(new URL(c.req.url).origin);
+      if (!card) return c.notFound();
+      return c.json(card);
     });
 
     app.on(["GET", "HEAD"], "*", createStaticAssetProxyHandler(config, getBaseConfig));

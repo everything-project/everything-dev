@@ -63,6 +63,7 @@ export function buildChildLlmsTxt(title: string, sizes?: { skillMdBytes?: number
 - [MCP server](/api/mcp): Model Context Protocol server (Streamable HTTP, stateless). Auto-generates tools from the API's OpenAPI spec.
 - \`catalog_search\`: a tool on the MCP server itself — search every tool by name and description with per-tool token-size estimates, before pulling the full \`tools/list\`. Call it via MCP \`tools/call\`; omit \`query\` to page the whole catalog.
 - [MCP discovery](/.well-known/mcp.json): JSON descriptor with server name, endpoint URL, and auth scheme — plus a catalog summary (tool count and estimated \`tools/list\` size in tokens, populated after the first MCP request; tool names stay behind auth).
+- [Agent card](/.well-known/agent-card.json): the A2A discovery card — name, MCP endpoint, auth scheme, and the skill/spec links an agent harness auto-discovers.
 
 ## Auth
 
@@ -135,6 +136,7 @@ API keys, troubleshooting refusals).
 - **OpenAPI spec**: \`GET /api/spec.json\`
 - **oRPC RPC**: \`POST /api/rpc/{procedure}\`
 - **MCP discovery**: \`GET /.well-known/mcp.json\`
+- **Agent card**: \`GET /.well-known/agent-card.json\`
 
 ## Mode 2: Clone and modify
 
