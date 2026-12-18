@@ -11,7 +11,7 @@ import {
 import { pluginReact } from "@rsbuild/plugin-react";
 import { TanStackRouterRspack } from "@tanstack/router-plugin/rspack";
 import { FixMfDataUriPlugin } from "../../build/rspack";
-import { createUiSharedDeps, sharedVersionRecord } from "../../shared-deps-spec";
+import { createUiSharedDeps, sharedVersionRecord, UI_SHARED_DEPS } from "../../shared-deps-spec";
 import { sanitizeContainerName } from "../../ui/manifest/contract";
 import { isBuildInvocation, uiEntryFilename } from "../artifact-names";
 import { cssLayersPlugin } from "./css-layers";
@@ -73,6 +73,28 @@ const NODE_ROUTE_TREE_SCRATCH = "./node_modules/.cache/manifest-compose/routeTre
 const SSR_DIST_DIRNAME = "ssr";
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The SSR plane resolves the critical UI singletons from the running process's
+ * own node_modules instead of negotiating them through the share scope:
+ * @module-federation/node evaluates containers with the host process's real
+ * require, so an externalized module is one instance by require-cache —
+ * immune to container-init ordering and generation state (the #1590 failure:
+ * a container executing against a scope lacking the provider's react dies in
+ * `renderToReadableStream` with "Cannot read properties of null (reading
+ * 'useContext')"). Derived from the critical `UI_SHARED_DEPS` package entries
+ * — the subpath entries ride the `everything-dev/` external — and version
+ * coherence stays with the strict shared pins (`bos mf check`). Core and
+ * plugin ui node builds share this, so the provider no longer ships a
+ * bundled fallback either; one react per process, by construction.
+ */
+export const UI_NODE_SSR_EXTERNALS: readonly RegExp[] = [
+  /^node:/,
+  /^everything-dev\//,
+  ...UI_SHARED_DEPS.filter((spec) => spec.critical && spec.resolution === "package").map(
+    (spec) => new RegExp(`^${escapeRegExp(spec.name)}($|/)`, ""),
+  ),
+];
 
 /**
  * Clean policy for a build that excludes the node environment (#940): the web
@@ -278,7 +300,7 @@ export function createUiRsbuildConfig(options: UiRsbuildConfigOptions): RsbuildC
             ...config.resolve,
             fallback: { bufferutil: false, "utf-8-validate": false },
           },
-          externals: [/^node:/, /^everything-dev\//],
+          externals: [...UI_NODE_SSR_EXTERNALS],
           infrastructureLogging: { level: "error" },
           stats: "errors-warnings",
           plugins: [
