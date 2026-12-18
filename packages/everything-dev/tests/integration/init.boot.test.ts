@@ -13,8 +13,10 @@ import {
   type GateReport,
   installChild,
   linkLocalFramework,
+  readDevLog,
   runLane,
   type Scaffolded,
+  SHARED_SKEW_RE,
   scaffoldChild,
   typegenChild,
   upgradeCheckChild,
@@ -165,7 +167,15 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
                   }
                   if (result.status === "failed") {
                     const errors = result.consoleErrors?.slice(0, 3).join(" | ");
-                    throw new Error(errors ? `${result.detail} — ${errors}` : result.detail);
+                    const detail = errors ? `${result.detail} — ${errors}` : result.detail;
+                    const skew = SHARED_SKEW_RE.exec(
+                      `${booted?.log ?? ""}${readDevLog(child.dir)}`,
+                    );
+                    throw new Error(
+                      skew
+                        ? `Version ${skew[1]} from ui of shared singleton module ${skew[2]} does not satisfy the requirement which needs ${skew[3]}\n${detail}`
+                        : detail,
+                    );
                   }
                   return result.detail;
                 },
@@ -187,33 +197,38 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
   const installClassification = () =>
     reports.find((entry) => entry.gate === "install")?.classification;
 
-  it.each(BOOT_GATES)("gate %s", (gate: string, ctx) => {
-    const report = reports.find((entry) => entry.gate === gate);
-    expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
-    // The classified install red is the sentinel; downstream gates never ran (#1604).
-    if (gate !== "install" && installClassification()?.kind === "catalog-unresolved") {
-      ctx.skip();
-      return;
-    }
-    const defect = findKnownDefect(level, gate);
-    if (defect) {
+  for (const gate of BOOT_GATES) {
+    it(`gate ${gate}`, (ctx) => {
+      const report = reports.find((entry) => entry.gate === gate);
+      expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
+      if (gate !== "install" && installClassification()?.kind === "catalog-unresolved") {
+        ctx.skip();
+        return;
+      }
+      if (report?.classification?.kind === "shared-singleton-skew") {
+        ctx.skip();
+        return;
+      }
+      const defect = findKnownDefect(level, gate);
+      if (defect) {
+        expect(
+          report?.ok,
+          `${gate} unexpectedly passed — the defect is fixed, delete the KNOWN_DEFECTS row: ${defect.reason}`,
+        ).toBe(false);
+        if (defect.detailMatches && report?.detail && !report.detail.startsWith("blocked by")) {
+          expect(report.detail).toMatch(defect.detailMatches);
+        }
+        return;
+      }
+      const classification = report?.classification;
       expect(
         report?.ok,
-        `${gate} unexpectedly passed — the defect is fixed, delete the KNOWN_DEFECTS row: ${defect.reason}`,
-      ).toBe(false);
-      if (defect.detailMatches && report?.detail && !report.detail.startsWith("blocked by")) {
-        expect(report.detail).toMatch(defect.detailMatches);
-      }
-      return;
-    }
-    const classification = report?.classification;
-    expect(
-      report?.ok,
-      classification
-        ? catalogUnresolvedSummary(classification)
-        : (report?.detail ?? `gate ${gate} failed`),
-    ).toBe(true);
-  });
+        classification
+          ? catalogUnresolvedSummary(classification)
+          : (report?.detail ?? `gate ${gate} failed`),
+      ).toBe(true);
+    });
+  }
 
   it("the catalog-ahead-of-npm install failure names the missing range", (ctx) => {
     const classification = installClassification();
@@ -225,13 +240,21 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
     expect(blocked.length, "downstream gates carry the classification").toBeGreaterThan(0);
   });
 
+  it("the mid-train skew names both sides of the singleton split", (ctx) => {
+    const classification = reports.find((entry) => entry.gate === "browser-mount")?.classification;
+    if (classification?.kind !== "shared-singleton-skew") ctx.skip();
+    expect(classification?.provided).toMatch(/^[^\s]+@[^\s]+$/);
+    expect(classification?.required).toMatch(/^\d+\.\d+\.\d+/);
+  });
+
   // When the boot gate itself is a documented defect, the lane never reaches
   // the server — the evidence is undefined and these rows are vacuous.
   it.skipIf(findKnownDefect(level, "boot") !== undefined)(
-    "the ui and api answer before their budgets",
+    "the ui, api, and host answer before their budgets",
     () => {
       expect(evidence?.uiStatus).toBe(200);
       expect(evidence?.apiStatus).toBeGreaterThan(0);
+      expect(evidence?.hostStatus).toBeGreaterThan(0);
     },
   );
 

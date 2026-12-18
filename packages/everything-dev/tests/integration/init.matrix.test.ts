@@ -572,33 +572,35 @@ describe.each(INSTALL_CELLS)("init $level@$composition — born healthy (install
   const installClassification = () =>
     reports.find((entry) => entry.gate === "install")?.classification;
 
-  it.each(INSTALL_GATES)("gate %s", (gate: string, ctx) => {
-    const report = reports.find((entry) => entry.gate === gate);
-    expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
-    // The classified install red is the sentinel; downstream gates never ran (#1604).
-    if (gate !== "install" && installClassification()?.kind === "catalog-unresolved") {
-      ctx.skip();
-      return;
-    }
-    const defect = findKnownDefect(level, gate, composition);
-    if (defect) {
+  for (const gate of INSTALL_GATES) {
+    it(`gate ${gate}`, (ctx) => {
+      const report = reports.find((entry) => entry.gate === gate);
+      expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
+      // The classified install red is the sentinel; downstream gates never ran (#1604).
+      if (gate !== "install" && installClassification()?.kind === "catalog-unresolved") {
+        ctx.skip();
+        return;
+      }
+      const defect = findKnownDefect(level, gate, composition);
+      if (defect) {
+        expect(
+          report?.ok,
+          `${gate} unexpectedly passed — the defect is fixed, delete the KNOWN_DEFECTS row: ${defect.reason}`,
+        ).toBe(false);
+        if (defect.detailMatches && report?.detail && !report.detail.startsWith("blocked by")) {
+          expect(report.detail).toMatch(defect.detailMatches);
+        }
+        return;
+      }
+      const classification = report?.classification;
       expect(
         report?.ok,
-        `${gate} unexpectedly passed — the defect is fixed, delete the KNOWN_DEFECTS row: ${defect.reason}`,
-      ).toBe(false);
-      if (defect.detailMatches && report?.detail && !report.detail.startsWith("blocked by")) {
-        expect(report.detail).toMatch(defect.detailMatches);
-      }
-      return;
-    }
-    const classification = report?.classification;
-    expect(
-      report?.ok,
-      classification
-        ? catalogUnresolvedSummary(classification)
-        : (report?.detail ?? `gate ${gate} failed`),
-    ).toBe(true);
-  });
+        classification
+          ? catalogUnresolvedSummary(classification)
+          : (report?.detail ?? `gate ${gate} failed`),
+      ).toBe(true);
+    });
+  }
 
   it("the catalog-ahead-of-npm install failure names the missing range", (ctx) => {
     const classification = installClassification();
