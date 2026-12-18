@@ -1,5 +1,115 @@
 # everything-dev
 
+## 2.0.0-rc.51
+
+### Minor Changes
+
+- d836c80: Upgrade classification (ADR 0079 decision 3): `classifyUpgrade(previous, next)` compares two platform release manifests per shared dependency — a served bundle tolerates the next release's singleton when it satisfies the previous pin's `requiredVersion` range — and returns the per-dep verdicts, the named offenders, the compat-floor check, and the overall `converge-only | rebuild-required` class. Pure over two manifests; consumers (the release train's rehearsal gate, the fleet console, the reconciler's cohort policy) recompute it, never store it.
+
+### Patch Changes
+
+- 07c6c84: Agent-surface truth pass (#1727, #1728, #1730): the scaffolded child AGENTS.md now prints the real origin map (document :3000 / api :3001 / auth :3002 / raw ui bundle :3003) and carries the five-command loop with `bos check` as the post-change gate; skill.md gains the fresh-machine intent-load path (`--global`, or `bos init` first — the registry resolves only inside a scaffolded project). The template `.gitignore` drops the deny-by-default `*.md` / `*.css` patterns and their negation lists: disposable notes belong in `.scratch/` (ignored wholesale), and anything an agent writes anywhere else is meant to be committed — `git status` showing it is the contract, not a leak. KEEP-OR-CUT documents the notes-and-records split, and durable records (benchmarks, audit reports, decision logs) commit like any other file.
+- 8156f12: Born-green advanced starters (#1757): the dashboard chrome no longer queries parent-owned api surfaces a child's local api doesn't serve. Init generates a neutral dashboard canvas in place of the excluded parent product surfaces — a `-next-steps.ts` (+ matching test) whose settled-in step points at the app's own home instead of the excluded /things, a `-apps-grid.tsx` (+ matching test) without the registry/deploys queries for local-api children, which releases `registry.ts` and `deploys-queries.ts` to the ui pruner, and an `app-sidebar.tsx` without the parent's Docs footer item whose targets are excluded or untyped in children. Parent-side, the network toggle's supported-networks list carries an explicit element type so the loosely-typed generated auth surface can't resurrect implicit-any params, and the next-steps data carries each step's `to` target and icon so the copied list component compiles unchanged in children. The broad advanced/typecheck KNOWN_DEFECTS row narrows to the host-workspace remainder (#1775, detail-scoped) — advanced ui typecheck is expected born-green.
+- 992a2d0: Born-green scaffolds: `bos init` output now typechecks and lints clean on first run, and ships no inherited identity.
+
+  - Fresh scaffolds pass `pnpm run typecheck` and `pnpm run lint` — the blank canvas grew a neutral signed-in nav menu, the neutral chrome no longer declares dead props/imports, the serializer emits biome-verbatim `bos.app.ts`, and the prune's barrel excision no longer leaves stray blank lines (#1717).
+  - Init scaffolds into a freshly created git repo again — the emptiness check ignores VCS metadata and OS noise (`.git`, `.gitignore`, `.DS_Store`, …) (#1718).
+  - The authored config is personalized correctly: every copied workspace is stamped local (an api override no longer stays silently remote), the child derives its title from its domain instead of inheriting the parent's, and the parent's description/testnet/staging no longer bleed in (#1719).
+  - `--no-install` still resolves the composition and writes `bos.lock.json` (in-process descriptor evaluation), so born-green holds regardless of the install step (#1719).
+  - Children no longer serve the parent's brand: the favicon/OG/webmanifest set is excluded from the copy and the `__root` head references are stripped; KEEP-OR-CUT.md carries the branding checklist (#1722).
+
+- c3f7af7: `bos doctor` — the one diagnostic read — and a session-aware `bos compose status` (ADR 0080).
+
+  - **`bos doctor`** joins what already exists into one report: the live dev session (pid, uptime, unit/ports table), the composition identity and slot parity (lockfile vs served pointer), the resolved origin with its source (`explicit`/`session`/`authored`), recent per-unit errors off the log wire, and the artifact-drift finding (a route tree composing fewer routes than the composition map carries — the core-only regeneration signature, #1765). `--browser` also runs the mount gate against the resolved origin (#1726's doctor home). Read-only: doctor reports, gates gate.
+  - **`bos compose status` is session-aware**: the target resolves explicit `--url` → live dev session's host origin → authored domain — it no longer probes production while a dev session runs on localhost, and it prints the composed route map alongside slot parity.
+  - **Layering (ADR 0080)**: the diagnostic plumbing consolidates into reader services under `services/diagnostics/` — session state, the origin rule, composition artifacts, served state, unit errors — so `compose status`, `doctor`, and future surfaces consume shared readers instead of private copies. `bos info` and `promote-probe` keep their private wire parsing for now (migration noted in the ADR).
+  - `resolveDevLatestFile` no longer throws on a project that never ran dev (missing logs dir read as "no logs").
+
+- 071ee3f: Identity-first onboarding and readable CLI failures.
+
+  - Repeatable literal flags parse: `bos init --overrides ui --overrides api` (and the single-flag form) accumulate into the array the contract declares — rc.50 refused every syntax (#1715).
+  - Parse failures print a one-line diagnostic naming the flag (with the expected choices) instead of a bare help dump; `--help` still prints full help (#1715).
+  - Contract validation failures render the schema issue paths instead of a flat "Input validation failed" (#1715).
+  - Bare `bos login` works on a fresh machine — the login site defaults to the platform root when no config exists yet; `--site` remains the override (#1720).
+  - `bos init` without `--account` ships the config unbound (deriving the account from the `bos login` session when one exists) instead of silently writing the parent's account; `bos status` surfaces the unbound state with the bind instruction, and a later `bos login` binds the approving wallet into the authored config (#1720).
+
+- a867ad5: De-Bun the runtime surface: drop the vestigial `@types/bun: latest` devDependency from better-near-auth (its tsconfig only ever loaded node types, and the hoist silently supplied Bun globals to unrelated workspaces), declare the client bootstrap's `import.meta.env.DEV` ambiently in everything-dev's ui entry so the shipped types are self-contained, and remove the dead Bun.gc branch from the host health route (#1775, #1777). Nothing runs the host under Bun — the runtime is Node and the framework bans Bun (ADR 0026).
+- a4d2b6a: Agent-readable dev diagnostics and a browser-true mount gate.
+
+  - The dev log wire stops carrying spinner animation: leading braille/clack frames are stripped and frame-only ticks dropped at the pipeline's normalization point, so `.bos/logs/*` and captured stdout carry finalized lines only (#1716).
+  - `.bos/logs/dev-latest.log` is a stable symlink alias pointing at the newest dev session's per-pid wire — the documented path is real again; `resolveDevLatestFile` resolves the alias to the concrete file (#1716).
+  - The CLI banner skips automatically on non-TTY stdout (agents, CI, pipes); `--json` and `BOS_NO_BANNER=1` remain explicit opt-outs, and the output discipline is documented in the cli-reference skill (#1716).
+  - `bos smoke --url <origin>` runs a browser-true mount gate against a running stack (dev or deployed): loads the document origin in headless chromium, waits for the hydrate bootstrap to settle, asserts route content replaced the CSR fallback spinner (the rc.49 blank-page shape), fails on page errors, and prints collected console errors; exits nonzero on failure (#1726). Playwright resolves through `createRequire`, unbreaking the gate (and the deploy smoke's hydration check) in the bundled CLI; without playwright the gate skips with the install hint. The born-healthy boot lane gained a `browser-mount` gate against the booted child.
+
+- 8c2faaf: Dev unit spawns resolve to their direct dev entries (#1770): `pnpm run dev`
+  becomes the workspace bin's absolute invocation (`every-plugin dev` →
+  `node_modules/.bin/every-plugin dev`, `tsx server.ts` likewise), and `pnpm
+exec <bin>` builders resolve the same way. The unit process is now the real
+  server — no recursive pnpm, no script shells in freshly re-leadered process
+  groups, no reaper shells, no signal-to-exit-1 laundering — so unit trees are
+  one or two levels in a single group and the #1734 class of supervisor kill
+  gaps loses its host. Compound or shell-flavored scripts keep the wrapper
+  (the #1769 descendant-tree sweep stays as the backstop), and spawned units
+  get the workspace `node_modules/.bin` dirs prepended to PATH so their child
+  tools resolve as before.
+- 5d2b3bb: Dev session unit lifecycle contracts (#1734): unit kills sweep the whole
+  descendant process-group closure instead of the single group at the handle
+  pid (pnpm re-leaders groups for its script shells, so the serving rsbuild
+  lived in a group teardown never signaled); crash-restarts can no longer
+  spawn into the teardown window (the pump's backoff respawn used to fire
+  after "[Dev] Shutting down...", leaking a tree the finalizer snapshot
+  missed); the session and dev-server parent-death watchers fire on parent
+  liveness (kill(pid, 0)) instead of any ppid change, which supervisor spawn
+  chains trip without any death; and a dev ui that exhausts its restart budget
+  degrades to static serving (one-shot `dev:built` build on the same port)
+  instead of going dark.
+- c558be6: Replace the Vite-only `import.meta.env.DEV` dev check in `ui/hydrate` with `process.env.NODE_ENV !== "production"`, which every supported consumer understands (rsbuild/rspack bundles define it statically; vitest and plain Node provide it natively). The CJS dist of `ui/hydrate` no longer carries an `import.meta` that the bundler silently replaces with an empty object — the `EMPTY_IMPORT_META` build warning is gone.
+- 3a5f8c4: Hydration stops surfacing React's concurrent-render recovery as an uncaught error. When a router redirect lands mid-hydration, TanStack Router throws during the interrupted pass and React recovers by synchronously re-rendering the root — React then reports that recovery through `window.reportError` as "Minified React error #520", which visitors see as a console crash and the clean-render browser gates count as a failure. The bootstrap now passes `onRecoverableError` to `hydrateRoot`: the recovery wrapper logs a warning (with its cause for debugging) instead of reporting, while real hydration mismatches (#418/#425) keep the default loud reporting.
+- 42b012c: The session's parent watch no longer self-terminates container boots. The
+  `pid <= 1 → dead` guard (#1769) inverted a kill-path shape into a liveness
+  predicate: a runtime boot's parent is the pid-1 entrypoint, so every boot
+  armed the orphan watchdog against a live init and force-exited ~200 ms in —
+  the 2026-12-18 deploy train failed at the smoke boot gate (production stayed
+  on the rolled-back pointer). The watch is now layered: the supervisor death
+  pipe arms wherever a launcher provisioned it — the container entrypoint now
+  spawns `bos start` through the new shared `spawnSupervised`
+  (`everything-dev/dev/supervise`, the one home for the launcher side of the
+  protocol, also used by the unit spawner) — while the liveness poll arms only
+  where a watchable parent exists (`ppid > 1`); no pipe and `ppid ≤ 1` arms
+  nothing. The pipe's env marker moves behind `supervisorPipeEnv()`
+  (`every-plugin/dev/watch`) so the launcher and the watcher cannot drift, a
+  crashed watcher logs loudly instead of leaving the session silently
+  unsupervised, and the container entrypoint exits promptly when its host
+  child dies instead of idling to the health deadline. The same inversion is
+  cleaned out of the pid registry: `isEntryLive`/`pruneDeadEffect`/
+  `processStartTime` drop records at `pid <= 0`, not `pid <= 1` — a
+  containerized session recording itself as pid 1 is alive, not garbage. The
+  session's backend adopt loop moves from a hand-rolled poll to the schedule
+  idiom.
+- fcdf598: The release train reconciles every release surface against the version record (ADR 0078). The release delta now covers the canonical release tag and the starter-lock assets alongside npm and the platform pointer (`publishDrift` gates the publish leg), so a train that died after publishing — e.g. the 2026-12-17 rc.50 run, where npm's metadata CDN lagged the just-published versions past the starter-lock installs — converges on re-dispatch instead of stranding the release behind a green run. Inside the leg, the canonical tag is cut before lock generation (it never waits on the registry), and lock generation retries with backoff (`BOS_STARTER_LOCK_ATTEMPTS`) because registry metadata is eventually consistent. The post-train invariant verifies the release record — tag plus all six lock assets — alongside npm, pointer, slot, and image, so a partial release can no longer certify green. The vocabulary follows the model: `computeOwedWork`/`*Owed` are now `computeReleaseDelta`/`*Drift` (`owed.ts` → `release-delta.ts`, `train-owed-work.mts` → `train-release-delta.mts`, the `delta` job and `*-drift` outputs), and `ReleaseTrain.tla` carries the decision — the release record as state, `NpmLegStranded`, record-aware re-dispatch, and `NoStrandedRelease` strengthened to the record.
+- 1c4529c: The unit parent-death edge becomes the supervisor death pipe (#1771):
+  `spawnDevProcess` passes each unit an extra stdio fd, writes a one-byte
+  handshake, and holds the write end; `every-plugin dev` (serve and core-ui
+  paths) and the dev host arm a watcher on the handshake and shut themselves
+  down on EOF — milliseconds after the supervisor dies, `kill -9 bos dev`
+  included, with no 200ms poll and no pid bookkeeping. Arming requires the
+  supervisor's marker env, a pipe-like fd 3, and the handshake byte, so an
+  unrelated inherited fd 3 can never read as "parent died". The orchestrator's
+  own edge (the user's shell) keeps liveness polling — no pipe exists there.
+  The ppid-change watcher is deleted; `watchParentDeath` is replaced by
+  `watchParentPipe` (exported as `every-plugin/dev-watch-kill` for the host).
+- c3f7af7: Never-regress type generation, and resolution warnings surface in `bos doctor`.
+
+  - **#1765** — the composition map no longer regenerates core-only when a plugin ui is unreachable at generation time (a builder mid-restart): owners still declared this generation whose composed route set shrank keep the previous generation's routes (whole-owner restore, so parent chains stay intact), with a warning naming the owner. The route-tree widening runs on the merged set.
+  - **#1725** — an unresolved pinned version manifest (the "continuing unpinned (development)" fallback) now lands in the resolution session's warnings, and `bos doctor` renders them under _resolution warnings_. The dev-continue-unpinned posture itself is unchanged (it is the propagation reality ADR 0078 documents); the degraded state is no longer a one-line warn among spinner output.
+
+- Updated dependencies [a867ad5]
+- Updated dependencies [5d2b3bb]
+- Updated dependencies [42b012c]
+- Updated dependencies [1c4529c]
+  - better-near-auth@2.0.0-rc.12
+  - every-plugin@3.0.0-rc.23
+
 ## 2.0.0-rc.50
 
 ### Minor Changes
