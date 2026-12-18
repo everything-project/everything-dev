@@ -554,24 +554,32 @@ export const KNOWN_DEFECTS: Array<{
   gates: string[];
   reason: string;
   detailMatches?: RegExp;
+  /** Cells this defect applies to — absent matches every composition of the level. */
+  compositions?: Composition[];
 }> = [
   {
-    // Advanced children keep the parent's dashboard chrome, whose queries
-    // target parent-owned registry/deploys api surfaces a child's slim
-    // local api doesn't serve (#1757).
+    // Unmasked by the #1757 dashboard-chrome fix; scoped to the advanced@full
+    // host failure so a ui regression anywhere still fails loudly (#1775).
     level: "advanced",
+    compositions: ["full"],
     gates: ["typecheck"],
     reason:
-      "advanced dashboard chrome queries the parent's registry/deploys api — a local api override doesn't serve it (#1757)",
+      "advanced@full host typecheck red — health route Bun globals lack @types/bun and a host test imports the unshipped formal/conform trace (#1775)",
+    detailMatches: /pnpm --dir host run typecheck/,
   },
 ];
 
 export function findKnownDefect(
   level: Level,
   gate: string,
+  composition?: Composition,
 ): (typeof KNOWN_DEFECTS)[number] | undefined {
   return KNOWN_DEFECTS.find(
-    (entry) => (entry.level === level || entry.level === "all") && entry.gates.includes(gate),
+    (entry) =>
+      (entry.level === level || entry.level === "all") &&
+      entry.gates.includes(gate) &&
+      (entry.compositions === undefined ||
+        (composition !== undefined && entry.compositions.includes(composition))),
   );
 }
 

@@ -1,13 +1,4 @@
-import {
-  BuildingsIcon,
-  CaretRightIcon,
-  CubeIcon,
-  EnvelopeIcon,
-  FingerprintIcon,
-  type Icon,
-  ShieldCheckIcon,
-  UsersThreeIcon,
-} from "@phosphor-icons/react";
+import { CaretRightIcon } from "@phosphor-icons/react";
 import { Link } from "@tanstack/react-router";
 
 import { Button } from "@/components";
@@ -20,37 +11,11 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import type { NextStep, NextStepId } from "./-next-steps";
-
-const STEP_ICONS: Record<NextStepId, Icon> = {
-  "save-account": FingerprintIcon,
-  "add-email": EnvelopeIcon,
-  "create-org": BuildingsIcon,
-  "choose-org": UsersThreeIcon,
-  "open-things": CubeIcon,
-  admin: ShieldCheckIcon,
-};
+import type { NextStep } from "./-next-steps";
 
 interface StepProps {
   step: NextStep;
   onAddEmail?: () => void;
-}
-
-function stepLink(step: NextStep) {
-  switch (step.id) {
-    case "save-account":
-      return <Link to="/settings/auth-methods" />;
-    case "create-org":
-      return <Link to="/orgs/new" />;
-    case "choose-org":
-      return <Link to="/orgs" />;
-    case "open-things":
-      return <Link to="/things" />;
-    case "admin":
-      return <Link to="/admin" />;
-    case "add-email":
-      return <Link to="/settings/auth-methods" />;
-  }
 }
 
 function stepAction(step: NextStep, onAddEmail: (() => void) | undefined) {
@@ -68,8 +33,12 @@ function stepAction(step: NextStep, onAddEmail: (() => void) | undefined) {
   return null;
 }
 
+function stepLink(step: NextStep) {
+  return <Link to={step.to} />;
+}
+
 function FeaturedStep({ step, onAddEmail }: StepProps) {
-  const StepIcon = STEP_ICONS[step.id];
+  const StepIcon = step.icon;
   const action = stepAction(step, onAddEmail);
   return (
     <Item variant="muted" data-testid={`home-step-${step.id}`}>
@@ -92,7 +61,7 @@ function FeaturedStep({ step, onAddEmail }: StepProps) {
 }
 
 function StepRow({ step, onAddEmail }: StepProps) {
-  const StepIcon = STEP_ICONS[step.id];
+  const StepIcon = step.icon;
   const action = stepAction(step, onAddEmail);
   if (action) {
     return (

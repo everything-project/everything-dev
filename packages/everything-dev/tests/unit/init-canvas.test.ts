@@ -7,6 +7,9 @@ import {
   buildCanvasIndexRoute,
   buildChildAgentsMd,
   buildKeepOrCutDoc,
+  buildNeutralAppSidebar,
+  buildNeutralAppsGrid,
+  buildNeutralNextSteps,
   buildNeutralPublicHeader,
   buildNeutralPublicShell,
   buildStarterRouteExclusions,
@@ -186,6 +189,83 @@ describe("generateStarterCanvas", () => {
     expect(buildKeepOrCutDoc("x")).toContain("born-healthy");
     expect(buildNeutralPublicHeader()).toContain('data-testid="public-header"');
     expect(buildNeutralPublicShell()).toContain('data-testid="public-shell"');
+  });
+
+  it("an advanced starter gets the neutral dashboard pieces for the excluded parent surfaces (#1757)", () => {
+    const dir = scratch();
+    const excluded = new Set([
+      "ui/src/routes/_public/index.tsx",
+      "ui/src/routes/_authenticated/_dashboard/things/**",
+      "ui/src/routes/_authenticated/_dashboard/deploys.tsx",
+    ]);
+    const generated = generateStarterCanvas(dir, excluded, "my-app");
+    expect(generated).toContain("ui/src/components/layout/app-sidebar.tsx");
+    expect(generated).toContain("ui/src/routes/_authenticated/_dashboard/dashboard/-next-steps.ts");
+    expect(generated).toContain(
+      "ui/src/routes/_authenticated/_dashboard/dashboard/-next-steps.test.ts",
+    );
+    expect(generated).toContain("ui/src/routes/_authenticated/_dashboard/dashboard/-apps-grid.tsx");
+    expect(generated).toContain(
+      "ui/src/routes/_authenticated/_dashboard/dashboard/-apps-grid.test.tsx",
+    );
+
+    const sidebar = readFileSync(join(dir, "ui/src/components/layout/app-sidebar.tsx"), "utf-8");
+    expect(sidebar).not.toContain('to="/about"');
+    expect(sidebar).not.toContain('to="/docs"');
+    expect(sidebar).toContain('to="/settings"');
+    expect(sidebar).toContain("SidebarOrgSwitcher");
+
+    const steps = readFileSync(
+      join(dir, "ui/src/routes/_authenticated/_dashboard/dashboard/-next-steps.ts"),
+      "utf-8",
+    );
+    expect(steps).not.toContain("open-things");
+    expect(steps).not.toContain('"/things"');
+    expect(steps).toContain('id: "open-home"');
+    expect(steps).toContain('to: "/"');
+
+    const grid = readFileSync(
+      join(dir, "ui/src/routes/_authenticated/_dashboard/dashboard/-apps-grid.tsx"),
+      "utf-8",
+    );
+    expect(grid).toContain("export function AppsGrid");
+    expect(grid).not.toContain("deploys-queries");
+    expect(grid).not.toContain("queries/registry");
+    expect(grid).not.toContain('to="/dashboard/deploys"');
+    expect(grid).not.toContain('to="/start"');
+  });
+
+  it("no dashboard canvas when the auth area is excluded (simple) or the surface stays included", () => {
+    const dir = scratch();
+    const simpleExcluded = new Set([
+      "ui/src/routes/_authenticated.tsx",
+      "ui/src/routes/_authenticated/**",
+      "ui/src/routes/_authenticated/_dashboard/things/**",
+      "ui/src/routes/_authenticated/_dashboard/deploys.tsx",
+    ]);
+    expect(
+      generateStarterCanvas(dir, simpleExcluded, "my-app").filter((entry) =>
+        entry.includes("dashboard/"),
+      ),
+    ).toEqual([]);
+
+    const remoteApiExcluded = new Set(["ui/src/routes/_authenticated/_dashboard/things/**"]);
+    const generated = generateStarterCanvas(dir, remoteApiExcluded, "my-app");
+    expect(generated).toContain("ui/src/routes/_authenticated/_dashboard/dashboard/-next-steps.ts");
+    expect(generated).not.toContain(
+      "ui/src/routes/_authenticated/_dashboard/dashboard/-apps-grid.tsx",
+    );
+  });
+
+  it("the neutral next-steps data carries to and icon so the copied list compiles unchanged", () => {
+    const steps = buildNeutralNextSteps();
+    expect(steps).toContain("to: NextStepTo");
+    expect(steps).toContain("icon: Icon");
+    expect(steps).toMatch(/export type NextStepTo =/);
+    expect(steps).not.toContain("/things");
+    expect(steps).not.toContain("/docs");
+    expect(buildNeutralAppsGrid()).not.toContain("@tanstack/react-router");
+    expect(buildNeutralAppSidebar()).not.toContain("/about");
   });
 });
 
