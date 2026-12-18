@@ -284,8 +284,6 @@ export const daoOutputSchema = z.object({
   daoNetwork: z.enum(["mainnet", "testnet"]).nullable(),
 });
 
-// ── NEAR SIWN Schemas ────────────────────────────────────────────────
-
 export const signedMessageSchema = z.object({
   accountId: z.string(),
   publicKey: z.string(),

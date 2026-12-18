@@ -35,9 +35,7 @@ function removeInstanceRemotes(instance: ModuleFederationInstance, remoteName?: 
     for (const remote of targets) {
       handler?.removeRemote?.(remote);
     }
-  } catch {
-    /* noop */
-  }
+  } catch {}
 }
 
 /**
@@ -48,9 +46,7 @@ function removeInstanceRemotes(instance: ModuleFederationInstance, remoteName?: 
 function bypassInstanceModuleCache(mf: ModuleFederationInstance, remoteName: string): void {
   try {
     mf.moduleCache?.delete(remoteName);
-  } catch {
-    /* noop */
-  }
+  } catch {}
 }
 
 /**

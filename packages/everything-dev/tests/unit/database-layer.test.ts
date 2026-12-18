@@ -143,7 +143,6 @@ describe("databaseLayer (ADR 0033)", () => {
     const client = Context.get(context, ClientTag);
     await Effect.runPromise(Scope.close(scope, Exit.succeed(void 0)));
 
-    // A closed PGlite instance refuses new queries — the finalizer ran.
     await expect(client.query("SELECT 1")).rejects.toThrow();
   });
 });

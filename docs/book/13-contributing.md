@@ -50,7 +50,8 @@ The rules are short because each one closes a class of drift:
 - **Types are the drift killer.** Never cast away an error to silence it; generated
   types are never hand-maintained.
 - **No comments in implementation.** A `KEEP` comment earns its place; a `TODO` names
-  a ticket.
+  a ticket. JSDoc doc-blocks are API documentation, not commentary — the comment
+  budget counts inline prose only ([ADR 0082](../adr/0082-comment-budget-counts-inline-prose.md)).
 - **Semantic Tailwind, kebab-case files, neighboring patterns.** `bg-background`,
   not a literal color.
 - **Effect, idiomatically.** Services are `Context.Service` tags with `Live` layers,

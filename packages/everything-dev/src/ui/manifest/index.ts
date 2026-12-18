@@ -35,7 +35,6 @@ export type {
   RouteRecord,
   SsrExposeResolver,
 } from "every-plugin/ui/manifest";
-// every-plugin manifest engine
 export {
   App,
   CORE_UI_PLUGIN_KEY,
@@ -68,5 +67,4 @@ export {
   UI_REMOTE_SERVER_ENTRY_FILENAME,
 } from "every-plugin/ui/manifest";
 export type { EntryUrls, RemoteEntry } from "../remote-entry";
-// remote entry
 export { entryUrls } from "../remote-entry";

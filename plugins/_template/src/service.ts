@@ -1,9 +1,7 @@
 import { Data, DateTime, Effect } from "effect";
 import type { z } from "zod";
-// Import types from contract
 import type { ItemSchema, SearchResultSchema } from "./contract";
 
-// Infer the types from the schemas
 type Item = z.infer<typeof ItemSchema>;
 type SearchResult = z.infer<typeof SearchResultSchema>;
 

@@ -55,9 +55,7 @@ async function writeFixtureFile(name: string, body: string, file: string): Promi
 function removeContainer(name: string): void {
   try {
     execFileSync("docker", ["rm", "-f", name], { stdio: "pipe" });
-  } catch {
-    // nothing to clean up
-  }
+  } catch {}
 }
 
 const stateDir = mkdtempSync(join(tmpdir(), "bos-hosting-secrets-"));

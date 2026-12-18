@@ -95,6 +95,7 @@ const readComments = (file, source = readFileSync(file, "utf8")) => {
         lines: endLine - startLine + 1,
         text: comment.value.trim(),
         directive: isDirective(comment.value) || (comment.start === 0 && source.startsWith("#!")),
+        jsdoc: source.slice(comment.start, comment.start + 3) === "/**",
       };
     }),
   };
@@ -109,7 +110,8 @@ const measure = (files) => {
       continue;
     }
     const prose = comments.filter(
-      (comment) => !comment.directive && !comment.text.includes("FRAMEWORK-OWNED"),
+      (comment) =>
+        !comment.directive && !comment.jsdoc && !comment.text.includes("FRAMEWORK-OWNED"),
     );
     rows.push({
       file,
@@ -155,7 +157,7 @@ const proseAt = (ref, file) => {
     const { comments, error } = readComments(file, source);
     if (error) return null;
     return comments
-      .filter((comment) => !comment.directive)
+      .filter((comment) => !comment.directive && !comment.jsdoc)
       .reduce((total, comment) => total + comment.lines, 0);
   } catch {
     return null;
@@ -306,8 +308,9 @@ else if (mode === "--help" || mode === "-h") {
   --list       print every budgeted comment with file:line for auditing
   --estimate   print totals, hot spots, and the projected shed
 
-Prose comments are counted per file; directive comments (tooling
-instructions the compiler or linter reads) are never counted.`);
+Prose comments are counted per file. Directive comments (tooling
+instructions the compiler or linter reads) and JSDoc doc-blocks
+(/** … */ — API documentation) are never counted.`);
 } else {
   console.error(`unknown mode ${mode} (use --check, --update, --list, --estimate)`);
   process.exitCode = 2;

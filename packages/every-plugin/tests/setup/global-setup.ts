@@ -22,7 +22,6 @@ export async function setup() {
 
   return new Promise<void>((resolve, reject) => {
     server = createServer((req, res) => {
-      // Add additional CORS headers for Module Federation
       res.setHeader("Access-Control-Allow-Origin", "*");
       res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
       res.setHeader("Access-Control-Allow-Headers", "Content-Type");
@@ -60,7 +59,6 @@ export async function teardown() {
   }
 }
 
-// Port pool for integration tests to avoid conflicts
 export const PORT_POOL = {
   TEST_PLUGIN_SERVER: 3999,
   OPENAPI_TEST: 4001,
@@ -70,7 +68,6 @@ export const PORT_POOL = {
   REQUEST_CONTEXT_TEST: 4005,
 } as const;
 
-// Export test server URL for use in tests
 export const TEST_SERVER_URL = `http://localhost:${TEST_PORT}`;
 /** The fixture's fixed-name discovery contract — the MF runtime registers
  * remotes by manifest (`type: "manifest"`) and resolves the hashed entry

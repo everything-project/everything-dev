@@ -56,7 +56,6 @@ describe.sequential("Background Producer Integration Tests", () => {
         const client = createClient();
         yield* Effect.log("✅ Plugin initialized with background producer enabled");
 
-        // Ping to confirm basic connectivity
         const pingResult = yield* Effect.tryPromise(() => client.ping()).pipe(
           Effect.timeout("6 seconds"),
         );
@@ -64,7 +63,6 @@ describe.sequential("Background Producer Integration Tests", () => {
         yield* Effect.log(`🏓 Ping successful: ${pingResult.ok} at ${pingResult.timestamp}`);
         expect(pingResult.ok).toBe(true);
 
-        // Start consuming events immediately while producer is running
         yield* Effect.log("🔄 Starting event consumption");
 
         const streamResult = yield* Effect.tryPromise({
@@ -78,7 +76,6 @@ describe.sequential("Background Producer Integration Tests", () => {
           return error;
         });
 
-        // Collect events as they arrive in real-time
         const events = yield* stream.pipe(
           Stream.tap((event) =>
             Effect.gen(function* () {
@@ -109,7 +106,6 @@ describe.sequential("Background Producer Integration Tests", () => {
           expect(event.timestamp).toBeLessThanOrEqual(wallNow);
         }
 
-        // Verify sequential ordering
         for (let i = 1; i < eventArray.length; i++) {
           const prevEvent = eventArray[i - 1];
           const currEvent = eventArray[i];
@@ -136,7 +132,6 @@ describe.sequential("Background Producer Integration Tests", () => {
         );
 
         const client = createClient();
-        // Test multiple consumers reading from same publisher
         yield* Effect.log("🔄 Starting multiple consumer streams");
 
         const consumer1 = Effect.tryPromise({
@@ -165,7 +160,6 @@ describe.sequential("Background Producer Integration Tests", () => {
           }),
         );
 
-        // Run both consumers concurrently
         const [events1, events2] = yield* Effect.all([consumer1, consumer2], {
           concurrency: "unbounded",
         }).pipe(Effect.timeout("8 seconds"));
@@ -179,15 +173,12 @@ describe.sequential("Background Producer Integration Tests", () => {
         expect(array1.length).toBe(3);
         expect(array2.length).toBe(2);
 
-        // Collect all received IDs to verify pub/sub behavior
         const allIds = [...array1, ...array2].map((e) => e.id);
         const uniqueIds = new Set(allIds);
         yield* Effect.log(`📊 Total events: ${allIds.length}, Unique IDs: ${uniqueIds.size}`);
 
-        // Pub/sub broadcasts to all consumers - events SHOULD be duplicated
         expect(uniqueIds.size).toBeLessThan(allIds.length);
 
-        // Verify overlap between consumers (proving broadcast behavior)
         const consumer1Ids = new Set(array1.map((e) => e.id));
         const consumer2Ids = new Set(array2.map((e) => e.id));
         const overlap = [...consumer1Ids].filter((id) => consumer2Ids.has(id));

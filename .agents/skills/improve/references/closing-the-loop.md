@@ -20,7 +20,7 @@ Spawn **one** `general-purpose` subagent with `isolation: "worktree"`. Executor 
 
 The subagent prompt must contain:
 
-1. **The full plan file text, inlined.** The worktree contains only committed files — if `docs/plans/` is uncommitted, the executor can't read it. Never assume; always inline.
+1. **The full plan file text, inlined.** The worktree contains only committed files — if `plans/` is uncommitted, the executor can't read it. Never assume; always inline.
 2. The executor preamble:
 
 > You are the executor for the implementation plan below. Follow it step by
@@ -70,7 +70,7 @@ Running verification commands inside the executor's worktree is fine — it's is
 
 ---
 
-## `reconcile` — keep `docs/plans/` alive
+## `reconcile` — keep `plans/` alive
 
 Process what happened since the last session. Read `docs/plans/README.md` and every plan file, then per status:
 

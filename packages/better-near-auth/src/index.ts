@@ -911,7 +911,7 @@ export const siwn = (options: SIWNPluginOptions) => {
     return initPromise;
   };
 
-  // Reads (SIWN verification, view calls, availability checks) tolerate a
+  // KEEP: Reads (SIWN verification, view calls, availability checks) tolerate a
   // faster, more rate-limited endpoint than broadcasts: the 2026-11-04
   // fastnear incident was about silently dropped transactions, not bad
   // reads. Read clients also retry faster — a login must fail fast instead

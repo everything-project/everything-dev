@@ -91,12 +91,8 @@ const rehomeRoute = (
   const oldPath = match[1];
   const segments = oldPath.split("/").filter(Boolean);
   if (segments.length === 0) return null;
-  // segments[0] is the old mount (e.g. "_layout")
   const oldMountDir = `_${segments[0].slice(1)}`;
 
-  // Build the new route path: drop the old mount segment. If the next segment
-  // is itself a registered mount (e.g. /_layout/_authenticated/dashboard),
-  // it becomes the new mount; otherwise prepend the target mount.
   let newPathSegments: string[];
   if (segments.length >= 2 && segments[1].startsWith("_")) {
     const segMountId = segments[1].slice(1);
@@ -117,8 +113,6 @@ const rehomeRoute = (
   if (!span) return null;
   const next = applySpanEdits(source, [{ start: span.start, end: span.end, text: newPath }]);
 
-  // New file location: drop the old mount directory. If the next directory is
-  // already the right mount, keep it; otherwise insert the target mount dir.
   const parts = file.split("/");
   const mountIdx = parts.indexOf(oldMountDir);
   if (mountIdx === -1) return null;
@@ -156,7 +150,6 @@ export const migrateRouteMounts = (
       (f) => !f.endsWith(".test.ts"),
     );
 
-    // Collect files whose route path is under an unknown mount
     const rehome: Array<{ file: string; source: string; targetMount: string }> = [];
 
     for (const file of files) {
@@ -199,7 +192,6 @@ export const migrateRouteMounts = (
       return { writes, deletes, notes };
     }
 
-    // Create mount layout files for each target mount
     const targetMounts = [...new Set(rehome.map((r) => r.targetMount))];
     for (const targetMount of targetMounts) {
       const path = mountLayoutFile(targetMount);
@@ -212,7 +204,6 @@ export const migrateRouteMounts = (
       notes.push(`created mount layout ${path}`);
     }
 
-    // Rehome each route file
     for (const { file, source, targetMount } of rehome) {
       const result = rehomeRoute(file, source, targetMount);
       if (!result) {
@@ -231,7 +222,6 @@ export const migrateRouteMounts = (
       notes.push(`rehomed ${file} → ${newFile}`);
     }
 
-    // Remove old mount layout files and empty mount directories
     for (const mountId of Object.keys(MOUNT_REDIRECTS)) {
       const layoutPath = mountLayoutFile(mountId);
       if (yield* fileExists(projectDir, layoutPath)) {

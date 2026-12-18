@@ -122,7 +122,6 @@ describe("deploy-state pointer", () => {
       manifest: "versions/cccccccccccccccc.json",
       integrity: "sha384-ccc",
     });
-    // other namespaces stay empty
     expect(pinsFromDeployState(configDir, "other.near", "g.test")).toEqual({});
   });
 

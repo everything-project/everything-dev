@@ -33,18 +33,18 @@ clobbers; an interim **with** one is a contribution.
 
 ## Comments: none in implementation — `KEEP` earns it, `TODO` names a ticket
 
-Implementation files carry no comments. Clean up as you work: when you touch a file, delete the
-comments it no longer needs — no cleanup PR required. Two exemptions:
+Implementation files carry no inline comments. Clean up as you work: delete what a touched file no
+longer needs — no cleanup PR. Two exemptions:
 
-- **`KEEP:`** — a comment survives only with a `KEEP:` prefix, and only when it states what no code
+- **`KEEP:`** — survives only with a `KEEP:` prefix, and only when it states what no code
   confesses (the why, the gotcha, the invariant). Unmarked comments are deletable on sight.
 - **`TODO(#<issue>)`** — allowed only with a reference to a tracked GitHub issue in
   `everything-project/everything-dev`. A bare `TODO:` is a review violation: attach the issue or delete it.
 
-Both markers are greppable contracts: `KEEP` means *this comment was argued for*, `TODO` means *this
-debt has an issue*. Any other comment in a diff is a removal candidate. The budget is enforced:
-`pnpm run lint:comments` (`scripts/comment-budget.mjs`) fails any file whose comment count exceeds
-its baseline.
+`KEEP` means *this comment was argued for*; `TODO` means *this debt has an issue*. The budget
+(`lint:comments`) fails any file over its baseline and counts **inline prose only**: JSDoc
+doc-blocks are API documentation, exempt ([ADR 0082](../adr/0082-comment-budget-counts-inline-prose.md));
+tautological docblocks stay deletable in review.
 
 ## Rethrows forward `cause`, always
 

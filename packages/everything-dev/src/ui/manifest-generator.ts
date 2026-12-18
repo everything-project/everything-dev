@@ -8,5 +8,4 @@
  */
 
 export type { ManifestGeneratorOptions } from "every-plugin/ui/manifest-generator";
-// manifest generator
 export { generateUiManifest } from "every-plugin/ui/manifest-generator";

@@ -113,9 +113,6 @@ export async function walkExtendsChain(input: {
   };
 }
 
-// ---------------------------------------------------------------------------
-// the machine
-
 export type ResolutionQuery =
   | { readonly kind: "Pinned"; readonly release: string; readonly ref?: CompositionRef }
   | { readonly kind: "Range"; readonly range: string; readonly platformVersion?: string }
@@ -217,9 +214,7 @@ async function probeDeadEnd(
     try {
       const lastWrite = await seams.lastWriteAt(refOf(terminus));
       if (lastWrite) deadEnd.lastWrite = lastWrite;
-    } catch {
-      // best-effort
-    }
+    } catch {}
   }
   return deadEnd;
 }
@@ -446,7 +441,6 @@ export async function resolveRelease(input: {
     };
   }
 
-  // Latest: read the tag — the moving pointer.
   let unreachable: { detail: string; node: ExtendsChainNode } | undefined;
   let tagServes: TagServes = "none";
   for (const node of chain) {

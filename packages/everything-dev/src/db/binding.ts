@@ -91,9 +91,7 @@ export function resolveDatabaseUrl(
       const parsed = parseDotenv(readFileSync(envFile, "utf-8"));
       const fromFile = parsed[identity.secretName];
       if (fromFile) return fromFile;
-    } catch {
-      // unreadable .env — fall through to the default
-    }
+    } catch {}
   }
 
   return pgliteDefaultUrlForSlug(identity.slug);

@@ -227,9 +227,7 @@ export async function verifyPublishedBoot(
   let shape: ResolvedBootShape | null = null;
   try {
     shape = await resolveBootShape(payload, identity, options);
-  } catch {
-    // the fallback re-walk owns the chain-failure report
-  }
+  } catch {}
   const check = shape
     ? verifyResolvedBootShape(payload, shape)
     : await verifyBootPayload(payload, identity, options);

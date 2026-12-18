@@ -249,9 +249,7 @@ async function resolveSourceReference(
             source: { file: resolved.source.file, integrity: resolved.source.integrity },
           };
         }
-      } catch {
-        // previous manifest unusable — fall through to a full upload
-      }
+      } catch {}
     }
     const upload = await deps.uploadBundle({
       origin: input.origin,

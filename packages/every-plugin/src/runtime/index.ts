@@ -151,7 +151,6 @@ export class PluginRuntime<R = RegisteredPlugins> {
         const pluginService = yield* PluginService;
         const validatedId = yield* this.validatePluginId(pluginId);
 
-        // Load → Instantiate → Initialize → Register
         const ctor = yield* pluginService.loadPlugin(validatedId);
         const instance = yield* pluginService.instantiatePlugin(pluginId, ctor);
         const initialized = yield* pluginService.initializePlugin(instance, config, plugins);

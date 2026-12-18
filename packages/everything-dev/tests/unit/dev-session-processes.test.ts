@@ -237,9 +237,7 @@ describe("runDevSession process-death contract (real children)", () => {
     for (const pid of targets) {
       try {
         reapGroup(pid);
-      } catch {
-        // already gone
-      }
+      } catch {}
     }
   });
 
@@ -249,9 +247,7 @@ describe("runDevSession process-death contract (real children)", () => {
     for (const dir of tmpDirs.splice(0)) {
       try {
         rmSync(dir, { recursive: true, force: true });
-      } catch {
-        // ignore
-      }
+      } catch {}
     }
   });
 

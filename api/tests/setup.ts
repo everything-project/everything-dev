@@ -53,7 +53,6 @@ export async function getPluginClient(
         // Initialize empty context for each request to prevent closure capture
         let requestContext = {};
 
-        // Allow overriding context via headers for flexibility
         if (req.headers["x-test-context"]) {
           requestContext = JSON.parse(req.headers["x-test-context"] as string);
         }

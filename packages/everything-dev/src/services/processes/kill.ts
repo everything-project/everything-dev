@@ -16,9 +16,7 @@ const groupKill = (pid: number, signal: NodeJS.Signals): void => {
   } catch {
     try {
       process.kill(pid, signal);
-    } catch {
-      // already gone
-    }
+    } catch {}
   }
 };
 

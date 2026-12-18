@@ -35,7 +35,6 @@ describe("cliDeployRender (output snapshots)", () => {
         uploaded: 0,
         skipped: 9,
         durationMs: 210,
-        // verbose mode: attributed detail lines with the name column held
         detailNotes: [
           "2 unchanged file(s) — skipping (manifest diff)",
           "version manifest versions/v2.json (SRI pinned)",

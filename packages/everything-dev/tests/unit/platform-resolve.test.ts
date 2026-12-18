@@ -143,8 +143,6 @@ describe("resolvePlatformManifest", () => {
   });
 
   it("permanent resolution (#574): a pin to an older release still resolves after the pointer flipped", async () => {
-    // the root republished past the child's pin — the pointer says rc.15,
-    // the child pins rc.14 — the immutable remote serves it forever
     const h = harness({
       chain: [
         {

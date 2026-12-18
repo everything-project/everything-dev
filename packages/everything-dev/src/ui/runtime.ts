@@ -1,6 +1,5 @@
 import type { ClientRuntimeConfig } from "../types";
 
-// client runtime info (shared shape with ./types)
 export type { ClientCompositionInfo } from "../types";
 
 declare global {

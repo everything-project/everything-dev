@@ -69,7 +69,6 @@ describe("composeCompositionMap — the static model of constructTree (#594)", (
     expect(map.declined).toHaveLength(2);
     expect(map.declined.map((entry) => entry.cause)).toEqual(["core-wins", "core-wins"]);
     expect(map.declined.map((entry) => entry.owner)).toEqual(["auth", "auth"]);
-    // only the core's routes compose
     expect(map.routes.every((route) => route.core)).toBe(true);
   });
 
@@ -99,12 +98,10 @@ describe("composeCompositionMap — the static model of constructTree (#594)", (
       // prefix without declaring the layout (issue #935)
       source("ai", [{ id: "_authenticated/chat", type: "route", path: "/chat" }]),
     ]);
-    // the plugin's routes cannot render in this runtime — omitted, not fatal
     expect(map.routes.every((route) => route.owner !== "ai")).toBe(true);
     expect(
       map.declined.some((entry) => entry.owner === "ai" && entry.cause === "mount-not-declared"),
     ).toBe(true);
-    // the core's routes still compose
     expect(map.routes.some((route) => route.owner === "ui")).toBe(true);
   });
 
@@ -191,7 +188,6 @@ describe("engine parity — composeCompositionMap matches the real constructTree
     proposals: {
       manifestVersion: 2,
       routes: [
-        // core wins this claim — declined
         { id: "_authenticated", type: "layout", mount: "authenticated" },
         {
           id: "_authenticated/proposals",
@@ -242,7 +238,6 @@ describe("engine parity — composeCompositionMap matches the real constructTree
     const extra = [...mapped].filter((path) => !paths.has(path));
     expect(missing).toEqual([]);
     expect(extra).toEqual([]);
-    // decline accounting agrees: both plugin mount declarations declined
     expect(map.declined.map((entry) => [entry.owner, entry.cause])).toEqual([
       ["proposals", "core-wins"],
       ["votes", "core-wins"],
@@ -478,7 +473,6 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
       contractSha256: "sha256-auth",
     });
     expect(byKey.votes).toMatchObject({ kind: "plugin", source: "local" });
-    // the TS surface carries the backends
     const ts = readFileSync(join(tempDir, "ui/src/lib/composition-map.gen.ts"), "utf8");
     expect(ts).toContain("RUNTIME_BACKENDS");
     expect(ts).toContain("pluginManifestUrl?: string;");
@@ -605,7 +599,6 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
     );
     const apiBackend = map.backends.find((b: { key: string }) => b.key === "api");
     expect(apiBackend.note).toContain("registry unreachable");
-    // the other backends still inventory
     expect(map.backends).toHaveLength(4);
   });
 
@@ -660,11 +653,9 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
       serving: "versions/ui-serving.json",
       frozen: "versions/ui-frozen.json",
     });
-    // matching frozen digests produce no drift entries
     expect(
       map.lockfile.drift.find((entry: { key: string }) => entry.key === "host"),
     ).toBeUndefined();
-    // the serving digests stay truthful — never replaced by the frozen ones
     const uiSource = map.sources.find((source: { key: string }) => source.key === "ui");
     expect(uiSource.digest).toBe("versions/ui-serving.json");
   });

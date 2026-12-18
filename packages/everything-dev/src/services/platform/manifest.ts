@@ -187,9 +187,7 @@ export function readInImagePlatformManifest(): Manifest | null {
   for (const path of candidates) {
     try {
       return ManifestSchema.parse(JSON.parse(readFileSync(path, "utf-8")));
-    } catch {
-      // try the next layout candidate
-    }
+    } catch {}
   }
   return null;
 }

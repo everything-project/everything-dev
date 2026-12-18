@@ -20,7 +20,6 @@ const fixtures: Array<{ name: string; build: (root: string) => string }> = [
     },
   },
   {
-    // workspace-form: the ui has its own package.json
     name: "workspace-form",
     build: (root) => {
       mkdirSync(path.join(root, "ui-plugin/src"), { recursive: true });
@@ -32,7 +31,6 @@ const fixtures: Array<{ name: string; build: (root: string) => string }> = [
     },
   },
   {
-    // no package.json anywhere — falls back to the authored name
     name: "bare",
     build: (root) => {
       mkdirSync(path.join(root, "ui-alone"), { recursive: true });

@@ -407,9 +407,7 @@ function toImportPath(fromFile: string, targetFile: string): string {
 function writeFileIfChanged(filePath: string, content: string) {
   try {
     if (readFileSync(filePath, "utf8") === content) return false;
-  } catch {
-    // file does not exist yet
-  }
+  } catch {}
 
   writeFileSync(filePath, content);
   return true;
@@ -625,7 +623,6 @@ export function writeGeneratedFiles(opts: {
     throw new Error("API contract source is required to generate the aggregate contract");
   }
 
-  // --- Generate ui/src/lib/api-types.gen.ts ---
   const uiContractPath = join(opts.configDir, "ui", "src", "lib", "api-types.gen.ts");
   const uiLines: string[] = [];
 
@@ -657,7 +654,6 @@ export function writeGeneratedFiles(opts: {
   mkdirSync(dirname(uiContractPath), { recursive: true });
   writeFileIfChanged(uiContractPath, `${uiLines.join("\n")}\n`);
 
-  // --- Generate api/src/lib/plugins-types.gen.ts ---
   // Filtered by apiDependsOn when explicit; includes all plugins + auth when implicit
   if (hasLocalApiWorkspace) {
     const pluginsClientPath = join(opts.configDir, "api", "src", "lib", "plugins-types.gen.ts");
@@ -707,7 +703,6 @@ export function writeGeneratedFiles(opts: {
     writeFileIfChanged(pluginsClientPath, `${pluginsClientLines.join("\n")}\n`);
   }
 
-  // --- Generate per-plugin plugins-client.gen.ts ---
   const allSourcesForLookup = [...pluginSources];
   if (opts.authSource) {
     allSourcesForLookup.push({ ...opts.authSource, key: "auth" });
@@ -744,7 +739,6 @@ export function writeGeneratedFiles(opts: {
     });
   }
 
-  // --- Generate */src/lib/auth-types.gen.ts ---
   const authTypeTargets = [join(opts.configDir, "ui", "src", "lib", "auth-types.gen.ts")];
   const apiLibDir = join(opts.configDir, "api", "src", "lib");
   if (existsSync(apiLibDir)) {
@@ -755,7 +749,6 @@ export function writeGeneratedFiles(opts: {
     authTypeTargets.push(join(hostLibDir, "auth-types.gen.ts"));
   }
 
-  // Per-plugin auth-types.gen.ts
   for (const key of opts.pluginKeys) {
     const localPath = opts.pluginLocalPaths?.[key];
     if (!localPath) continue;

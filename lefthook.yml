@@ -10,7 +10,9 @@ pre-commit:
   commands:
     biome:
       glob: "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css}"
-      run: pnpm exec biome check --no-errors-on-unmatched {staged_files}
+      # {staged_files} lists deleted paths too, and biome cannot read them —
+      # keep only the staged files that still exist on disk.
+      run: pnpm exec biome check --no-errors-on-unmatched $(for f in {staged_files}; do [ -f "$f" ] && echo "$f"; done)
 
 pre-push:
   commands:

@@ -46,7 +46,6 @@ describe("Request Context Integration", () => {
       const url = new URL(req.url!, baseUrl);
 
       if (url.pathname.startsWith("/rpc")) {
-        // Test different context scenarios
         let requestContext = {};
 
         if (req.headers["x-test-user"]) {
@@ -58,7 +57,6 @@ describe("Request Context Integration", () => {
 
         const result = await rpcHandler.handle(req, res, {
           prefix: "/rpc",
-          // Request context from host
           context: {
             ...requestContext,
             "effect/context": plugin.initialized.effectContext,
@@ -117,7 +115,6 @@ describe("Request Context Integration", () => {
 
     const client: ContractRouterClient<typeof testContract> = createORPCClient(link);
 
-    // This should work because we have userId in context
     const result = await client.requiresSpecialConfig({ checkValue: "test" });
 
     expect(result).toHaveProperty("configValue");
@@ -130,7 +127,6 @@ describe("Request Context Integration", () => {
       origin: baseUrl,
       url: "/rpc",
       fetch: globalThis.fetch,
-      // No x-test-user header - should fail
     });
 
     const client: ContractRouterClient<typeof testContract> = createORPCClient(link);
@@ -145,7 +141,6 @@ describe("Request Context Integration", () => {
       origin: baseUrl,
       url: "/rpc",
       fetch: globalThis.fetch,
-      // No headers - empty context
     });
 
     const client: ContractRouterClient<typeof testContract> = createORPCClient(link);

@@ -203,7 +203,6 @@ describe("materializeViaLayer orchestration", () => {
     const dir = mkdtempSync(join(tmpdir(), "bos-orch-ephemeral-"));
     tempDirs.push(dir);
 
-    // pre-populate .env.example to mimic a committed reference template
     const committedTemplate = "# committed reference\nCORS_ORIGIN=http://localhost:3000\n";
     writeFileSync(join(dir, ".env.example"), committedTemplate);
     const mtimeBefore = statSync(join(dir, ".env.example")).mtimeMs;
@@ -214,11 +213,9 @@ describe("materializeViaLayer orchestration", () => {
       ephemeral: true,
     });
 
-    // .env.example must remain byte-identical and untouched
     expect(readFileSync(join(dir, ".env.example"), "utf-8")).toBe(committedTemplate);
     expect(statSync(join(dir, ".env.example")).mtimeMs).toBe(mtimeBefore);
 
-    // ephemeral runs still materialize test infra
     expect(existsSync(join(dir, ".env.test"))).toBe(true);
     expect(existsSync(join(dir, "docker-compose.yml"))).toBe(false);
   });

@@ -25,7 +25,6 @@ test.describe("CSR compose", () => {
     await expect(signInHeading).toBeVisible({ timeout: 15000 });
     await expect(signInHeading).toHaveText("Sign in to continue");
 
-    // The payload must be present client-side with the auth remote registered.
     const compose = await page.evaluate(() => {
       const config = (
         window as {

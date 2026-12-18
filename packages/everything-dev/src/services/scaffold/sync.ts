@@ -709,7 +709,6 @@ export async function syncTemplate(
       destToSource.set(destPath, destPath);
     }
 
-    // Sync api/src/global.d.ts into each plugin's src/
     for (const pluginKey of childPlugins) {
       if (!existsSync(join(projectDir, "plugins", pluginKey, "src"))) continue;
       const sourceFile = "api/src/global.d.ts";
@@ -717,7 +716,6 @@ export async function syncTemplate(
       destToSource.set(`plugins/${pluginKey}/src/global.d.ts`, sourceFile);
     }
 
-    // Sync tests/types.d.ts into each plugin's tests/
     for (const pluginKey of childPlugins) {
       if (!existsSync(join(projectDir, "plugins", pluginKey))) continue;
       const sourceFile = "plugins/_template/tests/types.d.ts";
@@ -725,7 +723,6 @@ export async function syncTemplate(
       destToSource.set(`plugins/${pluginKey}/tests/types.d.ts`, sourceFile);
     }
 
-    // Sync rspack.config.js from the template into each plugin
     for (const pluginKey of childPlugins) {
       if (!existsSync(join(projectDir, "plugins", pluginKey))) continue;
       const sourceFile = "plugins/_template/rspack.config.js";
@@ -733,7 +730,6 @@ export async function syncTemplate(
       destToSource.set(`plugins/${pluginKey}/rspack.config.js`, sourceFile);
     }
 
-    // Sync drizzle.config.ts from api into each DB-enabled plugin
     for (const pluginKey of childPlugins) {
       if (!shouldSyncPluginDrizzleConfig(projectDir, pluginKey)) continue;
       const sourceFile = "api/drizzle.config.ts";
@@ -741,7 +737,6 @@ export async function syncTemplate(
       destToSource.set(`plugins/${pluginKey}/drizzle.config.ts`, sourceFile);
     }
 
-    // Sync tsconfig from the template into each plugin
     for (const pluginKey of childPlugins) {
       if (!existsSync(join(projectDir, "plugins", pluginKey))) continue;
       const sourceFile = "plugins/_template/tsconfig.json";

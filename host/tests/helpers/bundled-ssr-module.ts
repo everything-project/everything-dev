@@ -46,7 +46,6 @@ export function ensureUiServerDistBuild() {
     mkdirSync(lockDir);
     locked = true;
   } catch {
-    // someone else is building — wait for their output (up to 90s)
     const deadline = Date.now() + 90_000;
     while (!ssrServerEntry() && Date.now() < deadline) {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);

@@ -808,9 +808,7 @@ export function contentHashStalenessOracle(
     try {
       mkdirSync(join(rootDir, ".bos"), { recursive: true });
       writeFileSync(cachePath, `${JSON.stringify(cache, null, 2)}\n`);
-    } catch {
-      // An unwritable cache only costs rebuilds — never fail the train.
-    }
+    } catch {}
   };
 
   interface MemberJudgement {
@@ -1009,9 +1007,7 @@ export function contentHashStalenessOracle(
             fileKeys: Object.keys(dist.files),
           };
         }
-      } catch {
-        // A failed recording costs a rebuild next run — never fail the build.
-      }
+      } catch {}
       if (publishPlan) {
         try {
           const payload: RemoteBuildCacheFile[] = await Promise.all(

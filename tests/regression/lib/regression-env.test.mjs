@@ -67,7 +67,6 @@ void test("resolved test configuration owns child secrets and ports for every mo
     }
   }
 
-  // start:* stacks boot through the deployment image, not a runner-side command.
   assert.throws(() => regressionStackOptions(config, "start:ssr", {}), /unknown mode/);
 });
 

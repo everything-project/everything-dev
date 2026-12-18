@@ -156,7 +156,6 @@ export function toConfigInput(descriptor: AppDescriptor): BosConfigInput {
     const plugins: Record<string, unknown> = {};
     for (const [key, attachment] of Object.entries(descriptor.plugins)) {
       const entry = attachmentToEntry(attachment);
-      // today's authored shape omits a name identical to the registry key
       if (entry.name === key) delete entry.name;
       plugins[key] = entry;
     }

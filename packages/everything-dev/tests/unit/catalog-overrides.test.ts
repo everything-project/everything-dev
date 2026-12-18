@@ -50,7 +50,6 @@ describe("reconcileWorkspacePosture", () => {
       minimumReleaseAgeExclude: ["everything-dev@2.0.0-rc.27"],
       minimumReleaseAgeExcludePrune: true,
     };
-    // overrides: an empty row set stays empty; nothing to reconcile
     expect(reconcileWorkspacePosture(doc)).toBe(false);
   });
 

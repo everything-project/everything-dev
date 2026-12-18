@@ -106,8 +106,6 @@ export default config;
     expect(edited).toContain("// child-owned-start");
     const dir = createSyncProject(edited);
 
-    // Pretend the last sync reconciled exactly this content: the snapshot
-    // records the hash of the child-edited file.
     await seedReconciledSnapshot();
 
     const result = await syncTemplate(dir, { dryRun: false, noInstall: true });

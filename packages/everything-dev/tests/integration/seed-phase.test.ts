@@ -369,7 +369,6 @@ describe("runSeedPhase — migrations", () => {
     expect(await rows(apiDbUrl, `SELECT to_regclass('public.places') AS reg`)).toEqual([
       { reg: "places" },
     ]);
-    // auth schema from the real plugin migrations
     expect(await rows(authDbUrl, `SELECT to_regclass('public.near_account') AS reg`)).toEqual([
       { reg: "near_account" },
     ]);

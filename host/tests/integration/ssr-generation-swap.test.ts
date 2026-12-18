@@ -93,9 +93,7 @@ describe("SSR head liveness across a federation generation swap", () => {
         (
           mf as unknown as { remoteHandler?: { removeRemote?: (r: unknown) => void } }
         ).remoteHandler?.removeRemote?.(undefined);
-      } catch {
-        /* noop */
-      }
+      } catch {}
     }
     await Promise.allSettled([serverA?.stop(), serverB?.stop()]);
   });

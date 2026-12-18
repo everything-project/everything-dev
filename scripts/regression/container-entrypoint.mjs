@@ -109,9 +109,7 @@ const main = async () => {
   const teardown = (signal = "SIGTERM") => {
     try {
       child.kill(signal);
-    } catch {
-      /* already gone */
-    }
+    } catch {}
     for (const server of servers) server.close();
   };
   process.on("SIGTERM", () => teardown());
@@ -119,9 +117,7 @@ const main = async () => {
   process.on("exit", () => {
     try {
       child.kill("SIGTERM");
-    } catch {
-      /* already gone */
-    }
+    } catch {}
   });
   child.on("exit", (code) => {
     for (const server of servers) server.close();
@@ -134,9 +130,7 @@ const main = async () => {
     try {
       const res = await fetch(`http://localhost:${hostPort}/health`);
       ready = res.ok;
-    } catch {
-      /* not up yet */
-    }
+    } catch {}
     if (!ready && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }

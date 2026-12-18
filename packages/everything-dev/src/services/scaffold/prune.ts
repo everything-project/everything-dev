@@ -262,7 +262,6 @@ export function pruneUnusedUiFiles(
     removed.push(relative(targetDir, file));
   }
 
-  // Excise barrel exports pointing at pruned files, by statement span.
   if (existsSync(barrelPath) && removed.length > 0) {
     const content = readFileSync(barrelPath, "utf-8");
     const spans: Array<[number, number]> = [];
@@ -297,7 +296,6 @@ export function pruneUnusedUiFiles(
     }
   }
 
-  // Remove directories the prune emptied.
   for (const candidate of ["components", "lib", "hooks", "providers", "integrations"]) {
     const dir = join(srcDir, candidate);
     removeIfEmpty(dir);

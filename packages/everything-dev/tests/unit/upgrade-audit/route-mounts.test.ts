@@ -63,7 +63,6 @@ describe("migrateRouteMounts", () => {
 
     const result = await run(false);
 
-    // Mount layout created
     expect(result.writes).toContain("ui/src/routes/_public.tsx");
     const publicMount = await readFile(join(projectDir, "ui/src/routes/_public.tsx"), "utf-8");
     expect(publicMount).toContain('"/_public"');
@@ -71,18 +70,15 @@ describe("migrateRouteMounts", () => {
     expect(publicMount).toContain("GENERATED mount layout");
     expect(publicMount).toContain("Upstream canonical shapes");
 
-    // Route files moved
     expect(result.deletes).toContain("ui/src/routes/_layout/index.tsx");
     expect(result.deletes).toContain("ui/src/routes/_layout/login.tsx");
     expect(result.deletes).toContain("ui/src/routes/_layout.tsx");
 
-    // New paths in the moved files
     const index = await readRoute("_public/index.tsx");
     expect(index).toContain('createFileRoute("/_public/"');
     const login = await readRoute("_public/login.tsx");
     expect(login).toContain('createFileRoute("/_public/login"');
 
-    // Old files gone
     await expect(
       readFile(join(projectDir, "ui/src/routes/_layout.tsx"), "utf-8"),
     ).rejects.toThrow();
@@ -147,7 +143,6 @@ describe("migrateRouteMounts", () => {
     );
     await run(true);
 
-    // Nothing written
     await expect(
       readFile(join(projectDir, "ui/src/routes/_public.tsx"), "utf-8"),
     ).rejects.toThrow();
@@ -157,7 +152,6 @@ describe("migrateRouteMounts", () => {
   });
 
   it("maps unknown mount aliases via MOUNT_ALIASES", async () => {
-    // "auth" maps to "authenticated" via MOUNT_ALIASES
     await writeNested(
       "_auth.tsx",
       'import { createFileRoute } from "@tanstack/react-router";\nexport const Route = createFileRoute("/_auth")({ component: () => null });\n',

@@ -108,10 +108,7 @@ export function installIntegrityFetchHook(
         );
       }
 
-      // verified: pin-checked write-through
-      await writeBundleCache(url as string, new Uint8Array(buffer)).catch(() => {
-        // write-through is best-effort
-      });
+      await writeBundleCache(url as string, new Uint8Array(buffer)).catch(() => {});
 
       return new Response(buffer, {
         status: res.status,

@@ -25,9 +25,7 @@ export async function saveBosConfig(
   const next = `${JSON.stringify(ordered, null, 2)}\n`;
   try {
     if (readFileSync(filePath, "utf8") === next) return;
-  } catch {
-    // file does not exist yet
-  }
+  } catch {}
 
   writeFileSync(filePath, next);
 }

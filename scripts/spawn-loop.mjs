@@ -80,9 +80,7 @@ function lastJsonLine(stdout) {
     if (!trimmed.startsWith("{")) continue;
     try {
       return JSON.parse(trimmed);
-    } catch {
-      /* keep looking */
-    }
+    } catch {}
   }
   return null;
 }
@@ -113,9 +111,7 @@ async function serveLeg(cwd) {
         served = Date.now() - legStartedAt;
         break;
       }
-    } catch {
-      /* not serving yet */
-    }
+    } catch {}
   }
   child.kill("SIGTERM");
   await new Promise((resolve) => setTimeout(resolve, 5000));
@@ -159,9 +155,7 @@ async function publishReference() {
       reference: true,
     });
     log(`[spawn-loop] publish reference: last green deploy ran ${formatSeconds(durationMs)}`);
-  } catch {
-    /* informational only */
-  }
+  } catch {}
 }
 
 async function distTags() {
