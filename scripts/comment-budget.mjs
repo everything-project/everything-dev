@@ -43,6 +43,7 @@ const DIRECTIVES = [
   "@generated",
   "@noformat",
   "@format",
+  "fc-random",
   "#region",
   "#endregion",
 ];
