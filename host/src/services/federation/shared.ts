@@ -9,14 +9,14 @@ import {
 import { readBundleCache, writeBundleCache } from "everything-dev/registry/bundle-cache";
 
 export const UI_SHARED_LOADERS: SharedLoaderTable = {
-  react: () => import(/* webpackIgnore: true */ "react"),
-  "react-dom": () => import(/* webpackIgnore: true */ "react-dom"),
-  "@orpc/client": () => import(/* webpackIgnore: true */ "@orpc/client"),
-  "@orpc/contract": () => import(/* webpackIgnore: true */ "@orpc/contract"),
-  "@tanstack/react-query": () => import(/* webpackIgnore: true */ "@tanstack/react-query"),
-  "@tanstack/react-router": () => import(/* webpackIgnore: true */ "@tanstack/react-router"),
-  "@lingui/core": () => import(/* webpackIgnore: true */ "@lingui/core"),
-  "@lingui/react": () => import(/* webpackIgnore: true */ "@lingui/react"),
+  react: () => import("react"),
+  "react-dom": () => import("react-dom"),
+  "@orpc/client": () => import("@orpc/client"),
+  "@orpc/contract": () => import("@orpc/contract"),
+  "@tanstack/react-query": () => import("@tanstack/react-query"),
+  "@tanstack/react-router": () => import("@tanstack/react-router"),
+  "@lingui/core": () => import("@lingui/core"),
+  "@lingui/react": () => import("@lingui/react"),
 };
 
 export const ssrProvidedSharedNames = HOST_PROVIDED_DEPS.ui.map((spec) => spec.name);

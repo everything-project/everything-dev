@@ -6,6 +6,7 @@ import { defineConfig } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
 import { isBuildInvocation, uiEntryFilename } from "every-plugin/build/artifact-names";
 import { hashArtifactsPlugin } from "every-plugin/build/ui";
+import { HOST_PROVIDED_DEPS } from "every-plugin/remote-runtime";
 import {
   getPluginSharedDependencies,
   mergeSharedMaps,
@@ -96,7 +97,14 @@ export default defineConfig({
         uniqueName: "host",
         library: { type: "commonjs-module" },
       },
-      externals: [/^node:/, /^bun:/, /^everything-dev\//],
+      externals: [
+        /^node:/,
+        /^bun:/,
+        /^everything-dev\//,
+        ...HOST_PROVIDED_DEPS.ui.map(
+          (spec) => new RegExp(`^${spec.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|/)`, ""),
+        ),
+      ],
       resolve: {
         fallback: { bufferutil: false, "utf-8-validate": false },
       },
