@@ -19,6 +19,7 @@ import {
 import { OtlpExporter } from "effect/observability";
 import { watchParentPipe } from "every-plugin/dev/watch";
 import { Logging } from "every-plugin/logging";
+import { IntegritySpine } from "every-plugin/remote-runtime";
 import { convergenceVerdict } from "everything-dev/convergence";
 import { suppressPgQueryQueueDeprecation } from "everything-dev/db";
 import { pointerDigest, remoteDigests } from "everything-dev/digest";
@@ -40,6 +41,7 @@ import { HostServerError } from "./services/errors";
 import { FederationContainers } from "./services/federation/containers";
 import { FederationLifecycle } from "./services/federation/lifecycle";
 import { FederationLoader } from "./services/federation/loader";
+import { makeSsrSpine } from "./services/federation/shared";
 import { InstanceReplacement } from "./services/instance-replacement";
 import { buildMcpDescriptor, closeMcpServer } from "./services/mcp";
 import { PluginsService } from "./services/plugins";
@@ -581,22 +583,27 @@ export const runServer = (input: ServerInput): ServerHandle => {
   const SnapshotLive = RuntimeSnapshot.layer(
     input.composeCache ? { composeState: input.composeCache } : undefined,
   ).pipe(Layer.provide(ConfigLive));
-  const CoordinatorLive = SnapshotCoordinator.layer.pipe(Layer.provide(SnapshotLive));
+  const CoordinatorLive = SnapshotCoordinator.layer.pipe(
+    Layer.provide(SnapshotLive),
+    Layer.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
+  );
   const WatchLive = SnapshotWatch.layer(watchIntervalMs()).pipe(
     Layer.provide(CoordinatorLive),
     Layer.provide(SnapshotLive),
     Layer.provide(ConfigLive),
     Layer.provide(InstanceReplacement.layer),
+    Layer.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
   );
   const ReconcilerLive = SnapshotReconciler.layer(watchIntervalMs()).pipe(
     Layer.provide(CoordinatorLive),
     Layer.provide(ConfigLive),
     Layer.provide(InstanceReplacement.layer),
+    Layer.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
   );
   const telemetry = telemetryConfig(process.env);
   const ServerLive = Layer.mergeAll(
     Layer.provideMerge(SecurityMiddleware.Live, AppLive),
-    FederationLifecycle.layer,
+    FederationLifecycle.layer.pipe(Layer.provide(Layer.succeed(IntegritySpine, makeSsrSpine()))),
     Layer.provideMerge(CoordinatorLive, SnapshotLive),
     WatchLive,
     ReconcilerLive,

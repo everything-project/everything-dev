@@ -1,14 +1,14 @@
-export type { BundleCache } from "./bundle-cache";
-export { BundleCacheNone } from "./bundle-cache";
+export { BundleCacheNone, type BundleCacheService } from "./bundle-cache";
 export { HostSharedUnresolvable, NodeError, SharedProvisionError } from "./errors";
-export { type ManifestFetchOptions, normalizeManifestDocument } from "./fetch-hook";
+export { normalizeManifestDocument } from "./fetch-hook";
 export { inferEntryType, purgeInstanceRemotes } from "./instance-internals";
 export {
   IntegritySpine,
   type IntegritySpineDeps,
   makeIntegritySpine,
 } from "./integrity-spine";
-export { type MfInstance, makeNodeSpawner, NodeSpawner } from "./node-spawner";
+export { NodeSpawner } from "./node-spawner";
+export { PinLedgerMemoryLive, type PinLedgerService } from "./pin-ledger";
 export type {
   FetchHookHandler,
   NodeConfig,
@@ -27,3 +27,4 @@ export {
   uiShareEntries,
 } from "./shared-contract";
 export { SharedProvision } from "./shared-provision";
+export { VerifiedFetchLive, type VerifiedFetchService } from "./verified-fetch";

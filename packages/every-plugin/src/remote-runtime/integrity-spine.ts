@@ -1,29 +1,23 @@
-import { Cache, Context, Duration, Effect, Exit, Layer } from "effect";
-import {
-  computeSri,
-  type FetchAndCheckError,
-  IntegrityMismatch,
-  ProvenanceUnknown,
-} from "../integrity";
-import type { BundleCache } from "./bundle-cache";
+import { Cache, Context, Duration, Effect, Exit } from "effect";
+import { computeSri, type FetchAndCheckError, IntegrityMismatch } from "../integrity";
+import type { BundleCacheService } from "./bundle-cache";
 import { normalizeManifestDocument } from "./fetch-hook";
-import type { FetchHookHandler } from "./remote-runtime";
+import type { PinLedgerService } from "./pin-ledger";
+import type { VerifiedFetchService } from "./verified-fetch";
 
-const VERIFIED_CAPACITY = 512;
+const VERIFIED_CAPACITY = 128;
 const VERIFIED_TTL = Duration.minutes(5);
-const BYTE_FETCH_TIMEOUT_MS = 30_000;
-const MANIFEST_TIMEOUT_MS = 15_000;
 
 export interface IntegritySpineDeps {
-  readonly cache: BundleCache;
-  readonly fetchImpl?: typeof fetch;
-  readonly timeoutMs?: number;
+  readonly verifiedFetch: VerifiedFetchService;
+  readonly cache: BundleCacheService;
+  readonly ledger: PinLedgerService;
 }
 
 /**
- * The one verified-fetch pipeline (ADR 0046): the URL→digest ledger, the
- * verified-bytes cache, and the single handler every node-plane MF instance
- * installs on its declared `loaderHook.fetch` at creation. Contracts:
+ * The one verified-fetch pipeline (ADR 0046): the verified-bytes cache and
+ * the single handler every node-plane MF instance installs on its declared
+ * `loaderHook.fetch` at creation. Contracts:
  *
  * - `hookHandler` returns a `Response` of verified bytes for pinned URLs —
  *   MF's own `vm.Script` loader evaluates exactly those bytes, so the bytes
@@ -38,50 +32,22 @@ export interface IntegritySpineDeps {
  *   evaluate it as script and surface a syntax error instead of the cause.
  * - Serving cache bytes requires them to satisfy the same pin, so cache
  *   corruption can never serve wrong bytes (ADR 0036 fail-loud posture).
+ * - `digestOf` is a synchronous read; `pin`/`unpin` last-writer-wins at the
+ *   URL level (dev rebuilds re-pin the same dev entry URL). Remote-level
+ *   contradiction refusals live above this interface, in the plane layers
+ *   that hold the loaded-state context.
  */
-export class IntegritySpine extends Context.Service<
-  IntegritySpine,
-  {
-    /** Register (or supersede) the digest one URL must verify under.
-     * URL-level, last-writer-wins by design: dev rebuilds re-pin the same
-     * dev entry URL. Remote-level contradiction refusals (a loaded container
-     * verified under a different pin) live above this interface, in the
-     * plane layers that hold the loaded-state context. */
-    readonly pin: (url: string, digest: string) => Effect.Effect<void>;
-    readonly digestOf: (url: string) => Effect.Effect<string | undefined>;
-    /** Fetch once, verify, cache the verified bytes. In-flight lookups for
-     * the same URL+digest share one fetch; success TTLs 5 minutes. */
-    readonly warm: (url: string, digest: string) => Effect.Effect<void, FetchAndCheckError>;
-    readonly hookHandler: FetchHookHandler;
-  }
->()("every-remote/integrity/IntegritySpine") {
-  static readonly layer = (deps: IntegritySpineDeps) =>
-    Layer.succeed(IntegritySpine, makeIntegritySpine(deps));
-}
-
 export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Service"] => {
-  const ledger = new Map<string, string>();
-  const doFetch = deps.fetchImpl ?? fetch;
-  const timeoutMs = deps.timeoutMs ?? BYTE_FETCH_TIMEOUT_MS;
+  const doFetch = (url: string, init?: RequestInit): Promise<Response> =>
+    Effect.runPromise(deps.verifiedFetch.fetch(url, init));
 
   const fetchAndVerify = (
     url: string,
     digest: string,
   ): Effect.Effect<Uint8Array, FetchAndCheckError> =>
     Effect.gen(function* () {
-      const bytes = yield* Effect.tryPromise({
-        try: async () => {
-          const res = await doFetch(url, { signal: AbortSignal.timeout(timeoutMs) });
-          if (!res.ok) {
-            throw new ProvenanceUnknown({ url, cause: `HTTP ${res.status} ${res.statusText}` });
-          }
-          return new Uint8Array(await res.arrayBuffer());
-        },
-        catch: (cause): FetchAndCheckError =>
-          cause instanceof ProvenanceUnknown || cause instanceof IntegrityMismatch
-            ? cause
-            : new ProvenanceUnknown({ url, cause }),
-      });
+      const res = yield* deps.verifiedFetch.fetch(url);
+      const bytes = new Uint8Array(yield* Effect.promise(() => res.arrayBuffer()));
       const computed = computeSri(bytes);
       if (computed === digest) {
         yield* deps.cache.write(url, bytes);
@@ -113,30 +79,40 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
       headers: { "content-type": contentTypeOf(url) },
     });
 
-  const hookHandler: FetchHookHandler = (url, init) => {
-    const normalized = normalizeManifestDocument(url, init, {
-      fetchImpl: deps.fetchImpl,
-      timeoutMs: MANIFEST_TIMEOUT_MS,
-    });
+  const hookHandler = (
+    url: string,
+    init: RequestInit | undefined,
+  ): Promise<Response> | undefined => {
+    const normalized = normalizeManifestDocument(url, init, doFetch);
     if (normalized) return normalized;
-    if (typeof url !== "string") return;
-    const digest = ledger.get(url);
-    if (!digest) return;
+    const digest = deps.ledger.digestOf(url);
+    if (!digest) return undefined;
     return Effect.runPromise(
       Effect.map(Cache.get(verified, cacheKey(url, digest)), (bytes) => serve(url, bytes)),
     );
   };
 
   return IntegritySpine.of({
-    pin: (url, digest) =>
-      Effect.sync(() => {
-        ledger.set(url, digest);
-      }),
-    digestOf: (url) => Effect.sync(() => ledger.get(url)),
+    pin: (url, digest) => deps.ledger.pin(url, digest),
+    unpin: (url) => deps.ledger.unpin(url),
+    digestOf: (url) => deps.ledger.digestOf(url),
     warm: (url, digest) => Effect.asVoid(Cache.get(verified, cacheKey(url, digest))),
     hookHandler,
   });
 };
+
+export class IntegritySpine extends Context.Service<
+  IntegritySpine,
+  {
+    readonly pin: (url: string, digest: string) => Effect.Effect<void>;
+    readonly unpin: (url: string) => Effect.Effect<void>;
+    readonly digestOf: (url: string) => string | undefined;
+    /** Fetch once, verify, cache the verified bytes. In-flight lookups for
+     * the same URL+digest share one fetch; success TTLs 5 minutes. */
+    readonly warm: (url: string, digest: string) => Effect.Effect<void, FetchAndCheckError>;
+    readonly hookHandler: (url: string, init?: RequestInit) => Promise<Response> | undefined;
+  }
+>()("every-remote/integrity/IntegritySpine") {}
 
 const cacheKey = (url: string, digest: string): string => `${url}::${digest}`;
 const entryOf = (key: string): string => key.slice(0, key.lastIndexOf("::"));

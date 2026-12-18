@@ -4,7 +4,6 @@ import { getAvailablePort } from "../helpers/ports";
 
 const walkExtendsChainMock = vi.fn();
 const buildRuntimeConfigMock = vi.fn();
-const verifySriForUrlMock = vi.fn();
 
 vi.mock("everything-dev/resolution/session", async () => {
   const actual = await vi.importActual<typeof import("everything-dev/resolution/session")>(
@@ -25,14 +24,20 @@ vi.mock("everything-dev/config", async () => {
   };
 });
 
-vi.mock("everything-dev/deploy/integrity", async () => {
-  const actual = await vi.importActual<typeof import("everything-dev/deploy/integrity")>(
-    "everything-dev/deploy/integrity",
-  );
-  return {
-    ...actual,
-    verifySriForUrl: verifySriForUrlMock,
-  };
+const warmMock = vi.hoisted(() => vi.fn());
+const makeIntegritySpineMock = vi.hoisted(() =>
+  vi.fn(() => ({
+    pin: warmMock,
+    unpin: async () => {},
+    digestOf: async () => undefined,
+    warm: warmMock,
+    hookHandler: async () => undefined,
+  })),
+);
+
+vi.mock("every-plugin/remote-runtime", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("every-plugin/remote-runtime")>();
+  return { ...actual, makeIntegritySpine: makeIntegritySpineMock };
 });
 
 vi.mock("everything-dev/verify", () => ({
@@ -190,7 +195,7 @@ describe("tenant host nested integration", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    verifySriForUrlMock.mockResolvedValue(undefined);
+    warmMock.mockResolvedValue(undefined);
     const baseConfig = createBaseConfig();
 
     walkExtendsChainMock.mockResolvedValue({

@@ -1,4 +1,5 @@
 import { Effect, Logger, ManagedRuntime, References } from "effect";
+import { computeSri, ProvenanceUnknown } from "every-plugin/integrity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeConfig } from "../../src/services/config";
 
@@ -12,14 +13,9 @@ const createInstanceMock = vi.fn((options?: { name?: string; remotes?: unknown[]
   moduleCache: new Map(),
   options: { name: options?.name ?? "host-ssr-compose", remotes: options?.remotes ?? [] },
 }));
-const verifySriForUrlMock = vi.fn();
 
 vi.mock("@module-federation/enhanced/runtime", () => ({
   createInstance: createInstanceMock,
-}));
-
-vi.mock("everything-dev/deploy/integrity", () => ({
-  verifySriForUrl: verifySriForUrlMock,
 }));
 
 const {
@@ -38,8 +34,42 @@ import type { FederationLoader as FederationLoaderTag } from "../../src/services
 let lifecycle: ManagedRuntime.ManagedRuntime<FederationLoaderTag, never> | undefined;
 let disposeLifecycle: (() => Promise<void>) | undefined;
 
+const { entryFetchMock, entryBodies } = vi.hoisted(() => {
+  const bodies = new Map<string, string>();
+  const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const body = bodies.get(url);
+    if (body === undefined) throw new Error(`no fixture body for ${url}`);
+    return new Response(body, { status: 200, headers: { "content-type": "text/javascript" } });
+  });
+  return { entryFetchMock: fetchMock, entryBodies: bodies };
+});
+const ENTRY_BODY_A = 'globalThis.__entryA = "honest";';
+const ENTRY_BODY_B = 'globalThis.__entryB = "honest";';
+const DIGEST_A = computeSri(ENTRY_BODY_A);
+const DIGEST_B = computeSri(ENTRY_BODY_B);
+const URL_A = "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js";
+const URL_B = "https://cdn.example.com/ui-ssr/remoteEntry.server.bbb.js";
+
 async function startFederationLifecycle() {
-  const runtime = ManagedRuntime.make(FederationLifecycle.layer);
+  const { BundleCacheNone, makeIntegritySpine, PinLedgerMemoryLive } = await import(
+    "every-plugin/remote-runtime"
+  );
+  const runtime = ManagedRuntime.make(
+    FederationLifecycle.layerWith({
+      spine: makeIntegritySpine({
+        verifiedFetch: {
+          fetch: (url: string) =>
+            Effect.tryPromise({
+              try: () => entryFetchMock(url),
+              catch: (cause) => new ProvenanceUnknown({ url, cause }),
+            }),
+        },
+        cache: BundleCacheNone,
+        ledger: PinLedgerMemoryLive(),
+      }),
+    }),
+  );
   await runtime.runPromise(FederationLifecycle);
   lifecycle = runtime as unknown as ManagedRuntime.ManagedRuntime<FederationLoaderTag, never>;
   disposeLifecycle = () => runtime.dispose();
@@ -107,7 +137,8 @@ describe("loadRouterModule cache", () => {
   beforeEach(async () => {
     await startFederationLifecycle();
     vi.clearAllMocks();
-    verifySriForUrlMock.mockResolvedValue(undefined);
+    entryBodies.set(URL_A, ENTRY_BODY_A);
+    entryBodies.set(URL_B, ENTRY_BODY_B);
   });
 
   it("reloads the router module when the deployed SSR coordinates change", async () => {
@@ -119,14 +150,12 @@ describe("loadRouterModule cache", () => {
     };
     loadRemoteMock.mockResolvedValueOnce(routerOne).mockResolvedValueOnce(routerTwo);
 
-    const firstSession = await openSession(
-      "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
-    );
+    const firstSession = await openSession(URL_A);
     const first = await runLoaded(
       loadRouterModule(
         createRuntimeConfig({
-          ssrIntegrity: "sha384-ssr-a",
-          ssrEntryUrl: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
+          ssrIntegrity: DIGEST_A,
+          ssrEntryUrl: URL_A,
         }),
         undefined,
         firstSession,
@@ -134,14 +163,12 @@ describe("loadRouterModule cache", () => {
     );
     // A changed entry retires the generation — a fresh instance carries the
     // new coordinates; the old generation's cached module can never serve.
-    const secondSession = await openSession(
-      "https://cdn.example.com/ui-ssr/remoteEntry.server.bbb.js",
-    );
+    const secondSession = await openSession(URL_B);
     const second = await runLoaded(
       loadRouterModule(
         createRuntimeConfig({
-          ssrIntegrity: "sha384-ssr-b",
-          ssrEntryUrl: "https://cdn.example.com/ui-ssr/remoteEntry.server.bbb.js",
+          ssrIntegrity: DIGEST_B,
+          ssrEntryUrl: URL_B,
         }),
         undefined,
         secondSession,
@@ -154,21 +181,9 @@ describe("loadRouterModule cache", () => {
     const secondInstance = createInstanceMock.mock.calls[1]?.[0] as
       | { remotes?: Array<{ entry?: string }> }
       | undefined;
-    expect(secondInstance?.remotes?.[0]?.entry).toBe(
-      "https://cdn.example.com/ui-ssr/remoteEntry.server.bbb.js",
-    );
-    expect(verifySriForUrlMock).toHaveBeenNthCalledWith(
-      1,
-      "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
-      "sha384-ssr-a",
-      { resolveEntryUrl: false },
-    );
-    expect(verifySriForUrlMock).toHaveBeenNthCalledWith(
-      2,
-      "https://cdn.example.com/ui-ssr/remoteEntry.server.bbb.js",
-      "sha384-ssr-b",
-      { resolveEntryUrl: false },
-    );
+    expect(secondInstance?.remotes?.[0]?.entry).toBe(URL_B);
+    expect(entryFetchMock).toHaveBeenNthCalledWith(1, URL_A);
+    expect(entryFetchMock).toHaveBeenNthCalledWith(2, URL_B);
   });
 
   it("reuses the router module when remote SSR integrity stays the same", async () => {
@@ -178,16 +193,16 @@ describe("loadRouterModule cache", () => {
     loadRemoteMock.mockResolvedValue(router);
 
     const config = createRuntimeConfig({
-      ssrIntegrity: "sha384-ssr-a",
-      ssrEntryUrl: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
+      ssrIntegrity: DIGEST_A,
+      ssrEntryUrl: URL_A,
     });
-    const session = await openSession("https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js");
+    const session = await openSession(URL_A);
     const first = await runLoaded(loadRouterModule(config, undefined, session));
     const second = await runLoaded(
       loadRouterModule(
         createRuntimeConfig({
-          ssrIntegrity: "sha384-ssr-a",
-          ssrEntryUrl: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
+          ssrIntegrity: DIGEST_A,
+          ssrEntryUrl: URL_A,
         }),
         undefined,
         session,
@@ -197,7 +212,7 @@ describe("loadRouterModule cache", () => {
     expect(first).toBe(router.default);
     expect(second).toBe(router.default);
     expect(createInstanceMock).toHaveBeenCalledTimes(1);
-    expect(verifySriForUrlMock).toHaveBeenCalledTimes(1);
+    expect(entryFetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("fails loudly for local ui without an SSR entry — source composition owns that path", async () => {
@@ -210,12 +225,12 @@ describe("loadRouterModule cache", () => {
   });
 
   it("refuses a remote ui whose SSR entry carries no integrity — no load, no verification", async () => {
-    const session = await openSession("https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js");
+    const session = await openSession(URL_A);
     await expect(
       runLoaded(
         loadRouterModule(
           createRuntimeConfig({
-            ssrEntryUrl: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
+            ssrEntryUrl: URL_A,
           }),
           undefined,
           session,
@@ -223,7 +238,7 @@ describe("loadRouterModule cache", () => {
       ),
     ).rejects.toThrow(/no integrity digest/);
     expect(loadRemoteMock).not.toHaveBeenCalled();
-    expect(verifySriForUrlMock).not.toHaveBeenCalled();
+    expect(entryFetchMock).not.toHaveBeenCalled();
   });
 
   it("loads a dev local container without integrity — the loopback pin needs no digest", async () => {
@@ -249,7 +264,7 @@ describe("loadRouterModule cache", () => {
 
     expect(loaded).toBe(router.default);
     expect(loadRemoteMock).toHaveBeenCalledWith("ui/Router", { from: "build" });
-    expect(verifySriForUrlMock).not.toHaveBeenCalled();
+    expect(entryFetchMock).not.toHaveBeenCalled();
   });
 
   it("reuses the MF instance across cached reloads of the same remote", async () => {
@@ -259,10 +274,10 @@ describe("loadRouterModule cache", () => {
     loadRemoteMock.mockResolvedValue(router);
 
     const config = createRuntimeConfig({
-      ssrIntegrity: "sha384-ssr-a",
-      ssrEntryUrl: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
+      ssrIntegrity: DIGEST_A,
+      ssrEntryUrl: URL_A,
     });
-    const session = await openSession("https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js");
+    const session = await openSession(URL_A);
     await runLoaded(loadRouterModule(config, undefined, session));
     await runLoaded(loadRouterModule({ ...config }, undefined, session));
     await runLoaded(
@@ -282,10 +297,10 @@ describe("loadRouterModule cache", () => {
     loadRemoteMock.mockRejectedValue(new Error("remote down"));
 
     const config = createRuntimeConfig({
-      ssrIntegrity: "sha384-ssr-a",
-      ssrEntryUrl: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
+      ssrIntegrity: DIGEST_A,
+      ssrEntryUrl: URL_A,
     });
-    const session = await openSession("https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js");
+    const session = await openSession(URL_A);
 
     await expect(runLoaded(loadRouterModule(config, undefined, session))).rejects.toThrow();
 
@@ -305,28 +320,23 @@ describe("loadRouterModule cache", () => {
     loadRemoteMock.mockResolvedValue(router);
 
     const config = createRuntimeConfig({
-      ssrIntegrity: "sha384-ssr-a",
-      ssrEntryUrl: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
+      ssrIntegrity: DIGEST_A,
+      ssrEntryUrl: URL_A,
     });
-    const session = await openSession("https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js");
+    const session = await openSession(URL_A);
 
-    verifySriForUrlMock.mockRejectedValueOnce(new Error("integrity mismatch"));
+    entryBodies.set(URL_A, 'globalThis.__entryA = "tampered";');
     await expect(runLoaded(loadRouterModule(config, undefined, session))).rejects.toThrow(
       /integrity mismatch/,
     );
     expect(loadRemoteMock).not.toHaveBeenCalled();
 
-    verifySriForUrlMock.mockResolvedValue(undefined);
+    entryBodies.set(URL_A, ENTRY_BODY_A);
     const second = await runLoaded(loadRouterModule(config, undefined, session));
 
     expect(second).toBe(router.default);
-    expect(verifySriForUrlMock).toHaveBeenCalledTimes(2);
-    expect(verifySriForUrlMock).toHaveBeenNthCalledWith(
-      2,
-      "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
-      "sha384-ssr-a",
-      { resolveEntryUrl: false },
-    );
+    expect(entryFetchMock).toHaveBeenCalledTimes(2);
+    expect(entryFetchMock.mock.calls[1]?.[0]).toBe(URL_A);
   });
 });
 
@@ -334,7 +344,8 @@ describe("ui expose loads (routeConfig / compose)", () => {
   beforeEach(async () => {
     await startFederationLifecycle();
     vi.clearAllMocks();
-    verifySriForUrlMock.mockResolvedValue(undefined);
+    entryBodies.set(URL_A, ENTRY_BODY_A);
+    entryBodies.set(URL_B, ENTRY_BODY_B);
   });
 
   function uiEntry(options?: { ssrUrl?: string; localPath?: string }) {
@@ -363,7 +374,7 @@ describe("ui expose loads (routeConfig / compose)", () => {
     expect(instanceOptions?.remotes?.[0]?.entry).toBe(
       "http://localhost:4113/remoteEntry.server.js",
     );
-    expect(verifySriForUrlMock).not.toHaveBeenCalled();
+    expect(entryFetchMock).not.toHaveBeenCalled();
   });
 
   it("loads the core compose module without default-unwrap (named constructTree)", async () => {
@@ -406,7 +417,8 @@ describe("loadExposeLookup attempt diagnostics", () => {
   beforeEach(async () => {
     await startFederationLifecycle();
     vi.clearAllMocks();
-    verifySriForUrlMock.mockResolvedValue(undefined);
+    entryBodies.set(URL_A, ENTRY_BODY_A);
+    entryBodies.set(URL_B, ENTRY_BODY_B);
   });
 
   it("logs one debug line per attempt — number, outcome, duration — across retries (#1203)", async () => {
@@ -424,10 +436,10 @@ describe("loadExposeLookup attempt diagnostics", () => {
     });
 
     const config = createRuntimeConfig({
-      ssrIntegrity: "sha384-ssr-a",
-      ssrEntryUrl: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
+      ssrIntegrity: DIGEST_A,
+      ssrEntryUrl: URL_A,
     });
-    const session = await openSession("https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js");
+    const session = await openSession(URL_A);
 
     const loaded = await runLoaded(
       loadRouterModule(config, undefined, session).pipe(
@@ -465,10 +477,10 @@ describe("loadExposeLookup attempt diagnostics", () => {
     });
 
     const config = createRuntimeConfig({
-      ssrIntegrity: "sha384-ssr-a",
-      ssrEntryUrl: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
+      ssrIntegrity: DIGEST_A,
+      ssrEntryUrl: URL_A,
     });
-    const session = await openSession("https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js");
+    const session = await openSession(URL_A);
 
     await runLoaded(
       loadRouterModule(config, undefined, session).pipe(Effect.provide(Logger.layer([capture]))),

@@ -119,6 +119,10 @@ export class IntegrityRegistry {
     this.hashes.set(resolveEntryUrl(baseUrl), integrity);
   }
 
+  unregister(url: string): void {
+    this.hashes.delete(url);
+  }
+
   get(url: string): string | undefined {
     return this.hashes.get(url);
   }

@@ -1,4 +1,5 @@
-import { Cause, Exit, ManagedRuntime } from "effect";
+import { Cause, Effect, Exit, ManagedRuntime } from "effect";
+import { computeSri, ProvenanceUnknown } from "every-plugin/integrity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeConfig } from "../../src/services/config";
 
@@ -7,14 +8,9 @@ const createInstanceMock = vi.fn(() => ({
   loadRemote: loadRemoteMock,
   initializeSharing: vi.fn(() => []),
 }));
-const verifySriForUrlMock = vi.fn();
 
 vi.mock("@module-federation/enhanced/runtime", () => ({
   createInstance: createInstanceMock,
-}));
-
-vi.mock("everything-dev/deploy/integrity", () => ({
-  verifySriForUrl: verifySriForUrlMock,
 }));
 
 const { loadRouterModule, FederationLoader } = await import("../../src/services/federation/loader");
@@ -44,7 +40,7 @@ function createRemoteConfig(options?: {
       source: "remote",
       integrity: "sha384-ui",
       ssrUrl: options?.ssrUrl ?? "https://cdn.example.com/ui-ssr",
-      ssrIntegrity: options?.ssrIntegrity ?? "sha384-ssr-a",
+      ssrIntegrity: options?.ssrIntegrity ?? DIGEST_A,
       ssrEntryUrl:
         options?.ssrEntryUrl ?? "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js",
     },
@@ -57,19 +53,56 @@ function createRemoteConfig(options?: {
   } as RuntimeConfig;
 }
 
-const startFederationRuntime = () => ManagedRuntime.make(FederationLifecycle.layer);
-let runtimeStored: ReturnType<typeof startFederationRuntime> | undefined;
+const ENTRY_BODY_A = 'globalThis.__entryA = "honest";';
+const DIGEST_A = computeSri(ENTRY_BODY_A);
+const URL_A = "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js";
+const { bodiesRef, entryFetchMock } = vi.hoisted(() => {
+  const bodies = new Map<string, string>();
+  const bodiesRef = { current: bodies };
+  return {
+    bodiesRef,
+    entryFetchMock: vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const body = bodiesRef.current.get(url);
+      if (body === undefined) throw new Error(`no fixture body for ${url}`);
+      return new Response(body, { status: 200, headers: { "content-type": "text/javascript" } });
+    }),
+  };
+});
+bodiesRef.current.set(URL_A, ENTRY_BODY_A);
+
+const startFederationRuntime = async (fetchResponse?: () => Promise<Response>) => {
+  const { BundleCacheNone, makeIntegritySpine, PinLedgerMemoryLive } = await import(
+    "every-plugin/remote-runtime"
+  );
+  const runtime = ManagedRuntime.make(
+    FederationLifecycle.layerWith({
+      spine: makeIntegritySpine({
+        verifiedFetch: {
+          fetch: (url: string) =>
+            Effect.tryPromise({
+              try: () => (fetchResponse ? fetchResponse() : entryFetchMock(url)),
+              catch: (cause) => new ProvenanceUnknown({ url, cause }),
+            }),
+        },
+        cache: BundleCacheNone,
+        ledger: PinLedgerMemoryLive(),
+      }),
+    }),
+  );
+  return runtime;
+};
+let runtimeStored: Awaited<ReturnType<typeof startFederationRuntime>> | undefined;
 let disposeLifecycle: (() => Promise<void>) | undefined;
 let sessionStored: import("../../src/services/federation/instance").CompositionSession | undefined;
 
 describe("loadRouterModule failure paths", () => {
   beforeEach(async () => {
-    const runtime = startFederationRuntime();
+    const runtime = await startFederationRuntime();
     await runtime.runPromise(FederationLifecycle);
     runtimeStored = runtime;
     disposeLifecycle = () => runtime.dispose();
     vi.clearAllMocks();
-    verifySriForUrlMock.mockResolvedValue(undefined);
     const loader = await runtimeStored!.runPromise(FederationLoader);
     sessionStored = loader.ensureSession([
       { name: "ui", entry: "https://cdn.example.com/ui-ssr/remoteEntry.server.aaa.js" },
@@ -120,8 +153,16 @@ describe("loadRouterModule failure paths", () => {
 
   describe("SRI verification fails", () => {
     it("raises FederationError wrapping the integrity error", async () => {
-      const integrityError = new Error("SRI hash mismatch: expected sha384-abc, got sha384-xyz");
-      verifySriForUrlMock.mockRejectedValue(integrityError);
+      const runtime = await startFederationRuntime(
+        async () =>
+          new Response("globalThis.__tampered = true;", {
+            status: 200,
+            headers: { "content-type": "text/javascript" },
+          }),
+      );
+      await runtime.runPromise(FederationLifecycle);
+      runtimeStored = runtime;
+      disposeLifecycle = () => runtime.dispose();
 
       const result = await runtimeStored!.runPromiseExit(
         loadRouterModule(createRemoteConfig(), undefined, sessionStored!),

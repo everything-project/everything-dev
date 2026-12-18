@@ -1,6 +1,5 @@
 import { isManifestDocumentUrl } from "../ui/manifest/contract";
 import type { MfInstance } from "./node-spawner";
-import type { RemoteRegistration } from "./remote-runtime";
 
 /**
  * Retire one instance's remote registrations, clearing MF's process-global
@@ -14,31 +13,30 @@ import type { RemoteRegistration } from "./remote-runtime";
  * that parity is re-verified on the pinned version — mf#4180/#4379/#4824
  * closed unmerged, mf#5029 reworks it — re-verify on merge.
  */
-export const purgeInstanceRemotes = (
-  instance: MfInstance,
-  registered: readonly RemoteRegistration[],
-): void => {
-  for (const remote of registered) {
+export const purgeInstanceRemotes = (instance: MfInstance, only?: readonly string[]): void => {
+  const names = only ?? instance.options?.remotes?.map((remote) => remote.name) ?? [];
+  for (const name of names) {
+    const registered = instance.options?.remotes?.find(
+      (candidate): candidate is MfInstance["options"]["remotes"][number] & { entry: string } =>
+        candidate.name === name && "entry" in candidate,
+    );
+    if (!registered) continue;
     try {
-      instance.registerRemotes([{ name: remote.name, entry: remote.entry }], { force: true });
+      instance.registerRemotes([{ name: registered.name, entry: registered.entry }], {
+        force: true,
+      });
     } catch {
-      purgeViaPrivateHandler(instance, remote.name);
+      const handler = (
+        instance as unknown as { remoteHandler?: { removeRemote?: (remote: unknown) => void } }
+      ).remoteHandler;
+      handler?.removeRemote?.(registered);
+      instance.moduleCache?.delete(name);
     }
   }
-};
-
-const purgeViaPrivateHandler = (instance: MfInstance, name: string): void => {
-  const registered = instance.options.remotes.find((candidate) => candidate.name === name);
-  if (!registered) return;
-  const handler = (
-    instance as unknown as { remoteHandler?: { removeRemote?: (remote: unknown) => void } }
-  ).remoteHandler;
-  handler?.removeRemote?.(registered);
-  instance.moduleCache?.delete(name);
 };
 
 export const inferEntryType = (entry: string): "manifest" | "script" => {
   if (isManifestDocumentUrl(entry)) return "manifest";
   if (/\/remoteEntry(\.[a-f0-9]{8,})?\.js$/.test(entry)) return "script";
-  return typeof window === "undefined" ? "script" : "manifest";
+  return typeof (globalThis as { window?: unknown }).window === "undefined" ? "script" : "manifest";
 };

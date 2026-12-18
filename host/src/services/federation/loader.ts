@@ -1,6 +1,6 @@
-import { Cache, Cause, Clock, Context, Duration, Effect, Exit, Layer, Schedule } from "effect";
+import { Cache, Cause, Clock, Context, Effect, Exit, Layer, Schedule } from "effect";
+import { SharedProvision } from "every-plugin/remote-runtime";
 import type { BosEnv } from "everything-dev/config";
-import { verifySriForUrl } from "everything-dev/deploy/integrity";
 import {
   type ConstructedTree,
   type ConstructInput,
@@ -16,23 +16,10 @@ import { CompositionRuntime, type CompositionSession } from "./instance";
 
 const EXPOSE_CACHE_TTL = "5 minutes";
 const NEGATIVE_CACHE_TTL = "10 seconds";
-const INTEGRITY_VERIFY_TIMEOUT = "30 seconds";
 const MAX_EXPOSE_CACHE_SIZE = 256;
 const MAX_ROUTER_MODULE_CACHE_SIZE = 128;
 
 const retrySchedule = Schedule.addDelay(Schedule.recurs(5), () => Effect.succeed(500));
-
-/** `entryUrl::integrity` — integrity never contains "::". */
-interface IntegrityKey {
-  readonly entryUrl: string;
-  readonly integrity: string;
-}
-
-const integrityKey = (entryUrl: string, integrity: string) => `${entryUrl}::${integrity}`;
-const parseIntegrityKey = (key: string): IntegrityKey => {
-  const index = key.lastIndexOf("::");
-  return { entryUrl: key.slice(0, index), integrity: key.slice(index + 2) };
-};
 
 interface ExposeLoadParams {
   readonly remoteName: string;
@@ -55,9 +42,12 @@ interface CachedLoad {
  *
  * Invariants:
  *
- * 1. Integrity is verified before every expose load that carries one —
- *    verified entries cache 5 minutes; a FAILED verification is not
- *    negative-cached (it re-verifies on the next request).
+ * 1. Integrity is verified in the fetch pipeline before every expose load
+ *    that carries one — the loader registers the pin and warms the spine
+ *    (fetch + verify + cache the verified bytes, fail-fast before
+ *    `loadRemote`), and the composition instance's `fetch` hook serves those
+ *    exact bytes to MF's own loader; a FAILED verification is not cached (it
+ *    re-verifies on the next request).
  * 2. Successful loads cache 5 minutes; a FAILED load negative-caches 10
  *    seconds so a downed remote is probed once per window, not once per
  *    request. In-flight lookups are shared.
@@ -78,6 +68,8 @@ export class FederationLoader extends Context.Service<
       remotes: { name: string; entry: string }[],
       declared?: ReadonlySet<string>,
     ) => CompositionSession;
+    /** Register the pin and warm the verified bytes for one entry — the
+     * fail-fast verification the fetch hook then serves (one network fetch). */
     readonly verifyIntegrity: (params: {
       remoteName: string;
       remoteUrl?: string;
@@ -96,31 +88,7 @@ export class FederationLoader extends Context.Service<
     FederationLoader,
     Effect.gen(function* () {
       const runtime = yield* CompositionRuntime;
-
-      const integrityCache = yield* Cache.makeWith<string, void, unknown>(
-        (key) => {
-          const { entryUrl, integrity } = parseIntegrityKey(key);
-          return Effect.gen(function* () {
-            const startedAt = yield* Clock.currentTimeMillis;
-            yield* Effect.tryPromise({
-              try: () => verifySriForUrl(entryUrl, integrity, { resolveEntryUrl: false }),
-              catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
-            }).pipe(Effect.timeout(INTEGRITY_VERIFY_TIMEOUT));
-            yield* Effect.logDebug("integrity verify").pipe(
-              Effect.annotateLogs({
-                entryUrl,
-                durationMs: (yield* Clock.currentTimeMillis) - startedAt,
-              }),
-            );
-          });
-        },
-        {
-          capacity: MAX_EXPOSE_CACHE_SIZE,
-          // A failed verification must re-probe on the next request: zero TTL
-          // evicts the failure immediately (in-flight lookups still share).
-          timeToLive: (exit) => (Exit.isSuccess(exit) ? EXPOSE_CACHE_TTL : Duration.zero),
-        },
-      );
+      const spine = runtime.spine;
 
       const exposeParams = new Map<string, CachedLoad>();
       const exposeCache = yield* Cache.makeWith<string, unknown, FederationError>(
@@ -169,13 +137,17 @@ export class FederationLoader extends Context.Service<
         integrity?: string;
       }): Effect.Effect<void, FederationError> => {
         if (!params.integrity) return Effect.void;
-        return Cache.get(integrityCache, integrityKey(params.entryUrl, params.integrity)).pipe(
+        const integrity = params.integrity;
+        return Effect.gen(function* () {
+          yield* spine.pin(params.entryUrl, integrity);
+          yield* spine.warm(params.entryUrl, integrity);
+        }).pipe(
           Effect.mapError(
             (cause) =>
               new FederationError({
                 remoteName: params.remoteName,
                 remoteUrl: params.remoteUrl,
-                cause: cause instanceof Error ? cause : new Error(String(cause)),
+                cause,
               }),
           ),
         );
@@ -223,7 +195,7 @@ export class FederationLoader extends Context.Service<
         loadRouterModule,
       });
     }),
-  ).pipe(Layer.provide(CompositionRuntime.layer));
+  ).pipe(Layer.provide(CompositionRuntime.layer), Layer.provide(SharedProvision.layer));
 }
 
 const exposeCacheKey = (generation: number, params: ExposeLoadParams) =>
@@ -251,10 +223,10 @@ const rememberLoad = (
 };
 
 /**
- * One expose load through the compose-pinned session: serialized share-scope
- * init, retry-bounded load, unwrap per the expose's contract — reconciliation
- * happened when the compose opened its session. Each attempt logs its number,
- * outcome, and duration at debug level: six wedged 30s attempts saturate the 180s readiness deadline (#1203).
+ * One expose load through the compose-pinned session: retry-bounded load,
+ * unwrap per the expose's contract — reconciliation happened when the compose
+ * opened its session. Each attempt logs its number, outcome, and duration at
+ * debug level: six wedged 30s attempts saturate the 180s readiness deadline (#1203).
  */ const loadExposeLookup = <T>(
   runtime: CompositionRuntime["Service"],
   cached: CachedLoad,
@@ -286,7 +258,6 @@ const rememberLoad = (
       }
       attempt += 1;
       startedAt = yield* Clock.currentTimeMillis;
-      yield* runtime.initializeShareScope(session.mf);
       const result = yield* Effect.tryPromise({
         try: () => session.mf.loadRemote<any>(expose, { from: "build" }),
         catch: (cause) => new FederationError({ remoteName, remoteUrl: entryUrl, cause }),

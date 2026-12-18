@@ -931,15 +931,7 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "function",
-    "name": "installIntegrityFetchHook",
-  },
-  {
-    "kind": "function",
     "name": "loadRemoteModule",
-  },
-  {
-    "kind": "function",
-    "name": "patchManifestFetchForSsrPublicPath",
   },
   {
     "kind": "function",
@@ -1365,6 +1357,27 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport-type",
     "name": "WriteManifestCacheOptions",
+  },
+]
+`;
+
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./registry/bundle-cache 1`] = `
+[
+  {
+    "kind": "function",
+    "name": "bundleCachePath",
+  },
+  {
+    "kind": "function",
+    "name": "bundleCacheRoot",
+  },
+  {
+    "kind": "function",
+    "name": "readBundleCache",
+  },
+  {
+    "kind": "function",
+    "name": "writeBundleCache",
   },
 ]
 `;

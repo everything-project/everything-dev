@@ -1,7 +1,7 @@
 import { createInstance } from "@module-federation/enhanced/runtime";
 import { Context, Effect, Layer } from "effect";
 import { NodeError } from "./errors";
-import type { IntegritySpine } from "./integrity-spine";
+import { IntegritySpine } from "./integrity-spine";
 import type { NodeConfig, NodeHandle, NodeLoadOptions } from "./remote-runtime";
 
 export type MfInstance = ReturnType<typeof createInstance>;
@@ -20,31 +20,33 @@ export class NodeSpawner extends Context.Service<
     readonly spawn: (config: NodeConfig) => Effect.Effect<NodeHandle, NodeError>;
   }
 >()("every-remote/NodeSpawner") {
-  static readonly layer = (deps: { readonly spine: IntegritySpine["Service"] }) =>
-    Layer.succeed(NodeSpawner, makeNodeSpawner(deps.spine));
+  static readonly layer = Layer.effect(
+    NodeSpawner,
+    Effect.gen(function* () {
+      const spine = yield* IntegritySpine;
+      return NodeSpawner.of({
+        spawn: (config) =>
+          Effect.try({
+            try: () => {
+              const mf = createInstance({
+                name: config.name,
+                remotes: [],
+                shared: config.shared ?? {},
+              });
+              const loaderHook = (
+                mf as unknown as {
+                  loaderHook?: { lifecycle?: { fetch?: { on?: (handler: unknown) => void } } };
+                }
+              ).loaderHook;
+              loaderHook?.lifecycle?.fetch?.on?.(spine.hookHandler);
+              return makeNodeHandle(config, mf);
+            },
+            catch: (cause) => new NodeError({ node: config.name, cause }),
+          }),
+      });
+    }),
+  );
 }
-
-export const makeNodeSpawner = (spine: IntegritySpine["Service"]): NodeSpawner["Service"] =>
-  NodeSpawner.of({
-    spawn: (config) =>
-      Effect.try({
-        try: () => {
-          const mf = createInstance({
-            name: config.name,
-            remotes: [],
-            shared: config.shared ?? {},
-          });
-          const loaderHook = (
-            mf as unknown as {
-              loaderHook?: { lifecycle?: { fetch?: { on?: (handler: unknown) => void } } };
-            }
-          ).loaderHook;
-          loaderHook?.lifecycle?.fetch?.on?.(spine.hookHandler);
-          return makeNodeHandle(config, mf);
-        },
-        catch: (cause) => new NodeError({ node: config.name, cause }),
-      }),
-  });
 
 const makeNodeHandle = (config: NodeConfig, mf: MfInstance): NodeHandle => {
   const moduleCacheOf = () =>

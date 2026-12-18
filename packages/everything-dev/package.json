@@ -209,6 +209,15 @@
       "import": "./dist/services/registry/dag.mjs",
       "require": "./dist/services/registry/dag.cjs"
     },
+    "./registry/bundle-cache": {
+      "development": {
+        "types": "./src/services/registry/bundle-cache.ts",
+        "import": "./src/services/registry/bundle-cache.ts"
+      },
+      "types": "./dist/services/registry/bundle-cache.d.mts",
+      "import": "./dist/services/registry/bundle-cache.mjs",
+      "require": "./dist/services/registry/bundle-cache.cjs"
+    },
     "./registry/fastkv": {
       "development": {
         "types": "./src/services/registry/fastkv.ts",

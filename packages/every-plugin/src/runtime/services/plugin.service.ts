@@ -1,4 +1,10 @@
 import { Context, Effect, Exit, Layer, Scope } from "effect";
+import {
+  BundleCacheNone,
+  makeIntegritySpine,
+  PinLedgerMemoryLive,
+  VerifiedFetchLive,
+} from "../../remote-runtime";
 import type {
   AnyPlugin,
   AnyPluginConstructor,
@@ -12,7 +18,8 @@ import type { PluginRuntimeError } from "../errors";
 import { toPluginRuntimeError } from "../errors";
 import {
   ModuleFederationService,
-  ModuleFederationServiceDefault,
+  ModuleFederationServiceLayer,
+  type ModuleFederationLayerOptions as RuntimeServiceOptions,
 } from "./module-federation.service";
 import { PluginLifecycleService, PluginLifecycleServiceDefault } from "./plugin-lifecycle.service";
 import {
@@ -86,6 +93,7 @@ export const PluginServiceLive = (
   registry: PluginRegistry,
   secrets: SecretsConfig,
   pluginMap: Record<string, AnyPluginConstructor> = {},
+  runtimeOptions?: RuntimeServiceOptions,
 ) => {
   const contextLayer = Layer.mergeAll(
     Layer.succeed(PluginRegistryTag, registry),
@@ -94,7 +102,17 @@ export const PluginServiceLive = (
   );
 
   const servicesLayer = Layer.mergeAll(
-    ModuleFederationServiceDefault,
+    ModuleFederationServiceLayer({
+      appSharedEntries: runtimeOptions?.appSharedEntries ?? [],
+      spine:
+        runtimeOptions?.spine ??
+        makeIntegritySpine({
+          verifiedFetch: VerifiedFetchLive(),
+          cache: BundleCacheNone,
+          ledger: PinLedgerMemoryLive(),
+        }),
+      ledger: runtimeOptions?.ledger ?? PinLedgerMemoryLive(),
+    }),
     SecretsServiceDefault,
     RegistryServiceDefault,
     PluginLifecycleServiceDefault,
