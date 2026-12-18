@@ -1,7 +1,7 @@
 # 0049 — Generation-scoped SSR composition (hot swap as the invalidation primitive)
 
 Date: 2026-11-27
-Status: Accepted (amended 2026-11-28 — the backend hot-swap rule is scoped by ADR 0051; 2026-11-29 — the version endpoint; 2026-12-01 — SSR is a composition pin)
+Status: Accepted (amended 2026-11-28 — the backend hot-swap rule is scoped by ADR 0051; 2026-11-29 — the version endpoint; 2026-12-01 — SSR is a composition pin; 2026-12-18 — invariant 7: provision at creation precedes every container init)
 
 ## Context
 
@@ -122,3 +122,24 @@ supervisor owns whether the node env builds, as session intent rather than an
 ambient env var. The measured churn tax of the always-node-env dev build is
 recorded there (+0.59s median per keystroke, inside the <1s bar); the re-baseline
 numbers live in the retired implementation plan's phase 0 (git history).
+
+## Amendment (2026-12-18): invariant 7 — provision at creation precedes every container init
+
+Plan 124 adds a seventh invariant to `CompositionRuntime`'s list: **the share
+scope is provisioned at instance creation, before any container can `init`.**
+The instance is constructed with the full desired share map (the host's UI
+loader table over the process's own singletons, merged with the app-shared
+names), so every container receives the populated `shareScopeMap` by object
+identity at init and consumes the shares directly — the
+`initializeSharing` cascade is retired from the composition path entirely.
+
+The nuance worth recording: `initializeSharing` is not forbidden — it is a
+**deliberate prewarm tool** for the rare case a consumer must load before
+provisioning is possible (its eager cascade pulls every shared module
+registered so far, which is exactly why it must never run reflexively as a
+setup step). The reflexive calls are gone; provision-at-creation is the
+only way shares exist. Enforcement is structural: the instance factory
+takes the share map as input, so an unprovisioned instance cannot be
+constructed, and the generation-swap regression covers the retired
+generation's slot purge (`force: true` via MF's public API — the private
+`removeRemote` mirrors are gone).

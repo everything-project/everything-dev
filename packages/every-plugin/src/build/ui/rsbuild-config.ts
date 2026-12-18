@@ -18,6 +18,7 @@ import { cssLayersPlugin } from "./css-layers";
 import { hashArtifactsPlugin } from "./hash-artifacts-plugin";
 import { MANIFEST_FILENAME, restoreManifestPublicPath } from "./index";
 import { uiManifestGenPlugin } from "./manifest-plugin";
+import { assertSsrExternalIntegrity } from "./ssr-probe-plugin";
 
 /**
  * The full dual-environment rsbuild config for a manifest-composed ui source
@@ -250,6 +251,10 @@ export function createUiRsbuildConfig(options: UiRsbuildConfigOptions): RsbuildC
       restoreManifestPublicPath(path.resolve(workspaceRootAbsolute, "dist", "ssr")),
       ...(isBuild
         ? [
+            assertSsrExternalIntegrity(
+              path.resolve(workspaceRootAbsolute, "dist", "ssr"),
+              process.cwd(),
+            ),
             hashArtifactsPlugin({
               entryBase: "remoteEntry.server",
               distRoot: path.resolve(workspaceRootAbsolute, "dist", "ssr"),

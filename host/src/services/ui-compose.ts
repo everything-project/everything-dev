@@ -50,6 +50,7 @@ import {
   loadUiRouteConfig,
   requireSsrEntryUrl,
 } from "./federation/loader";
+import { installedUiSharedVersions } from "./federation/shared";
 
 const MAX_COMPOSE_VARIANTS = 64;
 
@@ -367,6 +368,60 @@ export function sharedSingletonSkew(
         sourceA: first.source,
         versionB: diverged.version,
         sourceB: diverged.source,
+      });
+    }
+  }
+  return null;
+}
+
+export class SharedProcessSkewError extends Data.TaggedError("SharedProcessSkewError")<{
+  readonly source: string;
+  readonly name: string;
+  readonly builtVersion: string;
+  readonly processVersion: string;
+}> {
+  get message() {
+    return (
+      `Shared singleton "${this.name}" skew against the host process: ui source "${this.source}" was built ` +
+      `against ${this.builtVersion}, but this runtime provides ${this.processVersion} at SSR share time ` +
+      `(the container consumes the process's copy — strictVersion would throw the federation runtime's ` +
+      `cryptic negotiation error mid-load). Realign the platform pin: \`bos upgrade\` re-pins the chain, ` +
+      `\`bos deploy\` rebuilds this source against it.`
+    );
+  }
+}
+
+/**
+ * The container-vs-process comparator (plan 124 step 6, the boot half of
+ * `auditReleaseComposition`): SSR containers consume the host process's own
+ * copies at share time, so a container built against a different version
+ * than the process runs would fail mid-load — this names the source, the
+ * name and both versions at compose, before any container loads. Sources
+ * without an embedded-version record (local dev sources) and names whose
+ * process-side version could not be probed are skipped — the latter fall
+ * through to the runtime's strictVersion negotiation as the backstop.
+ */
+export function sharedProcessSkew(
+  composable: ComposableSource[],
+  installed: Record<string, string>,
+): SharedProcessSkewError | null {
+  const provided = new Set(
+    Object.entries(installed)
+      .filter(([, version]) => version !== "unknown")
+      .map(([name]) => name),
+  );
+  for (const { source, manifest } of composable) {
+    const shared = source.sharedVersions;
+    if (!shared || manifest.name !== source.key) continue;
+    for (const name of provided) {
+      const built = shared[name];
+      const processVersion = installed[name];
+      if (!built || !processVersion || built === processVersion) continue;
+      return new SharedProcessSkewError({
+        source: source.key,
+        name,
+        builtVersion: built,
+        processVersion,
       });
     }
   }
@@ -752,6 +807,8 @@ export const composeUi = Effect.fn("composeUi")(function* (
   const composable = yield* resolveComposableSources(sources, cache);
   const skew = sharedSingletonSkew(composable);
   if (skew) return yield* skew;
+  const processSkew = sharedProcessSkew(composable, installedUiSharedVersions());
+  if (processSkew) return yield* processSkew;
   const corePair = composable.find(({ source }) => source.key === CORE_UI_KEY)!;
   const core = corePair.source;
 

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { Effect } from "effect";
 import {
   HOST_PROVIDED_DEPS,
@@ -20,6 +23,38 @@ export const UI_SHARED_LOADERS: SharedLoaderTable = {
 };
 
 export const ssrProvidedSharedNames = HOST_PROVIDED_DEPS.ui.map((spec) => spec.name);
+
+let installedVersionsCache: Record<string, string> | undefined;
+
+const packageVersionOf = (requireResolve: (request: string) => string, name: string): string => {
+  const entry = requireResolve(name);
+  let dir = dirname(entry);
+  for (let depth = 0; depth < 6; depth += 1) {
+    const manifest = join(dir, "package.json");
+    try {
+      const version = (JSON.parse(readFileSync(manifest, "utf8")) as { version?: string }).version;
+      if (version) return version;
+    } catch {}
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return "unknown";
+};
+
+export const installedUiSharedVersions = (): Record<string, string> => {
+  installedVersionsCache ??= Object.fromEntries(
+    HOST_PROVIDED_DEPS.ui.map((spec) => {
+      const require = createRequire(import.meta.url);
+      try {
+        return [spec.name, packageVersionOf((request) => require.resolve(request), spec.name)];
+      } catch {
+        return [spec.name, "unknown"];
+      }
+    }),
+  );
+  return installedVersionsCache;
+};
 
 const ssrBundleCache = {
   read: (url: string) =>

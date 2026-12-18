@@ -1,0 +1,14 @@
+---
+"every-plugin": minor
+"everything-dev": minor
+---
+
+Plan 124 — MF-native dependency loading: the host provides the SSR shares, one verified fetch feeds the loader, and the instance owns its shares.
+
+**Host-provided SSR shares (closes #1590).** The SSR compose instance is constructed with the full share map — the host process's own UI singletons (react, react-dom, @orpc/client+contract, TanStack, lingui) provisioned at creation from `host/src/services/federation/shared.ts`, merged with app-shared names. Containers receive the populated share scope by object identity at init; the `initializeSharing` cascade is retired from the composition path (ADR 0049 invariant 7: provision at creation precedes every container init — `initializeSharing` survives only as a deliberate-prewarm tool, never reflexive). `everything-dev/db` demotes from share to process external (ADR 0070 amended): the require cache is the singleton mechanism, the undeclared every-plugin→everything-dev edge dissolves, and the tsdown `neverBundle` + resolveId workarounds are deleted.
+
+**One verified fetch (closes #1553).** The `every-plugin/remote-runtime` seam ships the IntegritySpine — `makeIntegritySpine({ verifiedFetch, cache, ledger })` over plain service values — whose declared MF fetch hook serves verified bytes: pin → one network fetch → SRI compare → bundle cache → `Response`, last-known-good cache serving only from bytes that satisfy the same pin, `IntegrityMismatch`/`ProvenanceUnknown` as the only failure exits (now with actionable messages). The loader slims to load-cache policy: `verifyIntegrity` is `spine.pin` + `spine.warm`; the out-of-band verify cache, `installIntegrityFetchHook`, and `verifySriForUrl` are deleted (ADR 0046 amended: the spine feeds the loader, never a side-channel). Instance ownership collapses to the boot plane — the `createOrAdoptInstance` global lottery and the create-or-augment shared-registration dance are gone; retire purges via MF's public `registerRemotes(…, { force: true })`.
+
+**Gates.** `bos mf check` folds the ui-compat gate into its exit status (a skewed ui singleton fails the command, so CI drift gates and the deploy smoke cannot pass it); the container-vs-process comparator runs at compose time (`sharedProcessSkew` — a container built against a singleton version the process does not run is named before any container loads); the two-sided build probe runs in every SSR build (no `dist/ssr` chunk embeds a UI singleton; every externalized `everything-dev/*` name resolves from a cwd-anchored require); the runtime image's prune derives its keep-set from the shared-dependency contract and asserts every declared name resolves from the pruned tree.
+
+**Split-readiness.** The `remote-runtime` seam directory is the future `every-remote` surface (ADR 0072 amended): direction-guarded, service-value constructors, one MF spawn site — the L1 extraction becomes a parameter, not a project.

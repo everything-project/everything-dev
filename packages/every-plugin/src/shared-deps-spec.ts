@@ -1,18 +1,30 @@
 /**
  * SharedDependencySpec: the one module owning shared-dependency names,
  * criticality, version resolution, and fallback policy across the Module
- * Federation graph. Four consumers derive from it — the rspack config
- * factory (plugin builds), the rsbuild config factory (ui remotes), the
- * runtime mf-config (the every-plugin MF instance), and the host's shared
- * pre-registration — so a name or criticality can never disagree between
- * them, and an unresolved version fails the build loudly instead of
- * silently degrading to "*"/"latest" (which disables the strict-singleton
- * guard).
+ * Federation graph. Four consumer scopes derive from it, so a name or
+ * criticality can never disagree between them, and an unresolved version
+ * fails the build loudly instead of silently degrading to "*"/"latest"
+ * (which disables the strict-singleton guard):
+ *
+ * 1. the two build factories — the plugin rspack factory (`build/rspack/*`)
+ *    and the ui rsbuild factory (`build/ui/*`) — assemble their shared maps
+ *    and their SSR external/probe policy from the lists;
+ * 2. the runtime — `runtime/mf-config.ts` (the MF instance's shared map) and
+ *    `runtime/services/shared-identity.ts` (the version-check machinery,
+ *    keyed off the derived criticality list);
+ * 3. the seam's provision builders — `remote-runtime/shared-contract.ts`
+ *    (`HOST_PROVIDED_DEPS` derives from these lists; the host provisions the
+ *    UI shares at instance creation from it);
+ * 4. the auditors — the release composition's container-vs-process
+ *    comparator, the platform manifest's compat gate, `bos mf check`, and
+ *    the runtime image's prune keep-set all assert against the same lists.
  *
  * Lists:
  * - core: shared by the host and server-side plugin remotes (every-plugin,
- *   effect, zod, @orpc/*, and the everything-dev/db process singleton —
- *   ADR 0070). Effect-critical entries pin the exact installed version (strictVersion) — the version-check machinery in runtime/services/shared-identity.ts relies on it.
+ *   effect, zod, @orpc/*). Effect-critical entries pin the exact installed
+ *   version (strictVersion) — the version-check machinery in runtime/services/shared-identity.ts relies on it.
+ *   everything-dev/db is deliberately absent: it is a process external, not
+ *   a share (ADR 0070, amended 2026-12-18).
  * - ui: shared by the core ui provider and ui remotes (react, react-dom,
  *   @orpc/client, @orpc/contract, TanStack, lingui, the everything-dev
  *   session/i18n subpath modules). Strict singletons; consumers add
