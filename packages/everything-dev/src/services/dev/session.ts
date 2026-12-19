@@ -963,7 +963,7 @@ export const runDevSession = (
     });
 
     const csrNotice =
-      runtimeConfig.env === "development" ? remoteUiCsrNotice(runtimeConfig.ui.source) : null;
+      runtimeConfig.env === "development" ? remoteUiCsrNotice(runtimeConfig.ui) : null;
     if (csrNotice) {
       pipeline.ingest({ source: "dev", line: csrNotice, level: "warn" });
       pipeline.flushSource("dev");

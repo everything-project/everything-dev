@@ -389,7 +389,11 @@ describe("the remote-ui CSR startup notice (plan 078 phase 3)", () => {
     try {
       await vi.waitFor(
         () => {
-          expect(mocks.view.addLog).toHaveBeenCalledWith("dev", remoteUiCsrNotice("remote"), false);
+          expect(mocks.view.addLog).toHaveBeenCalledWith(
+            "dev",
+            remoteUiCsrNotice(remoteRuntimeConfig.ui),
+            false,
+          );
         },
         { timeout: 10_000 },
       );

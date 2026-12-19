@@ -537,7 +537,7 @@ export async function resolveRequestRuntime(
       config: baseConfig,
       tenantAccountId: null,
       gatewayId,
-      ssrAllowed: Boolean(baseConfig.ui.ssrUrl),
+      ssrAllowed: hasSsrPin(baseConfig.ui),
     };
   }
 
@@ -557,7 +557,7 @@ export async function resolveRequestRuntime(
       config: baseConfig,
       tenantAccountId: null,
       gatewayId,
-      ssrAllowed: Boolean(baseConfig.ui.ssrUrl),
+      ssrAllowed: hasSsrPin(baseConfig.ui),
     };
   }
   if (binding.status === "suspended") {
@@ -572,7 +572,7 @@ export async function resolveRequestRuntime(
       config: baseConfig,
       tenantAccountId: null,
       gatewayId,
-      ssrAllowed: Boolean(baseConfig.ui.ssrUrl),
+      ssrAllowed: hasSsrPin(baseConfig.ui),
     };
   }
 
