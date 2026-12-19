@@ -71,7 +71,11 @@ dead bytes, never evaluated while the host provides.
 ## Amendment (2026-12-18): the db surface leaves the share scope for the process require cache
 
 Plan 124 demotes `everything-dev/db` from `CORE_SHARED_DEPS` to a bundler
-external (`/^everything-dev\//` in the plugin rspack defaults, alongside
+external (`/^everything-dev\/db($|\/)/` in the plugin rspack defaults — the db
+specifier and its subpaths ONLY; the other `everything-dev/*` workspace
+imports stay bundled exactly as before, because externalizing them flips
+their transitive graphs (near-signer's import-only near-kit export) into CJS
+runtime requires that cannot resolve), alongside
 `node:*`). The **guarantee this ADR exists for is unchanged and strengthens**:
 one db module instance per process, by construction — the require cache is
 the singleton mechanism, and it is more direct than the share scope's

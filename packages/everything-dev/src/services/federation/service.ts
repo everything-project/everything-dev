@@ -32,6 +32,18 @@ type FederationInstance = ReturnType<typeof createInstance>;
 
 let mfInstance: FederationInstance | null = null;
 
+/**
+ * The boot plane's spine — self-provisioned so the instance the getter
+ * creates ALWAYS carries the fetch hook, in every mode, before anything
+ * else runs (the START plane's boot loads the host module before the plugin
+ * runtime exists; without the hook, the manifest snapshot composes relative
+ * entry URLs and MF's node path prefixes the blind `https:` — the DNS-death
+ * the normalization exists to prevent). The wrapper's registry-backed spine
+ * chains AFTER this one (MF's hook: first non-undefined result wins — this
+ * spine passes unpinned URLs through, so the registry-backed pins verify).
+ */
+let bootSpine: IntegritySpine["Service"] | null = null;
+
 const assertAppSharedResolvable = (names: readonly string[]): void => {
   const require = createRequire(join(process.cwd(), "__mf_require_base__.js"));
   for (const name of names) {
@@ -66,6 +78,8 @@ export function getFederationInstance(): FederationInstance {
         "Module Federation's createInstance returned no instance — the runtime core failed to initialize, so the boot plane cannot own its instance",
       );
     }
+    bootSpine = makeStandaloneSpine({ cache: bundleCacheService });
+    installFetchHook(instance, bootSpine.hookHandler);
     mfInstance = instance;
     setGlobalFederationInstance(mfInstance as any);
   }

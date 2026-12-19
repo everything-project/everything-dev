@@ -37,13 +37,14 @@ export const HOST_PROVIDED_DEPS = {
 
 export const processExternalNames: readonly string[] = HOST_PROVIDED_DEPS.process;
 
-/** The bare-specifier prefixes the node-plane bundlers externalize and the
- * SSR build probe resolves — derived from `processExternalNames` (scoped
- * names collapse to their base package; subpaths share the base's require
- * cache). The one statement the rspack externals and the build probe
- * consume, so a second process external cannot be missed by either. */
+/** The external-specifier prefixes the node-plane bundlers externalize and
+ * the SSR build probe resolves — the process externals THEMSELVES (the db's
+ * require-cache singleton is per-specifier; other everything-dev subpaths
+ * stay bundled exactly as before the demotion). The one statement the rspack
+ * externals and the build probe consume, so a second process external cannot
+ * be missed by either. */
 export const processExternalPrefixes: readonly string[] = [
-  ...new Set(HOST_PROVIDED_DEPS.process.map((name) => `${name.split("/")[0]}/`)),
+  ...new Set(HOST_PROVIDED_DEPS.process.map((name) => name)),
 ];
 
 export const coreShareEntries = (

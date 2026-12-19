@@ -32,7 +32,7 @@ const BUNDLER_EXTERNAL_DEFAULTS = [
   "pg",
   "@electric-sql/pglite",
   ...processExternalPrefixes.map(
-    (prefix) => new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+    (prefix) => new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|/)`),
   ),
 ] as const;
 
