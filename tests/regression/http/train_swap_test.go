@@ -22,6 +22,9 @@ func TestTrainBuildUnderSsrTraffic(t *testing.T) {
 	if !ssrMode() {
 		t.Skip("the train churn targets the SSR pipeline; this mode boots without --ssr")
 	}
+	if os.Getenv("REGRESSION_MODE") == "backcompat" {
+		t.Skip("the train churn edits the local ui source; backcompat pins a remote ui")
+	}
 
 	client := regtest.NewCookieClient()
 
