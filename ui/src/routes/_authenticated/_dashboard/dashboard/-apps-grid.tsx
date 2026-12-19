@@ -155,7 +155,7 @@ export function AppsGrid() {
     <section className="flex flex-col gap-6" data-testid="apps-grid">
       <SectionHeader
         title="Your apps"
-        description="Apps published under your NEAR account — open one, fund its deploy wallet, or manage its deploys."
+        description="Apps published under your NEAR account. Open one, fund its deploy wallet, or manage its deploys."
       />
       <CustodyStrip />
       {apps.isPending ? (
@@ -166,7 +166,7 @@ export function AppsGrid() {
       ) : apps.isError ? (
         <Card className="p-5" data-testid="apps-grid.error">
           <p className="text-sm text-muted-foreground">
-            Couldn't load your apps — {(apps.error as Error).message}
+            Couldn't load your apps: {(apps.error as Error).message}
           </p>
         </Card>
       ) : (apps.data?.data.length ?? 0) === 0 ? (
@@ -174,7 +174,7 @@ export function AppsGrid() {
           <div className="flex flex-col">
             <span className="text-sm font-medium text-foreground">No apps yet</span>
             <span className="text-sm text-muted-foreground">
-              Start one from a prompt — the agent scaffolds and deploys it under your account.
+              Start one from a prompt; the agent scaffolds and deploys it under your account.
             </span>
           </div>
           <Button

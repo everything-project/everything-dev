@@ -51,8 +51,8 @@ export function CustodySection({ gateway, image }: { gateway: string; image?: st
     onSuccess: (result) => {
       toast.success(
         result.registered
-          ? `Custody wallet registered — ${result.nearAccountId}`
-          : `Custody wallet already registered — ${result.nearAccountId}`,
+          ? `Custody wallet registered · ${result.nearAccountId}`
+          : `Custody wallet already registered · ${result.nearAccountId}`,
       );
       refreshCustody();
     },
@@ -66,7 +66,7 @@ export function CustodySection({ gateway, image }: { gateway: string; image?: st
       <SectionHeader
         title="Custody identity"
         sectionTestId="deploys.section.custody"
-        description="The OutLayer custody wallet is the machine identity a deploy signs under — register it, fund it once, and the whole deploy loop runs from this page."
+        description="The OutLayer custody wallet is the machine identity a deploy signs under. Register it, fund it once, and the whole deploy loop runs from this page."
       />
       {balance.isPending ? (
         <Skeleton className="h-24 w-full rounded-2xl" />
@@ -83,7 +83,7 @@ export function CustodySection({ gateway, image }: { gateway: string; image?: st
         <div className="flex flex-col gap-3 rounded-2xl border border-border p-4">
           <EmptyState
             title="No custody wallet yet"
-            description="Register a custody wallet to deploy a tenant runtime without holding keys — the wallet's NEAR account becomes the deploy's identity, and you fund it manually when the first deploy needs gas."
+            description="Register a custody wallet to deploy a tenant runtime without holding keys; the wallet's NEAR account becomes the deploy's identity, and you fund it manually when the first deploy needs gas."
           />
           <div className="flex justify-end">
             <Button
@@ -150,7 +150,7 @@ function CustodyIdentity({
     onSuccess: (result) => {
       if (result.status === "pending") {
         toast.success(
-          `Domain mapped: ${result.hostname} — publish the _bos-verify TXT record shown below, then verify`,
+          `Domain mapped: ${result.hostname}. Publish the _bos-verify TXT record shown below, then verify`,
         );
       } else {
         toast.success(`Domain mapped: ${result.hostname}`);
@@ -167,7 +167,7 @@ function CustodyIdentity({
     onSuccess: (result) => {
       setVerifying(null);
       if (result.status === "verified") {
-        toast.success(`${result.hostname} verified — TLS and routing are provisioning`);
+        toast.success(`${result.hostname} verified; TLS and routing are provisioning`);
       } else {
         toast.error(result.message ?? "The TXT record does not carry the token yet");
       }
@@ -210,7 +210,7 @@ function CustodyIdentity({
       if (result.status === "deployed") {
         setServing((previous) => ({ ...previous, [hostname]: result.url }));
         toast.success(
-          `Stage ${stage} deployed — ${result.url ?? ""} · DNS record + certificate are provisioning for ${hostname}; the domain may take a few minutes`,
+          `Stage ${stage} deployed${result.url ? ` · ${result.url}` : ""} · DNS record + certificate are provisioning for ${hostname}; the domain may take a few minutes`,
         );
         void queryClient.invalidateQueries({ queryKey: stageQueryKeys.list });
       } else {
@@ -282,10 +282,10 @@ function CustodyIdentity({
         </div>
         <p className="text-sm text-muted-foreground" data-testid="custody-balance-line">
           {needsFunding
-            ? `${wallet.message}${amount ? ` — ${amount} NEAR covers the gas minimum for a deploy's publish.` : ""}`
+            ? `${wallet.message}${amount ? ` · ${amount} NEAR covers the gas minimum for a deploy's publish.` : ""}`
             : wallet.unreachable
               ? `${wallet.message}`
-              : `Balance is above the gas minimum — deploys can sign under this identity.`}
+              : `Balance is above the gas minimum; deploys can sign under this identity.`}
         </p>
       </div>
 
@@ -308,7 +308,7 @@ function CustodyIdentity({
           <Input
             id="custody-domain-hostname"
             name="hostname"
-            placeholder={`yourdomain.com — omit for ${wallet.nearAccountId.split(".")[0]}.${gateway}`}
+            placeholder={`yourdomain.com (omit for ${wallet.nearAccountId.split(".")[0]}.${gateway})`}
             className="w-80 font-mono"
             data-testid="custody-domain-hostname-input"
           />
@@ -362,10 +362,10 @@ function CustodyIdentity({
                         disabled={deployStage.isPending || !canDeploy || !image}
                         title={
                           !image
-                            ? "No published pointer for this runtime yet — deploy one first"
+                            ? "No published pointer for this runtime yet; deploy one first"
                             : canDeploy
                               ? undefined
-                              : "Fund the custody wallet first — the deploy's publish needs the gas minimum"
+                              : "Fund the custody wallet first; the deploy's publish needs the gas minimum"
                         }
                         data-testid={`custody-deploy-${row.hostname}`}
                         onClick={() => deployStage.mutate(row.hostname)}

@@ -22,7 +22,7 @@ const QUICKSTART = `bos init your-app.everything.dev \\
 const CONCEPTS = [
   {
     title: "Compose",
-    body: "Each plugin deploys on its own, with its own UI and API. The host composes them at runtime — replace one service without redeploying the app.",
+    body: "Each plugin deploys on its own, with its own UI and API. The host composes them at runtime: replace one service without redeploying the app.",
     href: "/docs/book/04-composition",
   },
   {
@@ -32,7 +32,7 @@ const CONCEPTS = [
   },
   {
     title: "Customize",
-    body: "One host serves many runtimes, and each tenant resolves its own composition — replace interfaces, routes, or capabilities; vary them by tenant.",
+    body: "One host serves many runtimes, and each tenant resolves its own composition: replace interfaces, routes, or capabilities, and vary them by tenant.",
     href: "/customize",
   },
   {
@@ -49,7 +49,7 @@ export const Route = createFileRoute("/_public/")({
   head: ({ loaderData }) => {
     const runtimeConfig = loaderData?.runtimeConfig;
     const title = getAppName(runtimeConfig);
-    const fullTitle = `${title} — ${HEADLINE}`;
+    const fullTitle = `${title} · ${HEADLINE}`;
     const siteUrl = runtimeConfig?.hostUrl ?? "";
     return {
       meta: [
@@ -80,7 +80,7 @@ function LandingPage() {
     const copied = await copyText(QUICKSTART);
     if (copied) {
       setCopiedCommand(true);
-      toast.success("Copied — run it in your terminal");
+      toast.success("Copied. Run it in your terminal");
       setTimeout(() => setCopiedCommand(false), 2000);
     } else {
       toast.error("Couldn't copy. Select the text and copy it instead.");
@@ -103,9 +103,9 @@ function LandingPage() {
           >
             Module Federation
           </a>{" "}
-          from independently deployed plugins — each with its own UI and API — swap any piece
-          without rebuilding the rest, extend the platform without forking, and publish signed,
-          verifiable config.
+          from independently deployed plugins (each with its own UI and API), swap any piece without
+          rebuilding the rest, extend the platform without forking, and publish signed, verifiable
+          config.
         </p>
         <pre
           className="max-w-xl overflow-x-auto rounded-lg border border-border bg-card p-4 font-mono text-sm whitespace-pre-wrap text-foreground"
@@ -171,7 +171,7 @@ function LandingPage() {
         </div>
         <p className="max-w-xl text-sm text-muted-foreground">
           What it's not: a hosted site builder. You write TypeScript, own your config, and run your
-          own instance — the platform handles composition, not your code.
+          own instance; the platform handles composition, not your code.
         </p>
       </section>
 
@@ -203,7 +203,7 @@ function LandingPage() {
       {repository && (
         <section className="flex flex-col gap-3 border-t border-border pt-8 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">
-            Open source —{" "}
+            Open source:{" "}
             <a
               href={repository}
               target="_blank"

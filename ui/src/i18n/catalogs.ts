@@ -97,7 +97,7 @@ const englishApplyMessages = {
   "apply.step.done": ", done",
   "apply.step.change": "Change",
   "apply.error.gateway":
-    "Runtime configuration is missing the gateway id — this deployment is misconfigured",
+    "Runtime configuration is missing the gateway id; this deployment is misconfigured",
   "apply.error.organization": "Select an active organization first",
   "apply.error.near": "Connect a NEAR account first",
   "apply.error.dao": "Connect and verify your DAO first",

@@ -59,7 +59,7 @@ function DeploysPage() {
       setRollbackTarget(null);
       if (result.status === "published") {
         toast.success(
-          `Rolled back to the snapshot at block height ${result.blockHeight}${result.txHash ? ` — tx ${result.txHash}` : ""}`,
+          `Rolled back to the snapshot at block height ${result.blockHeight}${result.txHash ? ` · tx ${result.txHash}` : ""}`,
         );
         void queryClient.invalidateQueries({
           queryKey: deployQueryKeys.byNamespace(account, gateway),
@@ -144,7 +144,7 @@ function DeploysPage() {
             description={
               deploys.error instanceof Error
                 ? deploys.error.message
-                : "The registry read failed — try another namespace."
+                : "The registry read failed; try another namespace."
             }
           />
         ) : rows.length === 0 ? (
@@ -337,8 +337,8 @@ function StagesSection({
         setActiveStage(result.stage ?? null);
         toast.success(
           result.domain
-            ? `Stage ${result.stage} deployed — ${result.url ?? ""} · DNS record + certificate are provisioning for ${result.domain}; the domain may take a few minutes`
-            : `Stage ${result.stage} deployed — ${result.url ?? ""}`,
+            ? `Stage ${result.stage} deployed${result.url ? ` · ${result.url}` : ""} · DNS record + certificate are provisioning for ${result.domain}; the domain may take a few minutes`
+            : `Stage ${result.stage} deployed${result.url ? ` · ${result.url}` : ""}`,
         );
         void queryClient.invalidateQueries({ queryKey: stageQueryKeys.list });
         void queryClient.invalidateQueries({
@@ -413,7 +413,7 @@ function StagesSection({
           <Input
             id="deploys-domain-hostname"
             name="hostname"
-            placeholder="efiz.everything.dev — auto when empty"
+            placeholder="efiz.everything.dev (auto when empty)"
             className="w-72 font-mono"
             data-testid="deploys-domain-hostname-input"
           />
@@ -566,7 +566,7 @@ function StagesSection({
           </span>
         ) : (
           <span className="text-sm text-muted-foreground">
-            no published pointer for this namespace yet — deploy one first
+            no published pointer for this namespace yet; deploy one first
           </span>
         )}
       </form>
@@ -655,7 +655,7 @@ function StagesSection({
           if (!open) setDestroyTarget(null);
         }}
         title={`Destroy stage ${destroyTarget ?? ""}?`}
-        description="Releases the stage's machines and app (or removes the dev container). This cannot be undone — the next deploy starts fresh."
+        description="Releases the stage's machines and app (or removes the dev container). This cannot be undone; the next deploy starts fresh."
         confirmLabel="Destroy"
         variant="destructive"
         isPending={destroy.isPending}
@@ -696,7 +696,7 @@ function SecretsSection({
     mutationFn: (input: { name: string; value: string }) =>
       apiClient.secrets.set({ ...target, name: input.name, value: input.value }),
     onSuccess: (result) => {
-      toast.success(`Secret ${result.name} stored — never echoed back`);
+      toast.success(`Secret ${result.name} stored; never echoed back`);
       void queryClient.invalidateQueries({
         queryKey: secretQueryKeys.byNamespace(account, gateway),
       });
@@ -736,7 +736,7 @@ function SecretsSection({
         onSubmit={(event) => {
           event.preventDefault();
           if (!canManage) {
-            toast.error("Manage your own runtime's secrets — switch the namespace above");
+            toast.error("Manage your own runtime's secrets; switch the namespace above");
             return;
           }
           const data = new FormData(event.currentTarget);
@@ -796,7 +796,7 @@ function SecretsSection({
       ) : rows.length === 0 ? (
         <EmptyState
           title="No secrets stored"
-          description={`Vault rows for ${target.account}/${target.gateway} — delivered to every deployed stage via the identity env.`}
+          description={`Vault rows for ${target.account}/${target.gateway}, delivered to every deployed stage via the identity env.`}
         />
       ) : (
         <div className="flex flex-col gap-3">
