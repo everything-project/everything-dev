@@ -53,10 +53,16 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
       const bytes = new Uint8Array(yield* Effect.promise(() => res.arrayBuffer()));
       const computed = computeSri(bytes);
       if (computed === digest) {
-        yield* deps.cache.write(url, bytes);
+        yield* deps.cache.write(url, bytes).pipe(Effect.ignore);
         return bytes;
       }
-      const cached = yield* deps.cache.read(url);
+      const cached = yield* deps.cache
+        .read(url)
+        .pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning(`[SRI] ${cause.message}`).pipe(Effect.as(null)),
+          ),
+        );
       if (cached && computeSri(cached) === digest) {
         yield* Effect.logWarning(
           `[SRI] origin bytes failed verification for ${url} — serving last-known-good from the bundle cache`,

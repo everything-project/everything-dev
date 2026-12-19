@@ -1,4 +1,8 @@
-export { BundleCacheNone, type BundleCacheService } from "./bundle-cache";
+export {
+  BundleCacheError,
+  BundleCacheNone,
+  type BundleCacheService,
+} from "./bundle-cache";
 export { HostSharedUnresolvable, NodeError, SharedProvisionError } from "./errors";
 export { normalizeManifestDocument } from "./fetch-hook";
 export { inferEntryType, installFetchHook, purgeInstanceRemotes } from "./instance-internals";

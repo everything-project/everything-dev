@@ -1,4 +1,3 @@
-import { Effect } from "effect";
 import {
   HOST_PROVIDED_DEPS,
   liveVerifiedFetch,
@@ -7,7 +6,7 @@ import {
   type SharedLoaderTable,
 } from "every-plugin/remote-runtime";
 import { tryResolveSharedVersion } from "every-plugin/shared-deps-spec";
-import { readBundleCache, writeBundleCache } from "everything-dev/registry/bundle-cache";
+import { bundleCacheService } from "everything-dev/registry/bundle-cache";
 
 export const UI_SHARED_LOADERS: SharedLoaderTable = {
   react: () => import("react"),
@@ -42,30 +41,13 @@ export const installedUiSharedVersions = (): Record<string, string> => {
   return installedVersionsCache;
 };
 
-const ssrBundleCache = {
-  read: (url: string) =>
-    Effect.promise(async () => {
-      try {
-        return await readBundleCache(url);
-      } catch {
-        return null;
-      }
-    }),
-  write: (url: string, bytes: Uint8Array) =>
-    Effect.promise(async () => {
-      try {
-        await writeBundleCache(url, bytes);
-      } catch {}
-    }),
-};
-
-/** The SSR plane's spine: the real verified-fetch pipeline over the host's
- * bundle cache, the memory ledger the loader pins through, and the process
- * fetch. Tests override the seams (VerifiedFetch / BundleCache / PinLedger)
- * at their composition root instead. */
+/** The SSR plane's spine: the real verified-fetch pipeline over the shared
+ * bundle-cache adapter, the memory ledger the loader pins through, and the
+ * process fetch. Tests override the seams (VerifiedFetch / BundleCache /
+ * PinLedger) at their composition root instead. */
 export const makeSsrSpine = () =>
   makeIntegritySpine({
     verifiedFetch: liveVerifiedFetch(),
-    cache: ssrBundleCache,
+    cache: bundleCacheService,
     ledger: memoryPinLedger(),
   });

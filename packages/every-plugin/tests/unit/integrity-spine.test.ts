@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { computeSri, ProvenanceUnknown } from "../../src/integrity";
 import {
+  BundleCacheError,
   BundleCacheNone,
   type BundleCacheService,
   type IntegritySpine,
@@ -45,6 +46,14 @@ const memoryCache = (): { written: Map<string, Uint8Array>; service: BundleCache
     },
   };
 };
+
+const failingCache = (): BundleCacheService => ({
+  read: (url) =>
+    Effect.fail(
+      new BundleCacheError({ op: "read", url, cause: new Error("EACCES: permission denied") }),
+    ),
+  write: () => Effect.void,
+});
 
 const build = (deps: {
   verifiedFetch: VerifiedFetchService;
@@ -163,5 +172,17 @@ describe("IntegritySpine — the one verified-fetch pipeline", () => {
     await Effect.runPromise(spine.pin("https://cdn.example/entry.js", digest));
     await Effect.runPromise(spine.unpin("https://cdn.example/entry.js"));
     expect(await spine.hookHandler("https://cdn.example/entry.js")).toBeUndefined();
+  });
+  it("a cache-read failure is logged as the cause and never masquerades as the diagnosis", async () => {
+    const cache = failingCache();
+    const fake = fakeVerifiedFetch(async () => new Response("tampered"));
+    const spine = build({ verifiedFetch: fake.service, cache });
+    const digest = computeSri(ENTRY_BODY);
+    await Effect.runPromise(spine.pin("https://cdn.example/entry.js", digest));
+    const error = await Effect.runPromise(
+      spine.warm("https://cdn.example/entry.js", digest).pipe(Effect.flip),
+    );
+    expect(String(error)).toContain("integrity mismatch");
+    expect(String(error)).toContain("expected sha384-");
   });
 });
