@@ -19,6 +19,7 @@ describe("detect-changes path groups", () => {
       "regression-browser": "false",
       "regression-browser-smoke": "false",
       "regression-unit": "false",
+      "init-lane": "false",
       formal: "false",
       workflows: "true",
     });
@@ -82,6 +83,29 @@ describe("detect-changes path groups", () => {
     }
     expect(Object.keys(out)).toContain("plugins");
     expect(Object.keys(out)).toContain("ui-api");
+  });
+
+  it("the init lane follows what bos init copies — the repo tree is the template (#1784)", () => {
+    const inputs = [
+      "packages/everything-dev/tests/integration/init.boot.test.ts",
+      "packages/everything-dev/tests/helpers/child-fixture.ts",
+      ".github/templates/workflows/ci.yml",
+      ".github/templates/api/package.json",
+      "plugins/_template/src/index.ts",
+      "ui/src/routes/__root.tsx",
+      "host/src/program.ts",
+      "AGENTS.md",
+      "docs/agents/testing.md",
+      "pnpm-lock.yaml",
+    ];
+    for (const file of inputs) expect(pr([file])["init-lane"], file).toBe("true");
+    for (const file of [
+      "api/src/contract.ts",
+      "plugins/auth/src/index.ts",
+      "tests/regression/lib/x.mjs",
+    ]) {
+      expect(pr([file])["init-lane"], file).toBe("false");
+    }
   });
 
   it("an empty diff runs nothing", () => {
