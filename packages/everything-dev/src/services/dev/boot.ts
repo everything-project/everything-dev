@@ -135,14 +135,20 @@ export const authSlotDbOpeners = (
 export const sessionSsrIntent = (uiSource: SourceMode, requested: boolean | undefined): boolean =>
   uiSource === "local" && requested !== false;
 
+const uiSsrPinPresent = (
+  ui: { ssrUrl?: string; ssrEntryUrl?: string; ssrIntegrity?: string } | undefined,
+): boolean => Boolean(ui?.ssrUrl) || Boolean(ui?.ssrEntryUrl && ui?.ssrIntegrity);
+
 export const sessionSsrEnabled = (
   uiSource: SourceMode,
   requested: boolean | undefined,
-  ui: { ssrUrl?: string } | undefined,
-): boolean => requested !== false && (Boolean(ui?.ssrUrl) || sessionSsrIntent(uiSource, requested));
+  ui: { ssrUrl?: string; ssrEntryUrl?: string; ssrIntegrity?: string } | undefined,
+): boolean => requested !== false && (uiSsrPinPresent(ui) || sessionSsrIntent(uiSource, requested));
 
-export const remoteUiCsrNotice = (uiSource: SourceMode): string | null =>
-  uiSource === "remote"
+export const remoteUiCsrNotice = (
+  ui: Pick<RuntimeConfig["ui"], "source" | "ssrUrl" | "ssrEntryUrl" | "ssrIntegrity">,
+): string | null =>
+  ui.source === "remote" && !uiSsrPinPresent(ui)
     ? "remote ui renders client-side (CSR) — production does the same for unpinned remotes; --no-ssr opts a local session out of SSR"
     : null;
 

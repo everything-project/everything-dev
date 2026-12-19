@@ -95,8 +95,11 @@ export interface UiSource {
 }
 
 /**
- * SSR availability: a production pin, or a local ui whose supervisor-computed
- * session intent (BOS_DEV_SSR_INTENT, plan 078) materializes the container.
+ * SSR availability: a production pin — the authored `ssr` base or the
+ * pin-derived hashed `ssrEntryUrl` with its integrity (the loader refuses an
+ * unverified SSR entry, so integrity is what makes the coordinates a pin) —
+ * or a local ui whose supervisor-computed session intent (BOS_DEV_SSR_INTENT,
+ * plan 078) materializes the container.
  */
 export function isSsrAvailable(config: RuntimeConfig): boolean {
   return ssrEntryResolvable(config);
@@ -104,6 +107,7 @@ export function isSsrAvailable(config: RuntimeConfig): boolean {
 
 export function ssrEntryResolvable(config: RuntimeConfig): boolean {
   if (config.ui.ssrUrl) return true;
+  if (config.ui.ssrEntryUrl && config.ui.ssrIntegrity) return true;
   return config.ui.source === "local" && sessionMaterializesSsrEntry();
 }
 
