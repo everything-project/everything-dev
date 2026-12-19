@@ -60,7 +60,7 @@ export function CompositionEventsPanel() {
           subject: string;
           detail: string;
         };
-        append(`host:${parsed.type}`, `${parsed.subject} — ${parsed.detail}`);
+        append(`host:${parsed.type}`, `${parsed.subject}: ${parsed.detail}`);
       } catch {
         return;
       }
@@ -80,7 +80,7 @@ export function CompositionEventsPanel() {
       <div className="text-muted-foreground">Composition events (latest 50)</div>
       {events.length === 0 ? (
         <div className="text-muted-foreground" data-testid="composition-events-empty">
-          No events yet — recompose the runtime to see generation joins, drops, and retirements.
+          No events yet. Recompose the runtime to see generation joins, drops, and retirements.
         </div>
       ) : (
         <ul className="flex flex-col gap-0.5">
