@@ -7,6 +7,16 @@ import sirv from "sirv";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { snapshotFixtureDist } from "../setup/fixture-snapshot";
 
+const causeMessages = (error: unknown): string => {
+  if (!error || typeof error !== "object") return String(error ?? "");
+  const own = error as { message?: unknown; cause?: unknown; detail?: unknown };
+  const parts = [
+    typeof own.message === "string" ? own.message : "",
+    typeof own.detail === "string" ? own.detail : "",
+  ];
+  return `${parts.filter(Boolean).join(" ")} ${causeMessages(own.cause)}`.trim();
+};
+
 const causeTags = (error: unknown): string[] =>
   error && typeof error === "object"
     ? [
@@ -78,10 +88,10 @@ describe("entryIntegrity", () => {
       () => undefined,
       (e: unknown) => e as Error,
     );
-    expect(String(error)).toContain(`${base}mf-manifest.json`);
-    expect(String(error)).toContain(`${base}remoteEntry.js`);
-    expect(String(error)).toContain("integrity mismatch");
-    expect(String(error)).toContain(`expected sha384-${"A".repeat(64)}`);
+    expect(causeMessages(error)).toContain(`${base}mf-manifest.json`);
+    expect(causeMessages(error)).toContain(`${base}remoteEntry.js`);
+    expect(causeMessages(error)).toContain("integrity mismatch");
+    expect(causeMessages(error)).toContain(`expected sha384-${"A".repeat(64)}`);
     expect(causeTags(error)).toContain("IntegrityMismatch");
   }, 30000);
 
@@ -101,9 +111,8 @@ describe("entryIntegrity", () => {
       () => undefined,
       (e: unknown) => e as Error,
     );
-    expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).toMatch(
-      /already runs .* not verified under this pin/,
-    );
+    expect(causeMessages(error)).toMatch(/already runs .* not verified under this pin/);
+    expect(causeTags(error)).toContain("RemoteReconcileError");
   }, 30000);
 
   it("refuses a pin that conflicts with one a live runtime holds", async () => {
@@ -119,6 +128,7 @@ describe("entryIntegrity", () => {
         (e: unknown) => e as Error,
       );
       expect(String(error)).toContain("pinned differently by a live runtime");
+      expect(causeTags(error)).toContain("RemoteReconcileError");
     } finally {
       await holder.shutdown();
     }
@@ -168,8 +178,7 @@ describe("entryIntegrity", () => {
       () => undefined,
       (e: unknown) => e as Error,
     );
-    expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).toMatch(
-      /already runs .* not verified under this pin/,
-    );
+    expect(causeMessages(error)).toMatch(/already runs .* not verified under this pin/);
+    expect(causeTags(error)).toContain("RemoteReconcileError");
   }, 30000);
 });

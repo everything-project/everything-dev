@@ -156,4 +156,10 @@ fetch stage), so the planes register a `loadEntry` handler
 evaluates the verified bytes with the same vm.Script shape MF's own loader
 uses, and returns the container exports — the bytes that pass the check are
 provably the bytes that run, closing the verify-then-discard fork for the
-entry bootstrap too. Unpinned entries (dev loopback) load MF's way.
+entry bootstrap too. Unpinned entries (dev loopback) load MF's way. Naming: the service is the
+runtime plane's **reference monitor** — the security term of art for the
+always-invoked mediator that decides verified/unverified and fails closed
+("integrity gate" reads the same); "spine" re-uses this ADR's chain
+vocabulary for it, and `GLOSSARY.md`'s Verification-spine entry covers the
+chain sense.
+

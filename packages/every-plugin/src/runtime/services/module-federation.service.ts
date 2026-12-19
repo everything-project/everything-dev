@@ -16,7 +16,7 @@ import type { SharedMapEntry } from "../../remote-runtime/remote-runtime";
 import { evaluateEntryBytes } from "../../remote-runtime/verified-entry";
 import type { AnyPlugin } from "../../types";
 import { isManifestDocumentUrl } from "../../ui/manifest/contract";
-import { ModuleFederationError } from "../errors";
+import { ModuleFederationError, RemoteReconcileError } from "../errors";
 import { type CoreSharedDepName, MF_CORE_SHARED_DEPS } from "../mf-config";
 import { getNormalizedRemoteName } from "./normalize";
 import {
@@ -52,15 +52,6 @@ interface RemoteEntryState {
 }
 
 const remoteStates = new Map<string, RemoteEntryState>();
-
-/**
- * The pinned entries' bundle bases (origin + entry directory) → digest: the
- * fetch hook sees hashed entry/chunk/manifest URLs that were never pinned by
- * URL — they belong to the bundle the pin was registered for, so the pin
- * travels with the base. `registerRemote` sets it; `unregisterRemote` clears
- * it when the last holder releases.
- */
-const basePins = new Map<string, string>();
 
 const bundleBaseOf = (url: string): string => {
   const clean = url.replace(/[?#].*$/, "");
@@ -146,6 +137,18 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
       const spine = options.spine ?? makeStandaloneSpine({ ledger });
       const holder = Symbol("plugin-runtime");
 
+      /**
+       * This layer's pinned entries' bundle bases (origin + entry directory)
+       * → digest: the fetch/loadEntry hooks see hashed entry and chunk URLs
+       * that were never pinned by URL — they belong to the bundle the pin
+       * was registered for, so the pin travels with the base. Layer-scope,
+       * deliberately: pin DELIVERY is per-node (two nodes, one process —
+       * pins never cross), while the contradiction refusals consult the
+       * process-wide `remoteStates`. `registerRemote` sets it;
+       * `unregisterRemote` clears it when the last holder releases.
+       */
+      const basePins = new Map<string, string>();
+
       const stateOf = (name: string): RemoteEntryState => {
         let state = remoteStates.get(name);
         if (!state) {
@@ -197,7 +200,10 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
         return new ModuleFederationError({
           pluginId,
           remoteUrl: url,
-          cause: new Error(describeSharedIdentityMismatch(pluginId, mismatches, "this runtime")),
+          cause: new RemoteReconcileError({
+            tag: "identity-skew",
+            detail: describeSharedIdentityMismatch(pluginId, mismatches, "this runtime"),
+          }),
         });
       };
 
@@ -292,9 +298,10 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
                 return yield* new ModuleFederationError({
                   pluginId,
                   remoteUrl: url,
-                  cause: new Error(
-                    `remote "${remoteName}" is pinned differently by a live runtime in this process (${state.pin})`,
-                  ),
+                  cause: new RemoteReconcileError({
+                    tag: "pin-conflict",
+                    detail: `remote "${remoteName}" is pinned differently by a live runtime in this process (${state.pin})`,
+                  }),
                 });
               }
               const loaded = state?.loadedUrl;
@@ -302,9 +309,10 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
                 return yield* new ModuleFederationError({
                   pluginId,
                   remoteUrl: url,
-                  cause: new Error(
-                    `remote "${remoteName}" already runs ${loaded} in this process, not verified under this pin`,
-                  ),
+                  cause: new RemoteReconcileError({
+                    tag: "loaded-under-other-pin",
+                    detail: `remote "${remoteName}" already runs ${loaded} in this process, not verified under this pin`,
+                  }),
                 });
               }
               const entryState = stateOf(remoteName);
