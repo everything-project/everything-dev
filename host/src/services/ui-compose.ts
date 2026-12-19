@@ -624,7 +624,13 @@ const facadePreloadsOf = Effect.fn("facadePreloadsOf")(function* (
       const exposes = manifest.components ?? [];
       const names = new Set(exposes.map((surface) => surface.expose.replace(/^\.\//, "")));
       return facadeChunkUrlsOf(doc, manifestBaseOf(url), names);
-    }).pipe(Effect.catch(() => Effect.succeed([] as string[])));
+    }).pipe(
+      Effect.catch((cause) =>
+        Effect.logWarning(
+          `[Compose] the facade preload fetch for ${source.key} failed — the SSR document will not preload its chunks (${cause instanceof Error ? cause.message : String(cause)})`,
+        ).pipe(Effect.as([] as string[])),
+      ),
+    );
     cache.facadePreload.set(url, { chunks, fetchedAt: now });
     if (chunks.length > 0) out[source.key] = chunks;
   }
