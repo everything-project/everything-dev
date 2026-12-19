@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components";
 import { PageContainer, PageHeader } from "@/components/app-components";
 import { Textarea } from "@/components/ui/textarea";
-import { startDeeplinks, startPrompt } from "@/lib/agent-handoff";
+import { startDeeplinks, startPrompt, TERMINAL_NOTE } from "@/lib/agent-handoff";
 import { copyText } from "@/lib/clipboard";
 import { pageTitle } from "@/lib/page-title";
 import { useRuntimeOrigin } from "@/lib/use-runtime-origin";
@@ -117,6 +117,10 @@ function StartPage() {
         </a>{" "}
         — the five-command front door (init, plugin add, dev, check, deploy). Your agent runs the
         loop; the platform stays out of it.
+      </p>
+
+      <p className="max-w-2xl text-xs text-muted-foreground" data-testid="start.terminal">
+        {TERMINAL_NOTE} — prompts guide you, <code className="font-mono">-y</code> skips them.
       </p>
     </PageContainer>
   );
