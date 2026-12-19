@@ -83,12 +83,10 @@ export const uiShareEntries = (
   loaders: SharedLoaderTable,
   workspaceRoot?: string,
 ): SharedMapEntry[] => {
-  // The stamp is the served-bundle truth: the host build resolved these
-  // versions on the build machine, because a CDN-served bundle's own
-  // location is not a filesystem anchor the runtime can resolve against.
-  // A stamp present but missing a provisioned name is a build/spec
-  // disagreement — fail loud instead of silently probing an anchor that
-  // cannot resolve in the serving image.
+  // The stamp is the served-bundle truth: a CDN-served bundle's own location
+  // is not a filesystem anchor, so the host build resolved these on the build
+  // machine. A stamp missing a provisioned name is a build/spec disagreement
+  // — fail loud instead of probing an anchor that cannot resolve in the image.
   const stamped = stampedUiSharedVersions();
   return HOST_PROVIDED_DEPS.ui.map((spec) => {
     let version: string;

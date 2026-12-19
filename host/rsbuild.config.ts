@@ -79,13 +79,10 @@ export default defineConfig({
     entry: {
       index: "./src/program.ts",
     },
-    // KEEP: the stamp and the provision must move together — the served host
-    // bundle reads `__BOS_UI_SHARED_VERSIONS__` for its UI shared versions
-    // (`stampedUiSharedVersions`), because rspack compiles the spec's
-    // `import.meta.url` resolution anchor into a build-machine literal and a
-    // CDN-served bundle cannot resolve from its own location (the
-    // 2026-12-19 smoke failure). Resolving here fails the build loud when a
-    // share does not resolve, instead of failing the boot.
+    // KEEP: the stamp and the provision move together — a served host bundle
+    // cannot resolve from its own location (rspack bakes import.meta.url to a
+    // build-machine path; the 2026-12-19 smoke failure). Resolving here fails
+    // the build loud instead of failing the boot.
     define: {
       __BOS_UI_SHARED_VERSIONS__: JSON.stringify(resolvedUiSharedVersions()),
     },
