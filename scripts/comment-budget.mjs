@@ -181,14 +181,20 @@ const runCheck = () => {
   const surface = prSurface(base);
   const surfaceSet = surface === null ? null : new Set(surface);
 
+  // Files absent from the baseline get a small default allowance instead of a
+  // hard zero: a new file's explanatory docblock should not fail the gate, and
+  // the ratchet still catches growth (anything past the default is a baseline
+  // decision, made deliberately with --update).
+  const DEFAULT_PROSE_BUDGET = 4;
+
   for (const row of rows) {
     if (row.error) {
       errors.push(`${row.file}: ${row.error}`);
       continue;
     }
-    const budget = baseline[row.file];
-    if (budget === undefined) {
-      if (row.prose === 0) continue;
+    const budget = baseline[row.file] ?? DEFAULT_PROSE_BUDGET;
+    if (baseline[row.file] === undefined) {
+      if (row.prose <= budget) continue;
       if (surfaceSet === null || surfaceSet.has(row.file)) added.push(row);
       else adopted.push(`${row.file} — ${row.prose} comment line(s)`);
       continue;
@@ -207,7 +213,9 @@ const runCheck = () => {
   const gone = Object.keys(baseline).filter((file) => !seen.has(file));
 
   for (const row of added) {
-    console.error(`✗ ${row.file}: ${row.prose} comment line(s) — new files start at zero`);
+    console.error(
+      `✗ ${row.file}: ${row.prose} comment line(s) — new files default to ${DEFAULT_PROSE_BUDGET} (a deliberate budget needs a baseline entry via --update)`,
+    );
   }
   for (const row of over) {
     console.error(`✗ ${row.file}: ${row.prose} comment lines, budget ${row.budget}`);

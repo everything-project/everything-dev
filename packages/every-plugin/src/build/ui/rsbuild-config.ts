@@ -167,7 +167,16 @@ export function createUiRsbuildConfig(options: UiRsbuildConfigOptions): RsbuildC
           ]
         : []),
     ],
-    source: { entry: { index: webEntry }, ...(define ? { define } : {}) },
+    source: {
+      entry: { index: webEntry },
+      define: {
+        "process.env.NODE_ENV": JSON.stringify(
+          process.env.NODE_ENV === "development" ? "development" : "production",
+        ),
+        "process.env": "{}",
+        ...(define ?? {}),
+      },
+    },
     resolve: {
       alias: {
         "@/ui": path.join(workspaceRootAbsolute, "src", "ui.gen.ts"),
