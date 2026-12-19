@@ -10,6 +10,7 @@ import { HOST_PROVIDED_DEPS } from "every-plugin/remote-runtime";
 import {
   getPluginSharedDependencies,
   mergeSharedMaps,
+  resolvedUiSharedVersions,
   type SharedConfigInput,
 } from "every-plugin/shared-deps-spec";
 
@@ -77,6 +78,13 @@ export default defineConfig({
   source: {
     entry: {
       index: "./src/program.ts",
+    },
+    // KEEP: the stamp and the provision move together — a served host bundle
+    // cannot resolve from its own location (rspack bakes import.meta.url to a
+    // build-machine path; the 2026-12-19 smoke failure). Resolving here fails
+    // the build loud instead of failing the boot.
+    define: {
+      __BOS_UI_SHARED_VERSIONS__: JSON.stringify(resolvedUiSharedVersions()),
     },
   },
   resolve: {

@@ -35,6 +35,17 @@ export function agentConnectorPrompt(
   });
 }
 
+export function landingPrompt(origin: string, runtimeConfig?: McpOriginSource | null): string {
+  return buildAgentPrompt({
+    origin,
+    mcpEndpoint: `${resolveMcpOrigin(runtimeConfig) || origin}/api/mcp`,
+    detail:
+      "Walk me through starting an app of my own on this runtime, or customizing the one I'm looking at.",
+  });
+}
+
+export const TERMINAL_NOTE = "Prefer the terminal? npx everything-dev init";
+
 export function startPrompt(origin: string, idea: string): string {
   const goal = idea.trim() || "start a new app of my own";
   return [`Read ${origin}/skill.md and build me ${goal}.`, SAFETY_LINE].join("\n");

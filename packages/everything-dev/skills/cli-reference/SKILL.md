@@ -113,16 +113,16 @@ Serving parity is `bos compose status`; served bytes are `bos verify`.
 
 Scaffold a new project from a deployed app or template. Interactive by default.
 
-**Flags:** `--extends <ref>` `--directory <dir>` `--account <id>` `--domain <d>` `--source <dir>` `--plugins <list>` `--compose <list>` `--overrides <sections>` `--level <simple|advanced>` `--no-interactive` `--no-install` `--json`
+**Flags:** `--extends <ref>` `--directory <dir>` `--account <id>` `--domain <d>` `--source <dir>` `--plugins <list>` `--compose <list>` `--overrides <sections>` `--level <simple|advanced>` `--yes`/`-y` `--no-interactive` `--no-install` `--json`
 
 ```bash
 bos init                                       # interactive wizard
-bos init mysite.everything.dev                 # quick scaffold (the positional is the domain)
+bos init mysite.everything.dev                 # quick scaffold (positional = domain)
 bos init --extends bos://account/gateway       # from a specific parent
 bos init --overrides ui --overrides api --overrides host --overrides plugins  # customise local sections
 bos init --source ./my-app --no-interactive    # from local source, skip prompts
 bos init --level simple --compose docs         # declare the composed plugin set (ADR 0057)
-bos init --directory ./my-app --no-interactive --json   # machine-readable result + phase timings
+bos init --directory ./my-app --json   # machine-readable result + timings
 ```
 
 The first positional is the **domain**, not a directory — directories go to

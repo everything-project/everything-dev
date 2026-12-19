@@ -12,13 +12,12 @@ Your app is an **own-domain child** ([01 · The model](book/01-the-model.md)). I
 
 ```bash
 bos init your-app.example \
-  --extends dev.everything.near/everything.dev \
   --account your-account.near \
   --overrides ui \
-  --no-interactive
+  --yes
 ```
 
-`init` writes your `bos.app.ts`, then runs `pnpm install --ignore-scripts` and `bos types gen` unless you pass `--no-install`. `--overrides` names the sections you own locally (`ui`, `api`, `host`, `plugins`); the rest is inherited.
+`--yes` skips the prompts and takes the defaults — the platform base above is the default `extends`, and the directory derives from the domain. `init` writes your `bos.app.ts`, then runs `pnpm install --ignore-scripts` and `bos types gen` unless you pass `--no-install`. `--overrides` names the sections you own locally (`ui`, `api`, `host`, `plugins`); the rest is inherited.
 
 ## 2. Edit `bos.app.ts`
 

@@ -36,7 +36,7 @@ to Use or Extend, which never need the parent's source.
 No source copy; your `bos.app.ts` points at the parent through `extends`:
 
 ```sh
-bos init --extends <account>/<gateway> --no-interactive
+bos init --extends <account>/<gateway> --yes
 ```
 
 ## Extend: a child with your identity
@@ -49,7 +49,7 @@ bos init <domain> --extends <account>/<gateway> \
   --account <your-account> \
   --level simple|advanced \
   --plugins <key> … --compose <key> … --overrides <path> … \
-  --no-interactive
+  --yes
 ```
 
 Init writes the child's authored `bos.app.ts` for you. The shape it emits is the
@@ -93,7 +93,7 @@ them before dropping `--dry-run`.
 
 - `bos init --help` and `bos import --help`: the flag surfaces used here.
 - `bos manifest`: the resolved record behind a `bos://` ref.
-- Scaffold one and inspect it: `bos init myapp.everything.dev --extends <account>/<gateway> --no-interactive`, then read the generated `bos.app.ts`.
+- Scaffold one and inspect it: `bos init myapp.everything.dev --extends <account>/<gateway> --yes`, then read the generated `bos.app.ts`.
 
 ## Further reading
 

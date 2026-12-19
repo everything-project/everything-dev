@@ -87,7 +87,7 @@ For the model behind a task, read the matching chapter of the book at `/docs/boo
 
 To inspect a running composition: `bos compose status`, `bos compose log`, `bos compose explain <remote|route>`.
 
-To scaffold a **new app** instead of modifying this one, use `bos init` — `everything-dev#init-upgrade` walks it.
+To scaffold a **new app** instead of modifying this one, use `bos init <domain> -y` — `everything-dev#init-upgrade` walks it.
 
 ## Rules to work by
 

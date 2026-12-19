@@ -1,0 +1,6 @@
+---
+"everything-dev": patch
+"every-plugin": patch
+---
+
+Fix the production SSR boot failure where the CDN-served host bundle resolved UI shared-dependency versions against its build-machine path: rspack compiles the shared-deps spec's `import.meta.url` anchor into a build-time literal, so the served bundle probed `require.resolve("react")` against a `/home/runner/...` directory that does not exist in the runtime image (the 2026-12-19 smoke failure — dev and the regression fixture never hit it because they boot bundles on the machine that built them). The host build now stamps the resolved UI shared versions into the bundle (`source.define` → `__BOS_UI_SHARED_VERSIONS__`), the provision (`uiShareEntries`) and the container-vs-process comparator's process truth read the stamp and fail loud on a stamp/spec disagreement, and unbundled contexts keep the live resolution walker. The rollback republish retries transient registry failures (HTTP 429/5xx) with backoff so a red smoke's automatic rollback actually restores the previous pointer instead of leaving an unverified config live for the pointer audit to catch; the deploy failure table documents the pointer-audit row and its recovery path.

@@ -86,6 +86,7 @@ const shapeOf = (ast: SchemaAST.AST): FieldShape => {
 type FieldPlan = {
   name: string;
   positional: boolean;
+  alias?: string;
   description: string | undefined;
   defaultValue: unknown;
   shape: FieldShape;
@@ -94,11 +95,15 @@ type FieldPlan = {
 const fieldPlanOf = (key: string, fieldName: string, field: unknown): FieldPlan => {
   const ast = valueAstOf(field);
   const meta = (
-    cliCommandMeta as Record<string, { fields?: Record<string, { positional?: boolean }> }>
+    cliCommandMeta as Record<
+      string,
+      { fields?: Record<string, { positional?: boolean; alias?: string }> }
+    >
   )[key]?.fields?.[fieldName];
   return {
     name: kebabFlagName(fieldName),
     positional: meta?.positional === true,
+    alias: meta?.alias,
     description: SchemaAST.resolveDescription(ast),
     defaultValue: flagDefaultOf(field),
     shape: shapeOf(ast),
@@ -143,6 +148,7 @@ const flagOf = (plan: FieldPlan): Flag.Flag<unknown> => {
       break;
   }
   if (plan.description) flag = flag.pipe(Flag.withDescription(plan.description));
+  if (plan.alias) flag = flag.pipe(Flag.withAlias(plan.alias));
   if (hasDefault(plan)) return flag.pipe(Flag.withDefault(plan.defaultValue as never));
   return flag.pipe(Flag.optional) as Flag.Flag<unknown>;
 };

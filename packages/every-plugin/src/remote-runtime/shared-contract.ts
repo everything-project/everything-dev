@@ -1,10 +1,12 @@
 import {
+  assertResolvedSharedVersion,
   buildMfCoreSharedDependencies,
   CORE_SHARED_DEPS,
   normalizeSharedConfig,
   resolveSharedVersion,
   type SharedConfigInput,
   shareConfigFor,
+  stampedUiSharedVersions,
   UI_SHARED_DEPS,
 } from "../shared-deps-spec";
 import { describeCause, SharedProvisionError } from "./errors";
@@ -80,17 +82,35 @@ export const coreShareEntries = (
 export const uiShareEntries = (
   loaders: SharedLoaderTable,
   workspaceRoot?: string,
-): SharedMapEntry[] =>
-  HOST_PROVIDED_DEPS.ui.map((spec) => {
+): SharedMapEntry[] => {
+  // The stamp is the served-bundle truth: a CDN-served bundle's own location
+  // is not a filesystem anchor, so the host build resolved these on the build
+  // machine. A stamp missing a provisioned name is a build/spec disagreement
+  // — fail loud instead of probing an anchor that cannot resolve in the image.
+  const stamped = stampedUiSharedVersions();
+  return HOST_PROVIDED_DEPS.ui.map((spec) => {
     let version: string;
-    try {
-      version = resolveSharedVersion(spec.name, { workspaceRoot, resolution: "package" });
-    } catch (cause) {
-      throw new SharedProvisionError({
-        plane: "ui",
-        dep: spec.name,
-        detail: describeCause(cause),
-      });
+    if (stamped) {
+      const stampedVersion = stamped[spec.name];
+      if (!stampedVersion) {
+        throw new SharedProvisionError({
+          plane: "ui",
+          dep: spec.name,
+          detail:
+            "the host build stamped no version for this share — the host bundle and the shared-dep spec disagree; rebuild the host dist",
+        });
+      }
+      version = assertResolvedSharedVersion(spec.name, stampedVersion);
+    } else {
+      try {
+        version = resolveSharedVersion(spec.name, { workspaceRoot, resolution: "package" });
+      } catch (cause) {
+        throw new SharedProvisionError({
+          plane: "ui",
+          dep: spec.name,
+          detail: describeCause(cause),
+        });
+      }
     }
     const load = loaders[spec.name];
     if (!load) {
@@ -102,6 +122,7 @@ export const uiShareEntries = (
     }
     return { name: spec.name, version, shareConfig: shareConfigFor(spec, version), load };
   });
+};
 
 export const appShareEntries = (
   appShared: Record<string, SharedConfigInput>,
