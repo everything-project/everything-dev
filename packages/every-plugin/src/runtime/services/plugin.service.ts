@@ -1,4 +1,5 @@
 import { Context, Effect, Exit, Layer, Scope } from "effect";
+import { makeStandaloneSpine, memoryPinLedger } from "../../remote-runtime";
 import type {
   AnyPlugin,
   AnyPluginConstructor,
@@ -12,7 +13,8 @@ import type { PluginRuntimeError } from "../errors";
 import { toPluginRuntimeError } from "../errors";
 import {
   ModuleFederationService,
-  ModuleFederationServiceDefault,
+  ModuleFederationServiceLayer,
+  type ModuleFederationLayerOptions as RuntimeServiceOptions,
 } from "./module-federation.service";
 import { PluginLifecycleService, PluginLifecycleServiceDefault } from "./plugin-lifecycle.service";
 import {
@@ -86,6 +88,7 @@ export const PluginServiceLive = (
   registry: PluginRegistry,
   secrets: SecretsConfig,
   pluginMap: Record<string, AnyPluginConstructor> = {},
+  runtimeOptions?: RuntimeServiceOptions,
 ) => {
   const contextLayer = Layer.mergeAll(
     Layer.succeed(PluginRegistryTag, registry),
@@ -93,8 +96,19 @@ export const PluginServiceLive = (
     Layer.succeed(PluginMapTag, pluginMap),
   );
 
+  /**
+   * One ledger for this plane: the spine's hook consults the same store
+   * `registerRemote` pins into — a divergent copy would serve pinned entries
+   * unverified (the hook's digestOf would miss every pin).
+   */
+  const planeLedger = runtimeOptions?.ledger ?? memoryPinLedger();
+
   const servicesLayer = Layer.mergeAll(
-    ModuleFederationServiceDefault,
+    ModuleFederationServiceLayer({
+      appSharedEntries: runtimeOptions?.appSharedEntries ?? [],
+      spine: runtimeOptions?.spine ?? makeStandaloneSpine({ ledger: planeLedger }),
+      ledger: planeLedger,
+    }),
     SecretsServiceDefault,
     RegistryServiceDefault,
     PluginLifecycleServiceDefault,

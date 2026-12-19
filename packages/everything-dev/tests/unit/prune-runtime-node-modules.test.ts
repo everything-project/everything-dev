@@ -1,8 +1,11 @@
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  assertDeclaredSharedNamesResolve,
+  baseName,
   computeKeepSet,
+  contractSpecifiers,
   expandWorkspaceGlobs,
   pruneNodeModules,
   readWorkspacePackageGlobs,
@@ -211,5 +214,36 @@ describe("verifyRuntimeImports", () => {
     } finally {
       cleanup();
     }
+  });
+});
+
+describe("the contract-derived keep-set", () => {
+  it("seeds every contract base package even when no workspace declares it", async () => {
+    const root = join(tmpRoot, "contract-root");
+    const nm = join(root, "node_modules");
+    pkg(join(nm, "react"), { name: "react", version: "19.2.9" });
+    const specifiers = await contractSpecifiers();
+    expect(specifiers).toContain("react");
+    const seeds = [...new Set(specifiers.map(baseName))].map((name) =>
+      join(nm, ...name.split("/"), "package.json"),
+    );
+    const keep = computeKeepSet(nm, [
+      join(root, "package.json"),
+      ...seeds.filter((p) => existsSync(p)),
+    ]);
+    expect(keep.has("react")).toBe(true);
+  });
+
+  it("assertDeclaredSharedNamesResolve passes a tree that serves every declared name", async () => {
+    const root = join(tmpRoot, "resolve-root");
+    const specifiers = await contractSpecifiers();
+    expect(() => assertDeclaredSharedNamesResolve(root, specifiers)).not.toThrow();
+  });
+
+  it("assertDeclaredSharedNamesResolve names the unresolvable specifier", () => {
+    const root = join(tmpRoot, "resolve-root");
+    expect(() => assertDeclaredSharedNamesResolve(root, ["everything-dev/no-such-spec"])).toThrow(
+      /everything-dev\/no-such-spec/,
+    );
   });
 });

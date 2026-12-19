@@ -50,6 +50,7 @@ import {
   loadUiRouteConfig,
   requireSsrEntryUrl,
 } from "./federation/loader";
+import { installedUiSharedVersions } from "./federation/shared";
 
 const MAX_COMPOSE_VARIANTS = 64;
 
@@ -373,6 +374,60 @@ export function sharedSingletonSkew(
   return null;
 }
 
+export class SharedProcessSkewError extends Data.TaggedError("SharedProcessSkewError")<{
+  readonly source: string;
+  readonly name: string;
+  readonly builtVersion: string;
+  readonly processVersion: string;
+}> {
+  get message() {
+    return (
+      `Shared singleton "${this.name}" skew against the host process: ui source "${this.source}" was built ` +
+      `against ${this.builtVersion}, but this runtime provides ${this.processVersion} at SSR share time ` +
+      `(the container consumes the process's copy — strictVersion would throw the federation runtime's ` +
+      `cryptic negotiation error mid-load). Realign the platform pin: \`bos upgrade\` re-pins the chain, ` +
+      `\`bos deploy\` rebuilds this source against it.`
+    );
+  }
+}
+
+/**
+ * The container-vs-process comparator (plan 124 step 6, the boot half of
+ * `auditReleaseComposition`): SSR containers consume the host process's own
+ * copies at share time, so a container built against a different version
+ * than the process runs would fail mid-load — this names the source, the
+ * name and both versions at compose, before any container loads. Sources
+ * without an embedded-version record (local dev sources) and names whose
+ * process-side version could not be probed are skipped — the latter fall
+ * through to the runtime's strictVersion negotiation as the backstop.
+ */
+export function sharedProcessSkew(
+  composable: ComposableSource[],
+  installed: Record<string, string>,
+): SharedProcessSkewError | null {
+  const provided = new Set(
+    Object.entries(installed)
+      .filter(([, version]) => version !== "unknown")
+      .map(([name]) => name),
+  );
+  for (const { source, manifest } of composable) {
+    const shared = source.sharedVersions;
+    if (!shared || manifest.name !== source.key) continue;
+    for (const name of provided) {
+      const built = shared[name];
+      const processVersion = installed[name];
+      if (!built || !processVersion || built === processVersion) continue;
+      return new SharedProcessSkewError({
+        source: source.key,
+        name,
+        builtVersion: built,
+        processVersion,
+      });
+    }
+  }
+  return null;
+}
+
 export class CoreFacadeRemoteMissingError extends Data.TaggedError("CoreFacadeRemoteMissingError")<{
   readonly key: string;
   readonly expose: string;
@@ -569,7 +624,13 @@ const facadePreloadsOf = Effect.fn("facadePreloadsOf")(function* (
       const exposes = manifest.components ?? [];
       const names = new Set(exposes.map((surface) => surface.expose.replace(/^\.\//, "")));
       return facadeChunkUrlsOf(doc, manifestBaseOf(url), names);
-    }).pipe(Effect.catch(() => Effect.succeed([] as string[])));
+    }).pipe(
+      Effect.catch((cause) =>
+        Effect.logWarning(
+          `[Compose] the facade preload fetch for ${source.key} failed — the SSR document will not preload its chunks (${cause instanceof Error ? cause.message : String(cause)})`,
+        ).pipe(Effect.as([] as string[])),
+      ),
+    );
     cache.facadePreload.set(url, { chunks, fetchedAt: now });
     if (chunks.length > 0) out[source.key] = chunks;
   }
@@ -752,6 +813,8 @@ export const composeUi = Effect.fn("composeUi")(function* (
   const composable = yield* resolveComposableSources(sources, cache);
   const skew = sharedSingletonSkew(composable);
   if (skew) return yield* skew;
+  const processSkew = sharedProcessSkew(composable, installedUiSharedVersions());
+  if (processSkew) return yield* processSkew;
   const corePair = composable.find(({ source }) => source.key === CORE_UI_KEY)!;
   const core = corePair.source;
 
@@ -801,12 +864,17 @@ export const composeUi = Effect.fn("composeUi")(function* (
   );
   if (recoveredVariants.length > 0) return recoveredVariants[0]!;
   pluginEntries.sort((a, b) => a.source.key.localeCompare(b.source.key));
-  const session: CompositionSession = loader.ensureSession(
+  const session: CompositionSession = yield* loader.ensureSession(
     [
-      { name: core.mfName, entry: requireSsrEntryUrl(coreEntry, config.env) },
+      {
+        name: core.mfName,
+        entry: requireSsrEntryUrl(coreEntry, config.env),
+        integrity: core.remote?.ssrIntegrity,
+      },
       ...pluginEntries.map(({ source, entry }) => ({
         name: source.mfName,
         entry: requireSsrEntryUrl(entry, config.env),
+        integrity: source.remote?.ssrIntegrity,
       })),
     ],
     new Set(sources.map(({ mfName }) => mfName)),
@@ -856,11 +924,15 @@ export const composeUi = Effect.fn("composeUi")(function* (
   const digest = yield* digestOfSources(healthy);
 
   const facadePreloads = yield* facadePreloadsOf(healthy, cache);
+  const facadeFetchFailed = healthy.some(
+    ({ source, manifest }) =>
+      manifest.components?.length && !(facadePreloads[source.key]?.length ?? 0),
+  );
   const variantKey = `${digest}::${variantCacheKey(healthySources)}`;
   const isDev = healthySources.some((source) => source.localRoot);
   const now = yield* Clock.currentTimeMillis;
   const cached = cache.variants.get(variantKey);
-  if (cached && (isDev ? cached.staleAfter > now : true)) {
+  if (!facadeFetchFailed && cached && (isDev ? cached.staleAfter > now : true)) {
     return cached.variant;
   }
 
@@ -923,7 +995,7 @@ export const composeUi = Effect.fn("composeUi")(function* (
     cache,
     variantKey,
     variant,
-    isDev ? now + DEV_VARIANT_TTL_MS : Number.POSITIVE_INFINITY,
+    isDev || facadeFetchFailed ? now + DEV_VARIANT_TTL_MS : Number.POSITIVE_INFINITY,
   );
   cache.lastGood = { variant, savedAt: now };
   while (cache.variants.size > MAX_COMPOSE_VARIANTS) {

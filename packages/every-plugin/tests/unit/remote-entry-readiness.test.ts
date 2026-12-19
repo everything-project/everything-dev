@@ -1,13 +1,7 @@
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseDevGeneration } from "../../src/dev/generation";
-import {
-  loadRemoteWithRetry,
-  purgeRemoteEntryCache,
-  waitForRemoteEntryReady,
-} from "../../src/remote-entry";
-
-const globalLoadingKey = (remoteUrl: string) => `everything-dev_demo:${remoteUrl}`;
+import { loadRemoteWithRetry, waitForRemoteEntryReady } from "../../src/remote-entry";
 
 const ENTRY_URL = "http://localhost:4110/remoteEntry.js";
 const MARKER_URL = "http://localhost:4110/dev-generation.json";
@@ -41,29 +35,6 @@ afterEach(() => {
   delete (globalThis as Record<string, unknown>).__GLOBAL_LOADING_REMOTE_ENTRY__;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-});
-
-describe("purgeRemoteEntryCache", () => {
-  it("deletes only the failed remote's keys", async () => {
-    const url = "http://localhost:4112/remoteEntry.js";
-    const other = "http://localhost:4114/remoteEntry.js";
-    const poisoned = Promise.reject(new Error("poisoned"));
-    poisoned.catch(() => {});
-    const globalLoading = {
-      [globalLoadingKey(url)]: poisoned,
-      [globalLoadingKey(other)]: Promise.resolve({}),
-    };
-    (globalThis as Record<string, unknown>).__GLOBAL_LOADING_REMOTE_ENTRY__ = globalLoading;
-
-    purgeRemoteEntryCache(url);
-
-    expect(globalLoading[globalLoadingKey(url)]).toBeUndefined();
-    expect(globalLoading[globalLoadingKey(other)]).toBeDefined();
-  });
-
-  it("no-ops when the global cache is absent", () => {
-    expect(() => purgeRemoteEntryCache("http://localhost:4110/remoteEntry.js")).not.toThrow();
-  });
 });
 
 describe("waitForRemoteEntryReady", () => {

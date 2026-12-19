@@ -18,9 +18,10 @@ import {
 } from "../../src/services/ui-compose";
 
 const LoaderNever = Layer.succeed(FederationLoader, {
-  ensureSession: () => {
-    throw new Error("the compose session opened before the build-request gate resolved");
-  },
+  ensureSession: () =>
+    Effect.fail(
+      new Error("the compose session opened before the build-request gate resolved"),
+    ) as never,
 } as unknown as FederationLoader["Service"]);
 
 const ComposeLayers = Layer.mergeAll(FederationContainers.layer, LoaderNever);

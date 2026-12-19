@@ -9,7 +9,6 @@ import {
   resolvedIntegrityMap,
   resolveRemoteVersion,
 } from "../../src/services/deploy/version-manifest";
-import { installIntegrityFetchHook } from "../../src/services/federation/service";
 
 let sandbox: string;
 const originalCwd = process.cwd();
@@ -68,25 +67,11 @@ const fixtureCdn = (objectsById: Record<string, string>) =>
 
 const digest = { manifest: "versions/8f3ac1d2feedbeef.json", integrity: sriOf(manifestDoc()) };
 
-type CapturedHook = (url: unknown, init?: unknown) => unknown;
-
-const hookHarness = () => {
-  const captured: CapturedHook[] = [];
-  const mf = {
-    loaderHook: {
-      lifecycle: {
-        fetch: { on: (fn: CapturedHook) => captured.push(fn) },
-      },
-    },
-  };
-  return { mf, captured };
-};
-
 beforeEach(() => {
   clearRemoteVersionCache();
 });
 
-describe("#642 revival — the integrity-in-pipeline gate", () => {
+describe("the integrity registry — keys by the resolved artifact URLs (#642)", () => {
   it("keys the registry by the resolved hashed URLs the runtime fetches, never fixed names", async () => {
     const registry = new IntegrityRegistry();
     const resolved = await resolveRemoteVersion({
@@ -101,82 +86,7 @@ describe("#642 revival — the integrity-in-pipeline gate", () => {
     expect(registry.get(`${base}${dir}/${chunkName}`)).toBe(sriOf(chunkBytes));
     expect(registry.get(resolveEntryName(base))).toBeUndefined();
   });
-
-  it("verifies a lazily-fetched file against the pin's files map and names the mismatch", async () => {
-    const registry = new IntegrityRegistry();
-    const resolved = await resolveRemoteVersion({
-      base,
-      digest,
-      fetchImpl: fixtureCdn(objects()),
-    });
-    for (const [url, integrity] of Object.entries(resolvedIntegrityMap(resolved))) {
-      registry.register(url, integrity);
-    }
-
-    const tampered = objects();
-    tampered[`${base}${dir}/${chunkName}`] = "the parent republished this chunk";
-    vi.stubGlobal("fetch", fixtureCdn(tampered));
-    const { mf, captured } = hookHarness();
-    installIntegrityFetchHook(mf as never, registry);
-    const handler = captured[0]!;
-
-    const response = (await handler(`${base}${dir}/${chunkName}`)) as Response;
-    expect(response.status).toBe(500);
-    const body = await response.text();
-    expect(body).toContain("IntegrityMismatch");
-    expect(body).toContain(sriOf(chunkBytes));
-    expect(body).toContain(sriOf("the parent republished this chunk"));
-    vi.unstubAllGlobals();
-  });
-
-  it("serves verified bytes through and writes the bundle cache", async () => {
-    const registry = new IntegrityRegistry();
-    const resolved = await resolveRemoteVersion({
-      base,
-      digest,
-      fetchImpl: fixtureCdn(objects()),
-    });
-    for (const [url, integrity] of Object.entries(resolvedIntegrityMap(resolved))) {
-      registry.register(url, integrity);
-    }
-    const { mf, captured } = hookHarness();
-    installIntegrityFetchHook(mf as never, registry);
-    const handler = captured[0]!;
-
-    vi.stubGlobal("fetch", fixtureCdn(objects()));
-    const response = (await handler(`${base}${dir}/${chunkName}`)) as Response;
-    expect(response.status).toBe(200);
-    expect(await response.text()).toBe(chunkBytes);
-    vi.unstubAllGlobals();
-  });
-
-  it("passes unregistered urls through untouched", async () => {
-    const registry = new IntegrityRegistry();
-    const { mf, captured } = hookHarness();
-    installIntegrityFetchHook(mf as never, registry);
-    expect(await captured[0]!("https://unrelated.test/whatever.js")).toBeUndefined();
-  });
-
-  it("createPluginRuntime installs the hook itself — no __mfInstance probe", async () => {
-    const { mf, captured } = hookHarness();
-    vi.doMock("@module-federation/enhanced/runtime", async (importOriginal) => {
-      const actual = await importOriginal<typeof import("@module-federation/enhanced/runtime")>();
-      return {
-        ...actual,
-        getInstance: () => mf,
-        createInstance: () => mf,
-      };
-    });
-    const { createPluginRuntime: wrapped } = await import("../../src/services/federation/service");
-    const registry = new IntegrityRegistry();
-    wrapped({ registry: {}, secrets: {} } as never, { integrityRegistry: registry });
-    expect((mf as Record<string, unknown>).__everythingDevIntegrityHook).toBe(true);
-    expect(captured.length).toBeGreaterThan(0);
-    vi.doUnmock("@module-federation/enhanced/runtime");
-    vi.resetModules();
-  });
 });
-
 function resolveEntryName(slotBase: string): string {
   return `${slotBase.replace(/\/$/, "")}/remoteEntry.js`;
 }

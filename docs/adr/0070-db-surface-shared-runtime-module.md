@@ -67,3 +67,38 @@ dead bytes, never evaluated while the host provides.
   shape, unlike rsbuild); they cost bundle size, not correctness, and the
   strict-singleton gate turns a provider mismatch into a loud load failure
   rather than a fallback evaluation.
+
+## Amendment (2026-12-18): the db surface leaves the share scope for the process require cache
+
+Plan 124 demotes `everything-dev/db` from `CORE_SHARED_DEPS` to a bundler
+external (`/^everything-dev\/db($|\/)/` in the plugin rspack defaults — the db
+specifier and its subpaths ONLY; the other `everything-dev/*` workspace
+imports stay bundled exactly as before, because externalizing them flips
+their transitive graphs (near-signer's import-only near-kit export) into CJS
+runtime requires that cannot resolve), alongside
+`node:*`). The **guarantee this ADR exists for is unchanged and strengthens**:
+one db module instance per process, by construction — the require cache is
+the singleton mechanism, and it is more direct than the share scope's
+first-registration-wins. The context that changed:
+
+- The share registration existed so containers and the provider could agree
+  on one module instance through negotiation. Nothing about db is negotiable:
+  it ships inside the framework release (one pinned version everywhere), and
+  its one-instance property is enforced by the PGlite registry
+  ([ADR 0044](./0044-per-identity-pglite-data-dirs.md)), not by the scope.
+- Container imports now resolve from the host process exactly the way the
+  `node:*` externals do; rspack emits the thin external wrapper instead of a
+  consume shim, and the dead fallback chunks this ADR noted retire with it.
+- The undeclared `every-plugin → everything-dev` edge (kept unresolvable
+  purely because a declared edge would cycle) dissolves: the provider's
+  loader row, the tsdown `neverBundle` entry, and the custom resolveId plugin
+  that forced the specifier external are deleted. ADR 0072's "latent reverse
+  edge" note retires ahead of the package split.
+- Version-skew coverage moves from the shared-identity check to
+  `pluginVersion` equality — already exact for server remotes
+  (`checkFederationCompat`), and the deploy flow refuses mismatched slots
+  before load.
+- Authoring is unaffected: plugins keep importing `everything-dev/db` and,
+  under the plugin-contract v-next constructor (#1536, ADR 0078), the
+  runtime-handed db layer closes over the identical process instance the
+  host holds.

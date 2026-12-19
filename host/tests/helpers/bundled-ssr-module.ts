@@ -3,7 +3,12 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { createInstance } from "@module-federation/enhanced/runtime";
 import { setGlobalFederationInstance } from "@module-federation/runtime-core";
-import { patchManifestFetchForSsrPublicPath } from "everything-dev/federation";
+import {
+  BundleCacheNone,
+  liveVerifiedFetch,
+  makeIntegritySpine,
+  memoryPinLedger,
+} from "every-plugin/remote-runtime";
 import type { RouterModule } from "../../src/types";
 import { type StaticDistServer, startStaticDistServer } from "./static-dist-server";
 import { loadHostTestEnv } from "./test-env";
@@ -116,7 +121,12 @@ export async function loadBundledRouterModule(): Promise<{
     ],
   });
   setGlobalFederationInstance(mf as any);
-  patchManifestFetchForSsrPublicPath(mf as any);
+  const spine = makeIntegritySpine({
+    verifiedFetch: liveVerifiedFetch(),
+    cache: BundleCacheNone,
+    ledger: memoryPinLedger(),
+  });
+  (mf as any).loaderHook?.lifecycle?.fetch?.on?.(spine.hookHandler);
 
   const mod = await (mf as any).loadRemote("ui/Router", { from: "build" });
   if (!mod?.default) {

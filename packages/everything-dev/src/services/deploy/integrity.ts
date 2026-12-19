@@ -1,111 +1,13 @@
-import { createHash } from "node:crypto";
-import { Data } from "effect";
 import { MANIFEST_DOCUMENT_PATTERN } from "every-plugin/ui/manifest/contract";
-import { fetchResponse } from "../../utils/http-client";
 import { fetchBosConfigFromFastKv } from "../registry/fastkv";
 import { computeSri } from "../verify/engine";
-
-const DEFAULT_MAX_SRI_RESPONSE_BYTES = 20 * 1024 * 1024;
-
-interface SriUrlOptions {
-  resolveEntryUrl?: boolean;
-  maxBytes?: number;
-}
 
 export function computeSriHash(content: string | Buffer): string {
   return computeSri(content);
 }
 
-function resolveSriTargetUrl(url: string, options?: SriUrlOptions): string {
-  return options?.resolveEntryUrl === false ? url : resolveEntryUrl(url);
-}
-
-function getMaxSriResponseBytes(options?: SriUrlOptions): number {
-  return options?.maxBytes ?? DEFAULT_MAX_SRI_RESPONSE_BYTES;
-}
-
-async function computeSriHashFromResponse(
-  response: Response,
-  url: string,
-  options?: SriUrlOptions,
-): Promise<string> {
-  const maxBytes = getMaxSriResponseBytes(options);
-  const contentLengthHeader = response.headers.get("content-length");
-
-  if (contentLengthHeader) {
-    const contentLength = Number(contentLengthHeader);
-    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-      throw new Error(
-        `[SRI] Response for ${url} exceeds max size of ${maxBytes} bytes (${contentLength})`,
-      );
-    }
-  }
-
-  if (!response.body) {
-    throw new Error(`[SRI] Missing response body for ${url}`);
-  }
-
-  const hash = createHash("sha384");
-  const reader = response.body.getReader();
-  let totalBytes = 0;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-
-    totalBytes += value.byteLength;
-    if (totalBytes > maxBytes) {
-      await reader.cancel();
-      throw new Error(
-        `[SRI] Response for ${url} exceeds max size of ${maxBytes} bytes (${totalBytes})`,
-      );
-    }
-
-    hash.update(value);
-  }
-
-  return `sha384-${hash.digest("base64")}`;
-}
-
 export function resolveEntryUrl(url: string): string {
   return `${url.replace(MANIFEST_DOCUMENT_PATTERN, "").replace(/\/$/, "")}/remoteEntry.js`;
-}
-
-class SriVerificationError extends Data.TaggedError("SriVerificationError")<{
-  readonly detail: string;
-}> {
-  constructor(message: string) {
-    super({ detail: message });
-  }
-
-  override get message() {
-    return this.detail;
-  }
-}
-
-export async function verifySriForUrl(
-  url: string,
-  expectedIntegrity: string,
-  options?: SriUrlOptions,
-): Promise<void> {
-  const entryUrl = resolveSriTargetUrl(url, options);
-
-  const response = await fetchResponse(entryUrl, { timeout: "30 seconds" });
-  if (!response.ok) {
-    throw new SriVerificationError(
-      `Failed to fetch ${entryUrl} for verification: ${response.status}`,
-    );
-  }
-
-  const computed = await computeSriHashFromResponse(response, entryUrl, options);
-
-  if (computed !== expectedIntegrity) {
-    throw new Error(
-      `[SRI] Integrity check failed for ${entryUrl}\n  Expected: ${expectedIntegrity}\n  Computed: ${computed}`,
-    );
-  }
 }
 
 export class IntegrityRegistry {
@@ -117,6 +19,10 @@ export class IntegrityRegistry {
 
   registerEntry(baseUrl: string, integrity: string): void {
     this.hashes.set(resolveEntryUrl(baseUrl), integrity);
+  }
+
+  unregister(url: string): void {
+    this.hashes.delete(url);
   }
 
   get(url: string): string | undefined {

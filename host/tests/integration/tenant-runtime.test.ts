@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeConfig } from "../../src/services/config";
 
 const buildRuntimeConfigMock = vi.fn();
-const verifySriForUrlMock = vi.fn();
 const fetchVerifiedMock = vi.fn();
 const fetchBosConfigMock = vi.fn();
 
@@ -19,12 +18,6 @@ vi.mock("everything-dev/config", async (importOriginal) => {
   };
 });
 
-vi.mock("everything-dev/deploy/integrity", async () => {
-  const actual = await vi.importActual<typeof import("everything-dev/deploy/integrity")>(
-    "everything-dev/deploy/integrity",
-  );
-  return { ...actual, verifySriForUrl: verifySriForUrlMock };
-});
 vi.mock("everything-dev/verify", () => ({
   asDigest: (sri: string) => sri,
   fetchVerified: fetchVerifiedMock,

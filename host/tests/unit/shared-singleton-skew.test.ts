@@ -1,7 +1,12 @@
 import type { PluginManifest } from "everything-dev/ui/manifest";
 import { describe, expect, it } from "vitest";
 import type { UiSource } from "../../src/services/ui-compose";
-import { SharedSingletonSkewError, sharedSingletonSkew } from "../../src/services/ui-compose";
+import {
+  SharedProcessSkewError,
+  SharedSingletonSkewError,
+  sharedProcessSkew,
+  sharedSingletonSkew,
+} from "../../src/services/ui-compose";
 
 function source(key: string, shared?: Record<string, string>): UiSource {
   return {
@@ -57,5 +62,49 @@ describe("sharedSingletonSkew", () => {
     ]);
     expect(skew?.sourceA).toBe("ui");
     expect(skew?.sourceB).toBe("b");
+  });
+});
+
+describe("sharedProcessSkew", () => {
+  const installed = { react: "19.2.9", "react-dom": "19.2.9" };
+
+  it("accepts containers built against the versions the process provides", () => {
+    expect(
+      sharedProcessSkew(
+        [{ source: source("ui", installed), manifest: manifestOf("ui") }],
+        installed,
+      ),
+    ).toBeNull();
+  });
+
+  it("flags a container built against a version the process does not run — the boot half of the release audit", () => {
+    const skew = sharedProcessSkew(
+      [{ source: source("ui", { react: "19.2.4" }), manifest: manifestOf("ui") }],
+      installed,
+    );
+    expect(skew).toBeInstanceOf(SharedProcessSkewError);
+    expect(skew?.name).toBe("react");
+    expect(skew?.builtVersion).toBe("19.2.4");
+    expect(skew?.processVersion).toBe("19.2.9");
+    expect(skew?.message).toContain('"ui" was built against 19.2.4');
+    expect(skew?.message).toContain("provides 19.2.9");
+  });
+
+  it("skips sources without a shared record and names the process does not provide", () => {
+    expect(
+      sharedProcessSkew(
+        [{ source: source("ui", { sonner: "2.0.0" }), manifest: manifestOf("ui") }],
+        installed,
+      ),
+    ).toBeNull();
+  });
+
+  it("skips unprobed process versions — they fall through to strictVersion negotiation", () => {
+    expect(
+      sharedProcessSkew(
+        [{ source: source("ui", { react: "19.2.4" }), manifest: manifestOf("ui") }],
+        { react: "unknown" },
+      ),
+    ).toBeNull();
   });
 });

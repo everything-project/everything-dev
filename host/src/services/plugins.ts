@@ -1,5 +1,3 @@
-import { createInstance, getInstance } from "@module-federation/enhanced/runtime";
-import { setGlobalFederationInstance } from "@module-federation/runtime-core";
 import { Cause, Config, Context, Data, Effect, Layer, Option, Redacted } from "effect";
 import type { PluginLoadFailureInfo, PluginWarningInfo } from "every-plugin/errors";
 import {
@@ -8,12 +6,7 @@ import {
   PluginRuntimeError,
 } from "every-plugin/errors";
 import { loadRemoteWithRetry } from "every-plugin/remote-entry";
-import {
-  type HostSharedEntry,
-  mergeSharedMaps,
-  type SharedDependencyConfig,
-  toHostSharedEntry,
-} from "every-plugin/shared-deps-spec";
+import { mergeSharedMaps } from "every-plugin/shared-deps-spec";
 import type { BosEnv } from "everything-dev/config";
 import { IntegrityRegistry, verifyConfigAgainstChain } from "everything-dev/deploy/integrity";
 import { createPluginRuntime } from "everything-dev/federation";
@@ -251,66 +244,6 @@ function formatError(error: unknown): string {
     return JSON.stringify(error);
   }
   return String(error);
-}
-
-/**
- * Normalized, version-validated registration entries (minus `get`) for the
- * Module Federation runtime — derived from the SharedDependencySpec's
- * normalization policy, so config-declared shared deps cannot enter the
- * runtime with an unresolved version ("*"/"latest") or drifted defaults.
- */
-export function buildSharedRegistrationEntries(
-  appShared: Record<string, SharedDependencyConfig> | undefined,
-): Record<string, HostSharedEntry> {
-  if (!appShared || Object.keys(appShared).length === 0) return {};
-  return Object.fromEntries(
-    Object.entries(appShared).map(([name, config]) => [name, toHostSharedEntry(name, config)]),
-  );
-}
-
-/**
- * Pre-registers app-specific shared dependencies in the Module Federation runtime.
- * This runs in the host scope before every-plugin initializes its own core-only MF instance.
- */
-async function registerAppSharedDeps(
-  appShared: Record<string, SharedDependencyConfig> | undefined,
-): Promise<void> {
-  const normalizedEntries = buildSharedRegistrationEntries(appShared);
-  if (Object.keys(normalizedEntries).length === 0) return;
-
-  const sharedEntries: Record<string, HostSharedEntry & { get: () => Promise<() => unknown> }> = {};
-
-  for (const [name, entry] of Object.entries(normalizedEntries)) {
-    try {
-      // Import from host scope — this is where app-specific deps are installed
-      const mod = await import(/* webpackIgnore: true */ name);
-      sharedEntries[name] = { ...entry, get: () => Promise.resolve(() => mod) };
-    } catch (error) {
-      logger.error(`[Plugins] Failed to preload shared dependency ${name}: ${formatError(error)}`);
-      throw new Error(
-        `Shared dependency "${name}" is configured in bos.config.json but could not be resolved. ` +
-          `Ensure it is installed in the host workspace.`,
-      );
-    }
-  }
-
-  let instance = getInstance();
-  if (!instance) {
-    instance = createInstance({
-      name: "host",
-      remotes: [],
-      shared: sharedEntries,
-    });
-    setGlobalFederationInstance(instance);
-    logger.info(
-      `[Plugins] Pre-registered ${Object.keys(sharedEntries).length} app-specific shared dep(s)`,
-    );
-  } else {
-    instance.registerShared(sharedEntries);
-    logger.info(
-      `[Plugins] Augmented existing MF instance with ${Object.keys(sharedEntries).length} app-specific shared dep(s)`,
-    );
-  }
 }
 
 const unavailableResult = (
@@ -810,10 +743,6 @@ export const initializePlugins = Effect.fn("initializePlugins")(
             Boolean(shared && Object.keys(shared).length > 0),
           );
 
-        await registerAppSharedDeps(
-          mergeSharedMaps(config.api.shared, config.auth?.shared, ...pluginSharedMaps),
-        );
-
         const runtime = createPluginRuntime(
           {
             registry: Object.fromEntries(
@@ -824,7 +753,11 @@ export const initializePlugins = Effect.fn("initializePlugins")(
             ),
             secrets: {},
           },
-          { integrityRegistry },
+          {
+            integrityRegistry,
+            appShared: mergeSharedMaps(config.api.shared, config.auth?.shared, ...pluginSharedMaps),
+            loadNamed: (name) => import(/* webpackIgnore: true */ name),
+          },
         );
 
         return { runtime, integrityRegistry };

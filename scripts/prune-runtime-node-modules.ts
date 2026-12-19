@@ -5,7 +5,7 @@
  */
 
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { builtinModules } from "node:module";
+import { builtinModules, createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse } from "yaml";
@@ -306,6 +306,46 @@ export async function verifyDeepImport(root: string): Promise<void> {
   await import(pathToFileURL(deviceLogin).href);
 }
 
+/**
+ * The shared-dependency contract's full specifiers, read from the installed
+ * every-plugin — subpath specs included (`everything-dev/ui/auth`).
+ */
+export async function contractSpecifiers(): Promise<string[]> {
+  const contract = (await import("every-plugin/shared-deps-spec")) as {
+    CORE_SHARED_DEPS: ReadonlyArray<{ name: string }>;
+    UI_SHARED_DEPS: ReadonlyArray<{ name: string }>;
+  };
+  return [
+    ...new Set([...contract.CORE_SHARED_DEPS, ...contract.UI_SHARED_DEPS].map((s) => s.name)),
+  ].sort();
+}
+
+export const baseName = (specifier: string): string =>
+  specifier.startsWith("@") ? specifier.split("/").slice(0, 2).join("/") : specifier.split("/")[0];
+
+/**
+ * The verify-phase contract assertion: every declared shared name — subpath
+ * specifiers included — resolves from the pruned tree, so a share or process
+ * external cannot 404 at container load.
+ */
+export function assertDeclaredSharedNamesResolve(root: string, names: readonly string[]): void {
+  const require = createRequire(join(root, "__prune_probe_base__.js"));
+  const missing: string[] = [];
+  for (const name of names) {
+    try {
+      require.resolve(name);
+    } catch {
+      missing.push(name);
+    }
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `[prune] ${missing.length} declared shared name(s) do not resolve from the pruned tree — ` +
+        `the keep-set dropped a contract dependency:\n  ${missing.join("\n  ")}`,
+    );
+  }
+}
+
 async function main(): Promise<void> {
   const root = process.argv[2] ?? process.cwd();
   const phase = process.argv[3] ?? "all";
@@ -315,17 +355,25 @@ async function main(): Promise<void> {
   const rootPkg = readPackageJson(join(root, "package.json"));
   if (!rootPkg) throw new Error(`no package.json at ${root}`);
 
+  const contractNames = await contractSpecifiers();
+
   if (phase === "prune" || phase === "all") {
     const workspacePatterns = readWorkspacePackageGlobs(root);
     const workspaceDirs = expandWorkspaceGlobs(root, workspacePatterns);
     const seedPackageJsons = [
       join(root, "package.json"),
       ...workspaceDirs.map((d) => join(d, "package.json")),
+      ...[...new Set(contractNames.map(baseName))].map((name) =>
+        join(root, "node_modules", ...name.split("/"), "package.json"),
+      ),
     ];
 
     const nodeModulesDir = join(root, "node_modules");
     const before = existsSync(nodeModulesDir) ? readdirSync(nodeModulesDir).length : 0;
-    const keep = computeKeepSet(nodeModulesDir, seedPackageJsons);
+    const keep = computeKeepSet(
+      nodeModulesDir,
+      seedPackageJsons.filter((p) => existsSync(p)),
+    );
     const { removed } = pruneNodeModules(nodeModulesDir, keep);
 
     console.log(
@@ -341,6 +389,7 @@ async function main(): Promise<void> {
   if (phase === "verify" || phase === "all") {
     verifyRuntimeImports(root);
     await verifyDeepImport(root);
+    assertDeclaredSharedNamesResolve(root, contractNames);
     console.log("[prune] runtime import verification passed");
   }
 }

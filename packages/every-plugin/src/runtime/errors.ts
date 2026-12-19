@@ -19,6 +19,26 @@ export class ModuleFederationError extends Data.TaggedError("ModuleFederationErr
   readonly cause?: Error;
 }> {}
 
+export type RemoteReconcileTag = "pin-conflict" | "loaded-under-other-pin" | "identity-skew";
+
+/**
+ * The registration-time reconciliation failures (plan 124's taxonomy): a
+ * remote that cannot join this process under the requested pin refuses with
+ * a named tag — `pin-conflict` (another live runtime holds a different pin),
+ * `loaded-under-other-pin` (this process already runs the remote's bytes
+ * under a different pin), `identity-skew` (the remote's embedded
+ * Effect-critical singleton versions disagree with this runtime's). The
+ * message carries the repair; the tag is the machine-readable discriminator.
+ */
+export class RemoteReconcileError extends Data.TaggedError("RemoteReconcileError")<{
+  readonly tag: RemoteReconcileTag;
+  readonly detail: string;
+}> {
+  override get message() {
+    return this.detail;
+  }
+}
+
 export class RemoteCandidatesExhausted extends Data.TaggedError("RemoteCandidatesExhausted")<{
   readonly candidates: ReadonlyArray<string>;
   readonly causes: ReadonlyArray<unknown>;

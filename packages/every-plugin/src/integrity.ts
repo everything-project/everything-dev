@@ -16,13 +16,27 @@ export class IntegrityMismatch extends Data.TaggedError("IntegrityMismatch")<{
   readonly url: string;
   readonly expected: string;
   readonly actual: string;
-}> {}
+}> {
+  override get message() {
+    return `integrity mismatch for ${this.url} (expected ${this.expected}, got ${this.actual})`;
+  }
+}
 
 export class ProvenanceUnknown extends Data.TaggedError("ProvenanceUnknown")<{
   readonly url: string;
   readonly cause: unknown;
   readonly status?: number;
-}> {}
+}> {
+  override get message() {
+    const detail =
+      this.cause instanceof Error
+        ? this.cause.message
+        : typeof this.cause === "string"
+          ? this.cause
+          : "unknown cause";
+    return `the origin for ${this.url} could not be verified (${detail})`;
+  }
+}
 
 export type FetchAndCheckError = IntegrityMismatch | ProvenanceUnknown;
 

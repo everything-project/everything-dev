@@ -1,12 +1,15 @@
 import { spawn } from "node:child_process";
+import { join as joinPath } from "node:path";
 import { generateContractTypes } from "./build/contract-types";
 import { ensureGeneratedRspackConfig } from "./build/rspack/generated-config";
+import { assertExternalizedNamesResolve } from "./build/ssr-external-probe";
 import {
   ensureGeneratedCoreUiRsbuildConfig,
   ensureGeneratedUiRsbuildConfig,
   hasCoreUiWorkspace,
 } from "./build/ui/generated-config";
 import { watchParentPipe } from "./dev/watch";
+import { processExternalPrefixes } from "./remote-runtime/shared-contract";
 
 function run(
   cmd: string,
@@ -58,6 +61,12 @@ async function runRspack(): Promise<void> {
 
   const args = generatedConfig ? ["build", "--config", generatedConfig] : ["build"];
   await run("rspack", args, {});
+
+  assertExternalizedNamesResolve({
+    distRoot: joinPath(process.cwd(), "dist"),
+    cwd: process.cwd(),
+    prefixes: processExternalPrefixes,
+  });
 
   const uiConfig = ensureGeneratedUiRsbuildConfig(process.cwd());
   if (uiConfig) {
