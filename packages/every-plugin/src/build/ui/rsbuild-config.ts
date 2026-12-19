@@ -254,6 +254,7 @@ export function createUiRsbuildConfig(options: UiRsbuildConfigOptions): RsbuildC
             assertSsrExternalIntegrity(
               path.resolve(workspaceRootAbsolute, "dist", "ssr"),
               process.cwd(),
+              role,
             ),
             hashArtifactsPlugin({
               entryBase: "remoteEntry.server",

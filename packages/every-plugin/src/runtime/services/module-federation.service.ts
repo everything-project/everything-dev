@@ -1,4 +1,8 @@
-import { createInstance } from "@module-federation/enhanced/runtime";
+import {
+  createInstance,
+  type ModuleFederationRuntimePlugin,
+} from "@module-federation/enhanced/runtime";
+
 import { Context, Effect, Layer } from "effect";
 import { DEV_ENTRY_FILENAME } from "../../build/artifact-names";
 import {
@@ -9,6 +13,7 @@ import {
 } from "../../remote-runtime";
 import { purgeInstanceRemotes } from "../../remote-runtime/instance-internals";
 import type { SharedMapEntry } from "../../remote-runtime/remote-runtime";
+import { evaluateEntryBytes } from "../../remote-runtime/verified-entry";
 import type { AnyPlugin } from "../../types";
 import { isManifestDocumentUrl } from "../../ui/manifest/contract";
 import { ModuleFederationError } from "../errors";
@@ -29,6 +34,39 @@ function expectedSharedIdentity(): Map<string, string> {
 type RemoteModule = (new () => AnyPlugin) | { default: new () => AnyPlugin };
 
 export const loadEveryPluginSharedModule = () => import("../../index");
+
+/**
+ * The pin-contradiction ledger's process scope (#1550): a remote entry this
+ * PROCESS already runs under one pin cannot be re-registered under another —
+ * "another runtime" in the refusal messages means another runtime instance
+ * in this process, so the state must outlive any single layer. Layer
+ * finalizers release their holder's pins; the entry `verified` map records
+ * what each name last loaded under, which is what the cross-runtime refusal
+ * checks consult.
+ */
+interface RemoteEntryState {
+  readonly holders: Set<symbol>;
+  pin?: string;
+  loadedUrl?: string;
+  readonly verified: Map<string, string>;
+}
+
+const remoteStates = new Map<string, RemoteEntryState>();
+
+/**
+ * The pinned entries' bundle bases (origin + entry directory) → digest: the
+ * fetch hook sees hashed entry/chunk/manifest URLs that were never pinned by
+ * URL — they belong to the bundle the pin was registered for, so the pin
+ * travels with the base. `registerRemote` sets it; `unregisterRemote` clears
+ * it when the last holder releases.
+ */
+const basePins = new Map<string, string>();
+
+const bundleBaseOf = (url: string): string => {
+  const clean = url.replace(/[?#].*$/, "");
+  const lastSlash = clean.lastIndexOf("/");
+  return lastSlash > clean.indexOf("://") ? clean.slice(0, lastSlash + 1) : clean;
+};
 
 const coreModuleLoaders: Record<CoreSharedDepName, () => Promise<unknown>> = {
   // Keep the host-provided framework share on the same source graph as the
@@ -104,17 +142,10 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
   Layer.effect(
     ModuleFederationService,
     Effect.gen(function* () {
-      const spine = options.spine ?? makeStandaloneSpine();
       const ledger = options.ledger ?? memoryPinLedger();
+      const spine = options.spine ?? makeStandaloneSpine({ ledger });
       const holder = Symbol("plugin-runtime");
 
-      interface RemoteEntryState {
-        readonly holders: Set<symbol>;
-        pin?: string;
-        loadedUrl?: string;
-        readonly verified: Map<string, string>;
-      }
-      const remoteStates = new Map<string, RemoteEntryState>();
       const stateOf = (name: string): RemoteEntryState => {
         let state = remoteStates.get(name);
         if (!state) {
@@ -170,9 +201,57 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
         });
       };
 
-      const entryIntegrityPlugin = {
+      // One pin resolution for both hooks: the URL's own ledger pin, else
+      // its bundle base's (manifests are exempt — their digest is their own).
+      const resolveEntryPin = (url: string): string | undefined => {
+        if (typeof url !== "string" || isManifestDocumentUrl(url)) return undefined;
+        return spine.digestOf(url) ?? basePins.get(bundleBaseOf(url));
+      };
+      // MF's plugin type omits the remoteHandler's loadEntry hook (the
+      // runtime consumes it) — the intersection carries it with the container
+      // exports' structural shape (MF's own RemoteEntryExports type is not
+      // exported from the package root).
+      type VerifiedEntryExports = {
+        get: (id: string) => () => Promise<unknown>;
+        init: (shareScope: unknown, initScope?: unknown, options?: unknown) => void | Promise<void>;
+      };
+      const entryIntegrityPlugin: ModuleFederationRuntimePlugin & {
+        loadEntry: (args: {
+          remoteInfo: { name: string; entry: string; entryGlobalName?: string; type?: string };
+        }) => Promise<VerifiedEntryExports | undefined>;
+      } = {
         name: "every-plugin:entry-integrity",
-        fetch: (url: string, init?: RequestInit) => spine.hookHandler(url, init),
+        fetch: (url: string, init?: RequestInit) => {
+          const pin = resolveEntryPin(url);
+          if (pin && typeof url === "string" && spine.digestOf(url) === undefined) {
+            Effect.runSync(spine.pin(url, pin));
+          }
+          return spine.hookHandler(url, init);
+        },
+        loadEntry: async (args: {
+          remoteInfo: { name: string; entry: string; entryGlobalName?: string; type?: string };
+        }) => {
+          const url = args.remoteInfo.entry;
+          const state = stateOf(args.remoteInfo.name);
+          const pin = resolveEntryPin(url);
+          if (!pin) {
+            state.verified.delete(url);
+            state.loadedUrl = url;
+            return undefined;
+          }
+          if (spine.digestOf(url) === undefined) {
+            Effect.runSync(spine.pin(url, pin));
+          }
+          const res = await spine.hookHandler(url, {});
+          if (!res) return undefined;
+          const code = await res.text();
+          const entryExports = evaluateEntryBytes(code, url, args.remoteInfo) as
+            | VerifiedEntryExports
+            | undefined;
+          state.verified.set(url, pin);
+          state.loadedUrl = url;
+          return entryExports;
+        },
       };
 
       yield* Effect.addFinalizer(() =>
@@ -232,6 +311,7 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
               entryState.pin = integrity;
               entryState.holders.add(holder);
               yield* ledger.pin(url, integrity);
+              basePins.set(bundleBaseOf(url), integrity);
             } else if (state?.pin) {
               releasePin(state, holder);
               yield* ledger.unpin(url);
@@ -285,8 +365,10 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
             const state = remoteStates.get(remoteName);
             if (state) {
               releasePin(state, holder);
+              if (!state.pin) basePins.delete(bundleBaseOf(url));
               yield* ledger.unpin(url);
             }
+            spine.evict(url);
             yield* Effect.try({
               try: () => purgeInstanceRemotes(mf, [remoteName]),
               catch: (cause): ModuleFederationError =>
@@ -369,14 +451,6 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
                   cause: cause instanceof Error ? cause : new Error(String(cause)),
                 }),
             });
-
-            const state = stateOf(remoteName);
-            if (state.pin) {
-              state.verified.set(url, state.pin);
-            } else {
-              state.verified.delete(url);
-            }
-            state.loadedUrl = url;
 
             yield* Effect.logInfo(`[MF][${pluginId}] ✅ Loaded constructor`);
             return pluginConstructor;

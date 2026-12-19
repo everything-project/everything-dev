@@ -6,6 +6,7 @@ import {
   purgeInstanceRemotes,
   SharedProvision,
   uiShareEntries,
+  verifiedEntryLoader,
 } from "every-plugin/remote-runtime";
 import { recordCompositionEvent } from "../composition-events";
 import { HostServerError } from "../errors";
@@ -136,6 +137,12 @@ export class CompositionRuntime extends Context.Service<
             alias: name,
           })),
           shared: uiShared,
+          plugins: [
+            {
+              name: "every-remote:verified-entry",
+              loadEntry: verifiedEntryLoader(spine, (url) => spine.digestOf(url)),
+            } as never,
+          ],
         });
         installFetchHook(instance, spine.hookHandler);
         registeredEntries.clear();

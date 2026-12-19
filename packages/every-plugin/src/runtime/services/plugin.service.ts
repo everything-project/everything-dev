@@ -96,11 +96,18 @@ export const PluginServiceLive = (
     Layer.succeed(PluginMapTag, pluginMap),
   );
 
+  /**
+   * One ledger for this plane: the spine's hook consults the same store
+   * `registerRemote` pins into — a divergent copy would serve pinned entries
+   * unverified (the hook's digestOf would miss every pin).
+   */
+  const planeLedger = runtimeOptions?.ledger ?? memoryPinLedger();
+
   const servicesLayer = Layer.mergeAll(
     ModuleFederationServiceLayer({
       appSharedEntries: runtimeOptions?.appSharedEntries ?? [],
-      spine: runtimeOptions?.spine ?? makeStandaloneSpine(),
-      ledger: runtimeOptions?.ledger ?? memoryPinLedger(),
+      spine: runtimeOptions?.spine ?? makeStandaloneSpine({ ledger: planeLedger }),
+      ledger: planeLedger,
     }),
     SecretsServiceDefault,
     RegistryServiceDefault,

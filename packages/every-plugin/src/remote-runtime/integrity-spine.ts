@@ -1,10 +1,9 @@
 import { Cache, Context, Duration, Effect, Exit } from "effect";
 import { computeSri, type FetchAndCheckError, IntegrityMismatch } from "../integrity";
-import type { BundleCacheService } from "./bundle-cache";
-import { BundleCacheNone } from "./bundle-cache";
+import { isManifestDocumentUrl } from "../ui/manifest/contract";
+import { BundleCacheNone, type BundleCacheService } from "./bundle-cache";
 import { normalizeManifestDocument } from "./fetch-hook";
-import type { PinLedgerService } from "./pin-ledger";
-import { memoryPinLedger } from "./pin-ledger";
+import { memoryPinLedger, type PinLedgerService } from "./pin-ledger";
 import type { VerifiedFetchService } from "./verified-fetch";
 import { liveVerifiedFetch } from "./verified-fetch";
 
@@ -68,7 +67,6 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
     });
 
   const requestInitOf = new Map<string, RequestInit | undefined>();
-
   const verified = Effect.runSync(
     Cache.makeWith<string, Uint8Array, FetchAndCheckError>(
       (key) => {
@@ -94,13 +92,14 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
     url: string,
     init: RequestInit | undefined,
   ): Promise<Response> | undefined => {
-    const normalized = normalizeManifestDocument(url, init, doFetch);
-    if (normalized) return normalized;
+    if (typeof url === "string" && isManifestDocumentUrl(url)) {
+      return normalizeManifestDocument(url, init, doFetch);
+    }
     const digest = deps.ledger.digestOf(url);
     if (!digest) return undefined;
     requestInitOf.set(url, init);
     return Effect.runPromise(
-      Effect.map(Cache.get(verified, cacheKey(url, digest)), (bytes) => serve(url, bytes)),
+      Effect.map(Cache.get(verified, cacheKey.of(url, digest)), (bytes) => serve(url, bytes)),
     );
   };
 
@@ -108,7 +107,10 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
     pin: (url, digest) => deps.ledger.pin(url, digest),
     unpin: (url) => deps.ledger.unpin(url),
     digestOf: (url) => deps.ledger.digestOf(url),
-    warm: (url, digest) => Effect.asVoid(Cache.get(verified, cacheKey(url, digest))),
+    warm: (url, digest) => Effect.asVoid(Cache.get(verified, cacheKey.of(url, digest))),
+    evict: (url) => {
+      cacheKey.bump(url);
+    },
     hookHandler,
   });
 };
@@ -139,12 +141,24 @@ export class IntegritySpine extends Context.Service<
     /** Fetch once, verify, cache the verified bytes. In-flight lookups for
      * the same URL+digest share one fetch; success TTLs 5 minutes. */
     readonly warm: (url: string, digest: string) => Effect.Effect<void, FetchAndCheckError>;
+    /** Drop the verified bytes for one URL — an ownership change (unregister,
+     * reload) re-probes the origin instead of serving the previous generation's
+     * verified copy. */
+    readonly evict: (url: string) => void;
     readonly hookHandler: (url: string, init?: RequestInit) => Promise<Response> | undefined;
   }
 >()("every-remote/integrity/IntegritySpine") {}
 
-const cacheKey = (url: string, digest: string): string => `${url}::${digest}`;
-const entryOf = (key: string): string => key.slice(0, key.lastIndexOf("::"));
+const cacheKey = (() => {
+  const epochs = new Map<string, number>();
+  return {
+    of: (url: string, digest: string): string => `${epochs.get(url) ?? 0}::${url}::${digest}`,
+    bump: (url: string): void => {
+      epochs.set(url, (epochs.get(url) ?? 0) + 1);
+    },
+  };
+})();
+const entryOf = (key: string): string => key.slice(key.indexOf("::") + 2, key.lastIndexOf("::"));
 const digestOf = (key: string): string => key.slice(key.lastIndexOf("::") + 2);
 
 const contentTypeOf = (url: string): string => {

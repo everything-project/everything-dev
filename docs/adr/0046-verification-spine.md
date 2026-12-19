@@ -143,3 +143,17 @@ and last-known-good serving only from cache bytes that satisfy the same pin.
 The error taxonomy is the one this ADR named — `IntegrityMismatch` and
 `ProvenanceUnknown` now carry actionable messages and are the only failure
 exits the fetch hook can produce.
+
+Two boundaries the implementation surfaced (2026-12-18): **manifest
+documents are exempt from the fetch hook's verification** — their
+authenticity is established at pin-resolution time (`resolveRemoteVersion`
+checks the manifest against its own digest BEFORE any load), and an entry
+pin a runtime registers must never be misread as the manifest's; and the
+**entry script itself does not flow through the fetch hook on the node
+path** (MF's `loadEntryNode` passes its script loader a hook without the
+fetch stage), so the planes register a `loadEntry` handler
+(`verifiedEntryLoader`) that fetches a pinned entry through the spine,
+evaluates the verified bytes with the same vm.Script shape MF's own loader
+uses, and returns the container exports — the bytes that pass the check are
+provably the bytes that run, closing the verify-then-discard fork for the
+entry bootstrap too. Unpinned entries (dev loopback) load MF's way.

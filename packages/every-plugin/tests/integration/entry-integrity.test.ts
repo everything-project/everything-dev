@@ -78,12 +78,11 @@ describe("entryIntegrity", () => {
       () => undefined,
       (e: unknown) => e as Error,
     );
-    expect(String(error)).toContain(
-      `mf-manifest.json (remote entry ${base}${entryFile} failed its integrity pin (IntegrityMismatch))`,
-    );
-    expect(String(error)).toContain(
-      `remoteEntry.js (remote entry ${base}remoteEntry.js failed its integrity pin`,
-    );
+    expect(String(error)).toContain(`${base}mf-manifest.json`);
+    expect(String(error)).toContain(`${base}remoteEntry.js`);
+    expect(String(error)).toContain("integrity mismatch");
+    expect(String(error)).toContain(`expected sha384-${"A".repeat(64)}`);
+    expect(causeTags(error)).toContain("IntegrityMismatch");
   }, 30000);
 
   it("loads a remote entry that matches its pin", async () => {
