@@ -399,9 +399,9 @@ is [the release train](docs/agents/release-train.md).
 
 ## Testing & Quality
 
-**Local hooks (T0):** `pnpm run setup` installs lefthook — Biome checks staged files on
-commit; `typecheck`, `lint:effect`, and the budget ratchets run on push. Bypass deliberately
-with `LEFTHOOK=0 git push`; CI still gates the PR.
+**Local hooks (T0):** `pnpm run setup` installs lefthook — Biome and the budget ratchets run on commit; `typecheck` and `lint:effect` on
+push, behind a `pnpm run setup` state check. Bypass deliberately with `LEFTHOOK=0 git push`; CI
+gates the PR.
 
 **Test tiers:** the full regression matrix runs only where a decision is made — in the
 deploy train's release gate and nightly on the main tip — never per-PR. See the tier

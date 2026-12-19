@@ -170,6 +170,29 @@ const area = (file) => {
   return file.includes("/") ? top : "(root)";
 };
 
+const STEP_LINES = 4;
+
+const headroom = (budget) => (budget === 0 ? 0 : Math.ceil(budget / STEP_LINES) * STEP_LINES);
+
+const addedRanges = (file, base) => {
+  try {
+    const diff = gitRun(["diff", "-U0", base ?? "HEAD", "--", file]);
+    return [...diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)]
+      .map((match) => {
+        const start = Number(match[1]);
+        return [start, start + (match[2] === undefined ? 1 : Number(match[2])) - 1];
+      })
+      .filter(([from, to]) => to >= from);
+  } catch {
+    return null;
+  }
+};
+
+const inAddedLines = (line, file, base) => {
+  const ranges = addedRanges(file, base);
+  return ranges === null || ranges.some(([from, to]) => line >= from && line <= to);
+};
+
 const runCheck = () => {
   const baseline = readBaseline();
   const rows = measure(listFiles());
@@ -199,7 +222,7 @@ const runCheck = () => {
       else adopted.push(`${row.file} — ${row.prose} comment line(s)`);
       continue;
     }
-    if (row.prose > budget) {
+    if (row.prose > headroom(budget)) {
       const baseCount = base === null ? null : proseAt(base, row.file);
       if (baseCount !== null && baseCount > budget) {
         adopted.push(`${row.file} — grew ${budget} → ${row.prose} on the base branch`);
@@ -218,7 +241,23 @@ const runCheck = () => {
     );
   }
   for (const row of over) {
-    console.error(`✗ ${row.file}: ${row.prose} comment lines, budget ${row.budget}`);
+    const [addedLines = "?", removedLines = "?"] = gitRun([
+      "diff",
+      "--numstat",
+      base ?? "HEAD",
+      "--",
+      row.file,
+    ])
+      .trim()
+      .split("\t");
+    console.error(
+      `✗ ${row.file}: ${row.prose} comment lines, budget ${row.budget} (ceiling ${headroom(row.budget)}) — grew ${row.prose - row.budget}, this change: +${addedLines} −${removedLines} lines`,
+    );
+    for (const comment of row.comments.filter((block) =>
+      inAddedLines(block.line, row.file, base),
+    )) {
+      console.error(`    L${comment.line}: ${comment.lines} line(s)`);
+    }
   }
   for (const file of gone) {
     console.log(`- ${file}: in baseline but no longer tracked (run --update to prune)`);

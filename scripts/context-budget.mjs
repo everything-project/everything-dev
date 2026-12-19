@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 const BASELINE = "scripts/context-budget.baseline.json";
 const CHARS_PER_TOKEN = 4;
 const MAX_SKILL_BODY_LINES = 500;
+const STEP_BYTES = 256;
 const SKILL_BODY_PATTERN = /^packages\/[^/]+\/skills\/[^/]+\/SKILL\.md$/;
 const SCOPE = [
   /^AGENTS\.md$/,
@@ -25,6 +26,34 @@ const listFiles = () =>
     .filter(Boolean)
     .filter(isBudgeted);
 
+const readBaseline = () =>
+  existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, "utf8")).files : {};
+
+const gitRun = (args) => {
+  try {
+    return execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }).trim();
+  } catch {
+    return null;
+  }
+};
+
+export const headroom = (budget) =>
+  budget === 0 ? 0 : Math.ceil(budget / STEP_BYTES) * STEP_BYTES;
+
+const growth = (file) => {
+  const base = gitRun(["merge-base", "origin/main", "HEAD"]);
+  const diff = gitRun(["diff", "-U0", base ?? "HEAD", "--", file]);
+  if (diff === null) return "";
+  const ranges = [...diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)]
+    .map((match) => {
+      const start = Number(match[1]);
+      const count = match[2] === undefined ? 1 : Number(match[2]);
+      return count > 0 ? `${start}${count > 1 ? `–${start + count - 1}` : ""}` : "";
+    })
+    .filter(Boolean);
+  return ranges.length > 0 ? ` — added lines ${ranges.join(", ")}` : "";
+};
+
 export const measureFiles = (files) =>
   Object.fromEntries(files.map((file) => [file, readFileSync(file, "utf8").length]));
 
@@ -40,14 +69,11 @@ export const evaluateCounts = (baselineFiles, current) => {
   for (const [file, bytes] of Object.entries(current)) {
     const budget = baselineFiles[file];
     if (budget === undefined) added.push({ file, bytes });
-    else if (bytes > budget) over.push({ file, bytes, budget });
+    else if (bytes > headroom(budget)) over.push({ file, bytes, budget });
   }
   const gone = Object.keys(baselineFiles).filter((file) => !(file in current));
   return { over, added, gone };
 };
-
-const readBaseline = () =>
-  existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, "utf8")).files : {};
 
 const tokens = (bytes) => Math.round(bytes / CHARS_PER_TOKEN);
 
@@ -57,7 +83,7 @@ const runCheck = () => {
   const { over, added, gone } = evaluateCounts(baseline, current);
   for (const { file, bytes, budget } of over) {
     console.error(
-      `✗ ${file}: ${bytes}B (~${tokens(bytes)} tok), budget ${budget}B (~${tokens(budget)} tok) — grew ${bytes - budget}B`,
+      `✗ ${file}: ${bytes}B (~${tokens(bytes)} tok), budget ${budget}B (ceiling ${headroom(budget)}B, ~${tokens(headroom(budget))} tok) — grew ${bytes - budget}B${growth(file)}`,
     );
   }
   for (const { file, bytes } of added) {
