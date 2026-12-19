@@ -10,6 +10,12 @@ import { injectCookies } from "../helpers/seeded";
  */
 
 test.describe("Deploys console — domains and secrets", () => {
+  const backcompatOnly = () =>
+    test.skip(
+      test.info().project.name === "backcompat",
+      "product call: the console journeys are proven on start:ssr; backcompat need not prove them",
+    );
+
   let pageErrors: string[];
 
   test.beforeEach(async ({ page }) => {
@@ -18,6 +24,7 @@ test.describe("Deploys console — domains and secrets", () => {
   });
 
   test("mapping an auto-assigned domain creates an active node row", async ({ page }) => {
+    backcompatOnly();
     await page.goto("/deploys", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
     await expect(page.getByTestId("deploys.section.stages")).toBeVisible({ timeout: 10000 });
@@ -43,6 +50,7 @@ test.describe("Deploys console — domains and secrets", () => {
   });
 
   test("mapping an external domain starts pending with a verification token", async ({ page }) => {
+    backcompatOnly();
     await page.goto("/deploys", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
     await expect(page.getByTestId("deploys.section.stages")).toBeVisible({ timeout: 10000 });
@@ -67,6 +75,7 @@ test.describe("Deploys console — domains and secrets", () => {
   test("secrets section stores and lists vault rows for the runtime namespace", async ({
     page,
   }) => {
+    backcompatOnly();
     await page.goto("/deploys", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
     await expect(page.getByTestId("deploys.section.secrets")).toBeVisible({ timeout: 10000 });
