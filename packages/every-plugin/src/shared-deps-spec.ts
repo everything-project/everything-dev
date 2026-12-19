@@ -547,6 +547,25 @@ export function resolvedUiSharedVersions(workspaceRoot?: string): Record<string,
   return sharedVersionRecord(createUiSharedDeps({ workspaceRoot }));
 }
 
+/**
+ * The UI shared-dep versions the host build resolved at build time, stamped
+ * into the host bundle by the host rsbuild config's `source.define`
+ * (`__BOS_UI_SHARED_VERSIONS__`). The bundled spec copy reads the stamp
+ * instead of resolving against `import.meta.url` — rspack compiles that
+ * anchor into a build-machine literal (the 2026-12-19 smoke failure: the
+ * CDN-served host bundle probed `require.resolve("react")` against a
+ * `/home/runner/...` path that does not exist in the runtime image), so the
+ * provision in a served bundle must never resolve versions from its own
+ * location. Unbundled contexts (the CLI process, tests) see no stamp and
+ * fall back to the live resolution walker.
+ */
+declare const __BOS_UI_SHARED_VERSIONS__: Record<string, string> | undefined;
+
+export function stampedUiSharedVersions(): Record<string, string> | undefined {
+  if (typeof __BOS_UI_SHARED_VERSIONS__ === "undefined") return undefined;
+  return __BOS_UI_SHARED_VERSIONS__;
+}
+
 export interface SharedVersionRecordEntry {
   version: string;
   singleton?: boolean;
