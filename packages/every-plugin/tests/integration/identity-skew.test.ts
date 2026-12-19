@@ -24,9 +24,6 @@ describe("identity skew — the register-time gate is loud", () => {
     const serve = sirv(DIST, { dev: true });
     server = createServer((req, res) => {
       if (req.url === "/mf-manifest.json") {
-        // Serve the fixture manifest with one Effect-critical singleton
-        // skewed — the shape a plugin rebuilt against an older dependency
-        // set publishes.
         const manifest = JSON.parse(readFileSync(`${DIST}/mf-manifest.json`, "utf8")) as {
           shared?: Array<{ name: string; version?: string; requiredVersion?: string }>;
         };
