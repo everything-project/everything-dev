@@ -62,10 +62,9 @@ func TestBootSurface(t *testing.T) {
 		regtest.MustContain(t, body, "window.__RUNTIME_CONFIG__")
 		regtest.MustContain(t, body, "<title>")
 
-		// Modes without the SSR pipeline (backcompat pins a remote ui —
-		// remote ui sessions serve the client shell by design, production
-		// does the same for unpinned remotes) can only assert the shell
-		// shape. SSR modes gate the rendered content below.
+		// Modes without the SSR pipeline can only assert the shell
+		// shape; backcompat composes SSR off the pinned remote ui's
+		// published ssr build, so it takes the SSR content gate below.
 		if !ssrMode() {
 			regtest.MustContain(t, body, `<div class="shell">`)
 			return

@@ -47,8 +47,7 @@ func TestProfileMetadata(t *testing.T) {
 	}
 
 	// The account id and the social-card meta are per-route SSR output — the
-	// no-SSR modes (backcompat's remote ui) serve the client shell, which
-	// carries neither.
+	// no-SSR modes serve the client shell, which carries neither.
 	if !ssrMode() {
 		return
 	}
