@@ -924,11 +924,15 @@ export const composeUi = Effect.fn("composeUi")(function* (
   const digest = yield* digestOfSources(healthy);
 
   const facadePreloads = yield* facadePreloadsOf(healthy, cache);
+  const facadeFetchFailed = healthy.some(
+    ({ source, manifest }) =>
+      manifest.components?.length && !(facadePreloads[source.key]?.length ?? 0),
+  );
   const variantKey = `${digest}::${variantCacheKey(healthySources)}`;
   const isDev = healthySources.some((source) => source.localRoot);
   const now = yield* Clock.currentTimeMillis;
   const cached = cache.variants.get(variantKey);
-  if (cached && (isDev ? cached.staleAfter > now : true)) {
+  if (!facadeFetchFailed && cached && (isDev ? cached.staleAfter > now : true)) {
     return cached.variant;
   }
 
@@ -991,7 +995,7 @@ export const composeUi = Effect.fn("composeUi")(function* (
     cache,
     variantKey,
     variant,
-    isDev ? now + DEV_VARIANT_TTL_MS : Number.POSITIVE_INFINITY,
+    isDev || facadeFetchFailed ? now + DEV_VARIANT_TTL_MS : Number.POSITIVE_INFINITY,
   );
   cache.lastGood = { variant, savedAt: now };
   while (cache.variants.size > MAX_COMPOSE_VARIANTS) {
