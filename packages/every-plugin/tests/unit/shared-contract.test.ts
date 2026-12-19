@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SharedProvisionError } from "../../src/remote-runtime/errors";
 import {
   appShareEntries,
@@ -73,6 +73,44 @@ describe("uiShareEntries", () => {
       expect(entry.shareConfig.strictVersion).toBe(true);
       expect(entry.shareConfig.singleton).toBe(true);
     }
+  });
+});
+
+describe("uiShareEntries — the host build's stamped record", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const stamp = (record: Record<string, string>) =>
+    vi.stubGlobal("__BOS_UI_SHARED_VERSIONS__", record);
+
+  it("prefers the stamped record over runtime resolution — a served bundle cannot resolve from its own location", () => {
+    stamp(Object.fromEntries(HOST_PROVIDED_DEPS.ui.map((spec) => [spec.name, "9.9.9-stamp"])));
+    const entries = uiShareEntries(UI_LOADERS);
+    const byName = Object.fromEntries(entries.map((entry) => [entry.name, entry]));
+    expect(byName.react?.version).toBe("9.9.9-stamp");
+    expect(byName["@tanstack/react-router"]?.shareConfig.strictVersion).toBe(true);
+  });
+
+  it("fails loud when the stamp is missing a provisioned name (build/spec disagreement)", () => {
+    stamp({ react: "19.3.1" });
+    expect(() => uiShareEntries(UI_LOADERS)).toThrow(
+      new SharedProvisionError({
+        plane: "ui",
+        dep: "react-dom",
+        detail:
+          "the host build stamped no version for this share — the host bundle and the shared-dep spec disagree; rebuild the host dist",
+      }),
+    );
+  });
+
+  it("fails loud on an unresolved stamped version — no '*' fallback", () => {
+    stamp(
+      Object.fromEntries(
+        HOST_PROVIDED_DEPS.ui.map((spec) => [spec.name, spec.name === "react" ? "*" : "19.3.1"]),
+      ),
+    );
+    expect(() => uiShareEntries(UI_LOADERS)).toThrow(/declared version "\*" is not resolvable/);
   });
 });
 

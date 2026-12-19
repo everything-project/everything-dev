@@ -6,7 +6,7 @@ import {
 } from "../registry/fastkv";
 import { getManifestKey, MANIFEST_TAG_REL_KEY } from "../registry/pointer";
 import { verifyBootPayload } from "../resolution/boot-check";
-import type { PublishBridge, PublishInput } from "./publish/pipeline";
+import type { PublishBridge, PublishInput, PublishOutcome } from "./publish/pipeline";
 import { buildRollbackPayload, verifyRollbackSnapshot } from "./rollback";
 
 /**
@@ -73,6 +73,27 @@ export function isSnapshotLive(targetValue: unknown, liveValue: unknown): boolea
   return JSON.stringify(liveValue) === JSON.stringify(targetValue);
 }
 
+// KEEP: window and predicate move together — a rate-limited write (HTTP 429,
+// the 2026-12-19 smoke rollback) retries the byte-identical republish.
+const TRANSIENT_PUBLISH_FAILURE = /HTTP 429|Too Many Requests|HTTP 5\d\d/i;
+const ROLLBACK_RETRY_DELAYS_MS: readonly number[] = [20_000, 45_000];
+
+export const isTransientPublishFailure = (error: string | undefined): boolean =>
+  typeof error === "string" && TRANSIENT_PUBLISH_FAILURE.test(error);
+
+async function republishWithTransientRetry(
+  attempt: () => Promise<PublishOutcome>,
+  delays: readonly number[],
+): Promise<PublishOutcome> {
+  let result = await attempt();
+  for (const delayMs of delays) {
+    if (!(result.status === "error" && isTransientPublishFailure(result.error))) return result;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    result = await attempt();
+  }
+  return result;
+}
+
 /** Stamp + republish the target snapshot verbatim. Callers own verification:
  * the smoke protocol refuses unverified targets via
  * `rollbackToPreviousSnapshot`; the command runs its two-stage check and
@@ -88,6 +109,8 @@ export async function publishRollbackSnapshot(
      * without the rollback branding — the payload republishes verbatim with
      * NO rolledBackFrom stamp (a promotion is not a rollback). */
     promote?: boolean;
+    /** Test seam: the backoff between transient-failure retries. */
+    retryDelaysMs?: readonly number[];
   },
 ): Promise<RollbackSnapshotOutcome> {
   if (!opts?.skipVerify) {
@@ -130,26 +153,30 @@ export async function publishRollbackSnapshot(
   const payload = opts?.promote
     ? (targetValue as BosConfigInput)
     : buildRollbackPayload(targetValue as BosConfigInput, new Date().toISOString());
-  const result = await publish({
-    // The snapshot rides `bosConfig` verbatim; the payload travels cast-free
-    // via `exactPayloadConfig`.
-    bosConfig: payload as unknown as PublishInput["bosConfig"],
-    exactPayloadConfig: payload,
-    runtimeConfig: input.runtimeConfig,
-    configDir: input.configDir,
-    env: input.env,
-    build: false,
-    dryRun: input.dryRun ?? false,
-    verbose: input.verbose ?? false,
-    packages: "all",
-    network: input.network,
-    privateKey: input.privateKey,
-    registry: input.registry,
-    exactPayload: true,
-    ...(opts?.restorePlatformPointer
-      ? { restorePlatformPointer: opts.restorePlatformPointer }
-      : {}),
-  });
+  const result = await republishWithTransientRetry(
+    () =>
+      publish({
+        // The snapshot rides `bosConfig` verbatim; the payload travels cast-free
+        // via `exactPayloadConfig`.
+        bosConfig: payload as unknown as PublishInput["bosConfig"],
+        exactPayloadConfig: payload,
+        runtimeConfig: input.runtimeConfig,
+        configDir: input.configDir,
+        env: input.env,
+        build: false,
+        dryRun: input.dryRun ?? false,
+        verbose: input.verbose ?? false,
+        packages: "all",
+        network: input.network,
+        privateKey: input.privateKey,
+        registry: input.registry,
+        exactPayload: true,
+        ...(opts?.restorePlatformPointer
+          ? { restorePlatformPointer: opts.restorePlatformPointer }
+          : {}),
+      }),
+    opts?.retryDelaysMs ?? ROLLBACK_RETRY_DELAYS_MS,
+  );
   if (result.status === "dry-run") {
     return { ok: true, registryUrl: result.registryUrl, dryRun: true };
   }
