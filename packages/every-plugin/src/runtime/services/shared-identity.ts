@@ -63,7 +63,7 @@ export function describeSharedIdentityMismatch(
     `[SharedIdentity] Refusing to load plugin "${pluginId}": shared dependency version skew.\n` +
     `${lines.join("\n")}\n` +
     devHint +
-    `Run "bos mf check" for the full report. Fix: rebuild and redeploy the host and this plugin together (single release train, e.g. "bos publish --deploy --packages local").`
+    `Run "bos mf check" for the full report. Fix: rebuild and redeploy the host and this plugin together (single release train, e.g. "bos deploy --packages local").`
   );
 }
 

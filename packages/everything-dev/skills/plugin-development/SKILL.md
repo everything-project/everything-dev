@@ -466,7 +466,7 @@ export const Route = createFileRoute("/_authenticated/chat")({
 
 ```bash
 bos plugin publish          # Build and publish just this plugin
-bos publish --deploy        # Build ALL packages + deploy + publish config
+bos deploy                  # Build ALL packages + ship the full train
 ```
 
 Builds the plugin, pins the deterministic image-native production URL into the published config (`https://<domain>/bundles/<account>/<gateway>/<key>/`), and publishes to FastKV registry. Restart the host after publishing.

@@ -9,7 +9,7 @@ How a merge becomes what users see: what a deploy changes, how each kind of chan
 | Trigger | Push to `main` runs the Deploy train (`.github/workflows/deploy.yml`); pull requests run `ci.yml` only | The child's `CI` workflow completing on `main`, or a manual run (`.github/templates/workflows/deploy.yml`) |
 | Image | Built and pushed to GHCR by the train's `image` job; its digest is handed to the deploy job | None of its own: it runs the root's universal image, resolved from the platform release manifest ([ADR 0021](../adr/0021-universal-runtime-image.md), [ADR 0034](../adr/0034-platform-release-manifest.md)) |
 | Git machinery | Changesets: `release.yml` opens the `chore: version packages` PR, a maintainer merges it by hand, and the train publishes npm, the image and the config. Renovate opens dependency PRs on a schedule (`.github/renovate.json`) | None: no changesets, no version PR, no bot. `.github/workflows/release.yml` is root-only and is the only workflow that runs the changesets action |
-| Who moves the instance | The train's `deploy` job: `bos deploy --smoke`, then a Railway redeploy — pinned to the smoked digest when a workspace token is set | The child's own `bos deploy` Railway leg, tiered by token; with no token the leg is skipped and nothing restarts the instance |
+| Who moves the instance | The train's `deploy` job: `bos deploy --smoke`, then a Railway redeploy — pinned to the smoked digest when a workspace token is set | The child's own `bos deploy`, tiered by the authored config: a self-deploy config (`ci.railway.service`) runs the Railway leg, token-tiered; a hosted config runs no host legs at all — the platform's shared host serves it |
 | A docs-only merge | Deploys nothing: the gate skips a diff that touches no runtime-relevant path | Deploys nothing: the `CI` push trigger ignores `**.md`, `docs/**` and `.changeset/**` |
 
 ## The flow
@@ -17,11 +17,24 @@ How a merge becomes what users see: what a deploy changes, how each kind of chan
 ```
 root   push to main → Deploy: gate → delta → [regression→npm] → image → bos deploy --smoke
        → Railway redeploy → promote probe → adoption verify → [invariant] → [skill dispatch]
-child  CI completes on main → bos deploy → Railway leg (by token) → adoption verify → bos verify (non-blocking)
+child  CI completes on main → bos deploy → [image + Railway legs only on a self-deploy config]
+       → adoption verify → bos verify (non-blocking)
 both   bos deploy = preflight → build → upload bundles → publish config to FastKV
        → the running host's pointer watch adopts the UI surfaces → banner on signed-in tabs → Refresh
        → boot-frozen backends (api, auth, host, plugins) arrive on the instance's next restart
 ```
+
+## The execution tier (#1735)
+
+`bos deploy` is the one deploy command; which legs run derives from the authored config and the image-ownership markers, never from which credentials happen to be set:
+
+| Authored config | `bos deploy` legs |
+|---|---|
+| Hosted child — no `ci.railway.service`, no owned image | preflight → build → upload → publish. The platform's shared host serves the config; no image/Railway legs, no `RAILWAY_TOKEN` needed |
+| Self-deploy child — `ci.railway.service` set | …+ release-pinned runtime image, optional smoke gate, Railway redeploy |
+| Root runtime — Dockerfile at the config root or `BOS_IMAGE` | The self-deploy legs with a locally built, digest-pinned image |
+
+`--service` opts into the self-deploy legs. The `Ship` phase discloses the tier before any leg runs; the train warns up front — before anything builds — on a self-deploy config without a Railway token, or tokens with no service named; `--require-smoke` on a hosted train fails before the build (no owned image to boot). `bos publish` is the config-only republish (the hotfix/rollback path; authored edits merge over the live one). `--deploy` on publish is retired — the CLI answers with a migration pointer to `bos deploy`. A future hosting section (#1731/#1733) joins the marker set in `resolveExecutionTier`.
 
 Bracketed legs run only on a release leg. The stage-by-stage account is [`.github/workflows/README.md`](../../.github/workflows/README.md), the publish itself is [the book's publishing chapter](../book/09-publishing.md), and the split — a control plane that produces and activates, a runtime that consumes and converges through the pointer watch — is [ADR 0043](../adr/0043-two-plane-boot.md). Nothing is committed back: the runtime reads its config from FastKV.
 
@@ -68,7 +81,7 @@ The two in-instance flags are a pair: only the guard fills `pendingRestart`, so 
 |---|---|---|
 | `NEAR_PRIVATE_KEY` | Signs the FastKV config publish | Same |
 | `BOS_STORAGE_API_KEY` | Bundle upload to the platform storage | Same |
-| `RAILWAY_TOKEN` | Railway deploy. The workspace token below takes over the leg when set | Optional: unset, the Railway leg is skipped and the deploy still exits green |
+| `RAILWAY_TOKEN` | Railway deploy. The workspace token below takes over the leg when set | Optional — self-deploy configs only: unset, the Railway leg is skipped (the preflight warns first) and the deploy still exits green; a hosted config never needs it |
 | `RAILWAY_API_TOKEN`, with the `RAILWAY_PROJECT_ID` and `RAILWAY_ENVIRONMENT_ID` repository variables | Workspace scope: lets the train repoint the service to the smoked digest | Optional: lets a pinned child repoint its service to the release pin |
 
 Run `bos login` from the app root: when the authored config names `account` and `domain` it mints a scoped deploy key and stores it in `.bos/session.json`, which is all an interactive deploy needs. For CI add `--key`: it additionally exports a NEAR publish key to `~/.near-credentials` and prints the deploy key as `BOS_STORAGE_API_KEY=…` (`packages/everything-dev/src/handlers/keys.ts`, `packages/everything-dev/src/cli/commands/lifecycle.ts`). Staging uses other names: the root's `.github/workflows/staging.yml` reads `NEAR_TESTNET_PRIVATE_KEY`, `BOS_STORAGE_API_KEY` and `RAILWAY_STAGING_TOKEN`; a child's `.github/workflows/consumer-staging.yml` reads `NEAR_PRIVATE_KEY`, `BOS_STAGING_STORAGE_API_KEY` (falling back to `BOS_STORAGE_API_KEY`) and `RAILWAY_TOKEN`.

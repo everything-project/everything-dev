@@ -1,7 +1,7 @@
 # ADR 0007: Runtime composition is the SSR model — generic host, boot-time digest-cached compose, source manifests in dev
 
 Date: 2026-09-21
-Status: Accepted (amended 2026-09-22 — §8 self-probe is telemetry-only; 2026-11-28 — one instance per generation; 2026-12-01 — SSR is a composition pin)
+Status: Accepted (amended 2026-09-22 — §8 self-probe is telemetry-only; 2026-11-28 — one instance per generation; 2026-12-01 — SSR is a composition pin; 2026-12-18 — the CI deploy command is `bos deploy` (#1735), the publish-with-build spelling is retired)
 
 Supersedes: nothing (first SSR-model ADR). Related: ADR 0005 (`app.ts` authored descriptor), ADR 0008 (manifest composition + mount registry v2; its appendix carries the rework plan's integration notes). (The ui route-grafting-migration plan was never filed as a doc — its content is superseded by ADR 0008; see map issue citynode.app#108.)
 
@@ -15,7 +15,7 @@ PR #134 (plan 024, auth-ui carve-out) exposed composed-SSR-over-Module-Federatio
 
 Two architectural temptations were evaluated and rejected:
 
-- **Build-time baked host bundles** (compose plugins into the app's server bundle at build). Rejected because it contradicts the platform's boot model: *applications always start from a published `bos.config.json` with remote URLs; the host is always generic; the Dockerfile is always the same.* Baking would require a second server-artifact channel (npm-style server packages alongside MF bundles), breaks plugin deployment independence, kills URL-swap containment and OTA (wayfinder ticket 10), and is moot — current CD is already redeploy-based (`deploy.yml` runs `bos publish --deploy` + Railway redeploy).
+- **Build-time baked host bundles** (compose plugins into the app's server bundle at build). Rejected because it contradicts the platform's boot model: *applications always start from a published `bos.config.json` with remote URLs; the host is always generic; the Dockerfile is always the same.* Baking would require a second server-artifact channel (npm-style server packages alongside MF bundles), breaks plugin deployment independence, kills URL-swap containment and OTA (wayfinder ticket 10), and is moot — current CD is already redeploy-based (`deploy.yml` runs `bos deploy` + Railway redeploy).
 - **Fresh-instance grafting as an interim** (deep-copy replacement deleted, per-variant fresh loads keep shallow grafting). Rejected because the committed end state is manifest composition (ADR 0008); shipping one interim composition model to delete it in the next plan is exactly the dual-path maintenance this platform avoids.
 
 ## Decision

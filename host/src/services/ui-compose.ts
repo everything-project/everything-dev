@@ -143,7 +143,7 @@ export function uiSources(config: RuntimeConfig): UiSource[] {
     if (!ui) continue;
     if (ui.source !== "local" && !ui.url) {
       logger.warn(
-        `[Compose] Plugin ui "${id}" has no production URL — skipping its routes. Deploy it with \`bos publish --deploy\`.`,
+        `[Compose] Plugin ui "${id}" has no production URL — skipping its routes. Deploy it with \`bos deploy\`.`,
       );
       continue;
     }
