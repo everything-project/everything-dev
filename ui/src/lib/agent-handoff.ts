@@ -40,7 +40,7 @@ export function landingPrompt(origin: string, runtimeConfig?: McpOriginSource | 
     origin,
     mcpEndpoint: `${resolveMcpOrigin(runtimeConfig) || origin}/api/mcp`,
     detail:
-      "Walk me through starting an app of my own on this runtime — or customizing the one I'm looking at.",
+      "Walk me through starting an app of my own on this runtime, or customizing the one I'm looking at.",
   });
 }
 

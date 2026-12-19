@@ -24,7 +24,7 @@ const TASKS = [
   {
     id: "explore",
     title: "Explore this app",
-    description: "Read and write through MCP, REST, or RPC — no clone required.",
+    description: "Read and write through MCP, REST, or RPC, with no clone required.",
     pkg: "everything-dev",
     skill: "talk-to-the-app",
   },
@@ -161,7 +161,7 @@ function SkillPage() {
       />
 
       <p className="text-sm text-muted-foreground">
-        Load ONE skill for the task in front of you — each covers its common case and points to
+        Load one skill for the task in front of you; each covers its common case and points to
         references for the rest.
       </p>
 

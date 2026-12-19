@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_public/start")({
       {
         name: "description",
         content:
-          "Say what you want to build, copy one prompt, and hand it to your agent — Claude, ChatGPT, Codex, Cursor, or Grok.",
+          "Say what you want to build, copy one prompt, and hand it to your agent: Claude, ChatGPT, Codex, Cursor, or Grok.",
       },
     ],
   }),
@@ -40,7 +40,7 @@ function StartPage() {
     const copied = await copyText(prompt);
     if (copied) {
       setCopied(true);
-      toast.success("Copied — paste it into your agent");
+      toast.success("Copied. Paste it into your agent");
       setTimeout(() => setCopied(false), 2000);
     } else {
       toast.error("Couldn't copy. Select the text and copy it instead.");
@@ -53,7 +53,7 @@ function StartPage() {
         headerTestId="start.heading"
         icon={RocketLaunchIcon}
         title="Start with your agent"
-        description="Bring your own agent. Say what you want to build — the prompt below hands it everything it needs."
+        description="Bring your own agent. Say what you want to build, and the prompt below hands it everything it needs."
       />
 
       <section className="flex max-w-2xl flex-col gap-6" data-testid="start.compose">
@@ -75,7 +75,7 @@ function StartPage() {
 
         <Button data-testid="start.copy" onClick={() => void copy()} className="self-start">
           {copied ? <CheckIcon /> : <CopyIcon />}
-          {copied ? "Copied — paste it into your agent" : "Copy for your agent"}
+          {copied ? "Copied. Paste it into your agent" : "Copy for your agent"}
         </Button>
       </section>
 
@@ -114,13 +114,14 @@ function StartPage() {
           className="text-foreground underline underline-offset-2 hover:no-underline"
         >
           skill.md
-        </a>{" "}
-        — the five-command front door (init, plugin add, dev, check, deploy). Your agent runs the
+        </a>
+        {", "}
+        the five-command front door (init, plugin add, dev, check, deploy). Your agent runs the
         loop; the platform stays out of it.
       </p>
 
       <p className="max-w-2xl text-xs text-muted-foreground" data-testid="start.terminal">
-        {TERMINAL_NOTE} — prompts guide you, <code className="font-mono">-y</code> skips them.
+        {TERMINAL_NOTE}. Prompts guide you, <code className="font-mono">-y</code> skips them.
       </p>
     </PageContainer>
   );

@@ -1,6 +1,6 @@
 ---
 title: "12 · Tenancy and direction"
-description: How one platform serves many apps — lineage, tenants, the shared host — where hosting is going, and the directions the platform has recorded but not finished.
+description: How one platform serves many apps (lineage, tenants, the shared host), where hosting is going, and the directions the platform has recorded but not finished.
 order: 120
 tags:
   - book
@@ -18,12 +18,12 @@ Three config fields carry the whole model:
 
 | Field | Meaning |
 |---|---|
-| `extends` | The lineage edge — which runtime this one inherits from |
+| `extends` | The lineage edge: which runtime this one inherits from |
 | `account` | The tenant namespace root for the active runtime |
-| `domain` | The public ingress — where it is served, not what it inherits |
+| `domain` | The public ingress: where it is served, not what it inherits |
 
 A runtime can be a child in lineage and still be a tenant root operationally, on its
-own domain. Nested namespaces — a sub-tenant under its parent's account — are the
+own domain. Nested namespaces (a sub-tenant under its parent's account) are the
 intended shape, but the resolver does not implement the full nested model today.
 
 ## The shared host
@@ -40,7 +40,7 @@ tenant per request:
 Tenant SSR follows the one composition rule: the capability is a verified SSR pin in the
 tenant's effective config, and the binding's `allowSsr` is only the policy that permits
 or strips it. The host reads each tenant's bindings from the API, cached briefly. The
-alternative — an own-instance child on its own domain — overrides anything, because it is
+alternative, an own-instance child on its own domain, overrides anything because it is
 its own runtime. ([ADR 0063](../adr/0063-ssr-composition-pin.md))
 
 Because passkeys are bound to the gateway origin, a tenant on a custom domain signs
@@ -56,13 +56,14 @@ train pushes the image, smoke-tests it, and redeploys the service against its di
 A child's instance is the same image with the child's identity, so its deploy is
 just a redeploy.
 
-The hosting adapter is no longer a direction — it shipped ([ADR 0035](../adr/0035-deploy-console-hosting-adapter.md),
-*accepted*, amended 2026-12-01): one thin adapter is the only substrate coupling, and
-**Docker and Fly are live** (Fly Machines blue/green, alchemy-provisioned Neon per
+The hosting adapter is no longer a direction; it shipped
+([ADR 0035](../adr/0035-deploy-console-hosting-adapter.md),
+*accepted*, amended 2026-12-01). One thin adapter is the only substrate coupling, and
+Docker and Fly are live (Fly Machines blue/green, alchemy-provisioned Neon per
 stage). The reconciler converges watched namespaces to their published pointers; the
 `/deploys` console deploys, observes, and destroys stages through the same adapter.
-The tenancy model it implements — binding rows, `tenancy`, derived and
-ownership-proven domains — is [ADR 0062](../adr/0062-nodes-and-stages-tenancy-model.md);
+The tenancy model it implements (binding rows, `tenancy`, derived and
+ownership-proven domains) is [ADR 0062](../adr/0062-nodes-and-stages-tenancy-model.md);
 the vault's namespace ownership is [ADR 0061](../adr/0061-secrets-trust-model.md).
 
 Still recorded as direction: the root runtime's own migration onto the adapter
@@ -78,22 +79,22 @@ redeploys; with a workspace token it also repoints the service to the pinned rel
 ## Runtime product map
 
 The platform site should make one journey observable end to end:
-**Discover → Inspect → Extend → Build → Deploy → Manage**. The direction is that
+Discover → Inspect → Extend → Build → Deploy → Manage. The direction is that
 every stage renders records that already exist rather than maintaining a second
 catalog: apps and plugins are browsed from registry records, published manifests,
-deploy history, version manifests, and the generated composition map — nothing is
+deploy history, version manifests, and the generated composition map, so nothing is
 entered by hand. ([ADR 0059](../adr/0059-host-surface-and-federated-capabilities.md))
 
 The action vocabulary for taking home someone else's work is three words:
 
 | Action | Meaning |
 |---|---|
-| **Use** | Compose another runtime's app or plugin remotely, through `extends` |
-| **Extend** | Start a child composition that inherits the parent and overrides what it needs |
-| **Customize** | Import another runtime's pinned source into your own workspace with `bos import` |
+| Use | Compose another runtime's app or plugin remotely, through `extends` |
+| Extend | Start a child composition that inherits the parent and overrides what it needs |
+| Customize | Import another runtime's pinned source into your own workspace with `bos import` |
 
 On the manage side, the first operations surface is deployment history and rollback
-([ADR 0035](../adr/0035-deploy-console-hosting-adapter.md), *proposed* — the console
+([ADR 0035](../adr/0035-deploy-console-hosting-adapter.md), *proposed*: the console
 and rollback exist, the fleet hosting and full adapter set do not). Marketplace and
 dashboard surfaces beyond that remain unbuilt; this map is recorded direction, not a
 shipped feature list.
@@ -103,7 +104,7 @@ shipped feature list.
 | Direction | Status | What it says |
 |---|---|---|
 | Verifiable apps and a runtime composer | Accepted, phased | The repository decomposes into standalone apps plus a thin composer that consumes them only through typed clients, with an `every-app` seam between module and composer |
-| Renderer-agnostic UI readiness | Accepted, in progress | Contracts move to Effect Schema through Standard Schema, data access flows through `lib/queries/`, logic leaves `.tsx` — so a future renderer rewrites views only |
+| Renderer-agnostic UI readiness | Accepted, in progress | Contracts move to Effect Schema through Standard Schema, data access flows through `lib/queries/`, logic leaves `.tsx`, so a future renderer rewrites views only |
 | Published source archives | Accepted | A runtime may publish its workspace source beside its dists; `bos import` prefers the archive over GitHub |
 | Deploy console and reconciler | Proposed, partly built | The `/deploys` page, rollback and the in-instance reconciler exist (the last off by default); only a Docker hosting adapter exists; adapters for production substrates and the fleet reconciler are not built |
 | Sandboxes, an import-map browser plane, a TanStack Start host | Deferred | Recorded as plans, re-entered when a concrete need appears |
@@ -119,12 +120,12 @@ work may be partial; **proposed** means the design exists but is not committed;
 
 ## Check it
 
-- `bos manifest` — the release this runtime resolves to through its chain.
-- `bos config` — the merged result of the lineage.
+- `bos manifest`: the release this runtime resolves to through its chain.
+- `bos config`: the merged result of the lineage.
 
 ## Further reading
 
-- The [`everything-dev#super-app`](../../packages/everything-dev/skills/super-app/SKILL.md) skill — setting up a base runtime with tenant apps.
+- The [`everything-dev#super-app`](../../packages/everything-dev/skills/super-app/SKILL.md) skill, for setting up a base runtime with tenant apps.
 - ADRs [0027](../adr/0027-apps-decomposition-every-app.md), [0035](../adr/0035-deploy-console-hosting-adapter.md), [0050](../adr/0050-renderer-agnostic-ui-readiness.md).
-- [Target state](../plans/target-state/README.md) — the longer view, what is recorded but not built, and the open questions.
+- [Target state](../plans/target-state/README.md): the longer view, what is recorded but not built, and the open questions.
 - Next: [13 · Contributing](13-contributing.md).

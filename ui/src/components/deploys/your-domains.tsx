@@ -43,7 +43,7 @@ export function YourDomainsSection({
     onSuccess: (result) => {
       if (result.status === "pending") {
         toast.success(
-          `Domain mapped: ${result.hostname} — publish the _bos-verify TXT record shown below, then verify`,
+          `Domain mapped: ${result.hostname}. Publish the _bos-verify TXT record shown below, then verify`,
         );
       } else {
         toast.success(`Domain mapped: ${result.hostname}`);
@@ -60,7 +60,7 @@ export function YourDomainsSection({
     onSuccess: (result) => {
       setVerifying(null);
       if (result.status === "verified") {
-        toast.success(`${result.hostname} verified — TLS and routing are provisioning`);
+        toast.success(`${result.hostname} verified; TLS and routing are provisioning`);
       } else {
         toast.error(result.message ?? "The TXT record does not carry the token yet");
       }
@@ -127,7 +127,7 @@ export function YourDomainsSection({
               <Input
                 id="your-domains-hostname"
                 name="hostname"
-                placeholder={`yourdomain.com — omit for ${nearAccountId?.split(".")[0] ?? "you"}.${gateway}`}
+                placeholder={`yourdomain.com (omit for ${nearAccountId?.split(".")[0] ?? "you"}.${gateway})`}
                 className="w-80 font-mono"
                 data-testid="your-domains-hostname-input"
               />
