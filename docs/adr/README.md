@@ -95,6 +95,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0080](./0080-diagnostics-layering.md) | Diagnostics layering: readers, joins, surfaces — every reader exists exactly once | Accepted |
 | [0081](./0081-gateway-hostname-dev-mode.md) | Gateway-hostname dev mode — one port, service hostnames | Proposed (direction) |
 | [0082](./0082-comment-budget-counts-inline-prose.md) | The comment budget counts inline prose — JSDoc is documentation, not commentary | Accepted |
+| [0083](./0083-regression-specs-pin-mechanics.md) | Regression specs pin mechanics and journeys, never route inventories | Accepted |
 
 ## Gaps and renumberings
 

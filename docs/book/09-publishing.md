@@ -64,6 +64,14 @@ before `bos deploy` runs at all.
 - **Smoke** boots that exact image against the just-published config. A red smoke
   rolls the config back before failing the job.
 
+**The execution tier derives from the authored config (#1735).** With
+`ci.railway.service` — or an owned runtime image, the root's Dockerfile/`BOS_IMAGE`
+markers, or an explicit `--service` — the train is **self-deploy** and the
+image/smoke/redeploy legs run. Without one the train is **hosted**: it ends at the
+publish, because the platform's shared host serves the published config and there is
+no instance of the child's own to redeploy. The tier never depends on which
+credentials happen to be set; the train discloses it before any leg runs.
+
 **The deploy unit is additive.** New bytes go live under new names; the publish is
 the pointer switch. An aborted train is therefore a no-op rather than a broken site.
 ([ADR 0020](../adr/0020-child-bundle-storage-r2.md))
@@ -96,7 +104,10 @@ hand, and that merge *is* the release.
 A child app's deploy is: build its own workspaces, upload them, publish its config.
 Its instance runs the universal image and picks up the new config on redeploy,
 because the runtime boots identity-driven from the registry. The same image, the same
-host code — only the config differs.
+host code — only the config differs. A child with no `ci.railway.service` is
+**hosted** (its deploy ends at the publish; the platform's shared host serves it); a
+child that names a service is **self-deploy** and its deploy also drives that
+service's redeploy.
 
 ## Check it
 

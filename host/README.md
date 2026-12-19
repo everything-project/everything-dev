@@ -52,7 +52,7 @@ bos dev                 # Start development (host mode auto-detected)
 bos start                   # All remotes, production URLs
 ```
 
-To publish without the deploy legs, use `bos publish`.
+`bos deploy` derives its legs from the authored config — with `ci.railway.service` (or an owned runtime image) it also ships the runtime image and redeploys Railway; without one it ends at the publish. `bos publish` is the config-only republish (no build, no host legs).
 
 ## Configuration
 

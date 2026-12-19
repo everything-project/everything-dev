@@ -596,7 +596,10 @@ export const DeployOptionsSchema = Schema.Struct({
   ),
 
   build: defaulted(
-    described(Schema.Boolean, "Build and deploy workspaces before publish (default: true)"),
+    described(
+      Schema.Boolean,
+      "Run the staleness-checked build train before the publish (default: true; --no-build republishes the current dists)",
+    ),
     true,
   ),
 
@@ -618,7 +621,12 @@ export const DeployOptionsSchema = Schema.Struct({
   ),
 
   privateKey: Schema.optional(Schema.String),
-  service: Schema.optional(described(Schema.String, "Override Railway service name from config")),
+  service: Schema.optional(
+    described(
+      Schema.String,
+      "Override the Railway service name from the authored config — naming a service makes the deploy self-deploy (the image + host legs run)",
+    ),
+  ),
 
   registry: Schema.optional(
     described(
@@ -699,6 +707,10 @@ export const DeployResultSchema = Schema.Struct({
   skipped: Schema.optional(Schema.Array(Schema.String)),
   image: Schema.optional(Schema.String),
   service: Schema.optional(Schema.String),
+  /** The execution tier (#1735): derived from the authored config — hosted
+   * trains end at the publish (the platform's shared host serves the config),
+   * self-deploy trains ship the runtime image + Railway redeploy. */
+  tier: Schema.optional(Schema.Literals(["hosted", "self-deploy"])),
   legs: Schema.optional(
     Schema.Struct({
       image: Schema.optional(DeployLegOutcomeSchema),
@@ -2696,7 +2708,7 @@ export const cliCommandMeta = {
   publish: {
     commandPath: ["publish"],
     summary:
-      "Publish the current workspace configuration (no build — use bos deploy for the full train)",
+      "Config-only republish of the authored config (no build, no host legs — the hotfix/rollback path); bos deploy runs the full train",
     interactive: false,
   },
   lock: {
@@ -2734,7 +2746,7 @@ export const cliCommandMeta = {
   deploy: {
     commandPath: ["deploy"],
     summary:
-      "Deploy train: preflight → build → upload bundles → publish config → runtime image (pre-pushed digest or local docker build) → post-publish smoke (optional) → Railway (image-backed, no build)",
+      "Deploy train: preflight → build → upload bundles → publish config, plus the host legs the authored config asks for — with ci.railway.service or an owned runtime image (self-deploy) the train also builds/pins the runtime image and redeploys Railway; without one (hosted) it ends at the publish and the platform's shared host serves the config",
     interactive: false,
     frontDoor: "Build, publish, and ship — the deploy train",
   },

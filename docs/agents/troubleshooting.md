@@ -70,7 +70,7 @@ route change triggered by a TanStack `<Link>` click.
 - Interactives: `data-testid="<area>-<purpose>"` (e.g., `settings-tab-api-keys`,
   `near.signin-button`, `account.signout-menuitem`, `sidebar-nav-my-node`).
 
-See `tests/regression/browser/specs/settings-api-keys.spec.ts` for examples.
+See `tests/regression/browser/specs/api-key-auth.spec.ts` for examples.
 
 ## Nightly triage
 

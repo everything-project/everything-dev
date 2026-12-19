@@ -83,7 +83,7 @@ function DocPage() {
     return out;
   }, [nav]);
 
-  const toc = useMemo(() => (doc ? extractToc(doc.raw) : []), [doc]);
+  const toc = useMemo(() => (doc ? extractToc(doc.raw ?? "") : []), [doc]);
 
   if (notFound || !doc) {
     return (
@@ -199,7 +199,7 @@ function DocPage() {
             </details>
           )}
           <MarkdownRenderer
-            content={dedupeLeadingTitle(doc.raw, doc.title)}
+            content={dedupeLeadingTitle(doc.raw ?? "", doc.title)}
             file={doc.file}
             links={links}
           />

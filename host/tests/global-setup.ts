@@ -50,8 +50,8 @@ function ensureUiBuild(repoRoot: string) {
   if (clientEntry && ssrEntry && !stale) return;
 
   // Build the ui directly, NOT through the build train: `bos build` forces
-  // NODE_ENV=development (only --deploy flips it), which bakes the dev-server
-  // assetPrefix (http://localhost:3003/) into the SSR container — host tests
+  // NODE_ENV=development (the deploy train's build mode is what flips it), baking the
+  // dev-server assetPrefix (http://localhost:3003/) into the SSR container — host tests
   // then fetch shared deps from a dev port nothing listens on. The host test
   // script runs NODE_ENV=production (production-mode host code paths), and the
   // inherited env gives the SSR dist the asset-less public path it needs.

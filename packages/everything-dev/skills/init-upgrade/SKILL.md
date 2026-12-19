@@ -411,11 +411,11 @@ Every run — dry-run, refused, or applied — writes `.bos/import-report.md`: s
 See `everything-dev#publish-sync` for the full publish workflow. A quick reference:
 
 ```bash
-bos publish                  # Publish config to FastKV
-bos publish --deploy         # Build, deploy to CDN, then publish
+bos deploy                   # The full train: preflight → build → upload → publish (+ host legs by config tier)
+bos publish                  # Config-only republish (no build, no host legs)
 ```
 
-`bos publish --deploy` builds, pins deterministic bundle URLs into the published config, then publishes to FastKV (a legacy JSON child's `bos.config.json` is also updated locally).
+`bos deploy` builds, pins deterministic bundle URLs into the published config, then publishes to FastKV (a legacy JSON child's `bos.config.json` is also updated locally). The execution tier — which host legs also run — derives from the authored config; see `everything-dev#cli-reference`.
 
 ## Canonical Ordering
 

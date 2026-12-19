@@ -120,7 +120,7 @@ This means a new deployment requires a host restart to pick up new URLs.
 
 `bos dev` and `bos build` write the fully-merged config to `.bos/bos.resolved-config.json` (gitignored). This file includes `_resolved` metadata with env, timestamp, and extends chain.
 
-**The authored config is NOT modified during dev.** Only `bos publish --deploy`, `bos plugin publish/add/remove`, and `bos upgrade` write to it (`bos.app.ts` for TS-form projects; legacy JSON children keep their `bos.config.json`).
+**The authored config is NOT modified during dev.** Only `bos deploy`, `bos plugin publish/add/remove`, and `bos upgrade` write to it (`bos.app.ts` for TS-form projects; legacy JSON children keep their `bos.config.json`).
 
 Build configs read `.bos/bos.resolved-config.json` (the merged parent+child config) first, falling back to the authored config — how slim child configs with `extends` work.
 

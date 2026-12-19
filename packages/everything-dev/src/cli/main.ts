@@ -63,11 +63,24 @@ const CliLive = Layer.mergeAll(
   effectLogLayer(),
 ).pipe(Layer.provideMerge(quietImplicitHelp));
 
-/** One `[CLI]` line per parse error, then a `--help` pointer. */
+/** One `[CLI]` line per parse error, then a `--help` pointer. A retired
+ * `--deploy` flag gets the migration pointer instead of the generic
+ * unrecognized-option line (#1735). */
 export const renderCliParseErrors = (errors: ReadonlyArray<unknown>): string[] => {
   const lines: string[] = [];
   for (const error of errors) {
     if (!(error instanceof Object)) continue;
+    const tag = (error as { _tag?: string })._tag;
+    const option = (error as { option?: string }).option;
+    if (tag === "UnrecognizedOption" && option === "--deploy") {
+      lines.push(
+        "[CLI] `--deploy` is retired — `bos publish` is config-only; `bos deploy` runs the full train.",
+      );
+      lines.push(
+        "[CLI] The execution tier derives from the authored config: `ci.railway.service` (or an owned runtime image) means the host legs run; without one the train publishes for the platform's shared host.",
+      );
+      continue;
+    }
     const detail =
       CliError.getUserMessage(error) ?? (error as { message?: string | undefined }).message;
     if (detail) lines.push(`[CLI] ${detail}`);

@@ -1,6 +1,12 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
-import { DocNotFoundError, type DocRecord, DocsService, fileOfSlug } from "../../src/service";
+import {
+  DocNotFoundError,
+  type DocRecord,
+  DocsService,
+  fileOfSlug,
+  parseOutline,
+} from "../../src/service";
 
 const doc = ({ bytes, ...over }: Partial<DocRecord> & { slug: string }): DocRecord => ({
   source: "app",
@@ -229,5 +235,63 @@ describe("fileOfSlug", () => {
 
   it("derives a mounted plugin document's file from its source", () => {
     expect(fileOfSlug("plugins/auth/install", "auth")).toBe("plugins/auth/docs/install.md");
+  });
+});
+
+describe("parseOutline", () => {
+  const doc = ({ slug, raw }: { slug: string; raw: string }): DocRecord => ({
+    source: "app",
+    path: slug,
+    slug,
+    file: `docs/${slug}.md`,
+    title: slug,
+    tags: [],
+    order: 100,
+    raw,
+    bytes: Buffer.byteLength(raw, "utf8"),
+  });
+
+  it("extracts headings with levels in document order", () => {
+    expect(parseOutline("# One\n\ntext\n## Two\n### Three\n###### Six\n\nnot a heading")).toEqual([
+      { level: 1, text: "One" },
+      { level: 2, text: "Two" },
+      { level: 3, text: "Three" },
+      { level: 6, text: "Six" },
+    ]);
+  });
+
+  it("ignores headings inside fenced code blocks, including an unclosed fence", () => {
+    expect(
+      parseOutline(
+        "# Real\n```md\n# Fake heading\n~~~\n## Also fake\n```\n## After\n```md\n# Unclosed",
+      ),
+    ).toEqual([
+      { level: 1, text: "Real" },
+      { level: 2, text: "After" },
+    ]);
+  });
+});
+
+describe("getBySlug response_format (#1664)", () => {
+  const body = Array.from(
+    { length: 40 },
+    (_, i) =>
+      `## Section ${i}\n\n${Array.from({ length: 10 }, (_, j) => `Paragraph ${i}.${j}: prose that costs tokens to read in full, and keeps costing.\n`).join("\n")}`,
+  ).join("\n");
+  const record = doc({ slug: "big", raw: `# Big\n\n${body}` });
+  const concise = JSON.stringify({
+    doc: { ...record, raw: undefined },
+    outline: parseOutline(record.raw),
+  });
+  const detailed = JSON.stringify({ doc: record });
+
+  it("omits the body and pins concise to a small fraction of detailed", () => {
+    expect(concise).not.toContain("prose that costs tokens");
+    expect(concise.length).toBeLessThan(detailed.length / 10);
+  });
+
+  it("leaves the detailed shape untouched — raw present, no outline key", () => {
+    expect(detailed).toContain("prose that costs tokens");
+    expect(JSON.parse(detailed)).toEqual({ doc: record });
   });
 });

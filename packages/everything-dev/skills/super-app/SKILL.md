@@ -59,7 +59,7 @@ This app is the one you deploy as the shared host.
 The base runtime must be published before tenants can extend it:
 
 ```bash
-bos publish --deploy
+bos deploy
 ```
 
 ### 3. Create a descendant runtime that extends the base runtime
@@ -150,14 +150,14 @@ For the base runtime:
 
 ```bash
 bos dev
-bos publish --deploy
+bos deploy
 ```
 
 For a shared-host child UI app:
 
 ```bash
 bos dev --api remote
-bos publish --deploy
+bos deploy
 ```
 
 After publishing config changes that affect the base host runtime, restart the host process so it reloads the latest base config snapshot.
@@ -171,7 +171,7 @@ After publishing config changes that affect the base host runtime, restart the h
 
 ## The tasks you will actually be given
 
-**"Set up a shared-host tenant."** Base: `bos init --overrides ui --overrides api --overrides host` then `bos publish --deploy`. Child: authored config with `extends` + its own `account`/`domain`, override `app.ui` only, publish it; register the tenant row with the right allow flags in the DB.
+**"Set up a shared-host tenant."** Base: `bos init --overrides ui --overrides api --overrides host` then `bos deploy`. Child: authored config with `extends` + its own `account`/`domain`, override `app.ui` only, publish it; register the tenant row with the right allow flags in the DB.
 
 **"Tenant overrides are not applying."** Walk the checklist in order: config exists in FastKV → extends the base runtime → tenant record allow flags set → host logs (`cat .bos/logs/host.log`) → integrity hashes on the tenant remotes valid.
 
