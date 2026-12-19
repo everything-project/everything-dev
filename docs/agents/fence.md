@@ -15,9 +15,9 @@ AGENTS.md keeps the pointer, the check keeps the rule.
 
 | Fence | Home | Wired into |
 |---|---|---|
-| Comment budget | `scripts/comment-budget.mjs` + baseline | `lint`, pre-push, CI |
-| Handler-convention ratchet (ADR 0077) | `scripts/effect-handler-guard.mjs` + baseline | `lint`, pre-push, CI |
-| Agent-context budget | `scripts/context-budget.mjs` + baseline (+ the 500-line skill ceiling) | `lint`, pre-push, CI |
+| Comment budget | `scripts/comment-budget.mjs` + baseline | `lint`, pre-commit, CI |
+| Handler-convention ratchet (ADR 0077) | `scripts/effect-handler-guard.mjs` + baseline | `lint`, pre-commit, CI |
+| Agent-context budget | `scripts/context-budget.mjs` + baseline (+ the 500-line skill ceiling) | `lint`, pre-commit, CI |
 | Effect diagnostics | patched tsc + `@effect/language-service` + `.oxlintrc.json` (effecttsgo preset) | `lint:effect`, pre-push (`--repair-local`), CI |
 | Stray build artifacts | `scripts/stray-artifacts-guard.mjs` | CI |
 | Docs links | `scripts/docs-link-check.mjs` | `docs:check`, CI |
@@ -29,7 +29,7 @@ Stated honestly, the same way rat-stack publishes its rule limits:
 
 - **Syntax-level detection.** The handler ratchet is AST-based — a plain handler
   wrapped in a helper escapes it (ADR 0077). The byte budgets count bytes, not
-  meaning.
+  meaning, up to a rounded ceiling (256 B, 4 comment lines).
 - **Tracked files only.** The ratchets scan `git ls-files`; an untracked violating
   file is invisible until commit. The commit hooks and CI are the net there.
 - **Textual wiring assertions.** The canary asserts the wiring (lint chain, hooks,

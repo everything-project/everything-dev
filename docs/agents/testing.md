@@ -28,7 +28,7 @@ The matrix runs exactly where a decision is made — never everywhere. T2 is thi
 
 | Tier | Where | What runs |
 |---|---|---|
-| **T0 local** | lefthook hooks (`lefthook.yml`, installed by `pnpm run prepare`) | pre-commit: Biome on staged files · pre-push: `typecheck` + `lint:effect` + `lint:comments` |
+| **T0 local** | lefthook hooks (`lefthook.yml`, installed by `pnpm run prepare`) | pre-commit: Biome + the budget ratchets · pre-push: setup state, `typecheck` + `lint:effect` |
 | **T1 PR** | `.github/workflows/ci.yml` on pull requests | lint/typecheck, path-gated unit suites, ui-only app-load smoke, the init lane on `bos init`-input diffs; slow stack suites skip |
 | **T2 gate** | the regression job of the deploy train (`deploy.yml`), before its npm leg, on release legs only | init lane + unit + start (parallel planes — `tier: release`) |
 | **T2 nightly** | nightly on the main tip (`.github/workflows/backcompat-nightly.yml`) via `.github/workflows/regression-full.yml` (`tier: nightly`) | unit + backcompat + dev + start + framework, parallel planes. Red nightly: see [the triage list](troubleshooting.md#nightly-triage) first |
