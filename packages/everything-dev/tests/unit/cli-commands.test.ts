@@ -85,6 +85,20 @@ describe("flag parsing through the real compiled specs", () => {
     expect(both.captured).toMatchObject({ domain: "positional.dev" });
   });
 
+  it("init --yes parses and answers to its -y alias; absent defaults false", async () => {
+    const short = await probeCommandInput("init", ["init", "--no-install", "test.dev", "-y"]);
+    expect(short.outcome).toBe("success");
+    expect(short.captured).toMatchObject({ domain: "test.dev", yes: true, noInstall: true });
+
+    const long = await probeCommandInput("init", ["init", "--no-install", "test.dev", "--yes"]);
+    expect(long.outcome).toBe("success");
+    expect(long.captured).toMatchObject({ yes: true });
+
+    const absent = await probeCommandInput("init", ["init", "--no-install", "test.dev"]);
+    expect(absent.outcome).toBe("success");
+    expect(absent.captured).toMatchObject({ yes: false });
+  });
+
   it("the #505 regression: upgrade's boolean trio parses; a version string on --from is refused", async () => {
     const probe = await probeCommandInput("upgrade", [
       "upgrade",

@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { getAppName } from "@/app";
 import { Button } from "@/components";
 import { PageContainer } from "@/components/layout/page-container";
-import { agentConnectorPrompt } from "@/lib/agent-handoff";
+import { landingPrompt, TERMINAL_NOTE } from "@/lib/agent-handoff";
 import { copyText } from "@/lib/clipboard";
 import { useRuntimeOrigin } from "@/lib/use-runtime-origin";
 
@@ -14,10 +14,6 @@ const HEADLINE = "The open runtime for composable apps";
 
 const DESCRIPTION =
   "Compose apps from micro-service plugins with their own UI and API. Extend the platform without forking, and publish signed, verifiable runtime config.";
-
-const QUICKSTART = `bos init your-app.everything.dev \\
-  --extends dev.everything.near/everything.dev \\
-  --account your-account.near`;
 
 const CONCEPTS = [
   {
@@ -73,15 +69,15 @@ function LandingPage() {
   const { runtimeConfig } = Route.useLoaderData();
   const repository = runtimeConfig?.repository;
   const origin = useRuntimeOrigin(runtimeConfig);
-  const prompt = agentConnectorPrompt(origin, runtimeConfig);
-  const [copiedCommand, setCopiedCommand] = useState(false);
+  const prompt = landingPrompt(origin, runtimeConfig);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
 
-  const copyCommand = async () => {
-    const copied = await copyText(QUICKSTART);
+  const copyPrompt = async () => {
+    const copied = await copyText(prompt);
     if (copied) {
-      setCopiedCommand(true);
-      toast.success("Copied — run it in your terminal");
-      setTimeout(() => setCopiedCommand(false), 2000);
+      setCopiedPrompt(true);
+      toast.success("Copied — paste it into your agent");
+      setTimeout(() => setCopiedPrompt(false), 2000);
     } else {
       toast.error("Couldn't copy. Select the text and copy it instead.");
     }
@@ -109,14 +105,14 @@ function LandingPage() {
         </p>
         <pre
           className="max-w-xl overflow-x-auto rounded-lg border border-border bg-card p-4 font-mono text-sm whitespace-pre-wrap text-foreground"
-          data-testid="landing-quickstart"
+          data-testid="landing-agent-prompt"
         >
-          {QUICKSTART}
+          {prompt}
         </pre>
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-          <Button data-testid="landing-copy-command" onClick={() => void copyCommand()}>
-            {copiedCommand ? <CheckIcon /> : <CopyIcon />}
-            {copiedCommand ? "Copied" : "Copy the command"}
+          <Button data-testid="landing-copy-prompt" onClick={() => void copyPrompt()}>
+            {copiedPrompt ? <CheckIcon /> : <CopyIcon />}
+            {copiedPrompt ? "Copied" : "Copy the prompt"}
           </Button>
           <Link
             to="/start"
@@ -135,22 +131,9 @@ function LandingPage() {
             Connect MCP manually
           </Link>
         </div>
-        <details className="max-w-xl text-sm">
-          <summary
-            className="cursor-pointer text-muted-foreground transition-colors hover:text-foreground"
-            data-testid="landing-see-prompt"
-          >
-            See prompt
-          </summary>
-          <textarea
-            readOnly
-            rows={6}
-            value={prompt}
-            spellCheck={false}
-            data-testid="landing-agent-prompt"
-            className="mt-3 w-full resize-y rounded-lg border border-border bg-card p-4 font-mono text-sm leading-6 text-foreground"
-          />
-        </details>
+        <p className="text-xs text-muted-foreground" data-testid="landing-terminal">
+          {TERMINAL_NOTE} — prompts guide you, <code className="font-mono">-y</code> skips them.
+        </p>
       </section>
 
       <section className="flex flex-col gap-8" data-testid="landing-features">

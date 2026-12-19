@@ -935,6 +935,13 @@ export const InitOptionsSchema = Schema.Struct({
     ),
   ),
 
+  yes: defaulted(
+    described(
+      Schema.Boolean,
+      "Skip prompts and accept the defaults — extends the platform parent and derives account + directory",
+    ),
+    false,
+  ),
   noInteractive: defaulted(described(Schema.Boolean, "Skip prompts, use flags only"), false),
 
   noInstall: defaulted(described(Schema.Boolean, "Skip pnpm install"), false),
@@ -2611,7 +2618,7 @@ export type CliCommandMeta = {
   examples?: string[];
   interactive?: boolean;
   longRunning?: boolean;
-  fields?: Record<string, { positional?: boolean; description?: string }>;
+  fields?: Record<string, { positional?: boolean; description?: string; alias?: string }>;
   /** The one-line loop description shown in the front-door help section.
    * Presence marks the command as one of the five loop commands; the loop
    * order lives in `frontDoorOrder` (cli/catalog.ts). */
@@ -2773,6 +2780,7 @@ export const cliCommandMeta = {
     interactive: true,
     fields: {
       domain: { positional: true },
+      yes: { alias: "y" },
     },
     frontDoor: "Scaffold a new project that extends a published runtime",
   },
