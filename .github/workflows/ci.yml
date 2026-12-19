@@ -10,12 +10,14 @@ name: CI
 #   T0 local        — lefthook hooks: format/style on commit, typecheck +
 #                     Effect lint on push
 #   T1 here (PR)    — the vital plane: lint/typecheck, path-gated unit
-#                     suites, the ui-only app-load smoke. Slow full-stack
-#                     suites (browser matrix, HTTP stacks, process death)
-#                     skip on PRs.
-#   T2 gate         — the full regression matrix runs before a release
-#                     (release.yml's publish gate) and nightly on the main
-#                     tip (backcompat-nightly.yml). The slow suites below
+#                     suites, the ui-only app-load smoke, and the init lane
+#                     on PRs that touch what `bos init` copies. Slow
+#                     full-stack suites (browser matrix, HTTP stacks,
+#                     process death) skip on PRs.
+#   T2 gate         — the start plane + init lane + regression unit run
+#                     before a release (deploy.yml's regression leg); the
+#                     nightly main-tip check (backcompat-nightly.yml) adds
+#                     dev, framework and backcompat. The slow suites below
 #                     stay wired for `workflow_dispatch` triage.
 #
 # Skip-safety: `paths-ignore` is deliberately absent — a paths-ignored run
@@ -57,6 +59,7 @@ jobs:
       regression-browser: ${{ steps.changes.outputs.regression-browser }}
       regression-browser-smoke: ${{ steps.changes.outputs.regression-browser-smoke }}
       regression-unit: ${{ steps.changes.outputs.regression-unit }}
+      init-lane: ${{ steps.changes.outputs.init-lane }}
       formal: ${{ steps.changes.outputs.formal }}
       workflows: ${{ steps.changes.outputs.workflows }}
     steps:
@@ -626,6 +629,22 @@ jobs:
             playwright-report/**
             test-results/**
 
+  # The born-healthy init lane (scaffold matrix, boot gates, provider
+  # replacement) on the PRs that touch what `bos init` copies — this repo's
+  # own tree is the starter template (detect-changes: init-lane). The lane
+  # first ran off PRs (#1676, on 40+45-minute budgets); it now takes 1-2.5
+  # minutes per step, and its absence let #1784 merge green while editing
+  # only the lane's own files. Same definition as the release gate — the
+  # `tier: init` call of regression-full.yml — in parallel with the unit
+  # jobs, so the PR's wall stays the framework-unit job's.
+  init-lane:
+    name: Init lane (scaffold matrix + boot gates)
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.init-lane == 'true'
+    uses: ./.github/workflows/regression-full.yml
+    with:
+      tier: init
+
   # ui-only diffs (#826 follow-up): a diff confined to the ui workspace
   # replaces the full sharded browser matrix with the app-load spec (boot +
   # hydration + runtime-config shape) — the one ui-only risk gate, minutes
@@ -942,6 +961,7 @@ jobs:
       - ui-api-tests
       - host-tests
       - regression-unit
+      - init-lane
       - regression-http
       - regression-http-start
       - regression-framework
@@ -973,6 +993,7 @@ jobs:
               "ui-api-tests": "UI/API tests",
               "host-tests": "Host tests",
               "regression-unit": "Regression: unit",
+              "init-lane": "Init lane (scaffold + boot gates)",
               "regression-http": "Regression: HTTP",
               "regression-http-start": "Regression: HTTP (start stack)",
               "regression-framework": "Regression: framework",

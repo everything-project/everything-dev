@@ -29,9 +29,9 @@ The matrix runs exactly where a decision is made — never everywhere. T2 is thi
 | Tier | Where | What runs |
 |---|---|---|
 | **T0 local** | lefthook hooks (`lefthook.yml`, installed by `pnpm run prepare`) | pre-commit: Biome on staged files · pre-push: `typecheck` + `lint:effect` + `lint:comments` |
-| **T1 PR** | `.github/workflows/ci.yml` on pull requests | lint/typecheck, path-gated unit suites, ui-only app-load smoke; init scaffold matrix + boot gate (`ui-api` changes); slow stack suites skip |
-| **T2 gate** | the regression job of the deploy train (`.github/workflows/deploy.yml`), before its npm leg, on release legs only | unit + start regression (parallel planes — `tier: release`) |
-| **T2 nightly** | nightly on the main tip (`.github/workflows/backcompat-nightly.yml`) via `.github/workflows/regression-full.yml` (`tier: nightly`) | the full matrix: unit + dev + start + backcompat + framework, parallel planes. Check a red nightly against [the nightly triage list](troubleshooting.md#nightly-triage) first |
+| **T1 PR** | `.github/workflows/ci.yml` on pull requests | lint/typecheck, path-gated unit suites, ui-only app-load smoke, the init lane (`regression-full.yml` at `tier: init`) when the diff touches what `bos init` copies; slow stack suites skip |
+| **T2 gate** | the regression job of the deploy train (`.github/workflows/deploy.yml`), before its npm leg, on release legs only | init lane + unit + start regression (parallel planes — `tier: release`) |
+| **T2 nightly** | nightly on the main tip (`.github/workflows/backcompat-nightly.yml`) via `.github/workflows/regression-full.yml` (`tier: nightly`) | unit + backcompat + dev + start + framework, parallel planes. Check a red nightly against [the nightly triage list](troubleshooting.md#nightly-triage) first |
 | **T2 spawn loop** | weekly (`.github/workflows/spawn-loop.yml`) | the front door from a clean machine: published CLI → `bos init` → `bos plugin add` → `bos check` → `bos dev` time-to-URL (`scripts/spawn-loop.mjs`) — measurement, not a gate; failed legs file `spawn-loop friction:` issues |
 
 The gate proves the production artifact (start); the published-chain contract (backcompat) rides the nightly tier;
@@ -83,7 +83,10 @@ no tests (nothing under `node_modules`), and the suites run against the release 
 ### The born-healthy contract (init scaffold)
 
 Every gate that `bos init` claims for a newborn app lives in one ordered sequence; the scaffold matrix
-(`packages/everything-dev/tests/integration/init.matrix.test.ts`, `init.boot.test.ts`) is its only enforcer:
+(`packages/everything-dev/tests/integration/init.matrix.test.ts`, `init.boot.test.ts`) is its only enforcer.
+It runs on the PRs that touch what `bos init` copies — the starter is this repo's own tree, glob-copied
+and pruned (`buildInitPatterns`), so ui and host are inputs too — and again at the release gate; the
+`init-lane` path group in `scripts/detect-changes.mjs` is the trigger:
 
 1. `bos init` exits 0 — snapshot, `bos.app.ts`, `bos.dev.ts`, `.env` exist; no stray lockfiles
 2. `pnpm install` exits 0; nothing awaiting pnpm approval
