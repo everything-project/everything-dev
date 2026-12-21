@@ -206,6 +206,20 @@ const expectPortsBindable = async (ports: number[]) => {
   }
 };
 
+/** Puts a known two-line burst into the session's log pipeline through a
+ * `--say` child; retries while the child is still binding. */
+const say = async (port: number, text: string): Promise<void> => {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      expect(await fetch(`http://127.0.0.1:${port}/say/${text}`).then((r) => r.text())).toBe("ok");
+      return;
+    } catch (error) {
+      if (attempt >= 50) throw error;
+      await sleep(100);
+    }
+  }
+};
+
 const spawnSleeper = () => {
   const child = spawn("sleep", ["300"], { detached: true, stdio: "ignore" });
   const pid = child.pid;
@@ -377,8 +391,8 @@ describe("runDevSession process-death contract (real children)", () => {
 
     const nonce = `muted-line-${process.pid}`;
     const other = `heard-line-${process.pid}`;
-    await fetch(`http://127.0.0.1:${ports[0]}/say/${nonce}`).then((r) => r.text());
-    await fetch(`http://127.0.0.1:${ports[1]}/say/${other}`).then((r) => r.text());
+    await say(ports[0], nonce);
+    await say(ports[1], other);
     await vi.waitFor(() => expect(shown.some((line) => line.includes(other))).toBe(true));
 
     handle().shutdown("graceful");
@@ -424,8 +438,7 @@ describe("runDevSession process-death contract (real children)", () => {
     const childPids = entry.childPids ?? [];
     recordAll(childPids);
 
-    const said = await fetch(`http://127.0.0.1:${ports[0]}/say/${nonce}`).then((r) => r.text());
-    expect(said).toBe("ok");
+    await say(ports[0], nonce);
     await vi.waitFor(() => expect(shown.some((line) => line.includes(nonce))).toBe(true));
 
     handle().shutdown("force");

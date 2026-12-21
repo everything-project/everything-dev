@@ -815,6 +815,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "LogPipeline",
   },
   {
+    "kind": "interface",
+    "name": "LogPipelineThresholds",
+  },
+  {
     "kind": "function",
     "name": "parseLogFileText",
   },
