@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   classifyEvent,
   createLogPipeline,
   deriveBuildState,
   type LogEvent,
+  type LogLevel,
   type RawLogLine,
   resolveLogLevel,
   stripAnsi,
@@ -13,6 +14,7 @@ import {
 const normalizeLines = (lines: string[], source = "test"): string[] => {
   const file: string[] = [];
   const pipeline = createLogPipeline({
+    thresholds: { file: "debug", display: "warn", export: "warn" },
     sinks: {
       display: () => {},
       file: (event) => file.push(event.line),
@@ -263,6 +265,7 @@ describe("classifyEvent", () => {
     const display: string[] = [];
     const file: string[] = [];
     const pipeline = createLogPipeline({
+      thresholds: { file: "debug", display: "warn", export: "warn" },
       sinks: {
         display: (event) => display.push(event.line),
         file: (event) => file.push(event.line),
@@ -341,12 +344,13 @@ describe("resolveLogLevel", () => {
 });
 
 describe("createLogPipeline broadcast", () => {
-  const makePipeline = (level?: Parameters<typeof createLogPipeline>[0]["level"]) => {
+  const makePipeline = (level?: LogLevel, collapseWindowMs?: number) => {
     const display: Array<{ source: string; line: string; isError: boolean }> = [];
     const file: string[] = [];
     const exported: string[] = [];
     const pipeline = createLogPipeline({
-      level,
+      thresholds: { file: "debug", display: level ?? "warn", export: level ?? "warn" },
+      collapseWindowMs,
       sinks: {
         display: (event) =>
           display.push({
@@ -381,38 +385,98 @@ describe("createLogPipeline broadcast", () => {
     expect(display.map((d) => d.line)).toEqual(exported);
   });
 
-  it("collapsed [Database] startup reduces to a single db ready event per plugin at info", () => {
-    const { pipeline, display } = makePipeline("info");
-    for (const raw of toRaw(DB_STARTUP, "api")) pipeline.ingest(raw);
+  it("identical consecutive lines from one source fold into one run, tallied (xN)", () => {
+    const { pipeline, display, file } = makePipeline("info");
+    for (const raw of toRaw(
+      ["watch rebuild done", "watch rebuild done", "watch rebuild done"],
+      "host",
+    ))
+      pipeline.ingest(raw);
+    for (const raw of toRaw(["listening on 3000"], "host")) pipeline.ingest(raw);
     pipeline.flush();
 
-    expect(display).toEqual([{ source: "api", line: "db ready", isError: false }]);
+    expect(display.map((d) => d.line)).toEqual([
+      "watch rebuild done",
+      "watch rebuild done (x3)",
+      "listening on 3000",
+    ]);
+    expect(file).toHaveLength(4);
   });
 
-  it("db collapse is per plugin", () => {
+  it("a run is per source — the same line from two units never folds", () => {
     const { pipeline, display } = makePipeline("info");
-    for (const raw of [...toRaw(DB_STARTUP, "api"), ...toRaw(DB_STARTUP, "auth")])
+    for (const raw of [...toRaw(["ready"], "api"), ...toRaw(["ready"], "auth")])
       pipeline.ingest(raw);
     pipeline.flush();
 
     expect(display.map((d) => d.source)).toEqual(["api", "auth"]);
+    expect(display.map((d) => d.line)).toEqual(["ready", "ready"]);
   });
 
-  it("a db error inside a startup run still surfaces", () => {
+  it("the window ends a run: a later repeat starts a fresh one", async () => {
+    const { pipeline, display } = makePipeline("info", 20);
+    for (const raw of toRaw(["tick", "tick"], "host")) pipeline.ingest(raw);
+    pipeline.flush();
+    await vi.waitFor(() => expect(display.map((d) => d.line)).toEqual(["tick", "tick (x2)"]));
+    for (const raw of toRaw(["tick", "tick"], "host")) pipeline.ingest(raw);
+    pipeline.flush();
+
+    expect(display.map((d) => d.line)).toEqual(["tick", "tick (x2)", "tick", "tick (x2)"]);
+  });
+
+  it("errors never fold, and settle the run before them", () => {
     const { pipeline, display } = makePipeline("info");
     for (const raw of [
-      ...toRaw([DB_STARTUP[0]], "api"),
-      ...toRaw(["[Database] Connection refused"], "api", true),
-      ...toRaw([DB_STARTUP[2]], "api"),
+      ...toRaw(["reconnecting", "reconnecting"], "api"),
+      ...toRaw(["ECONNREFUSED"], "api", true),
+      ...toRaw(["ECONNREFUSED"], "api", true),
     ])
       pipeline.ingest(raw);
     pipeline.flush();
 
     expect(display.map((d) => d.line)).toEqual([
-      "db ready",
-      "[Database] Connection refused",
-      "db ready",
+      "reconnecting",
+      "reconnecting (x2)",
+      "ECONNREFUSED",
+      "ECONNREFUSED",
     ]);
+    expect(display.map((d) => d.isError)).toEqual([false, false, true, true]);
+  });
+
+  it("a stated severity survives: a captured warn line is warn, not info, and shows at the default level", () => {
+    const { pipeline, display, exported } = makePipeline();
+    pipeline.ingest({
+      source: "host",
+      line: "renderer deprecation ahead",
+      isError: false,
+      level: "warn",
+    });
+    pipeline.ingest({ source: "host", line: "plain log" });
+    pipeline.flush();
+
+    expect(display.map((d) => d.line)).toEqual(["renderer deprecation ahead"]);
+    expect(exported).toEqual(["renderer deprecation ahead"]);
+  });
+
+  it("each sink follows its own threshold", () => {
+    const display: string[] = [];
+    const file: string[] = [];
+    const exported: string[] = [];
+    const pipeline = createLogPipeline({
+      thresholds: { file: "debug", display: "error", export: "info" },
+      sinks: {
+        display: (event) => display.push(event.line),
+        file: (event) => file.push(event.line),
+        export: (event) => exported.push(event.line),
+      },
+    });
+    for (const line of ["[DEBUG] probe", "listening", "boom"])
+      pipeline.ingest({ source: "ui", line, isError: line === "boom" });
+    pipeline.flush();
+
+    expect(file).toEqual(["[DEBUG] probe", "listening", "boom"]);
+    expect(exported).toEqual(["listening", "boom"]);
+    expect(display).toEqual(["boom"]);
   });
 
   it("--log-level info restores lifecycle chatter on the display tail", () => {
@@ -504,6 +568,7 @@ describe("createLogPipeline broadcast", () => {
   it("browser events carry kind and url through the normalizer to the sinks", () => {
     const events: LogEvent[] = [];
     const pipeline = createLogPipeline({
+      thresholds: { file: "debug", display: "warn", export: "warn" },
       sinks: {
         display: () => {},
         file: (event) => events.push(event),
@@ -532,6 +597,7 @@ describe("createLogPipeline broadcast", () => {
   it("kind and url survive the one-line delay across sources", () => {
     const events: LogEvent[] = [];
     const pipeline = createLogPipeline({
+      thresholds: { file: "debug", display: "warn", export: "warn" },
       sinks: {
         display: () => {},
         file: (event) => events.push(event),

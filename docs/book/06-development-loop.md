@@ -77,6 +77,30 @@ for the newest session. `--log-level` or `BOS_LOG_LEVEL=info`
 restores the bootstrap chatter that is hidden by default; `DEBUG=1` shows all.
 ([ADR 0016](../adr/0016-unified-log-pipeline.md))
 
+A severity the writer stated is never downgraded, and each sink's threshold is stated rather than
+implied: the file takes everything, the screen and its export take the resolved level. A unit's
+identical consecutive lines fold into one run and leave as `line (xN)` when the run ends; errors
+never fold. `bos dev --no-attach <unit>` mutes one unit on screen while the file keeps recording it.
+
+`bos dev --plan` prints the unit set as JSON and exits without spawning, so a script can learn
+what a session would run before booting it. One object per unit:
+
+| Field | Meaning |
+|---|---|
+| `unit` | the unit key — `host`, `ui`, `api`, `auth`, `plugin:<id>`, or a derived sibling (`plugin-ui:*`, `builder:*`, `ui-static:*`) |
+| `kind` | `serve`, `watch`, `oneshot` or `probe` |
+| `owner` | the name the operator gave it — a plugin id, or the core unit's own name |
+| `source` | `local` or `remote` |
+| `command` | command and arguments; absent for a remote unit |
+| `port` | the planned port, `0` when the unit serves nothing |
+| `readiness` | the URL or path readiness is probed on |
+| `attached` | `false` where `--no-attach` mutes the unit |
+
+`bos dev --no-attach <unit>` (repeatable) mutes a unit on the on-screen tail; it still runs and the
+log file still records everything. A name is `host`, `ui`, `api`, `auth`, a plugin id — which mutes
+every unit it owns: its slot, ui companion and watcher — or an exact unit key. A name that matches
+no unit fails the boot and lists the valid keys. Use `--plan` to discover the names first.
+
 ## What hot reload reaches
 
 | You edit | Reaches the browser or API |

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +20,7 @@ import {
 import {
   type DevSessionDeps,
   type DevSessionHandle,
+  MutedUnits,
   runDevSession,
   superviseParent,
 } from "../../src/services/dev/session";
@@ -117,6 +118,8 @@ const startSession = (
   ports: [number, number, number],
   deps: DevSessionDeps = {},
   descriptorOpts: { ignoreTerm?: boolean; extraArgs?: Record<string, string[]> } = {},
+  view: ReturnType<typeof noopHandle> = noopHandle(),
+  extraLayer: Layer.Layer<never> = Layer.empty,
 ) => {
   const ignoreTerm = descriptorOpts.ignoreTerm ?? false;
   const extraArgs = descriptorOpts.extraArgs ?? {};
@@ -146,7 +149,8 @@ const startSession = (
         DevRuntimeConfigLive(makeRuntimeConfig(ports[0], ports[1], ports[2])),
         DevGeneratedEnvLive({}),
         ShellEnvLive({}),
-        Layer.succeed(DevRenderer, DevRenderer.of({ create: () => noopHandle() })),
+        Layer.succeed(DevRenderer, DevRenderer.of({ create: () => view })),
+        extraLayer,
         SupervisorLive({
           generatedEnv: {},
           shellTier: {},
@@ -236,6 +240,7 @@ const makeTmp = () => {
 describe("runDevSession process-death contract (real children)", () => {
   afterEach(() => {
     delete process.env.BO_PID_REGISTRY_PATH;
+    delete process.env.BOS_LOG_LEVEL;
     const targets = [...killTargets];
     killTargets.clear();
     for (const pid of targets) {
@@ -348,6 +353,88 @@ describe("runDevSession process-death contract (real children)", () => {
     await expectAllDead(childPids);
     await done;
     expect(readRegistry().some((e) => e.pid === process.pid)).toBe(false);
+  }, 20_000);
+
+  it("--no-attach mutes a unit on the display tail while the log file still records it (#1585)", async () => {
+    const tmp = makeTmp();
+    process.env.BO_PID_REGISTRY_PATH = join(tmp, "pids.json");
+    process.env.BOS_LOG_LEVEL = "debug";
+    const ports = await grabPorts();
+    const shown: string[] = [];
+    const view = { ...noopHandle(), addLog: (_source: string, line: string) => shown.push(line) };
+    const exitCodes: number[] = [];
+    const { handle, done } = startSession(
+      tmp,
+      ports,
+      { exit: (code) => exitCodes.push(code) },
+      { extraArgs: { "service-a": ["--say"], "service-b": ["--say"] } },
+      view,
+      Layer.succeed(MutedUnits, new Set(["service-a"])),
+    );
+    const entry = await awaitRegistryEntry();
+    const childPids = entry.childPids ?? [];
+    recordAll(childPids);
+
+    const nonce = `muted-line-${process.pid}`;
+    const other = `heard-line-${process.pid}`;
+    await fetch(`http://127.0.0.1:${ports[0]}/say/${nonce}`).then((r) => r.text());
+    await fetch(`http://127.0.0.1:${ports[1]}/say/${other}`).then((r) => r.text());
+    await vi.waitFor(() => expect(shown.some((line) => line.includes(other))).toBe(true));
+
+    handle().shutdown("graceful");
+    await done;
+
+    expect(shown.some((line) => line.includes(nonce))).toBe(false);
+    const logsDir = join(tmp, ".bos", "logs");
+    const recorded = readdirSync(logsDir)
+      .filter((name) => name.startsWith("dev-"))
+      .map((name) => readFileSync(join(logsDir, name), "utf-8"))
+      .join("");
+    expect(recorded).toContain(nonce);
+    expect(recorded).toContain(other);
+  }, 20_000);
+
+  it("a force exit drains the log file before leaving — the last lines reach disk", async () => {
+    const tmp = makeTmp();
+    process.env.BO_PID_REGISTRY_PATH = join(tmp, "pids.json");
+    process.env.BOS_LOG_LEVEL = "debug";
+    const ports = await grabPorts();
+    const shown: string[] = [];
+    const view = { ...noopHandle(), addLog: (_source: string, line: string) => shown.push(line) };
+    const nonce = `last-words-${process.pid}`;
+    let fileAtExit = "";
+    const exitCodes: number[] = [];
+    const { handle, done } = startSession(
+      tmp,
+      ports,
+      {
+        exit: (code) => {
+          exitCodes.push(code);
+          const logsDir = join(tmp, ".bos", "logs");
+          for (const name of readdirSync(logsDir)) {
+            if (!name.startsWith("dev-")) continue;
+            fileAtExit += readFileSync(join(logsDir, name), "utf-8");
+          }
+        },
+      },
+      { extraArgs: { "service-a": ["--say"] } },
+      view,
+    );
+    const entry = await awaitRegistryEntry();
+    const childPids = entry.childPids ?? [];
+    recordAll(childPids);
+
+    const said = await fetch(`http://127.0.0.1:${ports[0]}/say/${nonce}`).then((r) => r.text());
+    expect(said).toBe("ok");
+    await vi.waitFor(() => expect(shown.some((line) => line.includes(nonce))).toBe(true));
+
+    handle().shutdown("force");
+
+    await vi.waitFor(() => expect(exitCodes).toEqual([0]));
+    expect(fileAtExit).toContain(nonce);
+    expect(fileAtExit).toContain("said");
+    await expectAllDead(childPids);
+    await done;
   }, 20_000);
 
   it("the orphan watchdog force-exits the real tree when the session's parent dies", async () => {

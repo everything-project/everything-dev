@@ -50,14 +50,38 @@ export const DevOptionsSchema = Schema.Struct({
       "Log tail level: error, warn (default), info, or debug (overrides BOS_LOG_LEVEL; the file always gets everything)",
     ),
   ),
+  plan: Schema.optional(
+    described(
+      Schema.Boolean,
+      "Print the unit plan as JSON — unit, kind, owner, command, port, readiness — and exit without spawning anything",
+    ),
+  ),
+  noAttach: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
+      "Repeatable: pass --no-attach <unit> per unit to mute its output (it still runs; the log file still records everything)",
+    ),
+  ),
+});
+
+export const DevUnitPlanSchema = Schema.Struct({
+  unit: Schema.String,
+  kind: Schema.String,
+  owner: Schema.String,
+  source: Schema.String,
+  command: Schema.optional(Schema.String),
+  port: Schema.Finite,
+  readiness: Schema.optional(Schema.String),
+  attached: Schema.Boolean,
 });
 
 export const DevResultSchema = Schema.Struct({
-  status: Schema.Literals(["started", "error"]),
+  status: Schema.Literals(["started", "planned", "error"]),
   description: Schema.String,
   processes: Schema.Array(Schema.String),
   timings: Schema.optional(Schema.Array(PhaseTimingSchema)),
   session: devSession,
+  plan: Schema.optional(Schema.Array(DevUnitPlanSchema)),
   notices: Schema.optional(
     described(
       Schema.Array(Schema.String),
@@ -158,6 +182,7 @@ export const BuildResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
   built: Schema.Array(Schema.String),
   skipped: Schema.optional(Schema.Array(Schema.String)),
+  notices: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export const ConfigOptionsSchema = Schema.Struct({
@@ -772,6 +797,7 @@ export const SmokeResultSchema = Schema.Struct({
   summary: Schema.optional(Schema.String),
   diagnosis: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  notices: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export const OverrideSectionSchema = Schema.Literals(["ui", "api", "host", "plugins"]);

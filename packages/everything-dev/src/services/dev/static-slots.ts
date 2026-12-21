@@ -9,15 +9,13 @@ import {
 } from "every-plugin/build/ui";
 import type { RuntimeConfig, SourceMode } from "../../types";
 import { isAuthMirrorPluginEntry } from "../registry/dag";
-import { isHostPathSlotUrl, isOwnerAddress, type ServiceDescriptor } from "./service-descriptor";
+import { isHostPathSlotUrl, type ServiceDescriptor } from "./service-descriptor";
 
 export interface StaticSlotEnv {
-  readonly devStatic: string | undefined;
   readonly noWatch: boolean;
 }
 
 export const staticSlotEnvOf = (env: NodeJS.ProcessEnv = process.env): StaticSlotEnv => ({
-  devStatic: env.BOS_DEV_STATIC?.trim() || undefined,
   noWatch: env.BOS_NO_WATCH === "1",
 });
 
@@ -31,12 +29,6 @@ export interface StaticSlot {
 
 export interface StaticSlotPlan {
   readonly slots: readonly StaticSlot[];
-  readonly requestedKeys: readonly string[];
-}
-
-interface StaticSlotFilter {
-  readonly all: boolean;
-  readonly keys: ReadonlySet<string>;
 }
 
 interface StaticSlotEntry {
@@ -45,15 +37,6 @@ interface StaticSlotEntry {
   readonly dev?: { readonly mode?: "static" | "full" };
   readonly uiPort?: number;
 }
-
-const parseDevStatic = (raw: string | undefined): StaticSlotFilter | null => {
-  const keys = (raw ?? "")
-    .split(",")
-    .map((key) => key.trim())
-    .filter(Boolean);
-  if (keys.length === 0) return null;
-  return { all: keys.includes("*"), keys: new Set(keys) };
-};
 
 const authMirrorUiPort = (runtimeConfig: RuntimeConfig): number | undefined => {
   const mirror = runtimeConfig.plugins?.auth;
@@ -67,10 +50,8 @@ export const planStaticSlots = (
   runtimeConfig: RuntimeConfig,
   env: StaticSlotEnv,
 ): StaticSlotPlan => {
-  const filter = parseDevStatic(env.devStatic);
-  const requestedKeys = filter && !filter.all ? [...filter.keys] : [];
   if (runtimeConfig.env !== "development") {
-    return { slots: [], requestedKeys };
+    return { slots: [] };
   }
 
   const oneshot = env.noWatch;
@@ -98,7 +79,7 @@ export const planStaticSlots = (
     const slot = slotOf(`plugin:${pluginId}`, pluginId, { ...plugin, uiPort }, oneshot);
     if (slot) slots.push(slot);
   }
-  return { slots, requestedKeys };
+  return { slots };
 };
 
 const slotOf = (
@@ -249,23 +230,8 @@ const builderSiblings = (
   return [backend, ui];
 };
 
-const unmatchedKeysOf = (
-  descriptors: ReadonlyMap<string, ServiceDescriptor>,
-  requestedKeys: readonly string[],
-): readonly string[] => {
-  if (requestedKeys.length === 0) return [];
-  const served = new Set<string>();
-  for (const descriptor of descriptors.values()) {
-    if (descriptor.kind !== "serve" || !isOwnerAddress(descriptor)) continue;
-    served.add(descriptor.key);
-    served.add(descriptor.owner);
-  }
-  return requestedKeys.filter((key) => !served.has(key));
-};
-
 export interface StaticSlotApplication {
   readonly descriptors: Map<string, ServiceDescriptor>;
-  readonly unmatchedKeys: readonly string[];
 }
 
 export const withStaticSlots = (
@@ -284,5 +250,5 @@ export const withStaticSlots = (
       next.set(builder.key, builder);
     }
   }
-  return { descriptors: next, unmatchedKeys: unmatchedKeysOf(next, plan.requestedKeys) };
+  return { descriptors: next };
 };

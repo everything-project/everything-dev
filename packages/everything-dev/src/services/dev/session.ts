@@ -1,6 +1,7 @@
 import path from "node:path";
 import {
   Clock,
+  Context,
   Data,
   DateTime,
   Deferred,
@@ -8,6 +9,7 @@ import {
   Exit,
   Fiber,
   Layer,
+  Option,
   Schedule,
   type Scope,
   Stream,
@@ -106,6 +108,8 @@ const markForceExitInFlight = () => {
   forceExitInFlight = true;
 };
 
+const NO_MUTED_UNITS: ReadonlySet<string> = new Set();
+
 const realConsoleError = console.error.bind(console);
 
 process.on("unhandledRejection", (reason) => {
@@ -186,9 +190,15 @@ export interface DevSessionHandle {
   shutdown: (mode: "graceful" | "force") => void;
 }
 
+/** Units whose output is muted on the display tail (`bos dev --no-attach`).
+ * They still run, and the log file still records every line. */
+export class MutedUnits extends Context.Service<MutedUnits, ReadonlySet<string>>()("MutedUnits") {}
+
 export interface DevSessionDeps {
   exit?: (code: number) => void;
   forceTimeoutMs?: number;
+  /** Test seam: how long a force exit waits for the log file to drain. */
+  forceDrainMs?: number;
   reap?: (pid: number) => void;
   ppid?: () => number;
   parentAlive?: (pid: number) => boolean;
@@ -290,6 +300,7 @@ export const runDevSession = (
     const exit = deps.exit ?? ((code: number) => process.exit(code));
     const reap = deps.reap ?? reapTree;
     const forceTimeoutMs = deps.forceTimeoutMs ?? 5000;
+    const forceDrainMs = deps.forceDrainMs ?? 2000;
     const ppidNow = deps.ppid ?? (() => process.ppid);
 
     const shutdown = yield* Deferred.make<void>();
@@ -331,6 +342,7 @@ export const runDevSession = (
     const readyUnits = new Set<string>();
     const exitedBeforeReady = new Set<string>();
     const handles = new Map<string, UnitHandle>();
+    const muted = Option.getOrElse(yield* Effect.serviceOption(MutedUnits), () => NO_MUTED_UNITS);
     const fileSink = (event: LogEvent) => {
       // Log persistence is a development surface — production stacks
       // stream to stdout (captured by the smoke) and skip the file sink
@@ -340,9 +352,10 @@ export const runDevSession = (
       void logger.write(event);
     };
     const pipeline = createLogPipeline({
-      level: logLevel,
+      thresholds: { file: "debug", display: logLevel, export: logLevel },
       sinks: {
         display: (event) => {
+          if (muted.has(event.source)) return;
           view?.addLog(event.source, event.line, event.level === "error");
         },
         file: fileSink,
@@ -379,6 +392,14 @@ export const runDevSession = (
 
     let shuttingDown = false;
 
+    const exitWhenDrained = (code: number) => {
+      const settle = () => exit(code);
+      const deadline = new Promise<void>((resolve) => {
+        setTimeout(resolve, forceDrainMs).unref?.();
+      });
+      void Promise.race([logger.drain(), deadline]).then(settle, settle);
+    };
+
     const force = () => {
       markForceExitInFlight();
       shuttingDown = true;
@@ -399,7 +420,7 @@ export const runDevSession = (
         unregisterPid(process.pid);
       } catch {}
       void Effect.runPromiseWith(effectContext)(Deferred.succeed(shutdown, undefined));
-      exit(0);
+      exitWhenDrained(0);
     };
 
     let gracefulCount = 0;
@@ -535,8 +556,8 @@ export const runDevSession = (
         if (status === "error") pipeline.flushSource(name);
         view?.updateProcess(name, status, message);
       },
-      onLog: (name, line, isError) => {
-        pipeline.ingest({ source: name, line, isError });
+      onLog: (name, line, isError, level) => {
+        pipeline.ingest({ source: name, line, isError, level });
       },
     };
 
@@ -1088,6 +1109,7 @@ const runApp = (
         DevRuntimeConfigLive(data.runtimeConfig),
         DevGeneratedEnvLive(data.envGenerated),
         ShellEnvLive(data.shellEnv),
+        Layer.succeed(MutedUnits, new Set(data.mutedUnits ?? [])),
         rendererLayer,
         SupervisorLive({
           generatedEnv: data.envGenerated,
@@ -1124,6 +1146,7 @@ export interface DevSessionData {
   envGenerated: Record<string, string>;
   shellEnv: Record<string, string>;
   timings?: PhaseTiming[];
+  mutedUnits?: readonly string[];
 }
 
 export interface StartSummary {

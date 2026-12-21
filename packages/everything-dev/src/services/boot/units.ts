@@ -90,7 +90,11 @@ export class OrchestratorError extends Data.TaggedError("OrchestratorError")<{
 
 export type ProcessStatus = "pending" | "starting" | "ready" | "error";
 
+/** The severity a captured line was written with; absent for plain stream
+ * output, whose level the pipeline derives from the text and the stream. */
+export type ProcessLogLevel = "error" | "warn" | "info" | "debug";
+
 export interface ProcessCallbacks {
   onStatus: (name: string, status: ProcessStatus, message?: string) => void;
-  onLog: (name: string, line: string, isError?: boolean) => void;
+  onLog: (name: string, line: string, isError?: boolean, level?: ProcessLogLevel) => void;
 }

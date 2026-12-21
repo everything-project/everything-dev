@@ -68,6 +68,7 @@ const patchConsole = (name: string, callbacks: ProcessCallbacks): (() => void) =
   const originalError = console.error;
   const originalWarn = console.warn;
   const originalInfo = console.info;
+  const originalDebug = console.debug;
 
   const formatArgs = (args: unknown[], isError = false): string => {
     return args
@@ -97,16 +98,19 @@ const patchConsole = (name: string, callbacks: ProcessCallbacks): (() => void) =
   };
 
   console.log = (...args: unknown[]) => {
-    callbacks.onLog(name, formatArgs(args), false);
+    callbacks.onLog(name, formatArgs(args));
   };
   console.error = (...args: unknown[]) => {
-    callbacks.onLog(name, formatArgs(args, true), true);
+    callbacks.onLog(name, formatArgs(args, true), true, "error");
   };
   console.warn = (...args: unknown[]) => {
-    callbacks.onLog(name, formatArgs(args), false);
+    callbacks.onLog(name, formatArgs(args), false, "warn");
   };
   console.info = (...args: unknown[]) => {
-    callbacks.onLog(name, formatArgs(args), false);
+    callbacks.onLog(name, formatArgs(args));
+  };
+  console.debug = (...args: unknown[]) => {
+    callbacks.onLog(name, formatArgs(args), false, "debug");
   };
 
   return () => {
@@ -114,6 +118,7 @@ const patchConsole = (name: string, callbacks: ProcessCallbacks): (() => void) =
     console.error = originalError;
     console.warn = originalWarn;
     console.info = originalInfo;
+    console.debug = originalDebug;
   };
 };
 

@@ -45,6 +45,7 @@ import {
 } from "./service-descriptor";
 import type { DevSessionData } from "./session";
 import { planStaticSlots, staticSlotEnvOf, withStaticSlots } from "./static-slots";
+import { devUnitPlan, resolveMutedUnits } from "./unit-plan";
 export interface BootstrapDeps {
   readonly session: ResolutionSession | null;
 }
@@ -340,18 +341,28 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
       plan.envGenerated.AUTH_DATABASE_URL = authSeedUrl;
     }
 
-    const { descriptors: services, unmatchedKeys } = withStaticSlots(
+    const { descriptors: services } = withStaticSlots(
       buildServiceDescriptorMapFromPlan(plan, { ssr, proxy }),
       staticSlots,
       { ssr },
     );
-    for (const key of unmatchedKeys) {
-      yield* Effect.logWarning(
-        `[dev] BOS_DEV_STATIC key "${key}" matched no local backend slot — check the spelling ("*" opts every local backend slot in)`,
-      );
-    }
 
     plan.orchestrator.packages = [...services.keys()];
+
+    const { muted, unknown } = resolveMutedUnits(services, input.noAttach ?? []);
+    if (unknown.length > 0) {
+      return yield* new DevPreflightFailed({
+        messages: unknown.map(
+          (name) =>
+            `--no-attach ${name}: no such unit — name a unit (host, ui, api, auth, a plugin id) or an exact key (${packages
+              .map((key) => `"${key}"`)
+              .join(", ")})`,
+        ),
+      });
+    }
+    if (input.plan) {
+      return { plan: devUnitPlan(services, new Set(muted)) };
+    }
 
     const coherenceFailures = devUiCoherenceFailures(plan.runtimeConfig);
 
@@ -493,6 +504,7 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
         envGenerated: plan.envGenerated,
         shellEnv: shell,
         timings,
+        mutedUnits: muted,
       } satisfies DevSessionData,
       description: buildDescription(services) || plan.description,
       processes: packages,
