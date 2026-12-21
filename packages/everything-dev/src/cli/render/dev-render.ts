@@ -168,6 +168,17 @@ const STATUS_RANK: Record<DevProcessStatus, number> = {
 const worstStatus = (a: DevProcessStatus, b: DevProcessStatus): DevProcessStatus =>
   STATUS_RANK[a] >= STATUS_RANK[b] ? a : b;
 
+const BUILD_STATE_RANK = { failed: 0, building: 1, ok: 2 } as const;
+
+const worstBuildState = (
+  a: DevProcessState["buildState"],
+  b: DevProcessState["buildState"],
+): DevProcessState["buildState"] => {
+  if (!a) return b;
+  if (!b) return a;
+  return BUILD_STATE_RANK[a] <= BUILD_STATE_RANK[b] ? a : b;
+};
+
 /**
  * One row per unit the operator named: every derived sibling folds into the
  * row that owns it. `plugin-ui:*` and `ui-static:*` become the inline ui-port
@@ -204,7 +215,7 @@ export const mergePluginUiRows = (processes: DevProcessState[]): MergedProcess[]
     if (isBuilderKind(sibling.kind)) {
       row.builders = [...(row.builders ?? []), sibling];
       row.status = worstStatus(row.status, sibling.status);
-      row.buildState ??= sibling.buildState;
+      row.buildState = worstBuildState(row.buildState, sibling.buildState);
       continue;
     }
     row.ui ??= sibling;
@@ -296,11 +307,13 @@ export const renderProcessRow = (
         ? colors.green
         : colors.gray;
   const uiAnnotation = proc.ui && proc.ui.port > 0 ? colors.gray(` · ui :${proc.ui.port}`) : "";
-  const watches =
-    proc.builders?.some((builder) => builder.kind === "watch") ||
-    (proc.builders === undefined && proc.kind === "watch");
-  const watchAnnotation = watches ? colors.gray(" · watch") : "";
-  return `  ${getStatusIcon(proc)} ${chalk.bold(color(getDisplayName(proc).padEnd(nameWidth)))}${colors.gray(sourceLabel.padEnd(sourceWidth))} ${statusColor(getStatusText(proc))}${showPort ? colors.cyan(` ${portStr}`) : ""}${uiAnnotation}${watchAnnotation}`;
+  const roles: string[] = [];
+  if (proc.builders?.some((builder) => builder.kind === "watch") || proc.kind === "watch")
+    roles.push("watch");
+  if (!proc.builders && !proc.ui && proc.name.startsWith(UI_COMPANION_PREFIX)) roles.push("ui");
+  if (!proc.builders && !proc.ui && proc.name.startsWith("ui-static:")) roles.push("static ui");
+  const roleAnnotation = roles.map((role) => colors.gray(` · ${role}`)).join("");
+  return `  ${getStatusIcon(proc)} ${chalk.bold(color(getDisplayName(proc).padEnd(nameWidth)))}${colors.gray(sourceLabel.padEnd(sourceWidth))} ${statusColor(getStatusText(proc))}${showPort ? colors.cyan(` ${portStr}`) : ""}${uiAnnotation}${roleAnnotation}`;
 };
 
 export const renderLogLine = (entry: DevLogLine): string => {

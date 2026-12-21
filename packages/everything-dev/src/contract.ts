@@ -2546,6 +2546,7 @@ export const bosContract = oc.router({
 
 export type DevOptions = DeepMutable<(typeof DevOptionsSchema)["Type"]>;
 export type DevResult = DeepMutable<(typeof DevResultSchema)["Type"]>;
+export type DevUnitPlan = DeepMutable<(typeof DevUnitPlanSchema)["Type"]>;
 export type StartOptions = DeepMutable<(typeof StartOptionsSchema)["Type"]>;
 export type StartResult = DeepMutable<(typeof StartResultSchema)["Type"]>;
 export type BuildOptions = DeepMutable<(typeof BuildOptionsSchema)["Type"]>;

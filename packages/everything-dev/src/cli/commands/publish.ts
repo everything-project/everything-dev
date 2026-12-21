@@ -111,7 +111,6 @@ export const publishRenderers: Record<string, ResultRenderer> = {
       if (result.resolved) console.log(`  ${colors.dim("Resolved:")} ${result.resolved}`);
     }
     if (result.delta) console.log(colors.dim(formatCompositionDelta(result.delta)));
-    for (const notice of result.notices ?? []) console.log(`  ${colors.dim(notice)}`);
     console.log();
     return;
   },

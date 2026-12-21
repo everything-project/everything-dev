@@ -387,7 +387,36 @@ describe("builders fold into the row that owns them (#1586)", () => {
     expect(merged[0]?.ui?.port).toBe(3011);
   });
 
-  it("a sibling whose owner has no row stays on its own", () => {
+  it("two builders on one owner — the worst build state wins", () => {
+    const merged = mergePluginUiRows([
+      proc("plugin:registry", "ready", 3010, "local"),
+      { ...proc("builder:plugin:registry", "ready", 0), kind: "watch", buildState: "ok" },
+      { ...proc("builder-ui:plugin:registry", "ready", 0), kind: "watch", buildState: "failed" },
+    ]);
+    expect(merged[0]?.buildState).toBe("failed");
+    expect(merged[0]?.builders).toHaveLength(2);
+  });
+
+  it("a sibling whose owner has no row stays on its own, and says which role it is", () => {
+    const out = stripAnsi(
+      renderDevState({
+        description: "dev session",
+        processes: [
+          proc("host", "ready", 3000),
+          proc("plugin-ui:registry", "ready", 3011, "local"),
+          proc("ui-static:plugin:registry", "ready", 3012, "local"),
+        ],
+        logs: [],
+      }),
+    );
+    const registryRows = out.split("\n").filter((line) => line.includes("REGISTRY"));
+    expect(registryRows.map((line) => line.replace(/.*?(· (?:static ui|ui))$/, "$1"))).toEqual([
+      "· ui",
+      "· static ui",
+    ]);
+  });
+
+  it("a merged sibling whose owner has no row stays on its own", () => {
     const merged = mergePluginUiRows([proc("host", "ready", 3000), watch("ok")]);
     expect(merged.map((row) => row.name)).toEqual(["host", "builder:plugin:registry"]);
   });

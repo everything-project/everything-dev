@@ -388,7 +388,6 @@ export function createLogPipeline(options: {
   const emit = (meta: LogMeta, text: string) => {
     const event = classifyEvent({ ...meta, line: text });
     if (passesLevel(event, thresholds.file)) sinks.file(event);
-    if (!passesLevel(event, thresholds.display) && !passesLevel(event, thresholds.export)) return;
     const collapsed = collapser.feed(event);
     if (collapsed) shown(collapsed);
   };

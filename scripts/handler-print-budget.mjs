@@ -1,21 +1,13 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { relative } from "node:path";
 
 const BASELINE = "scripts/handler-print-budget.baseline.json";
 const SCOPE = /^packages\/everything-dev\/src\/handlers\/[^/]+\.ts$/;
 const PRINT_RE = /\bconsole\.(?:log|warn|error|info|debug)\(/g;
 
-const readBaseline = () => (exists(BASELINE) ? JSON.parse(readFileSync(BASELINE, "utf8")) : {});
-const exists = (path) => {
-  try {
-    readFileSync(path);
-    return true;
-  } catch {
-    return false;
-  }
-};
+const readBaseline = () => (existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, "utf8")) : {});
 
 const countPrints = () => {
   const counts = {};

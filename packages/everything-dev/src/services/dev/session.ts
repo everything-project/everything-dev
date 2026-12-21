@@ -197,8 +197,8 @@ export class MutedUnits extends Context.Service<MutedUnits, ReadonlySet<string>>
 export interface DevSessionDeps {
   exit?: (code: number) => void;
   forceTimeoutMs?: number;
-  /** Test seam: how long a force exit waits for the log file to drain. */
-  forceDrainMs?: number;
+  /** Test seam: how long an exit waits for the log file to drain. */
+  logDrainMs?: number;
   reap?: (pid: number) => void;
   ppid?: () => number;
   parentAlive?: (pid: number) => boolean;
@@ -300,8 +300,13 @@ export const runDevSession = (
     const exit = deps.exit ?? ((code: number) => process.exit(code));
     const reap = deps.reap ?? reapTree;
     const forceTimeoutMs = deps.forceTimeoutMs ?? 5000;
-    const forceDrainMs = deps.forceDrainMs ?? 2000;
+    const logDrainMs = deps.logDrainMs ?? 2000;
     const ppidNow = deps.ppid ?? (() => process.ppid);
+    /** Every exit path drains the log file through here, bounded so a stuck
+     * disk can never trap the operator in a session they asked to leave. */
+    const drainLogFile = Effect.fn("drainLogFile")(function* () {
+      yield* Effect.promise(() => logger.drain()).pipe(Effect.timeout(logDrainMs), Effect.ignore);
+    });
 
     const shutdown = yield* Deferred.make<void>();
 
@@ -393,11 +398,10 @@ export const runDevSession = (
     let shuttingDown = false;
 
     const exitWhenDrained = (code: number) => {
-      const settle = () => exit(code);
-      const deadline = new Promise<void>((resolve) => {
-        setTimeout(resolve, forceDrainMs).unref?.();
-      });
-      void Promise.race([logger.drain(), deadline]).then(settle, settle);
+      void Effect.runPromiseWith(effectContext)(drainLogFile()).then(
+        () => exit(code),
+        () => exit(code),
+      );
     };
 
     const force = () => {
@@ -512,10 +516,7 @@ export const runDevSession = (
         pipeline.flush();
         detachEffectLogSink();
 
-        yield* Effect.promise(() => logger.drain()).pipe(
-          Effect.timeout("2 seconds"),
-          Effect.ignore,
-        );
+        yield* drainLogFile();
 
         view?.unmount();
 

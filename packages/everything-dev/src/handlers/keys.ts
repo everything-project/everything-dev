@@ -119,7 +119,6 @@ export function registerKeys(builder: BosBuilder) {
       console.log(`  Waiting for approval at ${colors.dim(login.verificationUrl)}…`);
 
       const startedMs = yield* Clock.currentTimeMillis;
-      const siteNote = site.note;
       return yield* Effect.tryPromise({
         try: async () => {
           const approval = await login.waitForApproval();
@@ -180,7 +179,7 @@ export function registerKeys(builder: BosBuilder) {
             }
           }
 
-          let warning: string | null = siteNote;
+          let warning: string | null = site.note;
           if (approval.deployKeyWarning) {
             warning = warning
               ? `${warning} ${approval.deployKeyWarning}`
@@ -331,9 +330,10 @@ async function logoutBody(
  * wins (that is how a local stack is targeted), and a derivation failure
  * falls back to the authored domain; with no config at all the platform root
  * is the default (`--site` remains the override).
+ * A note about how the site was resolved — a derivation that failed and fell
+ * back — rides the result as a warning instead of being printed mid-flow
+ * (#1635).
  */
-/** Resolve the login site, and any note about how it was resolved — the
- * note rides the result instead of being printed mid-flow (#1635). */
 async function resolveLoginSiteUrl(
   siteInput: string | undefined,
   session: ResolutionSession | null,
@@ -376,10 +376,11 @@ async function deriveExtendsRootSite(
     if (parent?.domain) {
       return { url: `https://${parent.domain}`, note: null };
     }
-  } catch {
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
     return {
       url: null,
-      note: `Could not derive the login site from ${rootRef} — falling back to the authored domain`,
+      note: `Could not derive the login site from ${rootRef} (${reason}) — falling back to the authored domain`,
     };
   }
   return { url: null, note: null };

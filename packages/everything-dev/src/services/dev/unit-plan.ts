@@ -1,17 +1,5 @@
-import type { ServiceDescriptor, ServiceKind } from "./service-descriptor";
-
-/** One row of the machine-readable unit plan: what `bos dev` would run, from
- * the same descriptors the session spawns from. */
-export interface DevUnitPlan {
-  unit: string;
-  kind: ServiceKind;
-  owner: string;
-  source: string;
-  command?: string;
-  port: number;
-  readiness?: string;
-  attached: boolean;
-}
+import type { DevUnitPlan } from "../../contract";
+import type { ServiceDescriptor } from "./service-descriptor";
 
 const matches = (descriptor: ServiceDescriptor, name: string): boolean =>
   descriptor.key === name || descriptor.owner === name || `plugin:${name}` === descriptor.key;

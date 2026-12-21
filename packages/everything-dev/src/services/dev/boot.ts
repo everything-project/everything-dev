@@ -207,41 +207,46 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
       });
     }
 
-    const sharedSync = yield* step(timings, "shared deps", () =>
-      syncResolvedSharedDeps({
-        configDir: session.root,
-        hostMode: hostSource,
-        bosConfig: session.config ?? undefined,
-        extendsChain: [],
-      }),
-    );
+    const planOnly = input.plan === true;
     let configMayHaveChanged = false;
-    if (sharedSync.catalogChanged) {
-      yield* step(timings, "install", () =>
-        run("pnpm", ["install"], { cwd: findWorkspaceRoot(session.root)?.dir ?? session.root }),
-      );
-      configMayHaveChanged = true;
-    }
-
-    yield* step(timings, "build", async () => {
-      const report = await ensureFreshDeps(session.root, localDirs, {
-        remote: remoteBuildCacheFromEnv({
-          account: session.config?.account ?? null,
-          gateway: session.config?.domain ?? null,
+    if (!planOnly) {
+      const sharedSync = yield* step(timings, "shared deps", () =>
+        syncResolvedSharedDeps({
+          configDir: session.root,
+          hostMode: hostSource,
+          bosConfig: session.config ?? undefined,
+          extendsChain: [],
         }),
-      });
-      if (report.rebuilt.some((member) => member.name === "everything-dev")) {
-        // Only the bos process itself runs the everything-dev dist (plugin
-        // children spawn after this step); a source run never imported dist.
-        const runningFromDist = import.meta.url.includes("/dist/");
-        if (runningFromDist) {
-          notices.push(
-            "[dev] everything-dev was rebuilt — this session still runs the previous " +
-              "orchestrator build. Restart `bos dev` once to pick it up.",
-          );
-        }
+      );
+      if (sharedSync.catalogChanged) {
+        yield* step(timings, "install", () =>
+          run("pnpm", ["install"], {
+            cwd: findWorkspaceRoot(session.root)?.dir ?? session.root,
+          }),
+        );
+        configMayHaveChanged = true;
       }
-    });
+
+      yield* step(timings, "build", async () => {
+        const report = await ensureFreshDeps(session.root, localDirs, {
+          remote: remoteBuildCacheFromEnv({
+            account: session.config?.account ?? null,
+            gateway: session.config?.domain ?? null,
+          }),
+        });
+        if (report.rebuilt.some((member) => member.name === "everything-dev")) {
+          // Only the bos process itself runs the everything-dev dist (plugin
+          // children spawn after this step); a source run never imported dist.
+          const runningFromDist = import.meta.url.includes("/dist/");
+          if (runningFromDist) {
+            notices.push(
+              "[dev] everything-dev was rebuilt — this session still runs the previous " +
+                "orchestrator build. Restart `bos dev` once to pick it up.",
+            );
+          }
+        }
+      });
+    }
 
     let devExtendsChain: string[] | undefined;
     if (configMayHaveChanged || input.remotePlugins !== undefined) {
@@ -319,15 +324,17 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
 
     yield* loadEnvStep(projectEnv, session.root);
 
-    yield* projectEnv
-      .sync(session.root, plan.envGenerated, shell)
-      .pipe(
-        Effect.catchTag("EnvSyncError", (error) =>
-          Effect.logWarning(
-            `[env] failed to refresh .env from resolved ports: ${String(error.cause)}`,
+    if (!planOnly) {
+      yield* projectEnv
+        .sync(session.root, plan.envGenerated, shell)
+        .pipe(
+          Effect.catchTag("EnvSyncError", (error) =>
+            Effect.logWarning(
+              `[env] failed to refresh .env from resolved ports: ${String(error.cause)}`,
+            ),
           ),
-        ),
-      );
+        );
+    }
     conformTrace.emit("SyncEnv");
 
     const needsEphemeralSecret =
