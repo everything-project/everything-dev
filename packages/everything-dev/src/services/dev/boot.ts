@@ -351,12 +351,11 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
 
     const { muted, unknown } = resolveMutedUnits(services, input.noAttach ?? []);
     if (unknown.length > 0) {
+      const unitKeys = [...services.keys()].map((key) => `"${key}"`).join(", ");
       return yield* new DevPreflightFailed({
         messages: unknown.map(
           (name) =>
-            `--no-attach ${name}: no such unit — name a unit (host, ui, api, auth, a plugin id) or an exact key (${packages
-              .map((key) => `"${key}"`)
-              .join(", ")})`,
+            `--no-attach ${name}: no such unit — name a unit (host, ui, api, auth, a plugin id) or an exact key (${unitKeys})`,
         ),
       });
     }
