@@ -4,7 +4,7 @@ import * as Path from "effect/Path";
 import { resolveLocalDevelopmentPath } from "../../config";
 import type { BosConfig, RuntimeConfig } from "../../types";
 
-export interface LocalPackage {
+interface LocalPackage {
   readonly name: string;
   readonly dir: string;
 }

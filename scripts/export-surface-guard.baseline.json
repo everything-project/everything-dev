@@ -1,0 +1,21 @@
+{
+  "files": {
+    "packages/everything-dev/src/dev/supervise.ts": 1,
+    "packages/everything-dev/src/services/auth/custody-signer.ts": 1,
+    "packages/everything-dev/src/services/dev/logs.ts": 4,
+    "packages/everything-dev/src/services/federation/service.ts": 4,
+    "packages/everything-dev/src/services/hosting/adapter.ts": 1,
+    "packages/everything-dev/src/services/hosting/fly.ts": 3,
+    "packages/everything-dev/src/services/infra.ts": 1,
+    "packages/everything-dev/src/services/resolution/merge.ts": 1,
+    "packages/everything-dev/src/services/snapshot/schema.ts": 2,
+    "packages/everything-dev/src/types.ts": 5,
+    "packages/everything-dev/src/ui/agent-handoff.ts": 1,
+    "packages/everything-dev/src/ui/auth.ts": 3,
+    "packages/everything-dev/src/ui/composition-events.ts": 1,
+    "packages/everything-dev/src/ui/inspect.tsx": 5,
+    "packages/everything-dev/src/ui/router-error.tsx": 1,
+    "packages/everything-dev/src/ui/tenant.ts": 4,
+    "packages/everything-dev/src/ui/version-check.ts": 1
+  }
+}

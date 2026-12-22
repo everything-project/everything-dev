@@ -1,4 +1,4 @@
-import { MISSING_MANIFEST } from "../../contract-strings";
+import { MISSING_MANIFEST } from "../../constants";
 import type { PublishErrorKind } from "../../services/deploy/errors";
 import { nearblocksUrl } from "../../services/deploy/output";
 import type { PostPublishSteps } from "../../services/deploy/post-publish";

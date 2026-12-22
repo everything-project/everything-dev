@@ -3,7 +3,7 @@ import path from "node:path";
 import { firstUiSingletonSkew, resolvedUiSharedVersions } from "every-plugin/shared-deps-spec";
 import type { RuntimeConfig } from "../../types";
 
-export interface DevUiCoherenceOptions {
+interface DevUiCoherenceOptions {
   resolveVersions?: (workspaceRoot: string) => Record<string, string>;
 }
 

@@ -1,12 +1,12 @@
 import { execFile } from "node:child_process";
 import { Effect } from "effect";
 
-export interface PortOwner {
+interface PortOwner {
   pid: number;
   command: string;
 }
 
-export interface PortOwnershipOptions {
+interface PortOwnershipOptions {
   lsofPath?: string;
   psPath?: string;
 }

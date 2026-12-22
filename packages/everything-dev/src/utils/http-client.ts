@@ -1,6 +1,6 @@
 import { Context, Data, Duration, Effect, Layer, Schedule } from "effect";
 
-export class FetchNetworkError extends Data.TaggedError("FetchNetworkError")<{
+class FetchNetworkError extends Data.TaggedError("FetchNetworkError")<{
   url: string;
   cause: unknown;
 }> {}
@@ -19,7 +19,7 @@ export type FetchError = FetchNetworkError | FetchTimeoutError | FetchHttpError;
 
 type FetchInit = NonNullable<Parameters<typeof globalThis.fetch>[1]>;
 
-export interface FetchOptions {
+interface FetchOptions {
   method?: string;
   headers?: Record<string, string>;
   body?: FetchInit["body"];
@@ -27,7 +27,7 @@ export interface FetchOptions {
   timeout?: Duration.Input;
 }
 
-export interface FetchWithRetryOptions extends FetchOptions {
+interface FetchWithRetryOptions extends FetchOptions {
   retries?: number;
 }
 
@@ -52,7 +52,7 @@ const isRetryable = (error: FetchError): boolean => {
   return false;
 };
 
-export interface HttpFetchShape {
+interface HttpFetchShape {
   /** One network attempt: no status assertion, no internal deadline. The
    * fiber's signal is composed with any caller-provided signal, so an
    * `Effect.timeout` around the call aborts the in-flight request, and a

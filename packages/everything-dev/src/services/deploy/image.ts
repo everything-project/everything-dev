@@ -82,7 +82,7 @@ export function readFrameworkVersion(configDir: string): string | undefined {
   }
 }
 
-export interface ImageTags {
+interface ImageTags {
   /** Exact refs to build and push, in push order (latest excluded). */
   tags: string[];
   /** Push `:latest` after the pinned tags. */
@@ -123,7 +123,7 @@ export function computeImageTags(input: { shortSha: string; version?: string }):
   return { tags: [...tags, exact, `v${major}`], pushLatest: true, pushRc: false };
 }
 
-export interface ImageDeployResult {
+interface ImageDeployResult {
   image: string;
   /** Primary pinned tag (the sha tag). */
   tag: string;
@@ -135,7 +135,7 @@ export interface ImageDeployResult {
   digest?: string;
 }
 
-export type DeployImagePlan =
+type DeployImagePlan =
   | { kind: "prebuilt"; image: string; digest: string }
   | { kind: "build"; image: string }
   | { kind: "skip"; reason: string };
@@ -147,7 +147,7 @@ export function isValidImageDigest(digest: string): boolean {
   return DIGEST_PATTERN.test(digest);
 }
 
-export interface RegistryRef {
+interface RegistryRef {
   registry: string;
   repository: string;
   tag?: string;

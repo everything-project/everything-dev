@@ -49,7 +49,7 @@ const SEED_MARKER_ID = "app";
 
 type SeedDb = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;
 
-export class SeedPhaseError extends Error {
+class SeedPhaseError extends Error {
   constructor(
     message: string,
     readonly stage: string,
@@ -66,14 +66,14 @@ export interface SeedOwnerCredential {
 }
 
 /** The runtime slice the phase needs — a full `RuntimeConfig` satisfies it. */
-export interface SeedRuntimeShape {
+interface SeedRuntimeShape {
   api?: { localPath?: string } | null;
   auth?: { localPath?: string } | null;
   plugins?: Record<string, { localPath?: string }> | null;
   networkId?: "mainnet" | "testnet";
 }
 
-export interface SeedPhaseInput {
+interface SeedPhaseInput {
   /** The app root (repo root) — step paths resolve against it. */
   configDir: string;
   seed: SeedConfig;
@@ -94,19 +94,19 @@ export interface SeedPhaseInput {
   force?: boolean;
 }
 
-export interface SeedStepOutcome {
+interface SeedStepOutcome {
   step: string;
   status: "ran" | "failed";
   error?: string;
 }
 
-export interface SeedOwnerOutcome {
+interface SeedOwnerOutcome {
   mode: "near" | "email";
   provisioned: boolean;
   accountId: string;
 }
 
-export interface SeedPhaseResult {
+interface SeedPhaseResult {
   status: "seeded" | "already-seeded";
   version: number;
   markerWas: number | null;

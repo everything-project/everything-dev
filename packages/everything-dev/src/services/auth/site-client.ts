@@ -10,7 +10,7 @@ import { Context, Layer } from "effect";
  * "Deploy key could not be created (403)".
  */
 
-export interface SiteResponse {
+interface SiteResponse {
   status: number;
   json: unknown;
   setCookie: string | null;

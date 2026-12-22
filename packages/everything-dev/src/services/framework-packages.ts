@@ -7,9 +7,9 @@ export const FRAMEWORK_PACKAGE_NAMES = [
   "everything-dev",
 ] as const;
 
-export type FrameworkPackageName = (typeof FRAMEWORK_PACKAGE_NAMES)[number];
+type FrameworkPackageName = (typeof FRAMEWORK_PACKAGE_NAMES)[number];
 
-export interface FrameworkPackageRequirement {
+interface FrameworkPackageRequirement {
   readonly name: string;
   readonly from: string;
   readonly requiredBy?: string;

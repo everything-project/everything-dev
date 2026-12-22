@@ -5,12 +5,11 @@ import { Cause, Context, Effect, Exit, Fiber, Layer, Option, Semaphore } from "e
 import { hasFolderFormUi } from "every-plugin/build/ui";
 import type { ManifestSignature } from "every-plugin/version-manifest";
 import { findConfigPath, isAppDescriptorPath, resolveUiRuntimeName } from "../../../config";
-import { MISSING_MANIFEST } from "../../../contract-strings";
+import { MISSING_MANIFEST } from "../../../constants";
 import { openResolution } from "../../../services/resolution/session";
 import type { BosConfig, BosConfigInput } from "../../../types";
 import { domainOf } from "../../../types";
 import { run } from "../../../utils/run";
-import { padRight } from "../../../utils/string";
 import { colors, icons } from "../../../utils/theme";
 import { signManifestPayloadCustody } from "../../auth/custody-signer";
 import { classifyTransactionOutcome, resolveSigningKey } from "../../auth/near-signer";
@@ -125,7 +124,7 @@ export async function isConfigAlreadyPublished(opts: {
 
 /** Per-workspace upload facts the renderer needs (#431) — the step reports,
  * the renderer shows. */
-export interface UploadUnitDetail {
+interface UploadUnitDetail {
   base: string;
   uploaded: number;
   skipped: number;
@@ -398,7 +397,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         uiOutcomeShared = uiOutcome.shared;
       } else {
         render?.line(
-          `    ${colors.green(icons.ok)} ${padRight(`${key}-ui`, 28)} → ${urlOrigin}/bundles/${account}/${gateway}/${key}-ui/`,
+          `    ${colors.green(icons.ok)} ${`${key}-ui`.padEnd(28)} → ${urlOrigin}/bundles/${account}/${gateway}/${key}-ui/`,
         );
       }
 
@@ -516,7 +515,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         render?.blank();
         for (const f of failures) {
           const errorLine = (f.error ?? "Failed").split("\n")[0];
-          render?.line(`    ${colors.error(icons.err)} ${padRight(f.key, 28)} ${errorLine}`);
+          render?.line(`    ${colors.error(icons.err)} ${f.key.padEnd(28)} ${errorLine}`);
         }
         render?.blank();
         if (!input.verbose) {

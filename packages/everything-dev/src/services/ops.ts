@@ -1,8 +1,8 @@
 import { dirname, resolve } from "node:path";
 import { Context, Effect, Layer } from "effect";
 import { findConfigPath, MISSING_CONFIG_MESSAGE } from "../config";
+import { WELL_KNOWN_VERSION_PATH } from "../constants";
 import type { KillResult, LogsResult, StatusResult } from "../contract";
-import { WELL_KNOWN_VERSION_PATH } from "../contract-strings";
 import { ownerOfPort } from "../infra/port-ownership";
 import { probePortBindable } from "../infra/ports";
 import { formatEvent } from "./dev/log-format";

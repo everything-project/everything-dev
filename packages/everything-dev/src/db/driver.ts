@@ -7,7 +7,7 @@ import { pgliteDefaultUrlForSlug } from "./binding";
 import { pluginMigrationSlug } from "./core";
 import { type DataDirLockHandle, releaseDataDirLock, takeDataDirLock } from "./lockfile";
 
-export interface DatabaseDriver<TSchema extends Record<string, unknown>> {
+interface DatabaseDriver<TSchema extends Record<string, unknown>> {
   readonly db: PgDatabase<PgQueryResultHKT, TSchema>;
   close(): Promise<void>;
 }

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { readWorkspaceCatalog } from "./workspace/catalog";
 import { workspaceDirOf } from "./workspace/workspace";
 
-export interface FrameworkPackageResolution {
+interface FrameworkPackageResolution {
   specifier?: string;
   installedVersion?: string;
   isLinked: boolean;

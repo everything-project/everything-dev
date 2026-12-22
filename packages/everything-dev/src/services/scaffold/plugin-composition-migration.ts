@@ -49,7 +49,7 @@ async function foldDeclaredComposition(projectDir: string): Promise<DeclaredComp
   return composition;
 }
 
-export interface PluginCompositionPlan {
+interface PluginCompositionPlan {
   pending: boolean;
   keys: string[];
 }
@@ -66,7 +66,7 @@ export async function planPluginComposition(
   return { pending: keys.length > 0, keys };
 }
 
-export type PluginCompositionMigration =
+type PluginCompositionMigration =
   | { status: "absent" }
   | { status: "explicit" }
   | { status: "unchanged" }

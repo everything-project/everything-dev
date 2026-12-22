@@ -41,7 +41,7 @@ export interface ResolvedIo {
   importModule: (path: string) => Promise<Record<string, unknown>>;
 }
 
-export interface WalkOptions {
+interface WalkOptions {
   env: BosEnv;
   registry?: string;
   io: ResolvedIo;

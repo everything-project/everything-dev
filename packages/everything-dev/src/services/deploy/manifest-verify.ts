@@ -1,13 +1,13 @@
 import { asDigest, computeSri, fetchVerified, isVerifyError } from "../verify/engine";
 
-export interface ManifestPin {
+interface ManifestPin {
   /** versioned manifest filename, relative to the remote's production base */
   manifest: string;
   /** the manifest document's own SRI */
   integrity: string;
 }
 
-export type VerifiedManifest = { ok: true; text: string } | { ok: false; reason: string };
+type VerifiedManifest = { ok: true; text: string } | { ok: false; reason: string };
 
 export function manifestDocumentUrl(base: string, manifest: string): string {
   return `${base.replace(/\/$/, "")}/${manifest.replace(/^\//, "")}`;

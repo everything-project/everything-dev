@@ -52,7 +52,7 @@ export interface RemoteRecord {
   digest: { manifest: string; integrity: string };
 }
 
-export interface TemplateInventoryEntry {
+interface TemplateInventoryEntry {
   path: string;
   sha256: string;
 }
@@ -105,7 +105,7 @@ export function computeTemplateInventory(sourceDir: string): TemplateInventoryEn
   return inventory.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-export function composeSharedDepsFromCatalog(
+function composeSharedDepsFromCatalog(
   catalog: Record<string, string>,
 ): Record<string, SharedDependencyConfig> {
   const deps: Record<string, SharedDependencyConfig> = {};
@@ -117,7 +117,7 @@ export function composeSharedDepsFromCatalog(
   return deps;
 }
 
-export interface ComposePlatformManifestInputs {
+interface ComposePlatformManifestInputs {
   frameworkVersion: string;
   everyPluginVersion: string;
   gitSha?: string;
@@ -205,7 +205,7 @@ function parseSemver(
   };
 }
 
-export interface PlatformCompatSubject {
+interface PlatformCompatSubject {
   /** The child's recorded release pin / installed framework version. */
   platformVersion?: string;
   catalog: Record<string, string>;

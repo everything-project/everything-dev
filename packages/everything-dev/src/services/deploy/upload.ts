@@ -8,7 +8,7 @@ import type {
   WorkspaceVersionManifest,
 } from "every-plugin/version-manifest";
 import { signaturePayloadOf, versionDirPath } from "every-plugin/version-manifest";
-import { MISSING_MANIFEST } from "../../contract-strings";
+import { MISSING_MANIFEST } from "../../constants";
 import { NodeIoLayer } from "../platform/node-io";
 import { diffWorkspaceFiles, localSriMap, mergedFileIntegrity, type PreviousPin } from "./diff";
 import { buildSourceArchive, makeSourceArchiveTempDir } from "./source-archive";
@@ -33,7 +33,7 @@ import {
  * copy is gone.
  */
 
-export interface VersionManifestPin {
+interface VersionManifestPin {
   file: string;
   integrity: string;
   storage?: "s3" | "memory";
@@ -51,7 +51,7 @@ export interface StorageDeps {
   buildSourceArchive: typeof buildSourceArchive;
 }
 
-export const realStorageDeps: StorageDeps = {
+const realStorageDeps: StorageDeps = {
   collectDistFiles,
   uploadWorkspaceDist,
   uploadBundle,
@@ -281,7 +281,7 @@ async function resolveSourceReference(
   }
 }
 
-export interface UploadWorkspaceBundleInput {
+interface UploadWorkspaceBundleInput {
   account: string;
   gateway: string;
   /** bundle key: the workspace key itself, or `<key>-ui` for the folder-form ui sub-bundle */

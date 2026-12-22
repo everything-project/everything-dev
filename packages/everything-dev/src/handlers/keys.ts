@@ -482,7 +482,7 @@ export interface DelegateLegShape {
   siteUrl: string;
 }
 
-export interface DelegateLegOutcome {
+interface DelegateLegOutcome {
   delegateKey: DelegateKeyRecord | null;
   delegateNote: string | null;
   delegateRemediation: string[] | null;

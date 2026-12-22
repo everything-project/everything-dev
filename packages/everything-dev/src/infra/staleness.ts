@@ -18,7 +18,7 @@ export interface StalenessReport {
   findings: StalenessFinding[];
 }
 
-export interface StalenessCheckOptions {
+interface StalenessCheckOptions {
   registryPath?: string;
 }
 

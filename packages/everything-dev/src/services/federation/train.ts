@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
-import { MISSING_MANIFEST } from "../../contract-strings";
+import { MISSING_MANIFEST } from "../../constants";
 
 /**
  * The auth app remote's local workspace, derived from the resolved config:
@@ -18,7 +18,7 @@ export function resolveAuthWorkspace(
     : null;
 }
 
-export interface MfManifest {
+interface MfManifest {
   shared?: Array<{ name?: string; version?: string; requiredVersion?: string | null }>;
 }
 
@@ -28,7 +28,7 @@ export function everyPluginStamp(manifest: MfManifest): string | null {
   return entry?.version ?? entry?.requiredVersion ?? null;
 }
 
-export type FederationTrainCheck =
+type FederationTrainCheck =
   | { ok: true; stamp: string }
   | {
       ok: false;

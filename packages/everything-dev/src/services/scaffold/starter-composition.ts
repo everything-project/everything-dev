@@ -4,9 +4,9 @@ import type { StarterLevel } from "../../types";
 export const STARTER_LEVELS: readonly StarterLevel[] = ["simple", "advanced"];
 
 export const STARTER_COMPOSITIONS = ["ui", "ui+api", "full"] as const;
-export type StarterComposition = (typeof STARTER_COMPOSITIONS)[number];
+type StarterComposition = (typeof STARTER_COMPOSITIONS)[number];
 
-export type StarterOverrideSection = Extract<OverrideSection, "ui" | "api" | "host" | "plugins">;
+type StarterOverrideSection = Extract<OverrideSection, "ui" | "api" | "host" | "plugins">;
 
 export function starterCompositionOverrides(
   composition: StarterComposition,

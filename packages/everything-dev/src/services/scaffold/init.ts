@@ -330,7 +330,7 @@ function braceBalance(line: string): number {
   return balance;
 }
 
-export function isApiTemplatePath(filePath: string): boolean {
+function isApiTemplatePath(filePath: string): boolean {
   return filePath.startsWith(".github/templates/api/");
 }
 
@@ -398,7 +398,7 @@ export function starterPluginKeys(level: StarterLevel, parentPluginKeys: string[
   return STARTER_PLUGIN_SET.filter((key) => declared.has(key));
 }
 
-export interface DeclaredPluginExpression {
+interface DeclaredPluginExpression {
   extendsRef: string;
   ownedLocalDirs?: Set<string>;
 }
@@ -676,7 +676,7 @@ export function PublicShellFooter() {
  * `simple` starter never receives, which the typed route tree rejects.
  * Written when the starter excluded the `_authenticated` area.
  */
-export function buildNeutralUserNavMenu(): string {
+function buildNeutralUserNavMenu(): string {
   return `import { SignOutIcon, UserIcon } from "@phosphor-icons/react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -1096,7 +1096,7 @@ export function getNextSteps(state: NextStepsState): NextStep[] {
 `;
 }
 
-export function buildNeutralNextStepsTest(): string {
+function buildNeutralNextStepsTest(): string {
   return `import { describe, expect, it } from "vitest";
 import { getNextSteps, type NextStepsState } from "./-next-steps";
 
@@ -1147,7 +1147,7 @@ describe("home next steps", () => {
 `;
 }
 
-export function buildNeutralAppsGridTest(): string {
+function buildNeutralAppsGridTest(): string {
   return `// @vitest-environment jsdom
 
 import { cleanup, render, screen } from "@testing-library/react";
@@ -1343,7 +1343,7 @@ function extractPluginRoutes(entry: unknown): string[] | undefined {
   return routes.filter((r): r is string => typeof r === "string");
 }
 
-export function sourcePathToDestinationPath(filePath: string): string {
+function sourcePathToDestinationPath(filePath: string): string {
   if (isApiTemplatePath(filePath)) {
     return filePath.replace(/^\.github\/templates\/api\//, "api/");
   }

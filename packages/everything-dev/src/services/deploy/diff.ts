@@ -27,13 +27,13 @@ export interface PreviousPin {
   integrity: string;
 }
 
-export interface DeployStateFile {
+interface DeployStateFile {
   version: 1;
   /** key: `<account>/<gateway>`, then workspace key → pin */
   apps: Record<string, Record<string, PreviousPin>>;
 }
 
-export const BUNDLE_BASE_PATTERN = /\/bundles\/([^/]+)\/([^/]+)\/([^/]+)\/$/;
+const BUNDLE_BASE_PATTERN = /\/bundles\/([^/]+)\/([^/]+)\/([^/]+)\/$/;
 
 export function workspaceKeyOfBase(base: string): string | null {
   const match = BUNDLE_BASE_PATTERN.exec(`${base.replace(/\/$/, "")}/`);
@@ -86,7 +86,7 @@ export const readDeployState = (
     return { version: 1, apps: parsed.apps as DeployStateFile["apps"] };
   });
 
-export const writeDeployState = (
+const writeDeployState = (
   configDir: string,
   state: DeployStateFile,
 ): Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
@@ -135,7 +135,7 @@ export function digestsFromPublishedConfig(
   return pins;
 }
 
-export interface WorkspaceDiff {
+interface WorkspaceDiff {
   /** files that must be uploaded (new or changed) */
   upload: DistFile[];
   /** number of files skipped because the previous manifest holds identical bytes */

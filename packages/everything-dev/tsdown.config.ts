@@ -133,7 +133,6 @@ export default defineConfig({
     "src/services/version/status.ts",
     "src/services/registry/fastkv.ts",
     "src/services/snapshot/schema.ts",
-    "src/contract.meta.ts",
     "src/services/dev/logs.ts",
     "src/services/dev/adopt.ts",
     "src/dev/supervise.ts",

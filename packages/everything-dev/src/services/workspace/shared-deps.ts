@@ -35,7 +35,7 @@ interface NormalizedSharedDepConfig {
   shareScope: string;
 }
 
-export interface ResolvedSharedDep {
+interface ResolvedSharedDep {
   name: string;
   version: string;
   requiredVersion: string;
@@ -46,12 +46,12 @@ export interface ResolvedSharedDep {
   sources: string[];
 }
 
-export interface ResolvedSharedDeps {
+interface ResolvedSharedDeps {
   deps: Record<string, ResolvedSharedDep>;
   generatedDigest: string;
 }
 
-export interface SharedDepsSyncResult {
+interface SharedDepsSyncResult {
   mode: "catalog->bos" | "bos->catalog";
   hostMode: "local" | "remote";
   bosConfigChanged: boolean;

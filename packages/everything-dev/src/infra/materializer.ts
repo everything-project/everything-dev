@@ -5,7 +5,7 @@ import { getSecretGroups, renderEnvFile, renderEnvTestFile } from "../services/i
 import type { RuntimeConfig } from "../types";
 import { InfraError, type InfraPhase } from "./types";
 
-export interface InfraMaterializerShape {
+interface InfraMaterializerShape {
   readonly materializeTemplate: (
     configDir: string,
     runtimeConfig: RuntimeConfig,
@@ -95,7 +95,7 @@ export function isEphemeralRun(): boolean {
   );
 }
 
-export interface MaterializeOptions {
+interface MaterializeOptions {
   /**
    * Override the ephemeral detection. Defaults to the env-var check.
    * Pass `ephemeral: false` to force-template-write, e.g. for opt-in

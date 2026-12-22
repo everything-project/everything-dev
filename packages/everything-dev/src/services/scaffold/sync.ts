@@ -53,7 +53,7 @@ export * from "./ownership";
  * SyncOptionsSchema: `json` is a terminal-rendering concern and never crosses
  * this seam.
  */
-export interface TemplateSyncOptions {
+interface TemplateSyncOptions {
   dryRun?: boolean;
   /** Overwrite conflicted files anyway (with a backup). Without it, anything
    * the three-way comparison cannot resolve aborts the whole run — nothing is

@@ -1,10 +1,8 @@
-import { UI_REMOTE_ENTRY_FILENAME } from "every-plugin/ui/manifest/contract";
+import { MF_MANIFEST_FILENAME, UI_REMOTE_ENTRY_FILENAME } from "every-plugin/ui/manifest/contract";
 import type { ComponentType, FunctionComponent } from "react";
 import { createElement, lazy, Suspense } from "react";
 import { reportClientEvent } from "./client-events";
 import { currentSsrExposeResolver } from "./ssr-registry";
-
-const MF_MANIFEST_FILENAME = "mf-manifest.json";
 
 const normalizeExpose = (expose: string): string => expose.replace(/^\.\//, "");
 

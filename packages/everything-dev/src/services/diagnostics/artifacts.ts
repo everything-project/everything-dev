@@ -18,7 +18,7 @@ export interface CompositionMapRoute {
   readonly mount: string;
 }
 
-export interface CompositionMapSource {
+interface CompositionMapSource {
   readonly key: string;
   readonly source: "local" | "remote";
 }

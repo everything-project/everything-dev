@@ -3,7 +3,7 @@ import type { UpgradeAuditManifestSchema } from "../../../contract";
 import type { DeepMutable } from "../../../types";
 import { formatUnknownError } from "../../../utils/errors";
 
-export type CheckId =
+type CheckId =
   | "routes"
   | "route-guards"
   | "config"

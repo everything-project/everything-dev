@@ -19,7 +19,7 @@ export interface PointerRead {
   frameworkVersion?: string;
 }
 
-export interface ReleaseDeltaDetail {
+interface ReleaseDeltaDetail {
   /** Publishable workspaces whose version npm does not serve yet. */
   unpublished: Array<{ name: string; version: string }>;
   localFrameworkVersion?: string;
@@ -42,7 +42,7 @@ export interface ReleaseDelta {
 
 export type UnpublishedPackage = { name: string; version: string };
 
-export interface ReleaseArtifactsRead {
+interface ReleaseArtifactsRead {
   canonicalTag?: boolean;
   missingAssets?: string[];
 }

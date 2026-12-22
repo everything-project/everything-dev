@@ -11,7 +11,7 @@ import { authPost, parseSiteErrorDetail } from "../auth/site-client";
  */
 
 /** Below this balance the relayer cannot sustain publishes for long. */
-export const UNDERFUNDED_NEAR_THRESHOLD = 0.05;
+const UNDERFUNDED_NEAR_THRESHOLD = 0.05;
 
 const YOCTO_PER_NEAR = 1e24;
 

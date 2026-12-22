@@ -155,7 +155,7 @@ export function authoringUiTargets(
   return targets;
 }
 
-export interface GenerateCodeArtifactsOptions {
+interface GenerateCodeArtifactsOptions {
   env?: BosEnv;
   extendsChain?: string[];
   runtimeConfig?: RuntimeConfig;

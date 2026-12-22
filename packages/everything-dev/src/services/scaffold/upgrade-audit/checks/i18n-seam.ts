@@ -8,15 +8,15 @@ export const RUNTIME_PATH = "ui/src/i18n/runtime.tsx";
 export const ROOT_PATH = "ui/src/routes/__root.tsx";
 export const RUNTIME_IMPORT = "@/i18n/runtime";
 
-export interface AppLocaleConfig {
+interface AppLocaleConfig {
   readonly locales: readonly string[];
   readonly defaultLocale: string;
   readonly cookieName: string;
 }
 
-export type I18nSeam = "wired" | "unmounted" | "missing" | "absent-root";
+type I18nSeam = "wired" | "unmounted" | "missing" | "absent-root";
 
-export interface I18nSeamState {
+interface I18nSeamState {
   readonly appLocale: AppLocaleConfig | null;
   readonly seam: I18nSeam;
   readonly catalogsDrift: readonly string[];

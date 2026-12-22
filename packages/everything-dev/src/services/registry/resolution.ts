@@ -571,7 +571,7 @@ export const resolveRelease = (input: {
 const VERSION_RECORD_KEY_PATTERN = /versions\/([^/]+)\.json$/;
 const VERSION_LIST_PAGE_LIMIT = 200;
 
-export function productionSeams(configDir: string, now: () => number): ResolutionSeams {
+function productionSeams(configDir: string, now: () => number): ResolutionSeams {
   const seamFailure = (cause: unknown) => new SeamError({ detail: messageOf(cause), cause });
   return {
     readManifestTag: (ref) => {
