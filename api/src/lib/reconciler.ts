@@ -5,6 +5,8 @@ import {
   type RuntimeDescriptor,
 } from "everything-dev/hosting";
 import { withSecrets } from "everything-dev/hosting/secrets";
+import { DatabaseTag } from "@/db/layer";
+import { withStageLock } from "@/lib/stage-lock";
 import {
   type DeployHistoryReadError,
   DeployHistoryService,
@@ -120,6 +122,17 @@ export interface ReconcilerDeps {
     }) => Effect.Effect<Record<string, string>, SecretsStoreError>;
   };
   readonly adapter: HostingAdapter["Service"];
+  /**
+   * Per-stage advisory lock (#1233): the reconciler's converge and an
+   * operator's console deploy race the same alchemy state writes. Absent —
+   * no locking (unit harnesses).
+   */
+  readonly withStageLock?:
+    | (<A>(
+        stage: { account: string; gateway: string; stage?: string | undefined },
+        effect: Effect.Effect<A, unknown>,
+      ) => Effect.Effect<A, unknown>)
+    | undefined;
   readonly provisionDatabases?:
     | ((input: {
         account: string;
@@ -295,17 +308,16 @@ export function buildReconciler(
           gateway: entry.gateway,
         });
         const descriptor = withSecrets(baseDescriptor, stored);
-        const deployed = yield* Effect.withSpan(
-          deps.adapter.deploy(descriptor),
-          "reconciler.converge.deploy",
-          {
-            attributes: {
-              "bos.stage": descriptor.stage,
-              "bos.image": descriptor.image,
-              "bos.converge.reason": decision.reason,
-            },
+        const deploy = deps.withStageLock
+          ? deps.withStageLock(entry, deps.adapter.deploy(descriptor))
+          : deps.adapter.deploy(descriptor);
+        const deployed = yield* Effect.withSpan(deploy, "reconciler.converge.deploy", {
+          attributes: {
+            "bos.stage": descriptor.stage,
+            "bos.image": descriptor.image,
+            "bos.converge.reason": decision.reason,
           },
-        );
+        });
         state.convergedDigest = pointerDigestValue;
         state.bootAssumed = false;
         state.stageUrl = deployed.url;
@@ -397,11 +409,13 @@ export const ReconcilerLive = (config: ReconcilerConfig, platformDatabaseUrl?: s
       const history = yield* DeployHistoryService;
       const secrets = yield* SecretsStore;
       const adapter = yield* HostingAdapter;
+      const db = yield* DatabaseTag;
       const reconciler = buildReconciler(
         {
           history,
           secrets,
           adapter,
+          withStageLock: (stage, effect) => withStageLock(db, stage, effect),
           provisionDatabases: provisionRuntimeDatabases,
           platformDatabaseUrl,
         },
