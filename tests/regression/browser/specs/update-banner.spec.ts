@@ -34,11 +34,17 @@ interface PollCounter {
 
 const nextDigestOf = (digest: string) => `${digest}-published-next`;
 
+/**
+ * Only the banner's watch poll carries the marker; the host surface's
+ * inspector reads `/.well-known/version` on its own 30s interval unmarked,
+ * and counting those made "a poll landed" fire without a watch poll ever
+ * happening — the single-shot variants then waited on a banner whose trigger
+ * (a visibility flip) never came. The pinned ui has carried the marker since
+ * #1301 (rc.51+), so the old backcompat bypass that counted every fetch is
+ * gone: under every plane, only real watch polls land here (#1810).
+ */
 function isVersionWatchPoll(route: Route): boolean {
-  return (
-    process.env.REGRESSION_MODE === "backcompat" ||
-    route.request().headers()["x-everything-version-watch"] === "1"
-  );
+  return route.request().headers()["x-everything-version-watch"] === "1";
 }
 
 async function servingDigest(page: Page): Promise<string> {
@@ -90,10 +96,6 @@ test.describe("version refresh banner", () => {
   test("a UI-only publish: banner appears, refresh reloads, dismiss lasts the session", async ({
     page,
   }) => {
-    test.skip(
-      test.info().project.name === "backcompat",
-      "banner never mounts in this composition under backcompat — proper fix tracked in #1810",
-    );
     const pageErrors = collectErrors(page);
     await injectCookies(page);
     const polls: PollCounter = { value: 0 };
@@ -133,10 +135,6 @@ test.describe("version refresh banner", () => {
   test("a backend publish: the replaced instance's new digest drives the same banner and refresh", async ({
     page,
   }) => {
-    test.skip(
-      test.info().project.name === "backcompat",
-      "banner never mounts in this composition under backcompat — proper fix tracked in #1810",
-    );
     const pageErrors = collectErrors(page);
     await injectCookies(page);
     const polls: PollCounter = { value: 0 };
@@ -203,10 +201,6 @@ test.describe("version refresh banner", () => {
   });
 
   test("an anonymous tab never polls and never sees the banner", async ({ page }) => {
-    test.skip(
-      test.info().project.name === "backcompat",
-      "the zero-poll contract isn't observable here — the route handler counts every /.well-known/version fetch in this mode, signed-in or not",
-    );
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
     const digest = await servingDigest(page);
