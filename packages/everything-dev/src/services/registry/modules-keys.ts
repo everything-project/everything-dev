@@ -1,20 +1,5 @@
 import { ACCOUNT_ID } from "./keys";
 
-/**
- * The module registry's key family — the plan-126 wire, separate from the
- * app key union in keys.ts until the train leg folds it in (ADR 0085,
- * Proposed). Wire forms:
- *
- *   modules/<account>/<name>/manifest.json          — thin tag: version + digest
- *   modules/<account>/<name>/versions/<v>.json      — immutable record
- *   index/<account>/modules/<name>.json             — discovery entry (4
- *     segments, so the strict apps index parser of ADR 0066 rejects it —
- *     an app and a module never collide on a directory key)
- *
- * The account segment is the signing namespace's publisher; nothing that
- * reads or writes derives it from the module name.
- */
-
 export interface ModuleCoordinate {
   readonly account: string;
   readonly name: string;

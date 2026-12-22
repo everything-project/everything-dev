@@ -16,15 +16,6 @@ import {
   parseModulesIndexKey,
 } from "./modules-keys";
 
-/**
- * The module registry reader — the production (FastKV-shaped) fetch half of
- * the plan-126 family. Verification stays with the consumer of these bytes:
- * the standalone SDK's resolveRecord owns digest-before-parse, so this module
- * only reads. `modulesRegistryPort` at the bottom bridges the reader into the
- * SDK's RegistryPort, making `compose({ registry })` work from inside a bos
- * world.
- */
-
 export class ModulesUnavailable extends Data.TaggedError("ModulesUnavailable")<{
   readonly key: string;
   readonly cause: unknown;
