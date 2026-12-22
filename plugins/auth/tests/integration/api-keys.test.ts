@@ -258,6 +258,48 @@ describe("API key handlers", () => {
       expect(metadata).toMatchObject({ account: "dev.everything.near", gateway: "everything.dev" });
     });
 
+    it("mints the scoped publish delegate when fastkvWrite is requested (plan 125 §9.1)", async () => {
+      const user = await createTestUser(services.services);
+      await linkTestNearAccount(services.services, user.userId, "publish-delegate.near");
+      const handlers = createTestHandlers(services.services);
+
+      const created = await handlers.apiKeys.createDeployKey({
+        input: {
+          account: "publish-delegate.near",
+          gateway: "everything.dev",
+          fastkvWrite: true,
+        },
+        context: { reqHeaders: user.reqHeaders },
+      });
+
+      const publishOnly = await handlers.apiKeys.verifyApiKey({
+        input: { key: created.key, permissions: { publish: ["write"] } },
+        context: { reqHeaders: {} },
+      });
+      expect(publishOnly.valid).toBe(true);
+      const bothScopes = await handlers.apiKeys.verifyApiKey({
+        input: { key: created.key, permissions: { bundles: ["write"], publish: ["write"] } },
+        context: { reqHeaders: {} },
+      });
+      expect(bothScopes.valid).toBe(true);
+    });
+
+    it("keeps FastKV-write scope opt-in — a plain deploy key carries no publish permission", async () => {
+      const user = await createTestUser(services.services);
+      await linkTestNearAccount(services.services, user.userId, "plain-deploy.near");
+      const handlers = createTestHandlers(services.services);
+
+      const created = await handlers.apiKeys.createDeployKey({
+        input: { account: "plain-deploy.near", gateway: "everything.dev" },
+        context: { reqHeaders: user.reqHeaders },
+      });
+      const verified = await handlers.apiKeys.verifyApiKey({
+        input: { key: created.key, permissions: { publish: ["write"] } },
+        context: { reqHeaders: {} },
+      });
+      expect(verified.valid).toBe(false);
+    });
+
     it("honors a custom name and expiry", async () => {
       const user = await createTestUser(services.services);
       await linkTestNearAccount(services.services, user.userId, "expiry-test.near");

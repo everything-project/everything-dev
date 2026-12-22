@@ -182,12 +182,19 @@ describe("device login client", () => {
     expect(mintHeaders.get("cookie")).toBe(CLAIMED_COOKIE);
     expect(mintHeaders.get("origin")).toBe(SITE);
     const mintBody = JSON.parse((await new Response(mint?.init.body ?? null).text()) || "{}") as {
-      json: { account: string; gateway: string; name: string; expiresIn: number };
+      json: {
+        account: string;
+        gateway: string;
+        name: string;
+        expiresIn: number;
+        fastkvWrite?: boolean;
+      };
     };
     expect(mintBody.json).toMatchObject({
       account: "dev.everything.near",
       gateway: "everything.dev",
       expiresIn: 3600,
+      fastkvWrite: true,
     });
     expect(mintBody.json.name).toContain("bos deploy");
   });

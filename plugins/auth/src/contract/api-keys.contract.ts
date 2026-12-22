@@ -42,6 +42,7 @@ export const apiKeyRoutes = {
         gateway: z.string().min(1),
         name: z.string().optional(),
         expiresIn: z.number().int().positive().optional(),
+        fastkvWrite: z.boolean().optional(),
       }),
     )
     .output(apiKeySchema.extend({ key: z.string() }))

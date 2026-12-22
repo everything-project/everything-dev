@@ -451,6 +451,7 @@ async function mintDeployKey(
       account: deployKey.account,
       gateway: deployKey.gateway,
       name: `bos deploy — ${opts.device ?? "cli"} — ${new Date().toISOString().slice(0, 16).replace("T", " ")}`,
+      fastkvWrite: true,
       ...(opts.expiresIn ? { expiresIn: opts.expiresIn } : {}),
     },
     cookiePair,
