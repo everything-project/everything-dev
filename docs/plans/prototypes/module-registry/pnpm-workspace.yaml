@@ -1,0 +1,5 @@
+packages:
+  - src/sdk
+  - src/generated/*
+allowBuilds:
+  esbuild: true

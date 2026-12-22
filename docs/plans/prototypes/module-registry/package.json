@@ -1,0 +1,32 @@
+{
+  "name": "module-registry-proto",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/consumer/main.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@every/standalone": "workspace:*",
+    "@orpc/client": "2.0.0-beta.45",
+    "@orpc/contract": "2.0.0-beta.45",
+    "@orpc/experimental-effect": "2.0.0-beta.45",
+    "@orpc/openapi": "2.0.0-beta.45",
+    "@orpc/server": "2.0.0-beta.45",
+    "@registry/alice__search": "workspace:*",
+    "@registry/alice__vault": "workspace:*",
+    "effect": "4.1.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "tsx": "^4.19.0",
+    "typescript": "~5.9.0"
+  },
+  "pnpm": {
+    "ignoredBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}
