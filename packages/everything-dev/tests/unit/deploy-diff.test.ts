@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   diffWorkspaceFiles,
@@ -14,6 +15,7 @@ import {
   upsertDeployStatePins,
   workspaceKeyOfBase,
 } from "../../src/services/deploy/diff";
+import { NodeIoLayer } from "../../src/services/platform/node-io";
 import type { BosConfigInput } from "../../src/types";
 
 const bytes = (content: string) => new TextEncoder().encode(content);
@@ -104,16 +106,28 @@ describe("deploy-state pointer", () => {
     rmSync(configDir, { recursive: true, force: true });
   });
 
-  it("upserts and reads back pins per account/gateway", () => {
-    upsertDeployStatePins(configDir, "a.near", "g.test", {
-      ui: { manifest: "versions/aaaaaaaaaaaaaaaa.json", integrity: "sha384-aaa" },
-    });
-    upsertDeployStatePins(configDir, "a.near", "g.test", {
-      ui: { manifest: "versions/bbbbbbbbbbbbbbbb.json", integrity: "sha384-bbb" },
-      api: { manifest: "versions/cccccccccccccccc.json", integrity: "sha384-ccc" },
-    });
+  it("upserts and reads back pins per account/gateway", async () => {
+    await Effect.runPromise(
+      Effect.provide(
+        upsertDeployStatePins(configDir, "a.near", "g.test", {
+          ui: { manifest: "versions/aaaaaaaaaaaaaaaa.json", integrity: "sha384-aaa" },
+        }),
+        NodeIoLayer,
+      ),
+    );
+    await Effect.runPromise(
+      Effect.provide(
+        upsertDeployStatePins(configDir, "a.near", "g.test", {
+          ui: { manifest: "versions/bbbbbbbbbbbbbbbb.json", integrity: "sha384-bbb" },
+          api: { manifest: "versions/cccccccccccccccc.json", integrity: "sha384-ccc" },
+        }),
+        NodeIoLayer,
+      ),
+    );
 
-    const pins = pinsFromDeployState(configDir, "a.near", "g.test");
+    const pins = await Effect.runPromise(
+      Effect.provide(pinsFromDeployState(configDir, "a.near", "g.test"), NodeIoLayer),
+    );
     expect(pins.ui).toEqual({
       manifest: "versions/bbbbbbbbbbbbbbbb.json",
       integrity: "sha384-bbb",
@@ -122,14 +136,24 @@ describe("deploy-state pointer", () => {
       manifest: "versions/cccccccccccccccc.json",
       integrity: "sha384-ccc",
     });
-    expect(pinsFromDeployState(configDir, "other.near", "g.test")).toEqual({});
+    expect(
+      await Effect.runPromise(
+        Effect.provide(pinsFromDeployState(configDir, "other.near", "g.test"), NodeIoLayer),
+      ),
+    ).toEqual({});
   });
 
-  it("degrades to empty state on a corrupt or old pointer file", () => {
+  it("degrades to empty state on a corrupt or old pointer file", async () => {
     mkdirSync(join(configDir, ".bos"), { recursive: true });
     writeFileSync(join(configDir, ".bos", "deploy-state.json"), "not json{");
-    expect(readDeployState(configDir)).toEqual({ version: 1, apps: {} });
-    expect(pinsFromDeployState(configDir, "a.near", "g.test")).toEqual({});
+    expect(
+      await Effect.runPromise(Effect.provide(readDeployState(configDir), NodeIoLayer)),
+    ).toEqual({ version: 1, apps: {} });
+    expect(
+      await Effect.runPromise(
+        Effect.provide(pinsFromDeployState(configDir, "a.near", "g.test"), NodeIoLayer),
+      ),
+    ).toEqual({});
   });
 });
 

@@ -2,12 +2,14 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
+import { Effect } from "effect";
 import { hasFolderFormUi } from "every-plugin/build/ui";
 import { containerName, containerNameFromKey } from "every-plugin/identity";
 import { composeVersionManifest } from "every-plugin/version-manifest";
 import { resolveLocalDevelopmentPath } from "../../config";
 import type { BosConfig, RemoteDigest } from "../../types";
 import { readBuildReport } from "../deploy/version-manifest";
+import { NodeIoLayer } from "../platform/node-io";
 
 export type UiSurfaceKind = "none" | "workspace" | "folder";
 
@@ -110,18 +112,20 @@ export function collectLocalByteSlots(config: BosConfig, configDir: string): Loc
 const sri384 = (bytes: Buffer): string =>
   `sha384-${createHash("sha384").update(bytes).digest("base64")}`;
 
-export function digestSlotDist(
+export async function digestSlotDist(
   distDir: string,
   ssrDistDir?: string,
-): { digest: RemoteDigest; document: string } {
-  const report = readBuildReport(distDir);
+): Promise<{ digest: RemoteDigest; document: string }> {
+  const report = await Effect.runPromise(Effect.provide(readBuildReport(distDir), NodeIoLayer));
   if (!report) {
     throw new Error(
       `${distDir} has no build-report.json — a deploy-shaped build emits one; ` +
         `rebuild the workspace through the build train`,
     );
   }
-  const ssrReport = ssrDistDir ? readBuildReport(ssrDistDir) : null;
+  const ssrReport = ssrDistDir
+    ? await Effect.runPromise(Effect.provide(readBuildReport(ssrDistDir), NodeIoLayer))
+    : null;
   const integrityMap: Record<string, string> = {
     [report.entry]: sri384(readFileSync(path.join(distDir, report.entry))),
   };

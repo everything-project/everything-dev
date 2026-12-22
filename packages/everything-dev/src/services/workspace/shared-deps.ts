@@ -115,6 +115,7 @@ function getSharedDepsMap(
 const writeFileIfChanged = (filePath: string, nextContent: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    console.error("[SD] fs");
     const changed = yield* fs.readFileString(filePath, "utf-8").pipe(
       Effect.map((current) => current !== nextContent),
       Effect.catch(() => Effect.succeed(true)),
@@ -210,10 +211,12 @@ export const syncResolvedSharedDeps = (opts: {
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    console.error("[SD] path");
     const resolvedConfigPath = path.join(opts.configDir, ".bos", RESOLVED_CONFIG_FILENAME);
     const workspaceRoot = findWorkspaceRoot(opts.configDir)?.dir ?? opts.configDir;
     const generatedPath = path.join(opts.configDir, ".bos", "generated", "shared-deps.json");
 
+    console.error("[SD] pre-bos");
     const bosConfig: unknown =
       opts.bosConfig ??
       (yield* Effect.tryPromise({
@@ -224,6 +227,7 @@ export const syncResolvedSharedDeps = (opts: {
       return yield* Effect.fail(new Error("the authored config must be an object"));
     }
 
+    console.error("[SD] post-bos");
     const originalBos = JSON.stringify(bosConfig);
     const catalog = readWorkspaceCatalog(workspaceRoot);
     const originalCatalog = JSON.stringify(catalog);
@@ -282,6 +286,7 @@ export const syncResolvedSharedDeps = (opts: {
       };
     }
 
+    console.error("[SD] post-refs");
     const nextBos = JSON.stringify(bosConfig);
     const bosConfigChanged = nextBos !== originalBos;
     const catalogChanged = JSON.stringify(catalog) !== originalCatalog;
@@ -332,6 +337,7 @@ export const syncResolvedSharedDeps = (opts: {
       },
     };
 
+    console.error("[SD] pre-generated");
     let prevGeneratedDigest: string | null = null;
     const prevRaw = yield* fs
       .readFileString(generatedPath, "utf-8")
@@ -347,6 +353,7 @@ export const syncResolvedSharedDeps = (opts: {
     yield* fs.makeDirectory(path.dirname(generatedPath), { recursive: true });
     yield* writeFileIfChanged(generatedPath, `${JSON.stringify(nextGenerated, null, 2)}\n`);
 
+    console.error("[SD] post-generated");
     const generatedChanged = prevGeneratedDigest !== nextGenerated.generatedDigest;
 
     return {
