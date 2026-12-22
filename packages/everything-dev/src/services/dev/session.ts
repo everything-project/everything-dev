@@ -1106,7 +1106,7 @@ const runApp = (
           shellTier: data.shellEnv,
           runtimeConfig: data.runtimeConfig,
         }),
-        pipelineEffectLogLayer(),
+        pipelineEffectLogLayer,
       ),
     ),
     Effect.catchDefect((defect) =>
