@@ -1,6 +1,6 @@
 import { createInstance } from "@module-federation/enhanced/runtime";
 import { Context, Effect, Layer } from "effect";
-import { describeCause, NodeError, SharedProvisionError } from "./errors";
+import { NodeError, wrapSharedProvisionCause } from "./errors";
 import { installFetchHook, purgeInstanceRemotes } from "./instance-internals";
 import { IntegritySpine } from "./integrity-spine";
 import type { MfInstance } from "./node-spawner";
@@ -74,9 +74,10 @@ export interface ComposeRuntimeInputs {
  *    creation — pinned entry and chunk bytes are verified in the fetch
  *    pipeline and evaluated by MF's own loader (#1553).
  *
- * The host's live copy (`host/src/services/federation/instance.ts`) is the
- * consumed implementation until L1 migrates it onto this service — this port
- * stays behavior-identical to it; diff the two when adopting.
+ * Adopted (plan 124, L1): the host's SSR composition wires this service with
+ * its inputs — the UI shared provision, the event narration, the
+ * resolvability set — in `host/src/services/federation/instance.ts`; the
+ * instance-ownership machinery lives here and nowhere else.
  */
 export class ComposeRemoteRuntime extends Context.Service<
   ComposeRemoteRuntime,
@@ -113,19 +114,10 @@ export class ComposeRemoteRuntime extends Context.Service<
         yield* provision.assertResolvable(inputs.resolvableNames);
         const entries = yield* Effect.try({
           try: () => inputs.sharedEntries(),
-          catch: (cause): SharedProvisionError =>
-            cause instanceof SharedProvisionError
-              ? cause
-              : new SharedProvisionError({
-                  plane: "ui",
-                  dep: "shared map",
-                  detail: describeCause(cause),
-                }),
+          catch: wrapSharedProvisionCause("ui"),
         });
-        const uiShared = yield* provision.buildSharedMap(entries);
-        const providedVersions: Readonly<Record<string, string>> = Object.fromEntries(
-          entries.map((entry) => [entry.name, entry.version]),
-        );
+        const { shared: uiShared, versions: providedVersions } =
+          yield* provision.buildSharedMap(entries);
 
         let instance: MfInstance | null = null;
         let generation = 0;

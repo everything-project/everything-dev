@@ -94,3 +94,17 @@ export const describeNodeError = (error: unknown): string => {
 
 export const describeCause = (cause: unknown): string =>
   cause instanceof Error ? cause.message : String(cause);
+
+/** The shared-provision catch shape: a caller's failure passes through when
+ * it is already the tagged error, otherwise it wraps with the plane that was
+ * provisioning. */
+export const wrapSharedProvisionCause =
+  (plane: SharedProvisionError["plane"]) =>
+  (cause: unknown): SharedProvisionError =>
+    cause instanceof SharedProvisionError
+      ? cause
+      : new SharedProvisionError({
+          plane,
+          dep: "shared map",
+          detail: describeCause(cause),
+        });

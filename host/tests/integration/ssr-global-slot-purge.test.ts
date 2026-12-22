@@ -1,4 +1,5 @@
 import path from "node:path";
+import { Effect } from "effect";
 import type { IntegritySpine } from "every-plugin/remote-runtime";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RouterModule, RuntimeConfig } from "@/types";
@@ -88,7 +89,7 @@ describe("generation swap purges the global container slots — the retired gene
 
     const runtime = await buildCompositionRuntime(countingSpine);
 
-    const sessionA = runtime.ensureRemotes([{ name: "ui", entry: entryA }]);
+    const sessionA = Effect.runSync(runtime.ensureSession([{ name: "ui", entry: entryA }]));
     const modA = await (
       sessionA.mf as never as {
         loadRemote: (id: string, o: object) => Promise<{ default: unknown }>;
@@ -104,7 +105,7 @@ describe("generation swap purges the global container slots — the retired gene
       "generation 1's entry fetch rode the verified-fetch hook",
     ).toBe(true);
 
-    const sessionB = runtime.ensureRemotes([{ name: "ui", entry: entryB }]);
+    const sessionB = Effect.runSync(runtime.ensureSession([{ name: "ui", entry: entryB }]));
     expect(sessionB.generation).toBe(sessionA.generation + 1);
 
     const modB = await (

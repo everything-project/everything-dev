@@ -207,7 +207,7 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
         }),
       );
 
-      const shared = yield* provision
+      const { shared } = yield* provision
         .buildSharedMap([
           ...coreShareEntries(coreModuleLoaders, { ownVersion: PLUGIN_VERSION }),
           ...options.appSharedEntries,

@@ -1,6 +1,6 @@
 import { Effect, Layer } from "effect";
 import { IntegritySpine } from "every-plugin/remote-runtime";
-import { CompositionRuntime } from "../../src/services/federation/instance";
+import { CompositionRuntime, CompositionRuntimeLive } from "../../src/services/federation/instance";
 import { makeSsrSpine } from "../../src/services/federation/shared";
 
 export const UI_NAMES = [
@@ -16,12 +16,12 @@ export const UI_NAMES = [
 
 export const buildCompositionRuntime = async (
   spine: IntegritySpine["Service"] = makeSsrSpine(),
-): Promise<InstanceType<typeof CompositionRuntime>> =>
+): Promise<(typeof CompositionRuntime)["Service"]> =>
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* CompositionRuntime;
     }).pipe(
-      Effect.provide(CompositionRuntime.layer),
+      Effect.provide(CompositionRuntimeLive),
       Effect.provide(Layer.succeed(IntegritySpine, spine)),
     ),
-  ) as never as InstanceType<typeof CompositionRuntime>;
+  ) as never as (typeof CompositionRuntime)["Service"];

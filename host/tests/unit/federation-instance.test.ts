@@ -1,7 +1,7 @@
 import { Effect, Layer } from "effect";
 import { IntegritySpine } from "every-plugin/remote-runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CompositionRuntime } from "../../src/services/federation/instance";
+import { CompositionRuntime, CompositionRuntimeLive } from "../../src/services/federation/instance";
 import { makeSsrSpine } from "../../src/services/federation/shared";
 
 interface FakeRemote {
@@ -44,36 +44,40 @@ vi.mock("@module-federation/enhanced/runtime", () => ({
 }));
 
 const build = (): Promise<{
-  ensureRemotes: InstanceType<typeof CompositionRuntime>["ensureRemotes"];
+  ensureSession: (typeof CompositionRuntime)["Service"]["ensureSession"];
 }> =>
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* CompositionRuntime;
     }).pipe(
-      Effect.provide(CompositionRuntime.layer),
+      Effect.provide(CompositionRuntimeLive),
       Effect.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
     ),
   ) as never;
 
 const namesOf = (instance: FakeInstance): string[] => instance.options.remotes.map((r) => r.name);
 
-describe("CompositionRuntime.ensureRemotes — lineage retirement (#973)", () => {
+describe("CompositionRuntime.ensureSession — lineage retirement (#973)", () => {
   afterEach(() => {
     createdInstances.length = 0;
   });
 
   it("a request-side omission keeps the remote registered — per-tenant override, same generation", async () => {
     const runtime = await build();
-    const first = runtime.ensureRemotes(
-      [
-        { name: "core-ui", entry: "http://core/1" },
-        { name: "votes", entry: "http://votes/1" },
-      ],
-      new Set(["core-ui", "votes"]),
+    const first = Effect.runSync(
+      runtime.ensureSession(
+        [
+          { name: "core-ui", entry: "http://core/1" },
+          { name: "votes", entry: "http://votes/1" },
+        ],
+        new Set(["core-ui", "votes"]),
+      ),
     );
-    const second = runtime.ensureRemotes(
-      [{ name: "core-ui", entry: "http://core/1" }],
-      new Set(["core-ui", "votes"]),
+    const second = Effect.runSync(
+      runtime.ensureSession(
+        [{ name: "core-ui", entry: "http://core/1" }],
+        new Set(["core-ui", "votes"]),
+      ),
     );
 
     expect(second.generation).toBe(first.generation);
@@ -83,16 +87,17 @@ describe("CompositionRuntime.ensureRemotes — lineage retirement (#973)", () =>
 
   it("a lineage-declared drop removes the remote and retires the generation", async () => {
     const runtime = await build();
-    const first = runtime.ensureRemotes(
-      [
-        { name: "core-ui", entry: "http://core/1" },
-        { name: "votes", entry: "http://votes/1" },
-      ],
-      new Set(["core-ui", "votes"]),
+    const first = Effect.runSync(
+      runtime.ensureSession(
+        [
+          { name: "core-ui", entry: "http://core/1" },
+          { name: "votes", entry: "http://votes/1" },
+        ],
+        new Set(["core-ui", "votes"]),
+      ),
     );
-    const second = runtime.ensureRemotes(
-      [{ name: "core-ui", entry: "http://core/1" }],
-      new Set(["core-ui"]),
+    const second = Effect.runSync(
+      runtime.ensureSession([{ name: "core-ui", entry: "http://core/1" }], new Set(["core-ui"])),
     );
 
     expect(second.generation).toBe(first.generation + 1);
@@ -103,16 +108,17 @@ describe("CompositionRuntime.ensureRemotes — lineage retirement (#973)", () =>
 
   it("an entry change and a declared drop retire together in one flip", async () => {
     const runtime = await build();
-    const first = runtime.ensureRemotes(
-      [
-        { name: "core-ui", entry: "http://core/1" },
-        { name: "votes", entry: "http://votes/1" },
-      ],
-      new Set(["core-ui", "votes"]),
+    const first = Effect.runSync(
+      runtime.ensureSession(
+        [
+          { name: "core-ui", entry: "http://core/1" },
+          { name: "votes", entry: "http://votes/1" },
+        ],
+        new Set(["core-ui", "votes"]),
+      ),
     );
-    const second = runtime.ensureRemotes(
-      [{ name: "core-ui", entry: "http://core/2" }],
-      new Set(["core-ui"]),
+    const second = Effect.runSync(
+      runtime.ensureSession([{ name: "core-ui", entry: "http://core/2" }], new Set(["core-ui"])),
     );
 
     expect(second.generation).toBe(first.generation + 1);
@@ -127,11 +133,15 @@ describe("CompositionRuntime.ensureRemotes — lineage retirement (#973)", () =>
 
   it("without the declared signal nothing ever removes", async () => {
     const runtime = await build();
-    runtime.ensureRemotes([
-      { name: "core-ui", entry: "http://core/1" },
-      { name: "votes", entry: "http://votes/1" },
-    ]);
-    const after = runtime.ensureRemotes([{ name: "core-ui", entry: "http://core/1" }]);
+    Effect.runSync(
+      runtime.ensureSession([
+        { name: "core-ui", entry: "http://core/1" },
+        { name: "votes", entry: "http://votes/1" },
+      ]),
+    );
+    const after = Effect.runSync(
+      runtime.ensureSession([{ name: "core-ui", entry: "http://core/1" }]),
+    );
 
     expect(createdInstances).toHaveLength(1);
     expect(after.generation).toBe(1);

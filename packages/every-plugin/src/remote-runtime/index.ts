@@ -4,6 +4,12 @@ export {
   type BundleCacheService,
 } from "./bundle-cache";
 export {
+  ComposeRemoteRuntime,
+  type ComposeRemoteSpec,
+  type ComposeRuntimeInputs,
+  type ComposeSession,
+} from "./compose-runtime";
+export {
   describeCause,
   describeNodeError,
   HostSharedUnresolvable,
@@ -13,6 +19,7 @@ export {
   SharedProvisionError,
   VerifiedBytesError,
   type VerifiedBytesTag,
+  wrapSharedProvisionCause,
 } from "./errors";
 export { normalizeManifestDocument } from "./fetch-hook";
 export { inferEntryType, installFetchHook, purgeInstanceRemotes } from "./instance-internals";

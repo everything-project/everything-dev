@@ -11,7 +11,7 @@ import {
 import type { RouterModule } from "../../types";
 import type { RuntimeConfig } from "../config";
 import { ExposeModuleMissing, FederationError } from "../errors";
-import { CompositionRuntime, type CompositionSession } from "./instance";
+import { CompositionRuntime, CompositionRuntimeLive, type CompositionSession } from "./instance";
 
 const EXPOSE_CACHE_TTL = "5 minutes";
 const NEGATIVE_CACHE_TTL = "10 seconds";
@@ -62,7 +62,7 @@ export class FederationLoader extends Context.Service<
   FederationLoader,
   {
     /** Open (or join) the composition session for one compose's desired
-     * remote entry set — see `CompositionRuntime.ensureRemotes`. The
+     * remote entry set — see `CompositionRuntime.ensureSession`. The
      * session's pinned entries register and warm BEFORE the session
      * returns: the first compose after a swap pays verify latency once, in
      * parallel, and the fetch hook then serves the cache. */
@@ -197,7 +197,11 @@ export class FederationLoader extends Context.Service<
       return FederationLoader.of({
         ensureSession: (remotes, declared) =>
           Effect.gen(function* () {
-            const session = runtime.ensureRemotes(remotes, declared);
+            const session = yield* runtime
+              .ensureSession(remotes, declared)
+              .pipe(
+                Effect.mapError((cause) => new FederationError({ remoteName: cause.node, cause })),
+              );
             yield* Effect.forEach(
               remotes,
               (remote) =>
@@ -224,7 +228,7 @@ export class FederationLoader extends Context.Service<
         providedVersions: runtime.providedVersions,
       });
     }),
-  ).pipe(Layer.provide(CompositionRuntime.layer));
+  ).pipe(Layer.provide(CompositionRuntimeLive));
 }
 
 const exposeCacheKey = (generation: number, params: ExposeLoadParams) =>
@@ -257,7 +261,7 @@ const rememberLoad = (
  * opened its session. Each attempt logs its number, outcome, and duration at
  * debug level: six wedged 30s attempts saturate the 180s readiness deadline (#1203).
  */ const loadExposeLookup = <T>(
-  runtime: CompositionRuntime["Service"],
+  runtime: (typeof CompositionRuntime)["Service"],
   cached: CachedLoad,
 ): Effect.Effect<T, FederationError> =>
   Effect.gen(function* () {
@@ -283,7 +287,7 @@ const rememberLoad = (
 
     return yield* Effect.gen(function* () {
       if (bypassModuleCache) {
-        runtime.bypassModuleCache(session, remoteName);
+        yield* runtime.bypassModuleCache(session, remoteName);
       }
       attempt += 1;
       startedAt = yield* Clock.currentTimeMillis;

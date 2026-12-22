@@ -1,4 +1,5 @@
 import path from "node:path";
+import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RouterModule, RuntimeConfig } from "@/types";
 import { createTestApiClient } from "../helpers/api-client";
@@ -62,7 +63,7 @@ describe("compose provision-at-creation — the consumer container loads first a
     const entry = `${server.baseUrl}/ssr/mf-manifest.json`;
     const runtime = await buildCompositionRuntime();
 
-    const session = runtime.ensureRemotes([{ name: "ui", entry }]);
+    const session = Effect.runSync(runtime.ensureSession([{ name: "ui", entry }]));
     expect(session.generation).toBe(1);
 
     const mod = await (
@@ -83,7 +84,7 @@ describe("compose provision-at-creation — the consumer container loads first a
     const entry = `${server.baseUrl}/ssr/mf-manifest.json`;
     const runtime = await buildCompositionRuntime();
 
-    const session = runtime.ensureRemotes([{ name: "ui", entry }]);
+    const session = Effect.runSync(runtime.ensureSession([{ name: "ui", entry }]));
     const shared = (session.mf as never as { options: { shared: Record<string, unknown> } }).options
       .shared;
 
