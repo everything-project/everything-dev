@@ -91,9 +91,17 @@ export async function relayerHealth(configDir: string): Promise<RelayerCheck> {
     }
     const health = parseRelayerInfo(json);
     if (!health) {
+      const error =
+        typeof (json as { error?: unknown } | null)?.error === "string"
+          ? (json as { error: string }).error
+          : null;
       return {
         health: null,
-        note: `the relayer at ${credential.siteUrl} is not configured or failed to initialize`,
+        note: error
+          ? `the relayer at ${credential.siteUrl} failed to initialize: ${error}`
+          : `the relayer at ${credential.siteUrl} is not enabled in its authored config — set ` +
+            "siwn.relayer.<network> (ephemeral mode needs no key secret), redeploy, and fund " +
+            "the account it reports",
       };
     }
     return { health, note: null };

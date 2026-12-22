@@ -98,9 +98,16 @@ export default App({
           },
         },
         relayer: {
-          whitelistedContracts: ["dev.everything.near"],
-          maxGasPerTransaction: "300000000000000",
-          maxDepositPerTransaction: "0",
+          mainnet: {
+            whitelistedContracts: ["dev.everything.near"],
+            maxGasPerTransaction: "300000000000000",
+            maxDepositPerTransaction: "0",
+          },
+          testnet: {
+            whitelistedContracts: ["dev.everything.testnet"],
+            maxGasPerTransaction: "300000000000000",
+            maxDepositPerTransaction: "0",
+          },
         },
       },
     },
