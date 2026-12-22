@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
+import { ensureGeneratedUiRsbuildConfig } from "every-plugin/build/ui";
 import { computeRegressionEnv } from "../../lib/regression-env.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -16,7 +17,11 @@ const execFileAsync = promisify(execFile);
  * generation on its own.
  */
 
-const repoRoot = () => computeRegressionEnv().repoRoot;
+let repoRootMemo: string | null = null;
+const repoRoot = () => {
+  repoRootMemo ??= computeRegressionEnv().repoRoot;
+  return repoRootMemo;
+};
 
 const pluginUiDistDir = (pluginDir: string) => path.join(repoRoot(), pluginDir, "ui", "dist");
 
@@ -35,32 +40,25 @@ async function newestModTimeUnder(root: string): Promise<number> {
 /**
  * Rebuilds the plugin ui exactly the way the dev session's oneshot
  * `builder-ui` unit does (`static-slots.ts`): rsbuild against the generated
- * ui config with the session's SSR stamp. A silent no-op build exits 0
- * without rewriting artifacts, so the newest dist mtime must advance past
+ * ui config with the dev:ssr session's SSR stamp. A silent no-op build exits
+ * 0 without rewriting artifacts, so the newest dist mtime must advance past
  * build start — the Go churn harness's loudness rule.
  */
 export async function rebuildPluginUiDevShape(pluginDir: string): Promise<void> {
   const cwd = path.join(repoRoot(), pluginDir);
-  const configPath = path.join(cwd, ".every-plugin", "ui.rsbuild.config.generated.mjs");
-  await fs.access(configPath).catch(() => {
-    throw new Error(
-      `the generated ui rsbuild config is missing at ${configPath} — ` +
-        "the dev session's builder-ui unit writes it at planning; boot the dev stack first",
-    );
-  });
+  const configPath = ensureGeneratedUiRsbuildConfig(cwd);
+  if (!configPath) {
+    throw new Error(`${pluginDir} has no folder-form ui — nothing to rebuild`);
+  }
 
   const startedAt = Date.now();
   try {
-    await execFileAsync(
-      "pnpm",
-      ["exec", "rsbuild", "build", "--config", path.relative(cwd, configPath)],
-      {
-        cwd,
-        env: { ...process.env, BOS_UI_SSR_BUILD: "1" },
-        timeout: 120_000,
-        maxBuffer: 16 * 1024 * 1024,
-      },
-    );
+    await execFileAsync("pnpm", ["exec", "rsbuild", "build", "--config", configPath], {
+      cwd,
+      env: { ...process.env, BOS_UI_SSR_BUILD: "1" },
+      timeout: 120_000,
+      maxBuffer: 16 * 1024 * 1024,
+    });
   } catch (error) {
     const output = error instanceof Error ? error.message.slice(-4000) : String(error);
     throw new Error(`dev-shape plugin ui rebuild failed for ${pluginDir}:\n${output}`);
@@ -103,23 +101,32 @@ export async function churnDocsUiMarker(): Promise<{
   };
 }
 
+/** The session log for the mode under test — derived the way start-stack
+ * names it (`regression-<mode>.log`, colons for dashes), never copied. */
+async function sessionLogPath(): Promise<string> {
+  const mode = process.env.REGRESSION_MODE;
+  if (!mode) {
+    throw new Error("REGRESSION_MODE is unset — the churn harness only runs under a plane");
+  }
+  return path.join(repoRoot(), ".bos", "logs", `regression-${mode.replace(/:/g, "-")}.log`);
+}
+
 /** Snapshots the dev session log's byte size — the churn window scans only
  * bytes appended after this (the log is cumulative across runs). */
-export async function sessionLogOffset(): Promise<{ path: string; offset: number }> {
-  const logPath = path.join(repoRoot(), ".bos", "logs", "regression-dev-ssr.log");
-  const info = await fs.stat(logPath).catch(() => null);
-  return { path: logPath, offset: info?.size ?? 0 };
+export async function sessionLogOffset(): Promise<number> {
+  const info = await fs.stat(await sessionLogPath()).catch(() => null);
+  return info?.size ?? 0;
 }
 
 /** Reads the log bytes appended since an offset. */
-export async function sessionLogSince(since: { path: string; offset: number }): Promise<string> {
-  const handle = await fs.open(since.path, "r").catch(() => null);
+export async function sessionLogSince(offset: number): Promise<string> {
+  const handle = await fs.open(await sessionLogPath(), "r").catch(() => null);
   if (!handle) return "";
   try {
     const { size } = await handle.stat();
-    if (size <= since.offset) return "";
-    const buffer = Buffer.alloc(size - since.offset);
-    await handle.read(buffer, 0, buffer.length, since.offset);
+    if (size <= offset) return "";
+    const buffer = Buffer.alloc(size - offset);
+    await handle.read(buffer, 0, buffer.length, offset);
     return buffer.toString("utf8");
   } finally {
     await handle.close();

@@ -24,6 +24,10 @@ test("root hydrates from server-rendered landing content", async ({ page }) => {
 test("a plugin ui rebuild mid-session serves its new generation without killing the ui unit", async ({
   page,
 }) => {
+  test.skip(
+    test.info().project.name !== "dev:ssr",
+    "dev-plane only — the premise (a runner-side rebuild reaching the served bytes, the session log alongside) holds on a dev session alone",
+  );
   test.setTimeout(120_000);
   const errors = collectErrors(page);
 
@@ -31,7 +35,7 @@ test("a plugin ui rebuild mid-session serves its new generation without killing 
   await waitForApp(page);
   await expect(page.getByTestId("docs.sidebar")).toBeVisible();
 
-  const log = await sessionLogOffset();
+  const logOffset = await sessionLogOffset();
   const { marker, restore } = await churnDocsUiMarker();
   try {
     await rebuildPluginUiDevShape("plugins/docs");
@@ -44,7 +48,7 @@ test("a plugin ui rebuild mid-session serves its new generation without killing 
     await expect(sidebar).toHaveAttribute("data-churn", marker, { timeout: 30_000 });
 
     // No unit deaths, restarts, or adopt moves in the churn window.
-    const window = await sessionLogSince(log);
+    const churnWindow = await sessionLogSince(logOffset);
     for (const needle of [
       "Process exited before ready",
       "Process exited after ready",
@@ -52,22 +56,22 @@ test("a plugin ui rebuild mid-session serves its new generation without killing 
       "restart limit reached",
       "moved to generation",
     ]) {
-      expect(window, `the churn window must not contain ${JSON.stringify(needle)}`).not.toContain(
-        needle,
-      );
+      expect(
+        churnWindow,
+        `the churn window must not contain ${JSON.stringify(needle)}`,
+      ).not.toContain(needle);
     }
 
-    // A core route still renders styled (stylesheet parsed) and hydrated.
+    // A core route still renders styled (the stylesheet parsed — unstyled
+    // computed border-style is "none") and hydrated.
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
     await expect(page.getByTestId("landing-steps")).toBeVisible();
-    const styled = await page.evaluate(() => {
-      const element = document.querySelector('[data-testid="landing-steps"]');
-      if (!element) return null;
-      const style = getComputedStyle(element);
-      return { borderTopStyle: style.borderTopStyle, borderTopWidth: style.borderTopWidth };
-    });
-    expect(styled).toEqual({ borderTopStyle: "solid", borderTopWidth: "1px" });
+    const borderTopStyle = await page.evaluate(
+      () =>
+        getComputedStyle(document.querySelector('[data-testid="landing-steps"]')!).borderTopStyle,
+    );
+    expect(borderTopStyle).toBe("solid");
     expectNoHydrationFailure(errors);
   } finally {
     await restore();
