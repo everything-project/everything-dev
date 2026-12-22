@@ -1,4 +1,5 @@
 import type { ConfigError } from "@distilled.cloud/fly-io/Errors";
+import type { State } from "alchemy/State";
 import { Effect, Layer } from "effect";
 import {
   DeployFailed,
@@ -12,6 +13,15 @@ export type HostingSubstrate = "docker" | "fly";
 export interface FlyStageOptions {
   readonly region?: string | undefined;
   readonly data?: "pglite" | "neon" | undefined;
+}
+
+/**
+ * The Alchemy state layer the stages share (Plan 125 Phase 1) —
+ * `PostgresStateLayer`, so the api server and CI deploys read and write one
+ * record of what is deployed.
+ */
+export interface HostingStateOptions {
+  readonly state?: Layer.Layer<State> | undefined;
 }
 
 export const unavailableHostingLayers = (
@@ -47,15 +57,16 @@ interface RuntimeDescriptorLike {
 export const hostingLayers = (
   substrate: HostingSubstrate,
   fly: FlyStageOptions,
+  state: HostingStateOptions = {},
 ): Effect.Effect<Layer.Layer<HostingAdapter | StageTeardown, ConfigError>, Error> =>
   Effect.tryPromise({
     try: async () => {
       if (substrate === "fly") {
         const mod = await import("everything-dev/hosting/fly");
-        return mod.flyHostingLayers({ region: fly.region, data: fly.data });
+        return mod.flyHostingLayers({ region: fly.region, data: fly.data, state: state.state });
       }
       const mod = await import("everything-dev/hosting/docker");
-      return mod.dockerHostingLayers({ adopt: true });
+      return mod.dockerHostingLayers({ adopt: true, state: state.state });
     },
     catch: (error) =>
       new Error(

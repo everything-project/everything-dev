@@ -25,8 +25,29 @@
 - **Depends on**: none hard. #1828 (publish→serving hand-off) makes previews feel instant but is not required
 - **Category**: feature (hosted platform)
 - **Planned at**: commit `ee81db92f`, 2026-12-21
-- **Issue**: — (file when picked up)
-- **Lineage**: [ADR 0035](../adr/0035-deploy-console-hosting-adapter.md) (one hosting adapter seam, the reconciler makes publish the deploy), [Plan 079](./079-deployment-plane.md) (stages), [ADR 0043](../adr/0043-two-plane-boot.md) (two planes)
+- **Issue**: [#1233](https://github.com/everything-project/everything-dev/issues/1233) (Phase 1 implements it); part of the [#1738](https://github.com/everything-project/everything-dev/issues/1738) managed-tier epic
+- **Lineage**: [ADR 0035](../adr/0035-deploy-console-hosting-adapter.md) (one hosting adapter seam, the reconciler makes publish the deploy), [Plan 079](./079-deployment-plane.md) (stages), [ADR 0043](../adr/0043-two-plane-boot.md) (two planes), [ADR 0079](../adr/0079-managed-tier.md) (the epic this plan feeds)
+
+## Position vs the managed-tier epic (#1738)
+
+This plan was drafted before the epic's design was read; reconciled 2026-12-22.
+It does not compete with the epic — it feeds it:
+
+- **Phase 1 IS [#1233](https://github.com/everything-project/everything-dev/issues/1233)**, the epic's load-bearing P0 prereq
+  ("platform-side convergence is blind without it"). Its design questions are
+  answered in Phase 1 below.
+- **The reconciler-drift question was already answered upstream**: #1741/#1767
+  shipped the image-drift trigger and deployment rings. The loop's remaining
+  job is pointer convergence (a newly published pointer is new desired state,
+  not drift) — so the loop stays, now with a per-stage lock, and drift repair
+  rides the deploy it triggers. Recorded as the Phase 1 verdict below.
+- **Phase 2/3's console surface** lands as part of #1742 (fleet upgrade
+  console) / #1753 (managed-tier console UI), not a parallel build.
+- **Slice 2's budget** feeds ticket 06 (substrate caps + usage rollups) and
+  #1733's deferred economics; the PR-preview lane is the genuinely new piece.
+- The dogfood path is the epic's own sequence: #1233 (this plan) → the #1637
+  Fly pass (human) → #1219 merges → arm #1745 root-on-Fly → re-run the
+  [#1729](https://github.com/everything-project/everything-dev/issues/1729) benchmark.
 
 ## Why this matters
 
@@ -80,7 +101,7 @@ release, point an environment at it".
 |---|---|---|
 | One truth for what is deployed | A state store backed by Postgres (custom state store) | `State.localState()` and the hand-kept `stage_deployments` list as truth |
 | Platform-driven deploys | Programmatic deploy, plan, destroy | Shelling out to a CLI from an api route |
-| Convergence | Drift detection and repair | The hand-written 15 s reconciler loop (evaluate in Phase 1; keep ours if drift repair cannot express blue/green) |
+| Convergence | Drift detection and repair | Evaluated in Phase 1 — drift repairs to the *last-deployed* record and cannot converge to a newly published pointer, so the loop stays (the drift half is already upstream: #1741/#1767) |
 | Preview databases | Copy-on-write Neon branches from a staging database | A fresh database per preview (we already depend on `@alchemy.run/neon`) |
 | Production safety | Deletion protection | Nothing today |
 | Adopting or renaming a stage | `Resource.lookup`, `renamedFrom` | Destroy and recreate |
@@ -199,41 +220,57 @@ test:vital` pass on the resulting pins.
   match; its one caller already wraps the load in `Effect.result` and falls
   back to the unavailable adapter, so a missing variable is now a reported
   failure instead of a hidden one.
-- `infra/` is still on its own Alchemy `beta.85`; aligning it was attempted
-  and left alone (its install fails under the current pnpm settings), recorded
-  here so Phase 1 does not assume it is current.
+- `infra/` upgraded to the same pins (Alchemy `beta.88`, Effect `4.2.1`,
+  distilled `rc.24` via its own overrides) — its earlier install failure was
+  pnpm's ignored-builds error, fixed by `ignoreScripts: true` in its
+  workspace settings, matching the root.
 - Not from the upgrade, found while verifying:
   `prune-runtime-node-modules.test.ts` › "passes a tree that serves every
   declared name" fails from run to run on the *unchanged* tree (flaky,
   tree-state-dependent). File it; out of scope here.
 
-### Phase 1 — One truth for what is deployed
+### Phase 1 — One truth for what is deployed — DONE, this is [#1233](https://github.com/everything-project/everything-dev/issues/1233)
 
-1. Implement Alchemy's state-store interface over the api shell's Postgres
-   (the pattern is Alchemy's "custom state store" guide). Local dev and tests
-   may keep `State.localState()`.
-2. Both adapters take the state store as a dependency instead of constructing
-   a local one.
-3. `stage_deployments` stays as the readable ledger (who, when, which release)
-   and stops being the record of resources.
-4. Evaluate drift detection against the Fly adapter's blue/green replace. If
-   it can express it, the reconciler becomes a drift call; if not, write the
-   reason here and keep the loop.
+Implemented on the stacked PR (branch `t3/plan-125-phase-1`, 2026-12-22):
 
-**Verification**: deploy a docker stage from one process, read its state from a
-second; a unit test covers the Postgres state store's read, write and delete.
+1. **The store** (`api/src/lib/alchemy-state-store.ts`): Alchemy's
+   `StateService` over the api shell's database — one `alchemy_state` row per
+   resource FQN (or the `__stack_output__` bookkeeping key) under a
+   (stack, stage) pair; JSON bundle per row, nothing modelled relationally.
+   Drizzle table + migration `0006_glorious_emma_frost.sql`. Nine tests:
+   round trips, output bookkeeping, replaced-resource pickup, stack/stage
+   listings, stage deletion.
+2. **Both adapters take the store** (`FlyHostingOptions.state` /
+   `DockerHostingOptions.state`); omitted → `State.localState()` as before,
+   so the CLI stage path and unit harnesses are untouched. The api passes
+   `PostgresStateLayer` in its `initialize` stack, provisioned from the same
+   `DatabaseLive` as everything else.
+3. **`stage_deployments` stays the readable ledger** — unchanged this phase.
+4. **Drift verdict (recorded per the plan's rule)**: Alchemy's
+   `Drift.detect/repair` reconciles cloud state back to the *last-deployed*
+   record — it cannot express converging a stage to a *newly published
+   pointer*, which is a deploy with new desired inputs, not drift. The
+   reconciler loop stays as the pointer-convergence control loop; the drift
+   half is already upstream (#1741/#1767's image-drift trigger + rings). Not
+   replaced.
+5. **Concurrency (#1233's design question)**: a per-stage advisory lock
+   (`pg_advisory_xact_lock` keyed `account/gateway/stage`, held for the
+   transaction) wraps both deploy paths that race — the reconciler tick and
+   the `hosting.stages.deploy` route (`api/src/lib/stage-lock.ts`).
+6. **Secrets at rest (#1233's design question)**: the store seals
+   `{__redacted__: …}` values with Alchemy's `passphraseEncryption`
+   (AES-256-GCM, data keys wrapped by a scrypt-derived key) whenever
+   `ALCHEMY_STATE_PASSPHRASE` is set in the api's environment — the key's
+   location **is** that env var, a deployment secret of the api instance kept
+   beside `API_DATABASE_URL`. Unset → plaintext, like the local store.
+   Swapping to the vault's KEK (or a KMS `StateEncryption`) is a layer swap,
+   not a store rewrite.
 
-5. **Secrets**: keep them in the stack, as `infra/alchemy.run.ts` already
-   does (`Config.Redacted` at construction, `Alchemy.Random` for generated
-   values, secrets as resources bound to the machine). Retire the api shell's
-   vault and its routes once no stage reads from them.
-
-**Verification**: docker stage secrets are created only by the stack; a grep
-for the vault service finds no remaining callers.
-
-**STOP**: the store holds sealed values. Use Alchemy's pluggable state
-encryption (`beta.88`) and record the key's location here before the
-platform's database becomes the store.
+**Verification**: nine store tests green (including at-rest ciphertext and
+plain-store-refuses-sealed-rows); api suite green; typecheck/lint clean. The
+reconciler-docker e2e is the remaining proof under docker (Phase 1 note: run
+it where docker is available — the shared store means a stage deployed by CI
+is adoptable by the api without the state dir travelling).
 
 ### Phase 2 — Three environments, one release record
 

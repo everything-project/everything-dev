@@ -39,6 +39,13 @@ import {
 
 export interface FlyHostingOptions {
   readonly region?: string | undefined;
+  /**
+   * Alchemy state layer for the stage stack. Omitted — the local file store,
+   * which ties the record of what is deployed to the process that deploys.
+   * Provided — the shared store (Plan 125 Phase 1), so the api server and CI
+   * read and write one truth.
+   */
+  readonly state?: Layer.Layer<State.State> | undefined;
   readonly internalPort?: number | undefined;
   readonly healthPath?: string | undefined;
   readonly healthTimeout?: Duration.Input | undefined;
@@ -199,7 +206,7 @@ const runtimeLayer = (options: FlyHostingOptions, stage: string) =>
     Layer.succeed(AdoptPolicy, options.adopt ?? false),
     Layer.succeed(Stage, stage),
     AuthProvidersLive,
-    State.localState(),
+    options.state ?? State.localState(),
   ).pipe(Layer.provideMerge(platformLayer));
 
 const machineServices = (internalPort: number) => [
@@ -232,7 +239,7 @@ const stageStack = (stage: string, descriptor: RuntimeDescriptor, options: FlyHo
         RandomProvider(),
         ...(options.data === "neon" ? [Neon.providers()] : []),
       ).pipe(Layer.provide(Layer.succeed(Stage, stage))),
-      state: State.localState(),
+      state: options.state ?? State.localState(),
     },
     Effect.gen(function* () {
       const app = yield* Fly.App("Runtime", { name: flyAppName(stage) });

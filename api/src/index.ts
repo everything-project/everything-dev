@@ -12,6 +12,7 @@ import { z } from "zod";
 import { contract } from "./contract";
 import { type Database, DatabaseLive, DatabaseTag } from "./db/layer";
 import { nodes, stageDeployments } from "./db/schema";
+import { PostgresStateLayer } from "./lib/alchemy-state-store";
 import { ContextSchema } from "./lib/context";
 import { DeployHistoryService } from "./lib/deploy-history";
 import { hostingLayers, unavailableHostingLayers } from "./lib/hosting-adapter";
@@ -30,6 +31,7 @@ import {
   type SecretsStoreError,
   SecretsStoreLive,
 } from "./lib/secrets-store";
+import { withStageLock } from "./lib/stage-lock";
 
 const parseNamespaceScope = (metadata: unknown): { account: string; gateway: string } | null => {
   const candidate = typeof metadata === "string" ? parseJsonOrUndefined(metadata) : metadata;
@@ -269,11 +271,10 @@ export default createPlugin.withPlugins<PluginsClient>()({
   initialize: (config) =>
     Effect.gen(function* () {
       yield* Effect.logInfo("[API] Initialized");
+      const database = DatabaseLive(config);
       const base = Layer.mergeAll(
         DeployHistoryService.layer,
-        SecretsStoreLive(config.secrets.BETTER_AUTH_SECRET).pipe(
-          Layer.provideMerge(DatabaseLive(config)),
-        ),
+        SecretsStoreLive(config.secrets.BETTER_AUTH_SECRET).pipe(Layer.provideMerge(database)),
       );
       const reconciler = config.variables.hosting?.reconciler;
       const watch = reconciler?.watch ?? [];
@@ -289,10 +290,18 @@ export default createPlugin.withPlugins<PluginsClient>()({
         reconciler?.substrate ??
         "docker";
       const loaded = yield* Effect.result(
-        hostingLayers(substrate, {
-          region: reconciler?.fly?.region,
-          data: reconciler?.fly?.data,
-        }),
+        hostingLayers(
+          substrate,
+          {
+            region: reconciler?.fly?.region,
+            data: reconciler?.fly?.data,
+          },
+          // The shared Alchemy state (Plan 125 Phase 1): stages converge on
+          // one record of what is deployed, whether the deploy came from CI
+          // or the reconciler. A database the api cannot reach kills the
+          // deploy loudly instead of serving untracked stages.
+          { state: Layer.provide(PostgresStateLayer, database).pipe(Layer.orDie) },
+        ),
       );
       const adapterLayer = Result.isSuccess(loaded)
         ? loaded.success
@@ -497,7 +506,14 @@ export default createPlugin.withPlugins<PluginsClient>()({
                 stored,
               );
               const adapter = yield* HostingAdapter;
-              const deployed = yield* Effect.result(adapter.deploy(descriptor));
+              const db: Database = yield* DatabaseTag;
+              const deployed = yield* Effect.result(
+                withStageLock(
+                  db,
+                  { account: input.account, gateway: input.gateway, stage: input.stage },
+                  adapter.deploy(descriptor),
+                ),
+              );
               if (Result.isFailure(deployed)) {
                 return {
                   status: "error" as const,

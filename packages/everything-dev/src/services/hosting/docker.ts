@@ -71,6 +71,13 @@ interface DockerHostingOptions {
   readonly adopt?: boolean | undefined;
   /** Alchemy stage scoping the state ledger. */
   readonly stage?: string | undefined;
+  /**
+   * Alchemy state layer for the stack. Omitted — the local file store,
+   * which ties the record of what is deployed to the process that deploys.
+   * Provided — the shared store (Plan 125 Phase 1), so the api server and CI
+   * read and write one truth.
+   */
+  readonly state?: Layer.Layer<State.State> | undefined;
 }
 
 const DEFAULT_CONTAINER_PORT = 4100;
@@ -129,7 +136,7 @@ const runtimeLayer = (options: DockerHostingOptions) =>
     Layer.succeed(ArtifactStore, createArtifactStore()),
     Layer.succeed(AdoptPolicy, options.adopt ?? false),
     Layer.succeed(AuthProviders, {}),
-    State.localState(),
+    options.state ?? State.localState(),
   ).pipe(Layer.provideMerge(platformLayer));
 
 const dockerServiceLayer = (options: DockerHostingOptions) =>
@@ -240,7 +247,7 @@ export const dockerHostingAdapterLayer = (options: DockerHostingOptions = {}) =>
             {
               // eslint-disable-next-line effecttsgo/any-unknown-in-error-context -- alchemy's Docker.providers types its layer R as any
               providers: Layer.mergeAll(Docker.providers(), RandomProvider()),
-              state: State.localState(),
+              state: options.state ?? State.localState(),
             },
             Effect.gen(function* () {
               const stageSecret = descriptor.identityEnv.BETTER_AUTH_SECRET
