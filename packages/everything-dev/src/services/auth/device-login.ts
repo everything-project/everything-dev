@@ -2,6 +2,7 @@ import { platform } from "node:os";
 import { Context, Data, Effect, Layer } from "effect";
 import { execa } from "execa";
 import { formatUnknownError } from "../../utils/errors";
+import { parseRelayerInfo, type RelayerHealth } from "../diagnostics/relayer";
 import type { CustodyWalletRecord } from "./session";
 import {
   parseSiteErrorDetail,
@@ -44,15 +45,6 @@ export interface DeviceLoginOptions {
   deployKey?: { account: string; gateway: string };
 }
 
-/** The relayer facts the degraded-login remediation names (#1736/#1737) —
- * fetched best-effort from the site's relayer-info endpoint. */
-export interface RelayerSummary {
-  accountId: string;
-  mode: string;
-  balance: string;
-  network: string;
-}
-
 export interface DeviceApproval {
   sessionToken: string;
   /** the NEAR account signed in on the approving browser (login mode) */
@@ -70,7 +62,7 @@ export interface DeviceApproval {
     status: "failed" | "skipped";
     reason?: string | null;
     detail?: string | null;
-    relayer?: RelayerSummary | null;
+    relayer?: RelayerHealth | null;
   };
 }
 
@@ -278,14 +270,6 @@ interface ClaimResponse {
   };
 }
 
-interface RelayerInfoResponse {
-  enabled?: boolean;
-  accountId?: string;
-  mode?: string;
-  balance?: string;
-  network?: string;
-}
-
 async function completeLogin(
   siteUrl: string,
   sessionToken: string,
@@ -356,7 +340,7 @@ async function fetchRelayerSummary(
   siteUrl: string,
   cookiePair: string,
   client: Pick<SiteClientShape, "authPost">,
-): Promise<RelayerSummary | null> {
+): Promise<RelayerHealth | null> {
   try {
     const { status, json } = await client.authPost(
       siteUrl,
@@ -367,14 +351,7 @@ async function fetchRelayerSummary(
       AbortSignal.timeout(10_000),
     );
     if (status !== 200) return null;
-    const info = json as RelayerInfoResponse;
-    if (!info.enabled || !info.accountId) return null;
-    return {
-      accountId: info.accountId,
-      mode: info.mode ?? "unknown",
-      balance: info.balance ?? "0",
-      network: info.network ?? "mainnet",
-    };
+    return parseRelayerInfo(json);
   } catch {
     return null;
   }

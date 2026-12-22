@@ -69,8 +69,9 @@ export const lifecycleRenderers: Record<string, ResultRenderer> = {
       }
     }
     console.log();
-    // The #1736 loud exit: the session stored (status "logged-in") but a leg
-    // failed — `code: 1` must not silently read as a clean login.
+    // KEEP: the session stored (status "logged-in") but a leg failed —
+    // `code: 1` must not silently read as a clean login, so the exit happens
+    // here where the remediation block has already been shown.
     if (exitCodeFor(result) === 1) {
       process.exit(1);
     }

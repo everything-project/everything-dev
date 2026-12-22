@@ -42,9 +42,9 @@ export interface RelayerHealth {
 }
 
 export interface RelayerCheck {
-  relayer: RelayerHealth | null;
+  health: RelayerHealth | null;
   /** why the check has no answer — shown dim so the absence is legible */
-  relayerNote: string | null;
+  note: string | null;
 }
 
 interface RelayerInfoBody {
@@ -55,10 +55,23 @@ interface RelayerInfoBody {
   network?: string;
 }
 
+/** Coerces a relayer-info response body into the health shape — null when the
+ * relayer is disabled, unconfigured, or the body is unrecognizable. */
+export function parseRelayerInfo(json: unknown): RelayerHealth | null {
+  const info = (json ?? {}) as RelayerInfoBody;
+  if (!info.enabled || !info.accountId) return null;
+  return {
+    accountId: info.accountId,
+    mode: info.mode ?? "unknown",
+    balance: info.balance ?? "0",
+    network: info.network ?? "mainnet",
+  };
+}
+
 export async function relayerHealth(configDir: string): Promise<RelayerCheck> {
   const credential = readSessionHandle(configDir)?.credential;
   if (!credential?.apiKey || !credential.siteUrl) {
-    return { relayer: null, relayerNote: "no CLI session — run bos login to check the relayer" };
+    return { health: null, note: "no CLI session — run bos login to check the relayer" };
   }
   try {
     const { status, json } = await authPost(
@@ -72,30 +85,22 @@ export async function relayerHealth(configDir: string): Promise<RelayerCheck> {
     if (status !== 200) {
       const detail = parseSiteErrorDetail(status, json);
       return {
-        relayer: null,
-        relayerNote: `relayer-info failed (${status})${detail ? `: ${detail}` : ""} at ${credential.siteUrl}`,
+        health: null,
+        note: `relayer-info failed (${status})${detail ? `: ${detail}` : ""} at ${credential.siteUrl}`,
       };
     }
-    const info = json as RelayerInfoBody;
-    if (!info.enabled || !info.accountId) {
+    const health = parseRelayerInfo(json);
+    if (!health) {
       return {
-        relayer: null,
-        relayerNote: `the relayer at ${credential.siteUrl} is not configured or failed to initialize`,
+        health: null,
+        note: `the relayer at ${credential.siteUrl} is not configured or failed to initialize`,
       };
     }
-    return {
-      relayer: {
-        accountId: info.accountId,
-        mode: info.mode ?? "unknown",
-        balance: info.balance ?? "0",
-        network: info.network ?? "mainnet",
-      },
-      relayerNote: null,
-    };
+    return { health, note: null };
   } catch (error) {
     return {
-      relayer: null,
-      relayerNote: `relayer unreachable at ${credential.siteUrl} (${
+      health: null,
+      note: `relayer unreachable at ${credential.siteUrl} (${
         error instanceof Error ? error.message : "unknown error"
       })`,
     };

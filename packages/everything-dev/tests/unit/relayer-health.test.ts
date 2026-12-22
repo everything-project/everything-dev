@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { writeSessionHandle } from "../../src/services/auth/session";
 import { relayerHealth } from "../../src/services/diagnostics/relayer";
 
 let dir!: string;
@@ -19,17 +20,13 @@ afterEach(() => {
 const SITE = "https://everything.dev";
 
 function writeSession(credential: Record<string, unknown> | null): void {
-  mkdirSync(join(dir, ".bos"), { recursive: true });
-  writeFileSync(
-    join(dir, ".bos", "session.json"),
-    JSON.stringify({
-      version: 1,
-      credential,
-      publishKey: null,
-      delegateKey: null,
-      custodyWallet: null,
-    }),
-  );
+  writeSessionHandle(dir, {
+    version: 1,
+    credential: credential as never,
+    publishKey: null,
+    delegateKey: null,
+    custodyWallet: null,
+  });
 }
 
 const credential = {
@@ -46,8 +43,8 @@ const credential = {
 describe("relayerHealth — the bos doctor relayer line (#1737)", () => {
   it("reports the no-session note when the project has no CLI session", async () => {
     const check = await relayerHealth(dir);
-    expect(check.relayer).toBeNull();
-    expect(check.relayerNote).toContain("bos login");
+    expect(check.health).toBeNull();
+    expect(check.note).toContain("bos login");
   });
 
   it("probes the login session's own site with the session credential", async () => {
@@ -68,8 +65,8 @@ describe("relayerHealth — the bos doctor relayer line (#1737)", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const check = await relayerHealth(dir);
-    expect(check.relayerNote).toBeNull();
-    expect(check.relayer).toEqual({
+    expect(check.note).toBeNull();
+    expect(check.health).toEqual({
       accountId: "abc1234567890abc.near",
       mode: "ephemeral",
       balance: "100000000000000000000000",
@@ -84,9 +81,9 @@ describe("relayerHealth — the bos doctor relayer line (#1737)", () => {
       vi.fn(async () => new Response(JSON.stringify({ message: "unauthorized" }), { status: 401 })),
     );
     const check = await relayerHealth(dir);
-    expect(check.relayer).toBeNull();
-    expect(check.relayerNote).toContain("relayer-info failed (401)");
-    expect(check.relayerNote).toContain(SITE);
+    expect(check.health).toBeNull();
+    expect(check.note).toContain("relayer-info failed (401)");
+    expect(check.note).toContain(SITE);
   });
 
   it("notes an uninitialized relayer even on a 200", async () => {
@@ -101,8 +98,8 @@ describe("relayerHealth — the bos doctor relayer line (#1737)", () => {
       ),
     );
     const check = await relayerHealth(dir);
-    expect(check.relayer).toBeNull();
-    expect(check.relayerNote).toContain("not configured or failed to initialize");
+    expect(check.health).toBeNull();
+    expect(check.note).toContain("not configured or failed to initialize");
   });
 
   it("notes an unreachable site", async () => {
@@ -114,7 +111,7 @@ describe("relayerHealth — the bos doctor relayer line (#1737)", () => {
       }),
     );
     const check = await relayerHealth(dir);
-    expect(check.relayer).toBeNull();
-    expect(check.relayerNote).toContain("unreachable");
+    expect(check.health).toBeNull();
+    expect(check.note).toContain("unreachable");
   });
 });

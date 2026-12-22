@@ -59,6 +59,24 @@ describe("relayer settings panel (#1737)", () => {
     expect(screen.queryByTestId("settings.relayer.underfunded")).toBeNull();
   });
 
+  it("renders the whitelisted contracts, or the no-whitelist fallback", async () => {
+    harness.getRelayerInfo.mockResolvedValue({
+      data: { ...funded, whitelistedContracts: ["dev.everything.near"] },
+      error: null,
+    });
+    renderRelayerTab();
+
+    const contracts = await screen.findByTestId("settings.relayer.contracts");
+    expect(contracts.textContent).toContain("dev.everything.near");
+
+    cleanup();
+    harness.getRelayerInfo.mockResolvedValue({ data: funded, error: null });
+    renderRelayerTab();
+
+    const fallback = await screen.findByTestId("settings.relayer.contracts");
+    expect(fallback.textContent).toContain("Any contract");
+  });
+
   it("raises the underfunded callout when the balance is low", async () => {
     harness.getRelayerInfo.mockResolvedValue({
       data: { ...funded, balance: "10000000000000000000000" },

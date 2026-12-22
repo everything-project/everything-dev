@@ -267,6 +267,7 @@ export interface RelayerInfo extends AccountState {
   network: "mainnet" | "testnet";
   publicKey: string;
   hasKey: boolean;
+  whitelistedContracts?: string[];
   createdAt?: Date;
   lastUsedAt?: Date;
   parentAccount?: string;

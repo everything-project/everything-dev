@@ -1,14 +1,15 @@
-import { CheckCircleIcon, DevicesIcon, KeyIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, DevicesIcon, KeyIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { sessionQueryOptions, useAuthClient } from "everything-dev/ui/auth";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AuthPanel } from "@/components/auth-panel";
+import { DegradedApprovalPanel } from "@/components/degraded-approval-panel";
 import { ErrorDetail } from "@/components/error-detail";
 import { InfoPopover } from "@/components/info-popover";
 import { LoginI18nProvider, useLoginTranslation } from "@/i18n/runtime";
-import { formatNearBalance, type RelayerFacts } from "@/lib/near";
+import type { RelayerFacts } from "@/lib/near";
 import { siteErrorMessage } from "@/lib/site-error";
 import { Button, Spinner } from "@/ui";
 import {
@@ -22,6 +23,12 @@ export const Route = createFileRoute("/_public/login/device/approve")({
   validateSearch: validateDevicePairingSearch,
   component: DeviceApprovePage,
 });
+
+/** Marks guard rejections the page skipped deliberately (no wallet connected /
+ * wrong account) so the recorded outcome distinguishes them from relay failures. */
+function skipped(message: string): Error {
+  return Object.assign(new Error(message), { skipped: true });
+}
 
 function DeviceApprovePage() {
   return (
@@ -91,8 +98,12 @@ function DeviceApproveContent() {
   const addDelegateKey = useMutation({
     mutationFn: async () => {
       if (!pubKey || !contract) throw new Error("Missing delegate-key parameters");
-      if (!signedInAccountId) return false;
-      if (account && signedInAccountId !== account) return false;
+      if (!signedInAccountId)
+        throw skipped(
+          `no NEAR wallet was connected on this session (needed to add a key to ${account})`,
+        );
+      if (account && signedInAccountId !== account)
+        throw skipped(`signed in as ${signedInAccountId}, but the terminal asked for ${account}`);
       const client = auth.near.getNearClient();
       await client
         .transaction(signedInAccountId)
@@ -134,12 +145,13 @@ function DeviceApproveContent() {
     }
   };
 
-  /** Records the failed leg so the CLI's claim surfaces the reason — the
-   * degraded completion is the whole point (#1736): without it the grant
-   * never approves and `bos login` polls forever. */
+  /** Records the failed (or skipped) leg so the CLI's claim surfaces the
+   * reason — the degraded completion is the whole point (#1736): without it
+   * the grant never approves and `bos login` polls forever. */
   const recordDelegateFailure = async (
     message: string,
     detail: string | null,
+    status: "failed" | "skipped",
   ): Promise<RelayerFacts | null> => {
     const relayer = await fetchRelayerFacts();
     try {
@@ -147,13 +159,13 @@ function DeviceApproveContent() {
         method: "POST",
         body: {
           userCode: user_code,
-          status: "failed",
+          status,
           reason: message,
           detail,
         },
       });
     } catch {
-      // Best effort: an unrecorded outcome only costs the CLI its remediation
+      // KEEP: an unrecorded outcome only costs the CLI its remediation
       // message, never the login itself.
     }
     return relayer;
@@ -177,8 +189,13 @@ function DeviceApproveContent() {
       try {
         await addDelegateKey.mutateAsync();
       } catch (mutationError) {
+        const skippedLeg = (mutationError as { skipped?: boolean }).skipped === true;
         const fields = siteErrorMessage(mutationError, t("auth.device.delegate.toastFailed"));
-        const relayer = await recordDelegateFailure(fields.message, fields.detail);
+        const relayer = await recordDelegateFailure(
+          fields.message,
+          fields.detail,
+          skippedLeg ? "skipped" : "failed",
+        );
         failed = { message: fields.message, detail: fields.detail, relayer };
         setDelegateFailure(failed);
       }
@@ -231,43 +248,7 @@ function DeviceApproveContent() {
 
   if (approved) {
     if (delegateFailure) {
-      return (
-        <AuthPanel
-          icon={<WarningCircleIcon />}
-          title={t("auth.device.delegate.degradedTitle")}
-          titleTestId="device.degraded-heading"
-          description={t("auth.device.delegate.degradedDescription")}
-        >
-          <ErrorDetail
-            message={delegateFailure.message}
-            detail={delegateFailure.detail}
-            testId="device.degraded-error"
-          />
-          {delegateFailure.relayer && (
-            <div
-              className="flex flex-col gap-1 rounded-2xl bg-muted px-4 py-3 text-sm"
-              data-testid="device.degraded-relayer"
-            >
-              <span className="break-all font-mono text-xs text-foreground">
-                {delegateFailure.relayer.accountId}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {t("auth.device.delegate.relayerLine", {
-                  mode: delegateFailure.relayer.mode,
-                  balance: formatNearBalance(delegateFailure.relayer.balance),
-                  network: delegateFailure.relayer.network,
-                })}
-              </span>
-            </div>
-          )}
-          <p
-            className="text-center text-sm text-muted-foreground"
-            data-testid="device.degraded-next"
-          >
-            {t("auth.device.delegate.remediation")}
-          </p>
-        </AuthPanel>
-      );
+      return <DegradedApprovalPanel failure={delegateFailure} />;
     }
     return (
       <AuthPanel

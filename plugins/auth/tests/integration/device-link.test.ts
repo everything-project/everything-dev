@@ -389,6 +389,53 @@ describe("device link", () => {
       });
     });
 
+    it("passes a skipped outcome (no wallet / wrong account) through the claim too", async () => {
+      const codeRes = await services.handler(
+        authRequest("/device/code", { method: "POST", body: { client_id: CLI_CLIENT } }),
+      );
+      const code = (await codeRes.json()) as { device_code: string; user_code: string };
+      await services.handler(
+        authRequest(`/device?user_code=${code.user_code}`, { method: "GET", cookie: user.cookie }),
+      );
+      const recordRes = await services.handler(
+        authRequest("/device/approval-outcome", {
+          method: "POST",
+          body: {
+            userCode: code.user_code,
+            status: "skipped",
+            reason: "no NEAR wallet was connected on this session",
+          },
+          cookie: user.cookie,
+        }),
+      );
+      expect(recordRes.status).toBe(200);
+
+      await services.handler(
+        authRequest("/device/approve", {
+          method: "POST",
+          body: { userCode: code.user_code },
+          cookie: user.cookie,
+        }),
+      );
+      const tokenRes = await services.handler(
+        authRequest("/device/token", {
+          method: "POST",
+          body: { grant_type: GRANT_TYPE, device_code: code.device_code, client_id: CLI_CLIENT },
+        }),
+      );
+      const token = ((await tokenRes.json()) as { access_token: string }).access_token;
+
+      const claimRes = await services.handler(
+        authRequest("/device-link/claim", {
+          method: "POST",
+          body: { token, client_id: CLI_CLIENT, user_code: code.user_code },
+        }),
+      );
+      expect(claimRes.status).toBe(200);
+      const body = (await claimRes.json()) as { delegateKey?: { status: string } };
+      expect(body.delegateKey?.status).toBe("skipped");
+    });
+
     it("returns no delegateKey on a clean approval", async () => {
       const token = await exchangeApprovedDeviceCode(services, user);
       const claimRes = await services.handler(

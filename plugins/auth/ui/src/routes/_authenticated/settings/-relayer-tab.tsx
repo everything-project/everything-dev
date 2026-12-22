@@ -1,4 +1,10 @@
-import { CopyIcon, GasPumpIcon, GlobeIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import {
+  CopyIcon,
+  GasPumpIcon,
+  GlobeIcon,
+  ShieldCheckIcon,
+  WarningCircleIcon,
+} from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthClient } from "everything-dev/ui/auth";
 import { toast } from "sonner";
@@ -25,6 +31,7 @@ interface RelayerInfoData {
   network?: string;
   balance?: string;
   publicKey?: string;
+  whitelistedContracts?: string[];
   lastUsedAt?: string | Date;
   error?: string;
 }
@@ -195,6 +202,20 @@ export function RelayerTab() {
                   <LocalDate value={info.lastUsedAt} format="relative" />
                 </>
               ) : null}
+            </ItemDescription>
+          </ItemContent>
+        </Item>
+
+        <Item variant="outline" size="sm" data-testid="settings.relayer.contracts">
+          <ItemMedia variant="icon">
+            <ShieldCheckIcon />
+          </ItemMedia>
+          <ItemContent>
+            <ItemTitle>{t("settings.relayer.contracts")}</ItemTitle>
+            <ItemDescription className="break-all">
+              {(info.whitelistedContracts?.length ?? 0) > 0
+                ? info.whitelistedContracts!.join(", ")
+                : t("settings.relayer.contractsAny")}
             </ItemDescription>
           </ItemContent>
         </Item>

@@ -871,6 +871,62 @@ export const siwn = (options: SIWNPluginOptions) => {
     headers.Authorization = `Bearer ${apiKey}`;
   }
 
+  // KEEP: Reads (SIWN verification, view calls, availability checks) tolerate a
+  // faster, more rate-limited endpoint than broadcasts: the 2026-11-04
+  // fastnear incident was about silently dropped transactions, not bad
+  // reads. Read clients also retry faster — a login must fail fast instead
+  // of stalling on the write path's patient backoff.
+  const SIWN_READ_RETRY_CONFIG = { maxRetries: 2, initialDelayMs: 250 } as const;
+
+  const buildNearClient = (
+    network: "mainnet" | "testnet",
+    rpcUrl: string | undefined,
+    retryConfig?: { maxRetries: number; initialDelayMs: number },
+  ): Near => {
+    const headers = apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined;
+    if (rpcUrl) {
+      return new Near({
+        network: { rpcUrl, networkId: network },
+        headers,
+        retryConfig,
+      });
+    }
+    return new Near({
+      network,
+      headers,
+      retryConfig,
+    });
+  };
+
+  const getNear = (network: "mainnet" | "testnet"): Near =>
+    buildNearClient(network, getReadRpcUrl(network), SIWN_READ_RETRY_CONFIG);
+
+  const getWriteNear = (network: "mainnet" | "testnet"): Near =>
+    buildNearClient(network, getRpcUrl(network));
+
+  /** Below this balance (0.05Ⓝ) the relayer cannot sustain long; mirrors the
+   * UI and bos doctor thresholds (#1737). */
+  const RELAYER_UNDERFUNDED_YOCTO = 50_000_000_000_000_000_000_000n;
+
+  /** Best-effort boot-time balance probe — the account ID is log-only in
+   * ephemeral mode (#1737); RPC failures never block boot. */
+  const warnUnderfundedRelayer = async (
+    network: "mainnet" | "testnet",
+    state: RelayerState,
+  ): Promise<void> => {
+    try {
+      const account = await getNear(network).getAccount(state.accountId);
+      const balance = BigInt(account.balance);
+      if (balance >= RELAYER_UNDERFUNDED_YOCTO) return;
+      const near = Number(balance) / 1e24;
+      console.warn(
+        `[siwn] Relayer ${state.accountId} (${network}) holds ${near.toFixed(4)}Ⓝ — gasless relays will fail until it is funded`,
+      );
+    } catch {
+      // KEEP: advisory probe — an unreachable RPC must never block boot.
+    }
+  };
+
   const ensureRelayer = async (
     adapter: DBAdapter,
     secret: string | undefined,
@@ -910,62 +966,6 @@ export const siwn = (options: SIWNPluginOptions) => {
 
     relayerInitPromises.set(network, initPromise);
     return initPromise;
-  };
-
-  // KEEP: Reads (SIWN verification, view calls, availability checks) tolerate a
-  // faster, more rate-limited endpoint than broadcasts: the 2026-11-04
-  // fastnear incident was about silently dropped transactions, not bad
-  // reads. Read clients also retry faster — a login must fail fast instead
-  // of stalling on the write path's patient backoff.
-  const SIWN_READ_RETRY_CONFIG = { maxRetries: 2, initialDelayMs: 250 } as const;
-
-  const buildNearClient = (
-    network: "mainnet" | "testnet",
-    rpcUrl: string | undefined,
-    retryConfig?: { maxRetries: number; initialDelayMs: number },
-  ): Near => {
-    const headers = apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined;
-    if (rpcUrl) {
-      return new Near({
-        network: { rpcUrl, networkId: network },
-        headers,
-        retryConfig,
-      });
-    }
-    return new Near({
-      network,
-      headers,
-      retryConfig,
-    });
-  };
-
-  const getNear = (network: "mainnet" | "testnet"): Near =>
-    buildNearClient(network, getReadRpcUrl(network), SIWN_READ_RETRY_CONFIG);
-
-  const getWriteNear = (network: "mainnet" | "testnet"): Near =>
-    buildNearClient(network, getRpcUrl(network));
-
-  /** Below this balance the relayer cannot sustain long; mirrors the UI and
-   * bos doctor thresholds (#1737). */
-  const RELAYER_UNDERFUNDED_YOCTO = 50_000_000_000_000_000_000_000n; // 0.05Ⓝ
-
-  /** Best-effort boot-time balance probe — the account ID is log-only in
-   * ephemeral mode (#1737); RPC failures never block boot. */
-  const warnUnderfundedRelayer = async (
-    network: "mainnet" | "testnet",
-    state: RelayerState,
-  ): Promise<void> => {
-    try {
-      const account = await getNear(network).getAccount(state.accountId);
-      const balance = BigInt(account.balance);
-      if (balance >= RELAYER_UNDERFUNDED_YOCTO) return;
-      const near = Number(balance) / 1e24;
-      console.warn(
-        `[siwn] Relayer ${state.accountId} (${network}) holds ${near.toFixed(4)}Ⓝ — gasless relays will fail until it is funded`,
-      );
-    } catch {
-      // The balance probe is advisory — never block boot on it.
-    }
   };
 
   return {
@@ -2032,6 +2032,7 @@ export const siwn = (options: SIWNPluginOptions) => {
             storageBytes: account.storageBytes,
             hasContract: account.hasContract,
             hasKey: true,
+            whitelistedContracts: rState.whitelistedContracts,
             createdAt: rState.createdAt,
             lastUsedAt: rState.lastUsedAt,
             parentAccount: parentAccount ?? undefined,
