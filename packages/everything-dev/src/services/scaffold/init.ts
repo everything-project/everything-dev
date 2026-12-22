@@ -49,6 +49,9 @@ import { quietSpawnEnv } from "./quiet-spawn";
 
 export { PNPM_PACKAGE_MANAGER };
 
+/** The framework packages whose dep-shipped agent skills a child inherits. */
+const FIRST_PARTY_SKILL_PACKAGES = ["everything-dev", "every-plugin"] as const;
+
 /**
  * The child's workspace manifest: pnpm-workspace.yaml is canonical (v2, ADR
  * 0026) — packages globs synthesized from the child's override sections, the
@@ -65,6 +68,7 @@ export function writeChildWorkspaceYaml(
     nodeLinker?: string;
     linkWorkspacePackages?: boolean;
     ignoreScripts?: boolean;
+    permissions?: Record<string, { skills?: boolean }>;
   } = {};
   if (existsSync(yamlPath)) {
     try {
@@ -118,9 +122,9 @@ export function writeChildWorkspaceYaml(
     changed = true;
   }
 
-  // The framework's own packages pre-approved — a child never approves the
+  // KEEP: the framework's own packages pre-approved — a child never approves the
   // platform by hand (#1836); an explicit operator row is never flipped.
-  const permissions = (doc.permissions ?? {}) as Record<string, { skills?: boolean }>;
+  const permissions = doc.permissions ?? {};
   for (const name of FIRST_PARTY_SKILL_PACKAGES) {
     if (permissions[name] === undefined) {
       permissions[name] = { skills: true };
@@ -137,9 +141,6 @@ export function writeChildWorkspaceYaml(
   }
   return false;
 }
-
-/** The framework packages whose dep-shipped agent skills a child inherits. */
-const FIRST_PARTY_SKILL_PACKAGES = ["everything-dev", "every-plugin"] as const;
 
 /** Names what the converge leg approved beyond the framework's own packages (#1836). */
 export function skillApprovalNotice(destination: string, approved: boolean): string | undefined {

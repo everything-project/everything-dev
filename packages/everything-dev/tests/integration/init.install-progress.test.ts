@@ -203,7 +203,12 @@ describe("skillApprovalNotice", () => {
     for (const [name, skills] of Object.entries(rows)) {
       doc.permissions = { ...doc.permissions, [name]: { skills } };
     }
-    writeFileSync(join(testDir, "pnpm-workspace.yaml"), `${JSON.stringify(doc, null, 2)}\n`);
+    const lines = ["packages:", "  - ui", "permissions:"];
+    for (const [name, entry] of Object.entries(doc.permissions)) {
+      lines.push(`  ${/(^@|[^a-z0-9@/.-])/i.test(name) ? `'${name}'` : name}:`);
+      lines.push(`    skills: ${entry.skills === false ? "false" : "true"}`);
+    }
+    writeFileSync(join(testDir, "pnpm-workspace.yaml"), `${lines.join("\n")}\n`);
   };
 
   it("names the third-party packages the converge leg approved", () => {
