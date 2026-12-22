@@ -53,10 +53,10 @@ release, point an environment at it".
 - **Two substrates exist** behind one seam: docker and Fly with blue/green
   (`packages/everything-dev/src/services/hosting/adapter.ts`, `fly.ts`).
 - **Alchemy state is local.** Both adapters build their stack with
-  `State.localState()` (`fly.ts:201,234`), and so does `infra/alchemy.run.ts`.
-  The record of what is deployed lives only in the process that ran the
-  deploy, so the api server and a CI runner each hold their own. This is the
-  blocker for platform-managed environments.
+  `State.localState()` (`fly.ts`, in `runtimeLayer` and `stageStack`), and so
+  does `infra/alchemy.run.ts`. The record of what is deployed lives only in
+  the process that ran the deploy, so the api server and a CI runner each hold
+  their own. This is the blocker for platform-managed environments.
 - **Secrets are already stack-managed** in `infra/alchemy.run.ts`
   (`Config.Redacted`, Fly secrets as resources); the api shell's vault is the
   older path.
@@ -155,35 +155,48 @@ until it lands, and moves with the code after.
 
 ### Phase 0 — Settle the ground
 
-1. Bump Alchemy to `beta.88` and Effect to 4.2. Delete in-repo code each
-   upgrade makes redundant, in the same change, with the test that proves the
-   replacement.
-2. Fix the Phase 079 README row to say the plugin was deleted deliberately.
+1. ~~Bump Alchemy to `beta.88` and Effect to 4.2~~ — **blocked upstream**: the
+   bump was attempted and reverted; see below. Re-enter when an Alchemy
+   release pins `@distilled.cloud/*` versions that accept Effect 4.2.
+2. Fix the Phase 079 README row to say the plugin was deleted deliberately. —
+   done in this PR.
 
 **Verification**: `pnpm run typecheck` and `pnpm --filter everything-dev run
 test:vital` pass on the resulting pins.
 
-**Done (2026-12-21, uncommitted)**: Alchemy and its providers `beta.88`,
-Effect family `4.2.1`, `@distilled.cloud/fly-io` `rc.23` (the version Alchemy
-`beta.88` itself pins; `rc.20` alongside it duplicated `@distilled.cloud/core`),
-`v2-catalog.ts` regenerated with `pnpm run sync-catalog`. Code deleted or
-ported:
+**Attempted and reverted (2026-12-21, PR #1829)**: the bump landed
+(Alchemy + providers `beta.88`, Effect `4.2.1`) and passed typecheck, lint and
+the vital suite, but broke the standalone-install gate:
+`pnpm add everything-dev` into an empty project no longer installs `effect` at
+all, so `import "everything-dev/ui/manifest"` fails with `ERR_MODULE_NOT_FOUND`.
+Root cause, reproduced three ways: Alchemy `beta.88` pins its own
+`@distilled.cloud/*` packages at `1.0.0-rc.23`, which declare an Effect peer of
+`~4.1.7`, while Alchemy `beta.88` itself declares `~4.2.0` — the peer
+intersection is empty, and pnpm resolves the conflict by installing nothing.
+`main`'s combination (Alchemy `beta.87`, Effect `4.1.4`, distilled `rc.20`)
+intersects and installs. Forcing all `@distilled.cloud/*` packages to
+`1.0.0-rc.24` in a scratch workspace restores a clean install (peer conflict
+gone, import OK), but overrides do not travel with the published
+`everything-dev` tarball, so every child app would need the override. The
+upgrade waits for an Alchemy release whose distilled pins accept Effect 4.2.
 
-- `schema-artifacts/gen.ts`: Effect 4.2 removed
-  `SchemaRepresentation.toCodeDocument`; `compileTypes` now uses
-  `Codegen.Module.addSchemas`. Same emitted module shape; 61 tests pass.
-  `Codegen` is marked experimental by Effect (7 lint warnings, the only new
-  ones).
+What survived the revert, verified green on `beta.87`:
+
 - `hosting/fly.ts`: three `as Layer<…>` / `as Effect<…>` casts that hid a real
   `ConfigError` in the layer's error channel. `flyHostingLayers` now returns
   `Layer<…, ConfigError>` and `api/src/lib/hosting-adapter.ts` widened to
   match; its one caller already wraps the load in `Effect.result` and falls
   back to the unavailable adapter, so a missing variable is now a reported
-  failure instead of a hidden one.
+  failure instead of a hidden one. `ConfigError` is imported from
+  `@distilled.cloud/fly-io/Errors`, the direct dependency, not the transitive
+  `@distilled.cloud/core`.
+- `infra/` is still on its own Alchemy `beta.85`; aligning it was attempted
+  and left alone (its install fails under the current pnpm settings), recorded
+  here so Phase 1 does not assume it is current.
 - Not from the upgrade, found while verifying:
   `prune-runtime-node-modules.test.ts` › "passes a tree that serves every
-  declared name" fails on the base commit too (3 declared shared names do not
-  resolve from the pruned tree). File it; out of scope here.
+  declared name" fails from run to run on the *unchanged* tree (flaky,
+  tree-state-dependent). File it; out of scope here.
 
 ### Phase 1 — One truth for what is deployed
 

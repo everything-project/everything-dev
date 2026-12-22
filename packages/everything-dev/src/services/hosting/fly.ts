@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import * as Fly from "@alchemy.run/fly";
 import * as Neon from "@alchemy.run/neon";
-import type { ConfigError } from "@distilled.cloud/core/config";
 import {
   type Credentials,
   CredentialsFromEnv,
   credentials as flyCredentials,
 } from "@distilled.cloud/fly-io";
+import type { ConfigError } from "@distilled.cloud/fly-io/Errors";
 import type { Machine } from "@distilled.cloud/fly-io/machines";
 import * as machines from "@distilled.cloud/fly-io/machines";
 import * as Alchemy from "alchemy";

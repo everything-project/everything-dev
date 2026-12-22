@@ -1,4 +1,4 @@
-import type { ConfigError } from "@distilled.cloud/core/config";
+import type { ConfigError } from "@distilled.cloud/fly-io/Errors";
 import { Effect, Layer } from "effect";
 import {
   DeployFailed,
