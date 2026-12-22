@@ -160,9 +160,9 @@ async function rejectionOf<T extends new (...args: never[]) => unknown>(promise:
 
 describe("upgrade orchestration phase errors (the #1043 typed layer)", () => {
   it("attributes an apply-phase failure with the phase and the exact legacy message", async () => {
-    vi.spyOn(catalogOverridesModule, "verifyReleaseAgeExcludes").mockReturnValue([
-      "everything-dev",
-    ]);
+    vi.spyOn(catalogOverridesModule, "verifyReleaseAgeExcludes").mockReturnValue(
+      Effect.succeed(["everything-dev"]),
+    );
     mockRelease(
       makeManifest("3.0.0", {
         "everything-dev": "^3.0.0",

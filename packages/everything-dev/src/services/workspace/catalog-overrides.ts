@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { parse, stringify } from "yaml";
 import { compareSemver } from "../../utils/semver";
 
@@ -92,21 +93,22 @@ export function releaseAgeExcludesCoverageGaps(doc: WorkspaceYamlDoc): string[] 
  * uncovered release-age exclude rows. Unparseable or catalog-less files yield
  * no gaps (nothing to cover); reconciliation is what repairs real gaps.
  */
-export function verifyReleaseAgeExcludes(root: string): string[] {
-  const yamlPath = join(root, "pnpm-workspace.yaml");
-  if (!existsSync(yamlPath)) return [];
-
-  let doc: WorkspaceYamlDoc;
-  try {
-    const parsed = parse(readFileSync(yamlPath, "utf8")) as WorkspaceYamlDoc | null;
-    if (!parsed || typeof parsed !== "object") return [];
-    doc = parsed;
-  } catch {
-    return [];
-  }
-
-  return releaseAgeExcludesCoverageGaps(doc);
-}
+export const verifyReleaseAgeExcludes = (
+  root: string,
+): Effect.Effect<string[], never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const yamlPath = path.join(root, "pnpm-workspace.yaml");
+    if (!(yield* fs.exists(yamlPath))) return [];
+    const raw = yield* fs.readFileString(yamlPath, "utf8");
+    const doc = yield* Effect.try({
+      try: () => parse(raw) as WorkspaceYamlDoc | null,
+      catch: () => null,
+    }).pipe(Effect.orElseSucceed((): WorkspaceYamlDoc | null => null));
+    if (!doc || typeof doc !== "object") return [];
+    return releaseAgeExcludesCoverageGaps(doc);
+  }).pipe(Effect.orElseSucceed(() => []));
 
 /**
  * Mutates the parsed workspace doc: overrides for the catalog-pinned keys
@@ -160,24 +162,25 @@ export function reconcileWorkspacePosture(doc: WorkspaceYamlDoc): boolean {
  * the child's overrides and release-age excludes land with the versions they
  * must agree with.
  */
-export function reconcileWorkspaceYamlFile(root: string): boolean {
-  const yamlPath = join(root, "pnpm-workspace.yaml");
-  if (!existsSync(yamlPath)) return false;
+export const reconcileWorkspaceYamlFile = (
+  root: string,
+): Effect.Effect<boolean, never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const yamlPath = path.join(root, "pnpm-workspace.yaml");
+    if (!(yield* fs.exists(yamlPath))) return false;
+    const raw = yield* fs.readFileString(yamlPath, "utf8");
+    const doc = yield* Effect.try({
+      try: () => parse(raw) as WorkspaceYamlDoc | null,
+      catch: () => null,
+    }).pipe(Effect.orElseSucceed((): WorkspaceYamlDoc | null => null));
+    if (!doc || typeof doc !== "object" || !doc.catalog) return false;
 
-  let doc: WorkspaceYamlDoc;
-  try {
-    const parsed = parse(readFileSync(yamlPath, "utf8")) as WorkspaceYamlDoc | null;
-    if (!parsed || typeof parsed !== "object") return false;
-    doc = parsed;
-  } catch {
-    return false;
-  }
-  if (!doc.catalog) return false;
-
-  if (!reconcileWorkspacePosture(doc)) return false;
-  writeFileSync(yamlPath, `${stringify(doc, { lineWidth: 0 }).trimEnd()}\n`);
-  return true;
-}
+    if (!reconcileWorkspacePosture(doc)) return false;
+    yield* fs.writeFileString(yamlPath, `${stringify(doc, { lineWidth: 0 }).trimEnd()}\n`);
+    return true;
+  }).pipe(Effect.orElseSucceed(() => false));
 
 /**
  * Forward-only pnpm pin propagation for existing children: `migrate-pnpm` is
@@ -186,26 +189,30 @@ export function reconcileWorkspaceYamlFile(root: string): boolean {
  * downgrades (a child pinning newer than the parent keeps its pin) and never
  * touches non-pnpm managers (the bun cutover is migrate-pnpm's job).
  */
-export function reconcilePackageManagerPin(pkgPath: string): boolean {
-  if (!existsSync(pkgPath)) return false;
+export const reconcilePackageManagerPin = (
+  pkgPath: string,
+): Effect.Effect<boolean, never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    if (!(yield* fs.exists(pkgPath))) return false;
 
-  let pkg: Record<string, unknown>;
-  try {
-    pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as Record<string, unknown>;
-  } catch {
-    return false;
-  }
+    const raw = yield* fs.readFileString(pkgPath, "utf8");
+    const pkg = yield* Effect.try({
+      try: () => JSON.parse(raw) as Record<string, unknown>,
+      catch: () => null,
+    }).pipe(Effect.orElseSucceed((): Record<string, unknown> | null => null));
+    if (!pkg) return false;
 
-  const current = typeof pkg.packageManager === "string" ? pkg.packageManager : undefined;
-  if (current !== undefined && !current.startsWith("pnpm@")) return false;
+    const current = typeof pkg.packageManager === "string" ? pkg.packageManager : undefined;
+    if (current !== undefined && !current.startsWith("pnpm@")) return false;
 
-  const currentVersion = current?.slice("pnpm@".length).split("+")[0];
-  const targetVersion = PNPM_PACKAGE_MANAGER.slice("pnpm@".length).split("+")[0];
-  if (currentVersion !== undefined && compareSemver(currentVersion, targetVersion) >= 0) {
-    return false;
-  }
+    const currentVersion = current?.slice("pnpm@".length).split("+")[0];
+    const targetVersion = PNPM_PACKAGE_MANAGER.slice("pnpm@".length).split("+")[0];
+    if (currentVersion !== undefined && compareSemver(currentVersion, targetVersion) >= 0) {
+      return false;
+    }
 
-  pkg.packageManager = PNPM_PACKAGE_MANAGER;
-  writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
-  return true;
-}
+    pkg.packageManager = PNPM_PACKAGE_MANAGER;
+    yield* fs.writeFileString(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+    return true;
+  }).pipe(Effect.orElseSucceed(() => false));

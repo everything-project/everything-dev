@@ -10,6 +10,7 @@ import { compareSemver, parsePlatformPin } from "../../utils/semver";
 import { executeClean } from "../clean";
 import { frameworkIssueUrl } from "../framework-home";
 import { readInstalledFrameworkVersion } from "../framework-version";
+import { NodeIoLayer } from "../platform/node-io";
 import { releaseRefCandidates } from "../resolution/init-source";
 import { readWorkspaceCatalog } from "../workspace/catalog";
 import {
@@ -375,12 +376,16 @@ export const upgradeTemplateEffect = Effect.fn("upgrade.templateEffect")(functio
     // catalog — a literal override re-pinning an old version beats the new
     // catalog row at resolution time, so the build silently keeps running
     // stale shared deps and the #546 skew gate blames the wrong fix.
-    reconcileWorkspaceYamlFile(workspaceDirOf(projectDir));
+    await Effect.runPromise(
+      Effect.provide(reconcileWorkspaceYamlFile(workspaceDirOf(projectDir)), NodeIoLayer),
+    );
 
     // KEEP: pre-install invariant — the release-age excludes must cover
     // every exact framework catalog row, or pnpm's supply-chain holdback
     // fails the install on the freshly-released rows (the Nov-03 stranded rc).
-    const excludeGaps = verifyReleaseAgeExcludes(workspaceDirOf(projectDir));
+    const excludeGaps = await Effect.runPromise(
+      Effect.provide(verifyReleaseAgeExcludes(workspaceDirOf(projectDir)), NodeIoLayer),
+    );
     if (excludeGaps.length > 0) {
       throw new Error(
         `pnpm-workspace.yaml is missing minimumReleaseAgeExclude rows for ${excludeGaps.join(", ")} — ` +
@@ -390,7 +395,7 @@ export const upgradeTemplateEffect = Effect.fn("upgrade.templateEffect")(functio
 
     // KEEP: forward-only pnpm pin propagation — migrate-pnpm is a one-time
     // v1→v2 step, so existing v2 children only see a parent toolchain bump here.
-    reconcilePackageManagerPin(pkgPath);
+    await Effect.runPromise(Effect.provide(reconcilePackageManagerPin(pkgPath), NodeIoLayer));
 
     // KEEP: @better-auth/core rides the catalog row its plugins need; it is
     // not in every template package.json, so it is ensured here rather than sync'd.
