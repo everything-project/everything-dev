@@ -98,7 +98,7 @@ export async function resolveSourceReleaseStamp(input: {
   sourceDir: string;
   parentConfig?: Record<string, unknown> | null;
   allowUnreleasedSource?: boolean;
-  fetchParent?: (account: string, gateway: string) => Promise<Record<string, unknown> | null>;
+  fetchParent?: (account: string, gateway: string) => Effect.Effect<Record<string, unknown> | null>;
   seams?: Partial<ResolutionSeams>;
 }): Promise<SourceReleaseGate> {
   if (input.allowUnreleasedSource) {

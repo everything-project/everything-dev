@@ -1183,6 +1183,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "MANIFEST_TAG_REL_KEY",
   },
   {
+    "kind": "reexport",
+    "name": "manifestCacheFreshness",
+  },
+  {
     "kind": "reexport-type",
     "name": "ManifestCacheRead",
   },
@@ -1307,6 +1311,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "ResolutionQuery",
   },
   {
+    "kind": "reexport",
+    "name": "ResolutionRangeError",
+  },
+  {
     "kind": "reexport-type",
     "name": "ResolutionSeams",
   },
@@ -1329,6 +1337,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport",
     "name": "resolveRelease",
+  },
+  {
+    "kind": "reexport",
+    "name": "SeamError",
   },
   {
     "kind": "reexport-type",
@@ -1365,10 +1377,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 [
   {
     "kind": "function",
-    "name": "bundleCachePath",
-  },
-  {
-    "kind": "function",
     "name": "bundleCacheRoot",
   },
   {
@@ -1376,11 +1384,11 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "bundleCacheService",
   },
   {
-    "kind": "function",
+    "kind": "const",
     "name": "readBundleCache",
   },
   {
-    "kind": "function",
+    "kind": "const",
     "name": "writeBundleCache",
   },
 ]

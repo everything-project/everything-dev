@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as platformManifestModule from "../../src/services/platform/manifest";
 import * as resolutionModule from "../../src/services/registry/resolution";
@@ -40,14 +41,16 @@ function makeManifest(frameworkVersion: string, catalog: Record<string, string>)
 /** The upgrade source speaks to the resolution machine directly — the seam
  * mock answers both queries it makes (Latest target + record verification). */
 function mockRelease(composed: ReturnType<typeof makeManifest>) {
-  return vi.spyOn(resolutionModule, "resolveRelease").mockResolvedValue({
-    state: "Resolved",
-    manifest: composed.manifest,
-    source: composed.source,
-    from: "manifest",
-    provenance: "pointer",
-    fromCache: false,
-  } as never);
+  return vi.spyOn(resolutionModule, "resolveRelease").mockReturnValue(
+    Effect.succeed({
+      state: "Resolved",
+      manifest: composed.manifest,
+      source: composed.source,
+      from: "manifest",
+      provenance: "pointer",
+      fromCache: false,
+    } as never),
+  );
 }
 
 beforeEach(() => {
