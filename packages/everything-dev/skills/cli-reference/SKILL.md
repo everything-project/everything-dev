@@ -310,15 +310,15 @@ bos stage destroy preview          # non-interactive runs require --yes
 
 ### `bos stage deploy`
 
-Converge a runtime instance to a descriptor (idempotent — an unchanged descriptor is a no-op), then health-gate before returning the URL. The fly substrate boots one Fly app + machine; the docker substrate runs a local container (dev/CI only).
+Converge a runtime instance to a descriptor (idempotent), then health-gate before returning the URL. The fly substrate boots one Fly app + machine; the docker substrate runs a local container (dev/CI only).
 
-**Flags:** `<stage>` (positional) `--account` `--gateway` `--image` (required) `--substrate <docker|fly>` `--region <fly-region>` (default `FLY_REGION`, else `iad`) `--domain <domain>` (custom domain: publishes DNS + cert + BASE_URL; default `*.fly.dev`) `--data <pglite|neon>` (pglite in-machine, or a Neon project with Api/Auth branches) `--env K=V,...` (extra identity env; `BOS_*` and `PORT` are reserved) `--secret <val>` (BETTER_AUTH_SECRET; generated and printed once when absent)
+**Flags:** `<stage>` (positional) `--account` `--gateway` `--image` (required) `--substrate <docker|fly>` `--region <fly-region>` (default `FLY_REGION`, else `iad`) `--org <slug>` (Fly org — `fly-replay` tenant routing needs the stage and host app in one org; default: the minted token's org) `--domain <domain>` (custom domain: publishes DNS + cert + BASE_URL; default `*.fly.dev`) `--data <pglite|neon>` (pglite in-machine, or a Neon project with Api/Auth branches) `--env K=V,...` (extra identity env; `BOS_*` and `PORT` are reserved) `--secret <val>` (BETTER_AUTH_SECRET; generated and printed once when absent)
 
-The URL is `https://bos-<stage>-<hash>.fly.dev`. A failed deploy names its `kind` and the next action — a failed attempt can leave the Fly app/IP/cert allocated; `bos stage destroy <stage>` frees them. Health gates read the `/health` body (`status: "ready"`), not the status code.
+The URL is `https://bos-<stage>-<hash>.fly.dev`. A failed deploy names its `kind` — a failed attempt can leave the Fly app/IP/cert allocated; `bos stage destroy <stage>` frees them. Health gates read the `/health` body (`status: "ready"`), not the status code.
 
 ### `bos stage status` / `list` / `stop` / `destroy`
 
-`status` observes without mutating (running/stopped + URL + image); `list` needs a CLI credential (`bos login`) and reads the deployments of the logged-in runtime; `stop` stops the machine; `destroy` releases the app's machines, app, and DNS/cert — interactive runs confirm, non-interactive runs require `--yes`.
+`status` observes without mutating (running/stopped + URL + image); `list` needs `bos login` and reads the logged-in runtime's deployments; `stop` stops the machine; `destroy` releases the app's machines, app, and DNS/cert — interactive runs confirm, non-interactive runs require `--yes`.
 
 ## Plugins
 

@@ -2121,6 +2121,12 @@ const StageDeployOptionsSchema = Schema.Struct({
   ),
   substrate: defaulted(StageSubstrateSchema, "docker"),
   region: Schema.optional(described(Schema.String, "Fly region (default: FLY_REGION, else iad)")),
+  org: Schema.optional(
+    described(
+      Schema.String,
+      "Fly organization slug for the stage app (default: the org the FLY_API_TOKEN was minted for; fly-replay tenant routing needs the stage and the host app in one org)",
+    ),
+  ),
   domain: Schema.optional(
     described(
       Schema.String,

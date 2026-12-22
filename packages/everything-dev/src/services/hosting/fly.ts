@@ -38,6 +38,8 @@ import {
 
 export interface FlyHostingOptions {
   readonly region?: string | undefined;
+  /** Explicit Fly org for the stage app — forwarded to Fly.App's orgSlug (#1835). */
+  readonly org?: string | undefined;
   readonly internalPort?: number | undefined;
   readonly healthPath?: string | undefined;
   readonly healthTimeout?: Duration.Input | undefined;
@@ -234,7 +236,10 @@ const stageStack = (stage: string, descriptor: RuntimeDescriptor, options: FlyHo
       state: State.localState(),
     },
     Effect.gen(function* () {
-      const app = yield* Fly.App("Runtime", { name: flyAppName(stage) });
+      const app = yield* Fly.App("Runtime", {
+        name: flyAppName(stage),
+        ...(options.org ? { orgSlug: options.org } : {}),
+      });
       yield* Fly.IpAssignment("Public", { app, type: "shared_v4" });
 
       const domain = descriptor.identityEnv.BASE_URL
