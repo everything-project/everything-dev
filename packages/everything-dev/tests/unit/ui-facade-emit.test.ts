@@ -23,13 +23,26 @@ const writeProject = (root: string): void => {
         moduleResolution: "bundler",
         noEmit: true,
         skipLibCheck: true,
-        types: [],
+        types: ["node"],
       },
     }),
   );
   writeFileSync(
     join(root, "ui", "src", "components", "expose.ts"),
     'export const exposedSurface = "the ui surface";\n',
+  );
+  // The one @types/node on the fixture: resolvable from the project root only.
+  // With the pre-fix cwd-anchored gen dir, the type-library walk started from
+  // the invocation directory's chain and failed with TS2688 — the literal
+  // symptom this suite pins.
+  mkdirSync(join(root, "node_modules", "@types", "node"), { recursive: true });
+  writeFileSync(
+    join(root, "node_modules", "@types", "node", "package.json"),
+    JSON.stringify({ name: "@types/node", version: "1.0.0", types: "index.d.ts" }),
+  );
+  writeFileSync(
+    join(root, "node_modules", "@types", "node", "index.d.ts"),
+    "declare const __nodeTypeStub: unique symbol;\n",
   );
 };
 
