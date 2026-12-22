@@ -563,7 +563,7 @@ export const ModulesListResultSchema = Schema.Struct({
 export const ModulesGetOptionsSchema = Schema.Struct({
   ref: described(
     Schema.String,
-    "Module reference — near://<publisher>/<name>[@pin] (pin: exact, ^, or ~)",
+    "Module reference — bos://<publisher>/<name>[@pin] (pin: exact, ^, or ~)",
   ),
   network: Schema.optional(Schema.Literals(["mainnet", "testnet"])),
   registry: Schema.optional(described(Schema.String, "Registry namespace override")),
@@ -2832,7 +2832,7 @@ export const cliCommandMeta = {
   modulesGet: {
     commandPath: ["modules", "get"],
     summary:
-      "Fetch one published module's record — digest-verified before parse (near://<publisher>/<name>[@pin])",
+      "Fetch one published module's record — digest-verified before parse (bos://<publisher>/<name>[@pin])",
     interactive: false,
     fields: { ref: { positional: true } },
   },

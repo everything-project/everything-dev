@@ -25,6 +25,7 @@ const messageOf = (error: unknown): string => {
     key?: string;
     cause?: unknown;
     message?: string;
+    ref?: string;
   };
   if (tagged.reason) return tagged.reason;
   if (tagged.cause !== undefined && tagged.cause !== null) {
@@ -46,6 +47,7 @@ const messageOf = (error: unknown): string => {
     const label = [tagged._tag, tagged.registry].filter(Boolean).join(" — ");
     return `${label || "error"}: ${inner}`;
   }
+  if (tagged.ref) return `not a bos module reference: ${tagged.ref}`;
   return tagged.message ?? String(error);
 };
 

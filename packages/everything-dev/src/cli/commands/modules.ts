@@ -34,7 +34,7 @@ export const modulesRenderers: Record<string, ResultRenderer> = {
       printModule(entry);
     }
     console.log();
-    console.log(colors.dim("  bos modules get near://<publisher>/<name> — the full record"));
+    console.log(colors.dim("  bos modules get bos://<publisher>/<name> — the full record"));
     console.log();
   },
   modulesGet: async (result, _ctx) => {

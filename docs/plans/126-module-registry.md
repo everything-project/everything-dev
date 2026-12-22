@@ -216,7 +216,7 @@ const IngestorLive = Layer.effect(Ingestor, Effect.gen(function* () {
 | **program** | a verified child process (`run()`), loopback wire | the program entry (SRI) | the dual-entry build, minimal spawn/health/restart |
 | **in-process** | the module's ESM entry in the consumer's runtime | full module code | the dual-entry build |
 
-**The generated package.** `bos modules add near://alice/search@^1.2.0`
+**The generated package.** `bos modules add bos://alice/search@^1.2.0`
 fetches the record, verifies the SRI chain, and installs
 `node_modules/@registry/alice__search/` — one `.d.ts` (generated from the
 contract: service shape, tag id, config types, error union) plus a three-line
@@ -243,7 +243,7 @@ And the inverse — **the consumer provides the database to a module** — is th
 composition, the program never changes"):
 
 ```ts
-vault: module("near://alice/vault", "1.1.0")
+vault: module("bos://alice/vault", "1.1.0")
   .inProcess({ bind: { database: myPostgres("vault_schema") } }),
 ```
 
@@ -459,7 +459,7 @@ designs are the adopted decisions:
 1. **The tag is the module reference.** The imported `@registry/*` tag already
    carries the coordinate (`Search.key` *is* `alice/search/Search`); the
    record already carries placement; the installed package already carries the
-   pin. The consumer never writes `near://…`. Compose derives the coordinate
+   pin. The consumer never writes `bos://…`. Compose derives the coordinate
    from `tag.key` and verifies it against `provides.tagIds` — which turns the
    "stale or spoofed generated package" check from a runtime error into a
    structural guarantee.

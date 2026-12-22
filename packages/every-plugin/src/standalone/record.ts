@@ -101,7 +101,7 @@ export interface ModuleCoordinate {
 }
 
 export const parseModuleRef = (ref: string): { coordinate: ModuleCoordinate; pin?: string } => {
-  const withoutScheme = ref.replace(/^near:\/\//, "");
+  const withoutScheme = ref.replace(/^bos:\/\//, "");
   const [path, pin] = withoutScheme.split("@");
   const segments = (path ?? "").split("/");
   if (segments.length !== 2 || !segments[0] || !segments[1]) {
@@ -134,7 +134,7 @@ export const resolveRecord = (
   pin?: string,
 ): Effect.Effect<ModuleRecord, RecordNotFound | RegistryUnavailable | RegistryUntrusted> =>
   Effect.gen(function* () {
-    const ref = `near://${coordinate.account}/${coordinate.name}${pin ? `@${pin}` : ""}`;
+    const ref = `bos://${coordinate.account}/${coordinate.name}${pin ? `@${pin}` : ""}`;
     const ledger = yield* port.ledger(coordinate.account, coordinate.name);
     const version = pin
       ? yield* Effect.try({
