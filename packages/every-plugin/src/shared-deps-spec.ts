@@ -548,45 +548,51 @@ export function resolvedUiSharedVersions(workspaceRoot?: string): Record<string,
 }
 
 /**
- * The composition skew comparator (#546) shared by the host's boot guard and
- * mf check's mirror: versions of one singleton grouped by origin (a UI source
- * key or a federation remote name); the first use is the reference version and
- * the first divergent use names the skew pair.
+ * The composition coherence comparator (#546), shared by the host's boot
+ * guard, mf check's mirror, and the doctor's drift join: a composition
+ * declares singleton versions per origin (a UI source key or a federation
+ * remote name), and it is coherent when every name carries exactly one
+ * version. The first origin naming a dependency is the reference; the first
+ * origin whose version differs is the divergent use. Skews report in
+ * declaration order — the order the composed graph loads in.
  */
-export interface SingletonSkewUse {
+export interface SingletonUse {
   readonly origin: string;
   readonly version: string;
 }
 
 export interface SingletonSkew {
   readonly name: string;
-  readonly uses: SingletonSkewUse[];
-  readonly diverged: SingletonSkewUse;
+  readonly uses: SingletonUse[];
+  readonly divergent: SingletonUse;
 }
 
-export function divergedSingletonUse(uses: SingletonSkewUse[]): SingletonSkewUse | null {
-  const first = uses[0];
-  if (!first) return null;
-  return uses.find((use) => use.version !== first.version) ?? null;
+export interface CompositionVersions {
+  readonly origin: string;
+  readonly versions: Record<string, string>;
 }
 
-export function allSingletonSkews(usesByName: Map<string, SingletonSkewUse[]>): SingletonSkew[] {
+export function compositionSkews(declared: CompositionVersions[]): SingletonSkew[] {
+  const byName = new Map<string, SingletonUse[]>();
+  for (const { origin, versions } of declared) {
+    for (const [name, version] of Object.entries(versions)) {
+      const uses = byName.get(name) ?? [];
+      uses.push({ origin, version });
+      byName.set(name, uses);
+    }
+  }
   const skews: SingletonSkew[] = [];
-  for (const [name, uses] of usesByName) {
-    const diverged = divergedSingletonUse(uses);
-    if (diverged) skews.push({ name, uses, diverged });
+  for (const [name, uses] of byName) {
+    const reference = uses[0];
+    if (!reference) continue;
+    const divergent = uses.find((use) => use.version !== reference.version);
+    if (divergent) skews.push({ name, uses, divergent });
   }
   return skews;
 }
 
-export function firstSingletonSkew(
-  usesByName: Map<string, SingletonSkewUse[]>,
-): SingletonSkew | null {
-  return allSingletonSkews(usesByName)[0] ?? null;
-}
-
-export function formatSingletonSkewUses(name: string, uses: SingletonSkewUse[]): string {
-  return `${name} is ${uses.map((use) => `${use.origin}=${use.version}`).join(", ")}`;
+export function formatSkew(skew: SingletonSkew): string {
+  return `${skew.name} is ${skew.uses.map((use) => `${use.origin}=${use.version}`).join(", ")}`;
 }
 
 /**

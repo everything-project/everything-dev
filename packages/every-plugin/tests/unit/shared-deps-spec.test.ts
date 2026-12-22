@@ -1,12 +1,10 @@
 import path from "node:path";
 import {
-  allSingletonSkews,
   CORE_SHARED_DEPS,
+  compositionSkews,
   createUiSharedDeps,
-  divergedSingletonUse,
   EFFECT_CRITICAL_SHARED_DEPS,
-  firstSingletonSkew,
-  formatSingletonSkewUses,
+  formatSkew,
   getPluginSharedDependencies,
   isEffectCriticalSharedDep,
   mergeSharedMaps,
@@ -302,54 +300,42 @@ describe("host registration policy helpers", () => {
   });
 });
 
-describe("composition skew comparator", () => {
-  const skewUses = (byName: Record<string, Array<[string, string]>>) =>
-    new Map(
-      Object.entries(byName).map(([name, uses]) => [
-        name,
-        uses.map(([origin, version]) => ({ origin, version })),
-      ]),
-    );
-
-  it("returns null when every origin agrees on every named singleton", () => {
+describe("composition coherence comparator", () => {
+  it("returns no skews when every origin agrees on every named singleton", () => {
     expect(
-      firstSingletonSkew(
-        skewUses({
-          react: [
-            ["ui", "19.2.9"],
-            ["votes", "19.2.9"],
-          ],
-        }),
-      ),
-    ).toBeNull();
-    expect(divergedSingletonUse([{ origin: "ui", version: "19.2.9" }])).toBeNull();
-    expect(divergedSingletonUse([])).toBeNull();
+      compositionSkews([
+        { origin: "ui", versions: { react: "19.2.9", "react-dom": "19.2.9" } },
+        { origin: "votes", versions: { react: "19.2.9" } },
+      ]),
+    ).toEqual([]);
   });
 
-  it("keeps insertion order and names the reference-plus-divergent pair", () => {
-    const skews = allSingletonSkews(
-      skewUses({
-        react: [
-          ["ui", "19.2.9"],
-          ["a", "19.2.9"],
-          ["b", "19.2.4"],
-        ],
-        sonner: [["ui", "2.0.0"]],
-      }),
-    );
+  it("keeps declaration order and names the reference-plus-divergent pair", () => {
+    const skews = compositionSkews([
+      { origin: "ui", versions: { react: "19.2.9", sonner: "2.0.0" } },
+      { origin: "a", versions: { react: "19.2.9" } },
+      { origin: "b", versions: { react: "19.2.4" } },
+    ]);
     expect(skews).toHaveLength(1);
     expect(skews[0]?.name).toBe("react");
-    expect(skews[0]?.uses[0]?.origin).toBe("ui");
-    expect(skews[0]?.diverged.origin).toBe("b");
-    expect(skews[0]?.diverged.version).toBe("19.2.4");
+    expect(skews[0]?.uses).toEqual([
+      { origin: "ui", version: "19.2.9" },
+      { origin: "a", version: "19.2.9" },
+      { origin: "b", version: "19.2.4" },
+    ]);
+    expect(skews[0]?.divergent).toEqual({ origin: "b", version: "19.2.4" });
   });
 
-  it("formats the skew as origin=version pairs in map order", () => {
+  it("formats the skew as origin=version pairs in declaration order", () => {
     expect(
-      formatSingletonSkewUses("react", [
-        { origin: "app.ui", version: "19.2.9" },
-        { origin: "plugins.votes.ui", version: "19.2.4" },
-      ]),
+      formatSkew({
+        name: "react",
+        uses: [
+          { origin: "app.ui", version: "19.2.9" },
+          { origin: "plugins.votes.ui", version: "19.2.4" },
+        ],
+        divergent: { origin: "plugins.votes.ui", version: "19.2.4" },
+      }),
     ).toBe("react is app.ui=19.2.9, plugins.votes.ui=19.2.4");
   });
 });

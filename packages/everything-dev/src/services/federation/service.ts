@@ -19,10 +19,10 @@ import {
   type PinLedgerService,
 } from "every-plugin/remote-runtime";
 import {
-  allSingletonSkews,
-  formatSingletonSkewUses,
+  type CompositionVersions,
+  compositionSkews,
+  formatSkew,
   type SharedConfigInput,
-  type SingletonSkewUse,
 } from "every-plugin/shared-deps-spec";
 import { CORE_UI_PLUGIN_KEY, CORE_UI_REQUIRED_CAPABILITIES } from "every-plugin/ui/manifest";
 import { isManifestDocumentUrl, MF_MANIFEST_FILENAME } from "every-plugin/ui/manifest/contract";
@@ -284,23 +284,26 @@ export async function checkUiCompositionCompat(
     }),
   );
 
-  const byName = new Map<string, SingletonSkewUse[]>();
-  for (const entry of resolved) {
-    for (const dep of entry.shared) {
-      if (typeof dep.version !== "string") continue;
-      const uses = byName.get(dep.name) ?? [];
-      uses.push({ origin: entry.remote, version: dep.version });
-      byName.set(dep.name, uses);
-    }
-  }
+  const declared: CompositionVersions[] = resolved.flatMap((entry) =>
+    entry.reachable
+      ? [
+          {
+            origin: entry.remote,
+            versions: Object.fromEntries(
+              entry.shared.flatMap((dep) =>
+                typeof dep.version === "string" ? [[dep.name, dep.version] as const] : [],
+              ),
+            ),
+          },
+        ]
+      : [],
+  );
 
-  const skews = allSingletonSkews(byName);
+  const skews = compositionSkews(declared);
   const skewReason =
     skews.length === 0
       ? null
-      : `shared singleton skew across UI remotes: ${skews
-          .map((skew) => formatSingletonSkewUses(skew.name, skew.uses))
-          .join("; ")}`;
+      : `shared singleton skew across UI remotes: ${skews.map(formatSkew).join("; ")}`;
 
   const remotes: UiCompositionRemote[] = resolved.map((entry) => {
     const url = uiRemotes.find((s) => s.remote === entry.remote)!.url;
