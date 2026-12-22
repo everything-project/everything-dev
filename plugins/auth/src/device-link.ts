@@ -1,6 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { BetterAuthPlugin } from "better-auth";
-import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
+import {
+  APIError,
+  createAuthEndpoint,
+  createAuthMiddleware,
+  sessionMiddleware,
+} from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { BOS_CLI_CLIENT_ID } from "better-near-auth";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
@@ -11,6 +16,12 @@ import * as schema from "./db/schema";
 export const DEVICE_LINK_CLAIM_TTL_MS = 60_000;
 export { BOS_CLI_CLIENT_ID };
 
+/** Normalizes a user code the same way better-auth's verifier does before it is
+ * hashed — the CLI's code and the page's code differ in case/hyphens only. */
+export function normalizeUserCode(userCode: string): string {
+  return userCode.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+}
+
 /**
  * better-auth's device-authorization endpoint — the hook fires after a token
  * poll approves a session. Vendored path, named once so the matcher and any
@@ -19,10 +30,29 @@ export { BOS_CLI_CLIENT_ID };
  */
 export const DEVICE_TOKEN_ROUTE = "/device/token";
 
+/** The approval page reports a failed (or skipped) delegate-key add here
+ * before approving the grant, so the degraded completion reaches the CLI
+ * (#1736). Session-authenticated and bound to the pending device code. */
+export const DEVICE_APPROVAL_OUTCOME_ROUTE = "/device/approval-outcome";
+
 const claimBody = z.object({
   token: z.string().min(1),
   client_id: z.string().min(1),
+  user_code: z.string().min(1).optional(),
 });
+
+const approvalOutcomeBody = z.object({
+  userCode: z.string().min(1),
+  status: z.enum(["failed", "skipped"]),
+  reason: z.string().max(500).optional(),
+  detail: z.string().max(2000).optional(),
+});
+
+export interface DeviceApprovalOutcomePayload {
+  status: "failed" | "skipped";
+  reason: string | null;
+  detail: string | null;
+}
 
 const deviceTokenBody = z.object({
   client_id: z.string().min(1).optional(),
@@ -58,6 +88,43 @@ async function recordClaim(tx: Transaction, sessionToken: string, clientId: stri
     clientId,
     expiresAt: new Date(Date.now() + DEVICE_LINK_CLAIM_TTL_MS),
   });
+}
+
+function hashUserCode(userCode: string) {
+  return createHash("sha256").update(normalizeUserCode(userCode)).digest("hex");
+}
+
+/** Reads the delegate-key outcome recorded for this user code (by the approval
+ * page's degraded completion) and consumes it — one claim, one read. */
+async function consumeApprovalOutcome(
+  db: Database,
+  userCode: string | undefined,
+  clientId: string,
+): Promise<DeviceApprovalOutcomePayload | null> {
+  if (!userCode) return null;
+  const now = new Date();
+  const [row] = await db
+    .update(schema.deviceApprovalOutcome)
+    .set({ consumedAt: now })
+    .where(
+      and(
+        eq(schema.deviceApprovalOutcome.userCodeHash, hashUserCode(userCode)),
+        eq(schema.deviceApprovalOutcome.clientId, clientId),
+        isNull(schema.deviceApprovalOutcome.consumedAt),
+        gt(schema.deviceApprovalOutcome.expiresAt, now),
+      ),
+    )
+    .returning({
+      status: schema.deviceApprovalOutcome.status,
+      reason: schema.deviceApprovalOutcome.reason,
+      detail: schema.deviceApprovalOutcome.detail,
+    });
+  if (!row) return null;
+  return {
+    status: row.status === "skipped" ? "skipped" : "failed",
+    reason: row.reason,
+    detail: row.detail,
+  };
 }
 
 export function deviceLink(db: Database) {
@@ -108,11 +175,84 @@ export function deviceLink(db: Database) {
           if (row.user.banned) {
             throw new APIError("FORBIDDEN", { message: "Account is banned" });
           }
+          const delegateKey = await consumeApprovalOutcome(
+            db,
+            ctx.body.user_code,
+            ctx.body.client_id,
+          );
           await setSessionCookie(ctx, {
             session: row.session,
             user: row.user,
           });
-          return ctx.json({ success: true, user: { id: row.user.id, name: row.user.name } });
+          return ctx.json({
+            success: true,
+            user: { id: row.user.id, name: row.user.name },
+            ...(delegateKey ? { delegateKey } : {}),
+          });
+        },
+      ),
+      reportDeviceApprovalOutcome: createAuthEndpoint(
+        DEVICE_APPROVAL_OUTCOME_ROUTE,
+        { method: "POST", body: approvalOutcomeBody, use: [sessionMiddleware] },
+        async (ctx) => {
+          const session = ctx.context.session;
+          const { userCode, status, reason, detail } = ctx.body;
+          const now = new Date();
+          const candidates = [userCode, normalizeUserCode(userCode)];
+          let deviceCodeRow: {
+            id: string;
+            userId: string | null;
+            clientId: string | null;
+            expiresAt: Date;
+          } | null = null;
+          for (const candidate of new Set(candidates)) {
+            const [row] = await db
+              .select({
+                id: schema.deviceCode.id,
+                userId: schema.deviceCode.userId,
+                clientId: schema.deviceCode.clientId,
+                expiresAt: schema.deviceCode.expiresAt,
+              })
+              .from(schema.deviceCode)
+              .where(eq(schema.deviceCode.userCode, candidate))
+              .limit(1);
+            if (row) {
+              deviceCodeRow = row;
+              break;
+            }
+          }
+          if (!deviceCodeRow || deviceCodeRow.expiresAt < now) {
+            throw new APIError("BAD_REQUEST", {
+              message: "Unknown or expired user code",
+            });
+          }
+          if (deviceCodeRow.userId !== session.user.id) {
+            throw new APIError("FORBIDDEN", {
+              message: "This user code belongs to a different session",
+            });
+          }
+          const values = {
+            id: randomUUID(),
+            userCodeHash: hashUserCode(userCode),
+            clientId: deviceCodeRow.clientId ?? BOS_CLI_CLIENT_ID,
+            status,
+            reason: reason ?? null,
+            detail: detail ?? null,
+            expiresAt: deviceCodeRow.expiresAt,
+          };
+          await db
+            .insert(schema.deviceApprovalOutcome)
+            .values(values)
+            .onConflictDoUpdate({
+              target: schema.deviceApprovalOutcome.userCodeHash,
+              set: {
+                status: values.status,
+                reason: values.reason,
+                detail: values.detail,
+                consumedAt: null,
+              },
+            });
+          return ctx.json({ success: true });
         },
       ),
     },

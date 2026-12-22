@@ -91,6 +91,8 @@ export function registerDoctor(builder: BosBuilder) {
               timestamp: entry.timestamp,
             })),
             resolutionWarnings: [...report.resolutionWarnings],
+            relayer: report.relayer.health,
+            relayerNote: report.relayer.note,
             drift: report.drift.map((finding) => ({
               kind: finding.kind,
               detail: finding.detail,
@@ -105,6 +107,8 @@ export function registerDoctor(builder: BosBuilder) {
           slots: [],
           recentErrors: [],
           resolutionWarnings: [],
+          relayer: null,
+          relayerNote: null,
           drift: [],
           error: error instanceof Error ? error.message : String(error),
         }),

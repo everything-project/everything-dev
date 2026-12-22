@@ -1,3 +1,4 @@
+import { formatNearBalance, isRelayerUnderfunded } from "../../services/diagnostics/relayer";
 import { colors, icons } from "../../utils/theme";
 import type { ResultRenderer } from "./context";
 
@@ -67,6 +68,19 @@ export const doctorRenderers: Record<string, ResultRenderer> = {
 
     if (result.routes) {
       console.log(`  ${colors.dim("routes:")}    ${result.routes.length} composed`);
+    }
+
+    if (result.relayer) {
+      const relayer = result.relayer;
+      const funded = !isRelayerUnderfunded(relayer.balance);
+      const verdict = funded
+        ? colors.green("ENABLED")
+        : colors.error(`UNDERFUNDED — fund ${relayer.accountId} to enable the gasless relay`);
+      console.log(
+        `  ${colors.dim("relayer:")}   ${relayer.mode} · ${formatNearBalance(relayer.balance)} · ${verdict} ${colors.dim(`(${relayer.network})`)}`,
+      );
+    } else if (result.relayerNote) {
+      console.log(`  ${colors.dim("relayer:")}   ○ ${result.relayerNote}`);
     }
 
     for (const finding of result.drift) {
