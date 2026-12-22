@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { Result, Schema } from "effect";
+import { join } from "node:path";
+import { Effect, Result, Schema } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { loadAppDescriptorConfig, RESOLVED_CONFIG_FILENAME } from "../../config";
 import { type SharedDepConfig, SharedDepPairSchema } from "../../types";
+import { NodeIoLayer } from "../platform/node-io";
 import {
   type BosEnv,
   isPlainObject,
@@ -110,15 +112,16 @@ function getSharedDepsMap(
   return value as Record<string, SharedDepConfig>;
 }
 
-function writeFileIfChanged(filePath: string, nextContent: string): boolean {
-  try {
-    const current = readFileSync(filePath, "utf-8");
-    if (current === nextContent) return false;
-  } catch {}
-
-  writeFileSync(filePath, nextContent);
-  return true;
-}
+const writeFileIfChanged = (filePath: string, nextContent: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const changed = yield* fs.readFileString(filePath, "utf-8").pipe(
+      Effect.map((current) => current !== nextContent),
+      Effect.catch(() => Effect.succeed(true)),
+    );
+    if (changed) yield* fs.writeFileString(filePath, nextContent);
+    return changed;
+  });
 
 function generatedDigestOf(deps: Record<string, ResolvedSharedDep>): string {
   return sha256(JSON.stringify(stableDepsObject(deps)));
@@ -197,140 +200,161 @@ function collectSharedDepRefs(bosConfig: SharedDepsConfig): Record<string, Share
   return Object.fromEntries(refs);
 }
 
-export async function syncResolvedSharedDeps(opts: {
+export const syncResolvedSharedDeps = (opts: {
   configDir: string;
   hostMode: "local" | "remote";
   bosConfig?: SharedDepsConfig;
   env?: BosEnv;
   extendsChain?: string[];
-}): Promise<SharedDepsSyncResult> {
-  const resolvedConfigPath = join(opts.configDir, ".bos", RESOLVED_CONFIG_FILENAME);
-  const workspaceRoot = findWorkspaceRoot(opts.configDir)?.dir ?? opts.configDir;
-  const generatedPath = join(opts.configDir, ".bos", "generated", "shared-deps.json");
+}): Effect.Effect<SharedDepsSyncResult, unknown> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const resolvedConfigPath = path.join(opts.configDir, ".bos", RESOLVED_CONFIG_FILENAME);
+    const workspaceRoot = findWorkspaceRoot(opts.configDir)?.dir ?? opts.configDir;
+    const generatedPath = path.join(opts.configDir, ".bos", "generated", "shared-deps.json");
 
-  const bosConfig: unknown = opts.bosConfig ?? (await loadBosConfigForSharedDeps(opts.configDir));
-  if (!isPlainObject(bosConfig)) {
-    throw new Error("the authored config must be an object");
-  }
-
-  const originalBos = JSON.stringify(bosConfig);
-  const catalog = readWorkspaceCatalog(workspaceRoot);
-  const originalCatalog = JSON.stringify(catalog);
-
-  const mode = opts.hostMode === "local" ? "catalog->bos" : "bos->catalog";
-  const refsByName = collectSharedDepRefs(bosConfig);
-
-  const resolvedDeps: Record<string, ResolvedSharedDep> = {};
-
-  for (const [name, refs] of Object.entries(refsByName)) {
-    const first = refs[0];
-    if (!first) continue;
-
-    const exactFromConfig =
-      extractSemverExact(first.config.version) ?? extractSemverExact(first.config.requiredVersion);
-    const exactFromCatalog = extractSemverExact(catalog[name]);
-    const version =
-      mode === "catalog->bos"
-        ? (exactFromCatalog ?? exactFromConfig)
-        : (exactFromConfig ?? exactFromCatalog);
-
-    if (!version) {
-      const sources = refs.map((ref) => ref.source).join(", ");
-      throw new Error(
-        `Could not resolve exact version for shared dependency "${name}" from ${sources}`,
-      );
+    const bosConfig: unknown =
+      opts.bosConfig ??
+      (yield* Effect.tryPromise({
+        try: () => loadBosConfigForSharedDeps(opts.configDir),
+        catch: (cause) => cause,
+      }));
+    if (!isPlainObject(bosConfig)) {
+      return yield* Effect.fail(new Error("the authored config must be an object"));
     }
 
-    if (mode === "catalog->bos" && exactFromCatalog === null && exactFromConfig) {
-      catalog[name] = exactFromConfig;
+    const originalBos = JSON.stringify(bosConfig);
+    const catalog = readWorkspaceCatalog(workspaceRoot);
+    const originalCatalog = JSON.stringify(catalog);
+
+    const mode: SharedDepsSyncResult["mode"] =
+      opts.hostMode === "local" ? "catalog->bos" : "bos->catalog";
+    const refsByName = collectSharedDepRefs(bosConfig);
+
+    const resolvedDeps: Record<string, ResolvedSharedDep> = {};
+
+    for (const [name, refs] of Object.entries(refsByName)) {
+      const first = refs[0];
+      if (!first) continue;
+
+      const exactFromConfig =
+        extractSemverExact(first.config.version) ??
+        extractSemverExact(first.config.requiredVersion);
+      const exactFromCatalog = extractSemverExact(catalog[name]);
+      const version =
+        mode === "catalog->bos"
+          ? (exactFromCatalog ?? exactFromConfig)
+          : (exactFromConfig ?? exactFromCatalog);
+
+      if (!version) {
+        const sources = refs.map((ref) => ref.source).join(", ");
+        return yield* Effect.fail(
+          new Error(
+            `Could not resolve exact version for shared dependency "${name}" from ${sources}`,
+          ),
+        );
+      }
+
+      if (mode === "catalog->bos" && exactFromCatalog === null && exactFromConfig) {
+        catalog[name] = exactFromConfig;
+      }
+
+      if (mode === "bos->catalog" && catalog[name] !== version) {
+        catalog[name] = version;
+      }
+
+      for (const ref of refs) {
+        ref.config.version = version;
+        ref.config.requiredVersion = caretRange(version);
+        ref.config.shareScope = ref.config.shareScope ?? "default";
+      }
+
+      resolvedDeps[name] = {
+        name,
+        version,
+        requiredVersion: caretRange(version),
+        shareScope: first.config.shareScope ?? "default",
+        singleton: first.config.singleton ?? false,
+        eager: first.config.eager ?? false,
+        strictVersion: first.config.strictVersion ?? false,
+        sources: refs.map((ref) => ref.source).sort((a, b) => a.localeCompare(b)),
+      };
     }
 
-    if (mode === "bos->catalog" && catalog[name] !== version) {
-      catalog[name] = version;
+    const nextBos = JSON.stringify(bosConfig);
+    const bosConfigChanged = nextBos !== originalBos;
+    const catalogChanged = JSON.stringify(catalog) !== originalCatalog;
+
+    if (bosConfigChanged) {
+      const resolvedDir = path.dirname(resolvedConfigPath);
+      if (!(yield* fs.exists(resolvedDir))) {
+        yield* fs.makeDirectory(resolvedDir, { recursive: true });
+      }
+
+      const ordered = rebuildOrderedConfig(bosConfig);
+      const meta: ResolvedConfigMeta = {
+        env: opts.env ?? "development",
+        resolvedAt: new Date().toISOString(),
+        extendsChain: opts.extendsChain ?? [],
+        source: "shared-sync",
+      };
+      const resolvedOutput = {
+        _resolved: meta,
+        ...ordered,
+      };
+
+      yield* writeFileIfChanged(resolvedConfigPath, `${JSON.stringify(resolvedOutput, null, 2)}\n`);
     }
 
-    for (const ref of refs) {
-      ref.config.version = version;
-      ref.config.requiredVersion = caretRange(version);
-      ref.config.shareScope = ref.config.shareScope ?? "default";
+    if (catalogChanged) {
+      yield* Effect.try({
+        try: () => writeWorkspaceCatalog(workspaceRoot, catalog),
+        catch: (cause) => cause,
+      });
     }
 
-    resolvedDeps[name] = {
-      name,
-      version,
-      requiredVersion: caretRange(version),
-      shareScope: first.config.shareScope ?? "default",
-      singleton: first.config.singleton ?? false,
-      eager: first.config.eager ?? false,
-      strictVersion: first.config.strictVersion ?? false,
-      sources: refs.map((ref) => ref.source).sort((a, b) => a.localeCompare(b)),
+    const stableResolvedDeps = stableDepsObject(resolvedDeps);
+    const resolved: ResolvedSharedDeps = {
+      deps: stableResolvedDeps,
+      generatedDigest: generatedDigestOf(stableResolvedDeps),
     };
-  }
 
-  const nextBos = JSON.stringify(bosConfig);
-  const bosConfigChanged = nextBos !== originalBos;
-  const catalogChanged = JSON.stringify(catalog) !== originalCatalog;
+    const nextGenerated = {
+      schemaVersion: 1,
+      kind: "everything-dev/shared-deps",
+      generatedAt: new Date().toISOString(),
+      deps: stableResolvedDeps,
+      generatedDigest: resolved.generatedDigest,
+      inputs: {
+        mode,
+        hostMode: opts.hostMode,
+      },
+    };
 
-  if (bosConfigChanged) {
-    const resolvedDir = dirname(resolvedConfigPath);
-    if (!existsSync(resolvedDir)) {
-      mkdirSync(resolvedDir, { recursive: true });
+    let prevGeneratedDigest: string | null = null;
+    const prevRaw = yield* fs
+      .readFileString(generatedPath, "utf-8")
+      .pipe(Effect.orElseSucceed(() => null));
+    if (prevRaw !== null) {
+      const prev = yield* Effect.try({
+        try: () => JSON.parse(prevRaw) as { generatedDigest?: string },
+        catch: () => ({}),
+      });
+      prevGeneratedDigest = prev?.generatedDigest ?? null;
     }
 
-    const ordered = rebuildOrderedConfig(bosConfig);
-    const meta: ResolvedConfigMeta = {
-      env: opts.env ?? "development",
-      resolvedAt: new Date().toISOString(),
-      extendsChain: opts.extendsChain ?? [],
-      source: "shared-sync",
-    };
-    const resolvedOutput = {
-      _resolved: meta,
-      ...ordered,
-    };
+    yield* fs.makeDirectory(path.dirname(generatedPath), { recursive: true });
+    yield* writeFileIfChanged(generatedPath, `${JSON.stringify(nextGenerated, null, 2)}\n`);
 
-    writeFileIfChanged(resolvedConfigPath, `${JSON.stringify(resolvedOutput, null, 2)}\n`);
-  }
+    const generatedChanged = prevGeneratedDigest !== nextGenerated.generatedDigest;
 
-  if (catalogChanged) {
-    writeWorkspaceCatalog(workspaceRoot, catalog);
-  }
-
-  const stableResolvedDeps = stableDepsObject(resolvedDeps);
-  const resolved: ResolvedSharedDeps = {
-    deps: stableResolvedDeps,
-    generatedDigest: generatedDigestOf(stableResolvedDeps),
-  };
-
-  const nextGenerated = {
-    schemaVersion: 1,
-    kind: "everything-dev/shared-deps",
-    generatedAt: new Date().toISOString(),
-    deps: stableResolvedDeps,
-    generatedDigest: resolved.generatedDigest,
-    inputs: {
+    return {
       mode,
       hostMode: opts.hostMode,
-    },
-  };
-
-  let prevGeneratedDigest: string | null = null;
-  try {
-    const prev = JSON.parse(readFileSync(generatedPath, "utf-8"));
-    prevGeneratedDigest = prev?.generatedDigest ?? null;
-  } catch {}
-
-  mkdirSync(dirname(generatedPath), { recursive: true });
-  writeFileIfChanged(generatedPath, `${JSON.stringify(nextGenerated, null, 2)}\n`);
-
-  const generatedChanged = prevGeneratedDigest !== nextGenerated.generatedDigest;
-
-  return {
-    mode,
-    hostMode: opts.hostMode,
-    bosConfigChanged,
-    catalogChanged,
-    generatedChanged,
-    resolved,
-  };
-}
+      bosConfigChanged,
+      catalogChanged,
+      generatedChanged,
+      resolved,
+    };
+  }).pipe(Effect.provide(NodeIoLayer));

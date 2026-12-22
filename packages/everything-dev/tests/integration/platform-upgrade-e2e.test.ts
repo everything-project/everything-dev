@@ -1077,14 +1077,16 @@ describe("upgrade coherence — the mixed-tree replay (caret rows cannot float)"
     vi.spyOn(sessionModule, "openResolution").mockResolvedValue({
       config: { account: "child.near", domain: "child.example" },
     } as never);
-    vi.spyOn(sharedDepsModule, "syncResolvedSharedDeps").mockResolvedValue({
-      mode: "bos->catalog",
-      hostMode: "local",
-      bosConfigChanged: false,
-      catalogChanged: false,
-      generatedChanged: false,
-      resolved: { deps: {}, generatedDigest: "" },
-    } as never);
+    vi.spyOn(sharedDepsModule, "syncResolvedSharedDeps").mockReturnValue(
+      Effect.succeed({
+        mode: "bos->catalog",
+        hostMode: "local",
+        bosConfigChanged: false,
+        catalogChanged: false,
+        generatedChanged: false,
+        resolved: { deps: {}, generatedDigest: "" },
+      }) as never,
+    );
     vi.spyOn(initModule, "runPnpmInstallForUpgrade").mockResolvedValue();
     vi.spyOn(initModule, "runTypesGen").mockResolvedValue();
     vi.spyOn(syncModule, "syncTemplate").mockResolvedValue({

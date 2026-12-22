@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getResolvedConfigPath } from "../../src/config";
 import type { ResolvedConfigMeta } from "../../src/services/resolution/merge";
@@ -66,10 +67,12 @@ describe("shared sync resolved config", () => {
   it("catalog->bos mode writes to .bos/bos.resolved-config.json, not bos.app.ts", async () => {
     const beforeBos = readFileSync(join(testDir, "bos.app.ts"), "utf-8");
 
-    const result = await syncResolvedSharedDeps({
-      configDir: testDir,
-      hostMode: "local",
-    });
+    const result = await Effect.runPromise(
+      syncResolvedSharedDeps({
+        configDir: testDir,
+        hostMode: "local",
+      }),
+    );
 
     expect(result.mode).toBe("catalog->bos");
 
@@ -101,10 +104,12 @@ describe("shared sync resolved config", () => {
         )}\n`,
       );
 
-      const result = await syncResolvedSharedDeps({
-        configDir: remoteDir,
-        hostMode: "remote",
-      });
+      const result = await Effect.runPromise(
+        syncResolvedSharedDeps({
+          configDir: remoteDir,
+          hostMode: "remote",
+        }),
+      );
 
       expect(result.mode).toBe("bos->catalog");
 
@@ -117,10 +122,12 @@ describe("shared sync resolved config", () => {
   });
 
   it("shared dep versions sync from catalog to resolved config", async () => {
-    await syncResolvedSharedDeps({
-      configDir: testDir,
-      hostMode: "local",
-    });
+    await Effect.runPromise(
+      syncResolvedSharedDeps({
+        configDir: testDir,
+        hostMode: "local",
+      }),
+    );
 
     const resolved = JSON.parse(readFileSync(getResolvedConfigPath(testDir), "utf-8")) as Record<
       string,
@@ -182,11 +189,13 @@ describe("shared sync resolved config", () => {
         },
       };
 
-      const result = await syncResolvedSharedDeps({
-        configDir: childDir,
-        hostMode: "local",
-        bosConfig: resolvedConfig,
-      });
+      const result = await Effect.runPromise(
+        syncResolvedSharedDeps({
+          configDir: childDir,
+          hostMode: "local",
+          bosConfig: resolvedConfig,
+        }),
+      );
 
       expect(result.mode).toBe("catalog->bos");
       const resolved = JSON.parse(readFileSync(getResolvedConfigPath(childDir), "utf-8")) as {
@@ -200,8 +209,12 @@ describe("shared sync resolved config", () => {
   });
 
   it("generatedDigest is deterministic for same deps", async () => {
-    const r1 = await syncResolvedSharedDeps({ configDir: testDir, hostMode: "local" });
-    const r2 = await syncResolvedSharedDeps({ configDir: testDir, hostMode: "local" });
+    const r1 = await Effect.runPromise(
+      syncResolvedSharedDeps({ configDir: testDir, hostMode: "local" }),
+    );
+    const r2 = await Effect.runPromise(
+      syncResolvedSharedDeps({ configDir: testDir, hostMode: "local" }),
+    );
     expect(r1.resolved.generatedDigest).toBe(r2.resolved.generatedDigest);
   });
 
@@ -238,7 +251,7 @@ describe("shared sync resolved config", () => {
       );
 
       await expect(
-        syncResolvedSharedDeps({ configDir: unresolvedDir, hostMode: "local" }),
+        Effect.runPromise(syncResolvedSharedDeps({ configDir: unresolvedDir, hostMode: "local" })),
       ).rejects.toThrow(/Could not resolve exact version for shared dependency "effect"/);
     } finally {
       rmSync(unresolvedDir, { recursive: true, force: true });
