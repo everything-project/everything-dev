@@ -212,9 +212,12 @@ describe("skillApprovalNotice", () => {
   };
 
   it("names the third-party packages the converge leg approved", () => {
-    writePermissions({ "@hot-labs/near-connect": true, "@tanstack/react-router": true });
+    writePermissions({
+      "@hot-labs/near-connect@https://codeload.github.com/elliotBraem/near-connect/tar.gz/83355f1": true,
+      "@tanstack/react-router": true,
+    });
     expect(skillApprovalNotice(testDir, true)).toBe(
-      "[init] pnpm agent skills approved: @hot-labs/near-connect, @tanstack/react-router — review the policy under `permissions` in pnpm-workspace.yaml (`pnpm approve`)",
+      "[init] pnpm agent skills approved: @hot-labs/near-connect@https://codeload.github.com/elliotBraem/near-connect/tar.gz/83355f1, @tanstack/react-router — review the policy under `permissions` in pnpm-workspace.yaml (`pnpm approve`)",
     );
   });
 
