@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 export interface ContractJson {
-  /** Stable, key-sorted serialization — the bytes `contractHash` pins. */
   readonly json: string;
   readonly hash: string;
 }
@@ -66,12 +65,6 @@ const walkContract = (
   }
 };
 
-/**
- * The canonical serialization every trust check shares: the publisher's build
- * hashes it into the record's `contractHash`, the module serves these exact
- * bytes at `/contract.json`, and compose re-hashes the served bytes at
- * connect (ADR 0085 — one digest, three checks).
- */
 export const contractJsonOf = (contract: unknown): ContractJson => {
   const procedures: Record<string, unknown> = {};
   if (contract !== null && typeof contract === "object") {
