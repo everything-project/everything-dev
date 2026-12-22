@@ -332,13 +332,18 @@ the call site, restart semantics per carrier.
    program/remote placements describe. `Everything.Plugin` units are
    publishable as **hosted wire modules in the interim** (the publisher's
    gateway is the `hostedUrl`; the record omits `program`/`remote` — the
-   schema already permits it), so the train leg does not block on
-   Service's landing. The publish **marker lives in the authored
-   descriptor** (which units publish as modules + their description —
-   declarative, train-materialized per ADR 0084's descriptor rule), and
-   the record's Service placements activate with #1536's own sequenced
-   items 3–4 (the manifest's program section, `Everything.Service` in the
-   descriptor) rather than a parallel mechanism.
+   schema already permits it), so the train leg does not block on Service's landing. The publish
+   **marker lives in the authored descriptor** (which units publish as
+   modules + their description — declarative, train-materialized per ADR
+   0084's descriptor rule), and the record's Service placements activate
+   with #1536's own sequenced items 3–4 (the manifest's program section,
+   `Everything.Service` in the descriptor) rather than a parallel
+   mechanism. **The train leg is implemented (2026-12-21)**: the
+   descriptor marker (`plugins.<id>.module: {description, provides}`),
+   the publish pipeline's module-record collection with the publisher-side
+   hash verification (loud refusal when the emitted dts disagrees), and
+   the three-key write — ledger thin tag, immutable version record,
+   4-segment index entry — in the atomic batch.
 3. `everything-dev/registry` — the module record schema (zod), the pure key
    parser (per the ADR 0072 key-split rule), the fetcher with digest + SRI
    verification, the pin ledger parameter.
