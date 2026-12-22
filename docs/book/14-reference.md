@@ -19,7 +19,7 @@ The front door is five commands, in loop order: spawn, compose, run, gate, ship.
 | Spawn | `bos init`: scaffold a project that extends a published runtime |
 | Compose | `bos plugin add <key>`: a plugin joins; types regenerate, the delta prints |
 | Run | `bos dev`: the app serves locally |
-| Gate | `bos check`: install drift, lock, manifest, federation; one exit code |
+| Gate | `bos check`: install drift, lock, manifest, federation, routes; one exit code |
 | Ship | `bos deploy`: build, publish, and deploy |
 
 Everything else is advanced, grouped under **Advanced** in `bos --help`:
@@ -61,6 +61,21 @@ credentials: a session or an `x-api-key` header.
 | Deployed state | `/.well-known/version` | Deployment digest and per-remote digests |
 | Deploys console | `/deploys` (session) | Stage status, publish, rollback |
 | Composition map | `/composition-map` (session) | The serving composition, polled live |
+
+## Calling a procedure: RPC is addressed by name, REST by path
+
+A plugin contract declares REST-shaped routes (`oc.route({ method: "POST", path: "/events/{id}/guests" })`), and
+that path belongs to the **OpenAPI surface under `/api`**. The **RPC surface under `/api/rpc`** does not use
+it: `RPCLink` addresses a procedure by its place in the router, with the input in a `{"json": …}` envelope.
+
+| Surface | Call for a plugin procedure `join` on plugin `white-elephant` |
+|---|---|
+| RPC | `POST /api/rpc/white-elephant/join` with body `{"json": { …input }}` |
+| REST / OpenAPI | the contract's own `method` + `path` under `/api` |
+
+The API shell's procedures have no plugin segment: `POST /api/rpc/<procedureName>`. A REST-shaped path under
+`/api/rpc` returns a 404 whose body states this rule. `/api/spec.json` lists the REST surface; the RPC
+procedure names are the contract's router keys.
 
 ## Reading the runtime's own state
 

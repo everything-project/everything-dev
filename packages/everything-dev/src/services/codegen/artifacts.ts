@@ -47,7 +47,10 @@ interface GeneratedArtifacts {
   uiFacades: string[];
   /** Facade skip/degrade notes — the CLI report surfaces them. */
   uiFacadeNotes: string[];
-  /** The authored config the pass ran against and the runtime built for it — reuse for the freeze. */
+  /** The composition the pass ran against and the runtime built for it. When
+   * the pass resolved the composition itself, this is what it resolved — not
+   * the config it was handed, which may predate a change the caller just made
+   * (`plugin add`/`remove`); the lock freeze reuses it. */
   resolvedConfig: BosConfig;
   runtimeConfig: RuntimeConfig;
 }
@@ -180,13 +183,20 @@ export const generateCodeArtifactsEffect = Effect.fn("generateCodeArtifacts")(fu
     });
   }
 
+  let resolvedComposition: BosConfig | undefined;
   const runtimeConfig =
     opts?.runtimeConfig ??
     (yield* Effect.tryPromise({
-      try: () => openResolution({ cwd: configDir }),
+      try: async () => {
+        const resolved = await openResolution({ cwd: configDir });
+        if (resolved?.config) resolvedComposition = resolved.config;
+        return resolved?.runtime;
+      },
       catch: (cause) => new ArtifactGenError({ phase: "load resolved config", cause }),
-    }))?.runtime;
+    }));
   if (!runtimeConfig) return null;
+
+  const composition = resolvedComposition ?? config;
 
   const bridge = yield* Effect.tryPromise({
     try: () =>
@@ -199,7 +209,7 @@ export const generateCodeArtifactsEffect = Effect.fn("generateCodeArtifacts")(fu
   });
 
   const uiStubs: string[] = [];
-  for (const target of authoringUiTargets(configDir, config, opts?.forceRouteTree)) {
+  for (const target of authoringUiTargets(configDir, composition, opts?.forceRouteTree)) {
     if (target.pluginName !== CORE_UI_PLUGIN_KEY) {
       yield* Effect.tryPromise({
         try: () =>
@@ -252,7 +262,7 @@ export const generateCodeArtifactsEffect = Effect.fn("generateCodeArtifacts")(fu
   yield* generateCompositionMapEffect(configDir, runtimeConfig, {
     strict: opts?.compositionMapStrict === true,
     env,
-    release: config.release ?? null,
+    release: composition.release ?? null,
     ...(opts?.extendsChain ? { extendsChain: opts.extendsChain } : {}),
     lockfile,
   }).pipe(
@@ -289,7 +299,7 @@ export const generateCodeArtifactsEffect = Effect.fn("generateCodeArtifacts")(fu
     uiStubs,
     uiFacades: facades.generated,
     uiFacadeNotes: facades.skipped,
-    resolvedConfig: config,
+    resolvedConfig: composition,
     runtimeConfig,
   };
 });

@@ -1928,7 +1928,7 @@ export const CheckOptionsSchema = Schema.Struct({
 });
 
 export const CheckGateResultSchema = Schema.Struct({
-  gate: Schema.Literals(["install", "lock", "manifest", "mf"]),
+  gate: Schema.Literals(["install", "lock", "manifest", "mf", "routes"]),
   status: Schema.Literals(["ok", "red", "error"]),
   detail: Schema.optional(Schema.Array(Schema.String)),
 });

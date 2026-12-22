@@ -1,10 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { type ComposeSlot, pairSlots } from "../compose/report";
 import { runBrowserMountGate } from "../dev/browser-gate";
 import { type CompositionArtifacts, compositionArtifacts } from "./artifacts";
 import { type ResolvedOrigin, resolveOrigin } from "./origin";
 import { type RelayerCheck, relayerHealth } from "./relayer";
+import { routeTreeDrift } from "./routes-gate";
 import { type ServedState, servedState } from "./served-state";
 import { type SessionState, sessionState } from "./session-state";
 import { recentUnitErrors, type UnitError } from "./unit-errors";
@@ -100,30 +99,13 @@ export async function doctorReport(opts: DoctorReportOptions): Promise<DoctorRep
   };
 }
 
-/**
- * The #1765 drift class: the route tree composing fewer routes than the
- * composition map carries. Counts, not path equality — mounted routes'
- * tree paths differ from the map's pre-mount paths.
- */
 function artifactDrift(
   projectDir: string,
   artifacts: CompositionArtifacts,
 ): readonly DriftFinding[] {
   if (!artifacts.map) return [];
-  const mapComposed = artifacts.map.routes.filter(
-    (route) =>
-      route.owner !== "ui" && route.path && !route.path.includes("$") && !route.path.endsWith("/"),
-  ).length;
-  if (mapComposed === 0) return [];
-  const routeTreePath = join(projectDir, "ui", "src", "routeTree.gen.ts");
-  if (!existsSync(routeTreePath)) return [];
-  const routeTree = readFileSync(routeTreePath, "utf8");
-  const treeComposed = (routeTree.match(/: typeof Composed/g) ?? []).length;
-  if (treeComposed >= mapComposed) return [];
-  return [
-    {
-      kind: "artifact-session" as const,
-      detail: `the generated route tree composes ${treeComposed} route(s) but the composition map carries ${mapComposed} — a core-only regeneration while a dev session held the project; run bos types gen without a live session`,
-    },
-  ];
+  return routeTreeDrift(projectDir, artifacts.map).map((detail) => ({
+    kind: "artifact-session" as const,
+    detail,
+  }));
 }

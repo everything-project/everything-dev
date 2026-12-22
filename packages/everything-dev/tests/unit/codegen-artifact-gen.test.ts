@@ -9,7 +9,13 @@ import {
   generateCodeArtifactsEffect,
   uiManifestTargets,
 } from "../../src/services/codegen/artifacts";
+import { openResolution } from "../../src/services/resolution/session";
 import type { RuntimeConfig } from "../../src/types";
+
+vi.mock("../../src/services/resolution/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/services/resolution/session")>()),
+  openResolution: vi.fn(),
+}));
 
 // The regression start jobs run strict types gen on a fresh checkout:
 // folder-form plugin uis (no committed rsbuild.config.ts) had no
@@ -144,6 +150,24 @@ describe("generateCodeArtifactsEffect — strict types gen on a fresh checkout",
     vi.unstubAllGlobals();
     if (tempDir) rmSync(tempDir, { recursive: true, force: true });
     vi.restoreAllMocks();
+    vi.mocked(openResolution).mockReset();
+  });
+
+  it("returns the composition it resolved, not the one it was handed (#1813)", async () => {
+    tempDir = mkdtempSync(join(tmpdir(), "artifact-gen-resolved-"));
+    const runtime = fixtureRuntime(tempDir);
+    stubCdn();
+    const resolved = { release: null, plugins: { docs: { production: `${CDN}/docs/` } } };
+    vi.mocked(openResolution).mockResolvedValue({ config: resolved, runtime } as never);
+
+    const result = await Effect.runPromise(
+      generateCodeArtifactsEffect(tempDir, { release: null } as never, {
+        compositionMapStrict: true,
+      }),
+    );
+
+    expect(result?.resolvedConfig).toBe(resolved);
+    expect(vi.mocked(openResolution)).toHaveBeenCalledWith({ cwd: tempDir });
   });
 
   it("generates a folder-form plugin ui's manifest and a complete map (pre-fix: failed UNRESOLVED)", async () => {

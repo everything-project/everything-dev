@@ -18,9 +18,21 @@ export interface CompositionMapRoute {
   readonly mount: string;
 }
 
+export interface CompositionMapSource {
+  readonly key: string;
+  readonly source: "local" | "remote";
+}
+
 export interface CompositionMap {
   readonly routes: readonly CompositionMapRoute[];
-  readonly declined: readonly { owner: string; id: string; cause: string; detail: string }[];
+  readonly declined: readonly {
+    owner: string;
+    id: string;
+    cause: string;
+    mount?: string;
+    detail: string;
+  }[];
+  readonly sources: readonly CompositionMapSource[];
 }
 
 export interface CompositionArtifacts {
@@ -39,7 +51,24 @@ export function compositionArtifacts(projectDir: string): CompositionArtifacts {
       const parsed = JSON.parse(readFileSync(mapPath, "utf8")) as Partial<CompositionMap>;
       map = {
         routes: Array.isArray(parsed.routes) ? parsed.routes : [],
-        declined: Array.isArray(parsed.declined) ? parsed.declined : [],
+        declined: Array.isArray(parsed.declined)
+          ? parsed.declined.map((claim) => ({
+              owner: String(claim?.owner ?? ""),
+              id: String(claim?.id ?? ""),
+              cause: String(claim?.cause ?? ""),
+              ...(typeof claim?.mount === "string" ? { mount: claim.mount } : {}),
+              detail: String(claim?.detail ?? ""),
+            }))
+          : [],
+        sources: Array.isArray(parsed.sources)
+          ? parsed.sources
+              .filter(
+                (source): source is CompositionMapSource =>
+                  typeof source?.key === "string" &&
+                  (source.source === "local" || source.source === "remote"),
+              )
+              .map((source) => ({ key: source.key, source: source.source }))
+          : [],
       };
     } catch {
       map = null;

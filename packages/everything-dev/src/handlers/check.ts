@@ -1,6 +1,8 @@
 import { Effect } from "effect";
 import { MISSING_CONFIG_MESSAGE, readAuthoredConfigInput } from "../config";
 import type { CheckGateResult, CheckResult } from "../contract";
+import { compositionArtifacts } from "../services/diagnostics/artifacts";
+import { routesGate } from "../services/diagnostics/routes-gate";
 import {
   checkConsumerUiCapabilities,
   checkFederationCompat,
@@ -178,6 +180,15 @@ export function registerCheck(builder: BosBuilder) {
             }),
           ),
         );
+
+        const verdict = routesGate(root, compositionArtifacts(root));
+        if (verdict) {
+          results.push({
+            gate: "routes",
+            status: verdict.red ? "red" : "ok",
+            ...(verdict.detail.length > 0 ? { detail: [...verdict.detail] } : {}),
+          });
+        }
 
         return results;
       });
