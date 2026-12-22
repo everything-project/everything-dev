@@ -275,7 +275,7 @@ away, (d) death.
    already exists today via the FCAK publish key (`bos login --key`); this
    replaces the raw-key CI secret with the posture the target state records
    ("no plaintext private keys in CI, ever").
-2. **#1252 ADR** — [ADR 0084](../adr/0084-sponsor-model-custody-funding.md)
+2. **#1252 ADR** — [ADR 0085](../adr/0085-sponsor-model-custody-funding.md)
    (`Status: Proposed`) formalizes §3: sponsor = the ephemeral relayer
    account, JIT buffer (not prepaid savings), subsidy = grant not debt,
    abuse bounds, gate precedence — plus the lease-pricing bound #1464
