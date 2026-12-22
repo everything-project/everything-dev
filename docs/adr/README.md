@@ -97,6 +97,8 @@ One row per record; the status column restates the record's own `Status` line.
 | [0082](./0082-comment-budget-counts-inline-prose.md) | The comment budget counts inline prose — JSDoc is documentation, not commentary | Accepted |
 | [0083](./0083-regression-specs-pin-mechanics.md) | Regression specs pin mechanics and journeys, never route inventories | Accepted |
 | [0084](./0084-plugin-contract-v-next.md) | The plugin contract v-next — the Effectful Constructor, requirements in R, oRPC stays | Proposed |
+| [0085](./0085-module-registry-wire.md) | The module registry wire — the key family, the ledger thin tag, the record schema, and the install contract | Proposed |
+(feat(everything-dev): the modules key family + reader, and ADR 0085 — the record schema's design-it-twice)
 
 ## Gaps and renumberings
 

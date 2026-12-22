@@ -303,7 +303,25 @@ the call site, restart semantics per carrier.
    gate. Direction guard test + interface tests (in-memory RegistryPort,
    loopback oRPC fixture, real spawned child, scope-kill assertion).
    `module()` (the prototype's builder) is gone — the design review deleted
-   it; `wire`/`program` are the only placement constructors.
+   it; `wire`/`program` are the only placement constructors. The record
+   schema now matches [ADR 0085](../adr/0085-module-registry-wire.md)'s
+   adjudicated wire (zero-bit fields dropped).
+3. The everything-dev half — the key family + reader: **DONE (2026-12-21,
+   this branch)** — `services/registry/modules-keys.ts` (typed key model,
+   golden-tested wire forms, the 4-segment modules index key) and
+   `services/registry/modules.ts` (FastKV-shaped manifest/record reads,
+   record-first digest verification, `listModulesIndex` over the index
+   family, and `modulesRegistryPort` bridging into the SDK's `RegistryPort`).
+   ADR [0085](../adr/0085-module-registry-wire.md) (Proposed) records the
+   wire. **Remaining in phase 1**, ticketed for the next executor:
+   `bos modules add/list/search` (the CLI skin over
+   `listModulesIndex`/`fetchVerifiedModuleRecord` — the machinery is
+   `services/registry/modules.ts`), the generated-package codegen (the dts
+   template emission in `every-plugin build`, per ADR 0085's install
+   contract), the FastKV family write in the publish train's atomic batch
+   (three keys: manifest, record, index entry), and the train leg's
+   `contract.json` emission (the canonical serialization whose sha256 is
+   `contractHash`).
 3. `everything-dev/registry` — the module record schema (zod), the pure key
    parser (per the ADR 0072 key-split rule), the fetcher with digest + SRI
    verification, the pin ledger parameter.
@@ -472,3 +490,38 @@ catalog types from the contract schemas instead of hand-restating them;
 `Effect.fn` for the catalog's Effect-returning methods; split the demo
 records out of the `ModuleCatalog` service file so the FastKV reader lands in
 a clean adapter; a browser spec for the routes when live records arrive.
+
+### Leg 3 — the record schema's design-it-twice (2026-12-21): ADR 0085
+
+Three independent designs (minimal / full-spine / consumer-first) reviewed
+the record schema before the train leg freezes it. The adjudications, with
+their deciding arguments:
+
+- **The ledger thin tag survives.** Minimal's argument: caret pins need the
+  version *set* — a single-digest tag cannot resolve `@^1.2.0` without a
+  second document, and the ledger gives the catalog its version list for
+  free. The spine's slot-growth objection is recorded with a re-entry
+  condition (hundreds of versions → listing splits out).
+- **Zero-bit fields deleted**: stored `name`/`publisher` (the key is the
+  identity; the signature covers the coordinate), `provides.rpc` (constant
+  true), `placement.selfHost` (the consumer decides placement in compose),
+  `program.health` (the announce handshake owns readiness),
+  `requires[].as`/`compat` (the flat tag-id list + the consumer's own gate
+  close cross-module skew transitively).
+- **The install contract is install, not regenerate** (consumer-first): one
+  SRI-pinned prebuilt `.d.ts`; `bos modules add` verifies its SRI, its
+  embedded `contractHash` against the record, and its exported tag ids
+  against `provides` — then writes the package. No schema compiler ships to
+  consumers.
+- **`contractHash` has one definition and three checks**: sha256 over
+  `contract.json`'s published bytes; compose re-hashes the served bytes at
+  connect; codegen re-hashes the installed copy at install.
+- **The modules index key is four segments** (`index/<account>/modules/<name>
+  .json`) so the strict apps index parser (ADR 0066) rejects it — an app and
+  a module never collide on a directory key.
+
+Recorded as [ADR 0085](../adr/0085-module-registry-wire.md) (Proposed).
+Implementation: `every-plugin/standalone`'s record schema matches the
+adjudicated wire; `everything-dev` gains the key family, the FastKV-shaped
+reader, and the `RegistryPort` bridge (all under
+`services/registry/modules*.ts`, golden-tested).
