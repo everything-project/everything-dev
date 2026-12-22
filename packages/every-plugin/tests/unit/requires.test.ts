@@ -1,4 +1,4 @@
-import { Context, Effect, type Scope } from "effect";
+import { Context, Effect } from "effect";
 import "@orpc/openapi/extensions/route";
 import { oc } from "@orpc/contract";
 import { implement } from "@orpc/server";

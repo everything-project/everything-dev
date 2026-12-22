@@ -61,6 +61,32 @@
       "import": "./dist/program.mjs",
       "require": "./dist/program.cjs"
     },
+    "./contract-json": {
+      "bun": {
+        "types": "./src/contract-json.ts",
+        "import": "./src/contract-json.ts"
+      },
+      "development": {
+        "types": "./src/contract-json.ts",
+        "import": "./src/contract-json.ts"
+      },
+      "types": "./dist/contract-json.d.mts",
+      "import": "./dist/contract-json.mjs",
+      "require": "./dist/contract-json.cjs"
+    },
+    "./standalone": {
+      "bun": {
+        "types": "./src/standalone/index.ts",
+        "import": "./src/standalone/index.ts"
+      },
+      "development": {
+        "types": "./src/standalone/index.ts",
+        "import": "./src/standalone/index.ts"
+      },
+      "types": "./dist/standalone/index.d.mts",
+      "import": "./dist/standalone/index.mjs",
+      "require": "./dist/standalone/index.cjs"
+    },
     "./identity": {
       "bun": {
         "types": "./src/identity.ts",

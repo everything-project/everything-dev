@@ -278,7 +278,11 @@ the constructor** — it is sequenced, not merged here.
    runtime owner from the descriptor.
 3. `every-remote` — the manifest's program section; dual-entry builds.
 4. `Everything.Service` — descriptor placement, the hosting adapters, proxy
-   mounts, dev-loop numbers (plan 105's bar).
+   mounts, dev-loop numbers (plan 105's bar). The module registry (plan
+   [126](../plans/126-module-registry.md), [ADR
+   0085](./0085-module-registry-wire.md)) is this item's first customer:
+   registry-published modules are Service units, with `Plugin` units as
+   hosted-wire modules until this item lands.
 5. The resources/bindings materializer — `bind:` with Alchemy providers
    (recorded in the target state), placeholder/local semantics, per-stage
    branching.

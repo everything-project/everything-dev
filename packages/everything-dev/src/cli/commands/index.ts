@@ -13,6 +13,7 @@ import { runInit } from "./init";
 import { installRenderers } from "./install";
 import { lifecycleRenderers } from "./lifecycle";
 import { lockRenderers } from "./lock";
+import { modulesRenderers } from "./modules";
 import { publishRenderers, rollbackPreCall } from "./publish";
 import { scaffoldRenderers } from "./scaffold";
 import { secretsRenderers } from "./secrets";
@@ -49,6 +50,7 @@ const rendererFor = (key: string) =>
   installRenderers[key] ??
   lifecycleRenderers[key] ??
   lockRenderers[key] ??
+  modulesRenderers[key] ??
   publishRenderers[key] ??
   scaffoldRenderers[key] ??
   seedRenderers[key] ??

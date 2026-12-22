@@ -70,6 +70,12 @@ const pluginAttachmentFields = {
   ...attachmentRefFields,
   contract: Schema.optional(Schema.String),
   content: Schema.optional(Schema.Literals(["repository"])),
+  module: Schema.optional(
+    Schema.Struct({
+      description: Schema.String,
+      provides: Schema.optional(Schema.Array(Schema.String)),
+    }),
+  ),
 };
 const PluginAttachmentRefStruct = Schema.Struct(pluginAttachmentFields);
 export const PluginAttachmentRefSchema = PluginAttachmentRefStruct;

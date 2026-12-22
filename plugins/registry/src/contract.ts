@@ -280,6 +280,79 @@ export const kvRelayWriteInput = orpcSchema(Schema.Struct({ payload: Schema.Stri
 
 const kvRelayWriteOutput = orpcSchema(Schema.Struct({ data: registryRelayResultSchema }));
 
+const registryModuleSummaryFields = {
+  publisher: Schema.String,
+  name: Schema.String,
+  latestVersion: Schema.String,
+  description: Schema.NullOr(Schema.String),
+  provides: Schema.Array(Schema.String),
+  requiresCount: Schema.Natural,
+  compat: Schema.Struct({
+    effect: Schema.String,
+    orpc: Schema.String,
+  }),
+  hostedUrl: Schema.NullOr(Schema.String),
+  demo: Schema.Boolean,
+};
+
+export const registryModuleSummarySchema = orpcSchema(Schema.Struct(registryModuleSummaryFields));
+
+export type RegistryModuleSummary = (typeof registryModuleSummarySchema)["Type"];
+
+const moduleVersionSchema = Schema.Struct({
+  version: Schema.String,
+  publishedAt: Schema.NullOr(Schema.String),
+  contractHash: Schema.String,
+});
+
+const moduleProcedureSchema = Schema.Struct({
+  id: Schema.String,
+  method: Schema.String,
+  path: Schema.String,
+  summary: Schema.NullOr(Schema.String),
+  errors: Schema.Array(Schema.String),
+});
+
+const moduleRequiresSchema = Schema.String;
+
+export const registryModuleDetailSchema = orpcSchema(
+  Schema.Struct({
+    ...registryModuleSummaryFields,
+    contractHash: Schema.String,
+    versions: Schema.Array(moduleVersionSchema),
+    procedures: Schema.Array(moduleProcedureSchema),
+    requires: Schema.Array(moduleRequiresSchema),
+    composeSnippet: Schema.String,
+  }),
+);
+
+export type RegistryModuleDetail = (typeof registryModuleDetailSchema)["Type"];
+
+const listModulesInput = orpcSchema(
+  Schema.Struct({
+    q: Schema.optional(Schema.String),
+  }),
+);
+
+const listModulesOutput = orpcSchema(
+  Schema.Struct({
+    data: Schema.Array(registryModuleSummarySchema),
+  }),
+);
+
+const getModuleInput = orpcSchema(
+  Schema.Struct({
+    publisher: Schema.String,
+    name: Schema.String,
+  }),
+);
+
+const getModuleOutput = orpcSchema(
+  Schema.Struct({
+    data: registryModuleDetailSchema,
+  }),
+);
+
 export const contract = oc.router({
   listRegistryApps: oc
     .route({ method: "GET", path: "/v1/registry/apps" })
@@ -362,6 +435,17 @@ export const contract = oc.router({
     .input(kvRelayWriteInput)
     .output(kvRelayWriteOutput)
     .errors({ BAD_REQUEST, FORBIDDEN, UNAUTHORIZED, SERVICE_UNAVAILABLE }),
+
+  listModules: oc
+    .route({ method: "GET", path: "/v1/registry/modules" })
+    .input(listModulesInput)
+    .output(listModulesOutput),
+
+  getModule: oc
+    .route({ method: "GET", path: "/v1/registry/modules/{publisher}/{name}" })
+    .input(getModuleInput)
+    .output(getModuleOutput)
+    .errors({ NOT_FOUND }),
 });
 
 export type ContractType = typeof contract;

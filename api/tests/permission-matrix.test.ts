@@ -81,6 +81,8 @@ const PUBLIC_ALLOWLIST: Record<
   "votes:getUpvoteCounts": { because: "public read" },
   "votes:subscribe": { because: "public SSE subscription" },
   "registry:listRegistryApps": { because: "public registry read" },
+  "registry:listModules": { because: "public module-catalog read" },
+  "registry:getModule": { because: "public module-catalog read" },
   "registry:getRegistryAppsByAccount": { because: "public registry read" },
   "registry:getRegistryApp": { because: "public registry read" },
   "registry:getRegistryAppByHost": { because: "public registry read" },

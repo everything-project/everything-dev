@@ -26,6 +26,7 @@ import { registerInit } from "./handlers/init";
 import { registerInstall } from "./handlers/install";
 import { registerKeys } from "./handlers/keys";
 import { registerLock } from "./handlers/lock";
+import { registerModules } from "./handlers/modules";
 import { registerOps } from "./handlers/ops";
 import { registerPlugins } from "./handlers/plugins";
 import { registerProcesses } from "./handlers/processes";
@@ -168,6 +169,7 @@ export default createPlugin({
     ...registerBuild(builder),
     ...registerDeploy(builder),
     ...registerLock(builder),
+    ...registerModules(builder),
     ...registerClean(builder),
     ...registerSmoke(builder),
     ...registerKeys(builder),

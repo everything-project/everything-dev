@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { join as joinPath } from "node:path";
 import { generateContractTypes } from "./build/contract-types";
+import { emitModulePackage } from "./build/module-package";
 import { ensureGeneratedRspackConfig } from "./build/rspack/generated-config";
 import { assertExternalizedNamesResolve } from "./build/ssr-external-probe";
 import {
@@ -109,7 +110,17 @@ export function runCliCommand(raw: string, args: string[] = []): Promise<void> {
       return emitContractTypes();
     case "build":
     case "deploy":
-      return runRspack();
+      return (async () => {
+        const emitted = await emitModulePackage();
+        if (emitted.status === "emitted") {
+          console.log(
+            `[every-plugin] Module package emitted (${emitted.dir}) — contract ${emitted.contractHash.slice(0, 16)}….`,
+          );
+        } else {
+          console.log(`[every-plugin] Module package skipped — ${emitted.reason}`);
+        }
+        await runRspack();
+      })();
     case "dev":
       return (async () => {
         const { startPluginDevServer } = await import("./dev/serve");

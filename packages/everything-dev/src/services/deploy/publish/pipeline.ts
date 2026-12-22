@@ -1,4 +1,5 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import fs, { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { Cause, Context, Effect, Exit, Fiber, Layer, Option, Semaphore } from "effect";
@@ -30,6 +31,7 @@ import { DeployRecordSchema } from "../../registry/deploy-record";
 import { pointerDigest, remoteDigests } from "../../registry/digest";
 import { fetchBosConfigFromFastKv } from "../../registry/fastkv";
 import { compositionRefOf, keyPathOf, parseCompositionRef } from "../../registry/keys";
+import { assembleModuleRegistryEntries, type ModuleRecordDraft } from "../../registry/modules";
 import {
   deployAuditKeyOf,
   getVersionKey,
@@ -324,6 +326,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     entries: DeployResultEntry[];
     detail: UploadUnitDetail;
     shared: Record<string, Record<string, string>>;
+    moduleRecord?: ModuleRecordDraft;
   }> => {
     const startedAt = Date.now();
     const ws = resolveWorkspaceTarget(key, ctx.bosConfig, runtimeConfig, configDir);
@@ -345,6 +348,38 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     });
     bundleOutcomeOrThrow(outcome, key);
     if (sourcePublish && outcome.storage === "memory") throw memoryBackendAbort();
+
+    // The module leg (plan 126): the authored descriptor declared the unit a
+    // registry module and every-plugin build emitted dist/module — verify the
+    // contract hash against the emitted dts and carry the record to the batch.
+    const authoredPlugin = rawConfig.plugins?.[key];
+    const moduleDescriptor = typeof authoredPlugin === "object" ? authoredPlugin.module : undefined;
+    let moduleRecord: ModuleRecordDraft | undefined;
+    if (moduleDescriptor && outcome.kind === "ok") {
+      const moduleDir = join(ws.path, "dist", "module");
+      const contractJson = fs.readFileSync(join(moduleDir, "contract.json"), "utf8");
+      const dts = fs.readFileSync(join(moduleDir, "index.d.ts"), "utf8");
+      const contractHash = createHash("sha256").update(contractJson).digest("hex");
+      moduleRecord = {
+        account,
+        name: key,
+        version: outcome.pin.file.replace(/^versions\//, "").replace(/\.json$/, ""),
+        dir: outcome.dir,
+        description: moduleDescriptor.description,
+        provides: moduleDescriptor.provides ?? [],
+        contractJson,
+        contractHash,
+        dts,
+        dtsSri: outcome.moduleDtsIntegrity ?? "",
+        gateway,
+        workspace: key,
+        origin: urlOrigin,
+        publishedAt,
+      };
+      render?.line(
+        `    ${colors.green(icons.ok)} ${padRight(`module:${key}`, 28)} → contract ${moduleRecord.contractHash.slice(0, 16)}…`,
+      );
+    }
 
     const entries = platformUrlDeployEntries({
       origin: urlOrigin,
@@ -424,6 +459,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         ...(outcome.shared ? { [key]: outcome.shared } : {}),
         ...(uiOutcomeShared ? { [`${key}-ui`]: uiOutcomeShared } : {}),
       },
+      moduleRecord,
     };
   };
 
@@ -439,6 +475,9 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     /** Shared-singleton versions per uploaded bundle key (#546) — the truth
      * gate cross-checks these against the platform release manifest. */
     shared: Record<string, Record<string, string>>;
+    /** The unit publishes as a registry module (plan 126) — the authored
+     * descriptor declared it and dist/module carried the artifacts. */
+    moduleRecord?: ModuleRecordDraft;
   }
   const emptyUnitResult: UploadUnitResult = {
     entries: [],
@@ -602,6 +641,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     return Effect.runPromise(Effect.exit(Fiber.join(fiber)));
   };
   const settled = await Promise.all(deployTargets.map(joinExit));
+  const moduleRecords: ModuleRecordDraft[] = [];
   // Shared-singleton versions per uploaded bundle key (#546) — the truth gate
   // consumes this before the platform manifest rides the atomic publish.
   const sharedByWorkspace = new Map<string, Record<string, string>>();
@@ -623,6 +663,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     if (exit._tag === "Success") {
       const result = exit.value;
       platformEntries.push(...result.entries);
+      if (result.moduleRecord) moduleRecords.push(result.moduleRecord);
       for (const [bundleKey, shared] of Object.entries(result.shared)) {
         sharedByWorkspace.set(bundleKey, shared);
       }
@@ -1021,6 +1062,19 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       registry: input.registry,
     });
     Object.assign(registryEntries, extra);
+  }
+
+  // The module registry leg (plan 126, ADR 0085): three keys per declared
+  // module — the ledger thin tag, the immutable version record, and the
+  // index entry — written in this same atomic batch.
+  for (const record of moduleRecords) {
+    const entries = assembleModuleRegistryEntries(record);
+    registryEntries[entries.manifestKey] = entries.manifestValue;
+    registryEntries[entries.versionKey] = entries.versionValue;
+    registryEntries[entries.indexKey] = entries.indexValue;
+    render?.line(
+      colors.dim(`  module ${record.name}@${record.version} → ${entries.manifestKey} (+2 keys)`),
+    );
   }
 
   render?.publish?.({
