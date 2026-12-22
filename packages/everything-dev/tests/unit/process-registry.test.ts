@@ -543,7 +543,11 @@ describe("process-registry", () => {
         const child = spawn(
           process.execPath,
           ["--import", "tsx", "--input-type=module", "-e", script(slug)],
-          { cwd: pkgRoot, stdio: ["ignore", "pipe", "pipe"] },
+          {
+            cwd: pkgRoot,
+            stdio: ["ignore", "pipe", "pipe"],
+            env: { ...process.env, BO_PID_REGISTRY_LOCK_SPIN_MS: "10000" },
+          },
         );
         holders.push(child as ChildProcessWithoutNullStreams);
         let out = "";
