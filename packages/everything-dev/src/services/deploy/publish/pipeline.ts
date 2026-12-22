@@ -10,7 +10,6 @@ import { openResolution } from "../../../services/resolution/session";
 import type { BosConfig, BosConfigInput } from "../../../types";
 import { domainOf } from "../../../types";
 import { run } from "../../../utils/run";
-import { padRight } from "../../../utils/string";
 import { colors, icons } from "../../../utils/theme";
 import { signManifestPayloadCustody } from "../../auth/custody-signer";
 import { classifyTransactionOutcome, resolveSigningKey } from "../../auth/near-signer";
@@ -392,7 +391,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         uiOutcomeShared = uiOutcome.shared;
       } else {
         render?.line(
-          `    ${colors.green(icons.ok)} ${padRight(`${key}-ui`, 28)} → ${urlOrigin}/bundles/${account}/${gateway}/${key}-ui/`,
+          `    ${colors.green(icons.ok)} ${`${key}-ui`.padEnd(28)} → ${urlOrigin}/bundles/${account}/${gateway}/${key}-ui/`,
         );
       }
 
@@ -510,7 +509,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         render?.blank();
         for (const f of failures) {
           const errorLine = (f.error ?? "Failed").split("\n")[0];
-          render?.line(`    ${colors.error(icons.err)} ${padRight(f.key, 28)} ${errorLine}`);
+          render?.line(`    ${colors.error(icons.err)} ${f.key.padEnd(28)} ${errorLine}`);
         }
         render?.blank();
         if (!input.verbose) {

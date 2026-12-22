@@ -1002,7 +1002,6 @@ export const InitResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export type InitCompositionEntry = DeepMutable<(typeof InitCompositionEntrySchema)["Type"]>;
 export type InitComposition = DeepMutable<(typeof InitCompositionSchema)["Type"]>;
 
 export const SyncResultSchema = Schema.Struct({
@@ -1904,18 +1903,13 @@ export const MfCheckResultSchema = Schema.Struct({
   ),
 });
 
-export type ComposeStatusOptions = DeepMutable<(typeof ComposeStatusOptionsSchema)["Type"]>;
 export type ComposeStatusResult = DeepMutable<(typeof ComposeStatusResultSchema)["Type"]>;
-export type DoctorOptions = DeepMutable<(typeof DoctorOptionsSchema)["Type"]>;
 export type DoctorResult = DeepMutable<(typeof DoctorResultSchema)["Type"]>;
-export type ComposeLogOptions = DeepMutable<(typeof ComposeLogOptionsSchema)["Type"]>;
 export type ComposeLogResult = DeepMutable<(typeof ComposeLogResultSchema)["Type"]>;
-export type ComposeExplainOptions = DeepMutable<(typeof ComposeExplainOptionsSchema)["Type"]>;
 export type ComposeExplainResult = DeepMutable<(typeof ComposeExplainResultSchema)["Type"]>;
 export type InfoOptions = DeepMutable<(typeof InfoOptionsSchema)["Type"]>;
 export type InfoResult = DeepMutable<(typeof InfoResultSchema)["Type"]>;
 
-export type InstallDrift = DeepMutable<(typeof InstallDriftSchema)["Type"]>;
 export type InstallResult = DeepMutable<(typeof InstallResultSchema)["Type"]>;
 export type CheckGateResult = DeepMutable<(typeof CheckGateResultSchema)["Type"]>;
 export type CheckResult = DeepMutable<(typeof CheckResultSchema)["Type"]>;
@@ -2561,35 +2555,20 @@ export type DevResult = DeepMutable<(typeof DevResultSchema)["Type"]>;
 export type DevUnitPlan = DeepMutable<(typeof DevUnitPlanSchema)["Type"]>;
 export type StartOptions = DeepMutable<(typeof StartOptionsSchema)["Type"]>;
 export type StartResult = DeepMutable<(typeof StartResultSchema)["Type"]>;
-export type BuildOptions = DeepMutable<(typeof BuildOptionsSchema)["Type"]>;
 export type BosConfigResult = DeepMutable<(typeof ConfigResultSchema)["Type"]>;
-export type PluginAddOptions = DeepMutable<(typeof PluginAddOptionsSchema)["Type"]>;
 export type PluginAddResult = DeepMutable<(typeof PluginAddResultSchema)["Type"]>;
-export type PluginRemoveOptions = DeepMutable<(typeof PluginRemoveOptionsSchema)["Type"]>;
 export type PluginRemoveResult = DeepMutable<(typeof PluginRemoveResultSchema)["Type"]>;
 export type PluginListResult = DeepMutable<(typeof PluginListResultSchema)["Type"]>;
-export type CapabilityAddOptions = DeepMutable<(typeof CapabilityAddOptionsSchema)["Type"]>;
 export type CapabilityAddResult = DeepMutable<(typeof CapabilityAddResultSchema)["Type"]>;
-export type CapabilityAffordance = DeepMutable<(typeof CapabilityAffordanceSchema)["Type"]>;
-export type PluginPublishOptions = DeepMutable<(typeof PluginPublishOptionsSchema)["Type"]>;
 export type PluginPublishResult = DeepMutable<(typeof PluginPublishResultSchema)["Type"]>;
 export type WorkspaceDeployResult = DeepMutable<(typeof WorkspaceDeployResultSchema)["Type"]>;
-export type PublishOptions = DeepMutable<(typeof PublishOptionsSchema)["Type"]>;
 export type PublishResult = DeepMutable<(typeof PublishResultSchema)["Type"]>;
-export type LockOptions = DeepMutable<(typeof LockOptionsSchema)["Type"]>;
 export type LockResult = DeepMutable<(typeof LockResultSchema)["Type"]>;
-export type CleanResult = DeepMutable<(typeof CleanResultSchema)["Type"]>;
-export type SeedOptions = DeepMutable<(typeof SeedOptionsSchema)["Type"]>;
 export type SeedResult = DeepMutable<(typeof SeedResultSchema)["Type"]>;
 export type RollbackResult = DeepMutable<(typeof RollbackResultSchema)["Type"]>;
-export type PromoteOptions = DeepMutable<(typeof PromoteOptionsSchema)["Type"]>;
-export type PromoteResult = DeepMutable<(typeof PromoteResultSchema)["Type"]>;
-export type DeployOptions = DeepMutable<(typeof DeployOptionsSchema)["Type"]>;
 export type DeployResult = DeepMutable<(typeof DeployResultSchema)["Type"]>;
 export type DeployLegOutcome = DeepMutable<(typeof DeployLegOutcomeSchema)["Type"]>;
-export type LoginOptions = DeepMutable<(typeof LoginOptionsSchema)["Type"]>;
 export type LoginResult = DeepMutable<(typeof LoginResultSchema)["Type"]>;
-export type LogoutOptions = DeepMutable<(typeof LogoutOptionsSchema)["Type"]>;
 export type LogoutResult = DeepMutable<(typeof LogoutResultSchema)["Type"]>;
 export type InitOptions = DeepMutable<(typeof InitOptionsSchema)["Type"]>;
 export type InitResult = DeepMutable<(typeof InitResultSchema)["Type"]>;
@@ -2600,24 +2579,13 @@ export type ImportOptions = DeepMutable<(typeof ImportOptionsSchema)["Type"]>;
 export type ImportResult = DeepMutable<(typeof ImportResultSchema)["Type"]>;
 export type ImportRouteDelta = DeepMutable<(typeof ImportRouteDeltaSchema)["Type"]>;
 export type ImportMigrationCollision = DeepMutable<(typeof ImportMigrationCollisionSchema)["Type"]>;
-export type ImportMigrationAppend = DeepMutable<(typeof ImportMigrationAppendSchema)["Type"]>;
-export type ImportMigrationReconciliation = DeepMutable<
-  (typeof ImportMigrationReconciliationSchema)["Type"]
->;
 export type UpgradeOptions = DeepMutable<(typeof UpgradeOptionsSchema)["Type"]>;
 export type UpgradeResult = DeepMutable<(typeof UpgradeResultSchema)["Type"]>;
 export type StatusResult = DeepMutable<(typeof StatusResultSchema)["Type"]>;
-export type TypesGenOptions = DeepMutable<(typeof TypesGenOptionsSchema)["Type"]>;
-export type TypesGenResult = DeepMutable<(typeof TypesGenResultSchema)["Type"]>;
-export type TypesPublishOptions = DeepMutable<(typeof TypesPublishOptionsSchema)["Type"]>;
 export type TypesPublishResult = DeepMutable<(typeof TypesPublishResultSchema)["Type"]>;
-export type DbStudioOptions = DeepMutable<(typeof DbStudioOptionsSchema)["Type"]>;
 export type DbStudioResult = DeepMutable<(typeof DbStudioResultSchema)["Type"]>;
-export type DbDoctorOptions = DeepMutable<(typeof DbDoctorOptionsSchema)["Type"]>;
 export type DbDoctorResult = DeepMutable<(typeof DbDoctorResultSchema)["Type"]>;
-export type DbRepairOptions = DeepMutable<(typeof DbRepairOptionsSchema)["Type"]>;
 export type DbRepairResult = DeepMutable<(typeof DbRepairResultSchema)["Type"]>;
-export type RuntimeOverrideTarget = DeepMutable<(typeof RuntimeOverrideTargetSchema)["Type"]>;
 export type PidEntry = DeepMutable<(typeof PidEntrySchema)["Type"]>;
 export type PsResult = DeepMutable<(typeof PsResultSchema)["Type"]>;
 export type LogsOptions = DeepMutable<(typeof LogsOptionsSchema)["Type"]>;
@@ -2625,29 +2593,16 @@ export type LogsResult = DeepMutable<(typeof LogsResultSchema)["Type"]>;
 export type KillOptions = DeepMutable<(typeof KillOptionsSchema)["Type"]>;
 export type KillResult = DeepMutable<(typeof KillResultSchema)["Type"]>;
 
-export type StageDeployOptions = DeepMutable<(typeof StageDeployOptionsSchema)["Type"]>;
 export type StageDeployResult = DeepMutable<(typeof StageDeployResultSchema)["Type"]>;
-export type StageStatusOptions = DeepMutable<(typeof StageStatusOptionsSchema)["Type"]>;
 export type StageStatusResult = DeepMutable<(typeof StageStatusResultSchema)["Type"]>;
 export type StageListResult = DeepMutable<(typeof StageListResultSchema)["Type"]>;
-export type StageStopOptions = DeepMutable<(typeof StageStopOptionsSchema)["Type"]>;
 export type StageStopResult = DeepMutable<(typeof StageStopResultSchema)["Type"]>;
-export type StageDestroyOptions = DeepMutable<(typeof StageDestroyOptionsSchema)["Type"]>;
 export type StageDestroyResult = DeepMutable<(typeof StageDestroyResultSchema)["Type"]>;
-export type StageCredentialsOptions = DeepMutable<(typeof StageCredentialsOptionsSchema)["Type"]>;
 export type StageCredentialsResult = DeepMutable<(typeof StageCredentialsResultSchema)["Type"]>;
-export type TypecheckOptions = DeepMutable<(typeof TypecheckOptionsSchema)["Type"]>;
-export type TypecheckResult = DeepMutable<(typeof TypecheckResultSchema)["Type"]>;
 export type TypecheckWorkspaceResult = DeepMutable<(typeof TypecheckWorkspaceResultSchema)["Type"]>;
-export type MfCheckOptions = DeepMutable<(typeof MfCheckOptionsSchema)["Type"]>;
-export type MfCheckResult = DeepMutable<(typeof MfCheckResultSchema)["Type"]>;
-export type SecretsSetOptions = DeepMutable<(typeof SecretsSetOptionsSchema)["Type"]>;
 export type SecretsSetResult = DeepMutable<(typeof SecretsSetResultSchema)["Type"]>;
-export type SecretsListOptions = DeepMutable<(typeof SecretsListOptionsSchema)["Type"]>;
 export type SecretsListResult = DeepMutable<(typeof SecretsListResultSchema)["Type"]>;
-export type SecretsRemoveOptions = DeepMutable<(typeof SecretsRemoveOptionsSchema)["Type"]>;
 export type SecretsRemoveResult = DeepMutable<(typeof SecretsRemoveResultSchema)["Type"]>;
-export type SecretsRotateOptions = DeepMutable<(typeof SecretsRotateOptionsSchema)["Type"]>;
 export type SecretsRotateResult = DeepMutable<(typeof SecretsRotateResultSchema)["Type"]>;
 
 export type CliCommandMeta = {
