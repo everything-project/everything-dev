@@ -1,6 +1,6 @@
 # everything.dev
 
-The open runtime for composable apps on NEAR — apps publish a composition (`bos.app.ts`), and a shared host, UI, and API load it.
+The open runtime for composable apps — apps publish a composition (`bos.app.ts`), and a shared host, UI, and API load it.
 
 ## Language
 

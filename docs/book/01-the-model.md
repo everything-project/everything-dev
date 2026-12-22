@@ -8,7 +8,7 @@ tags:
 
 # 01 · The model
 
-everything.dev is an **open runtime for apps on NEAR**. A runtime is a published
+everything.dev is an **open runtime for composable apps**. A runtime is a published
 configuration: one authored file declares what the app is, a generic host composes it
 from independently deployed pieces at boot, and nothing it executes is taken on
 trust. The platform is the framework that makes that loop (author, publish, compose,

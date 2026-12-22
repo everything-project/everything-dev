@@ -8,7 +8,7 @@ tags:
 
 # Documentation map
 
-This repository is **everything.dev** — the open runtime for apps on NEAR, and the
+This repository is **everything.dev** — the open runtime for composable apps, and the
 home of the framework that runs it. It holds three published packages
 (`everything-dev`, `every-plugin`, `better-near-auth`), the universal runtime image,
 and the platform's own app. It is the **parent** of every app built on the platform,

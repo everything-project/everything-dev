@@ -12,7 +12,7 @@ export default App({
   domain: "everything.dev",
   title: "everything.dev",
   description:
-    "Open runtime for apps on NEAR, composed from published config and loaded through a shared host, UI, and API runtime.",
+    "Compose apps from micro-service plugins with their own UI and API. Extend the platform without forking, and publish signed, verifiable runtime config.",
   staging: { domain: "dev.everything.dev" },
   repository: "https://github.com/everything-project/everything-dev",
   ci: { railway: { service: "app" } },
