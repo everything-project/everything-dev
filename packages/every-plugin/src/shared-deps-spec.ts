@@ -549,50 +549,55 @@ export function resolvedUiSharedVersions(workspaceRoot?: string): Record<string,
 
 /**
  * The composition coherence comparator (#546), shared by the host's boot
- * guard, mf check's mirror, and the doctor's drift join: a composition
- * declares singleton versions per origin (a UI source key or a federation
- * remote name), and it is coherent when every name carries exactly one
- * version. The first origin naming a dependency is the reference; the first
- * origin whose version differs is the divergent use. Skews report in
- * declaration order — the order the composed graph loads in.
+ * guard, mf check's mirror, and the doctor's drift join. The ontology: each
+ * origin declares the versions its build embedded; the composition is
+ * coherent when every dependency name carries exactly one declared version.
+ * `findVersionConflicts` detects the conflicts — same name, two versions —
+ * in declaration order, the order the composed graph loads in; the guards
+ * refuse to load a composition that would run two copies, and the named fix
+ * is realignment (`bos upgrade` re-pins, `bos deploy` rebuilds).
  */
-export interface SingletonUse {
-  readonly origin: string;
-  readonly version: string;
-}
-
-export interface SingletonSkew {
-  readonly name: string;
-  readonly uses: SingletonUse[];
-  readonly divergent: SingletonUse;
-}
-
-export interface CompositionVersions {
+export interface OriginVersions {
   readonly origin: string;
   readonly versions: Record<string, string>;
 }
 
-export function compositionSkews(declared: CompositionVersions[]): SingletonSkew[] {
-  const byName = new Map<string, SingletonUse[]>();
-  for (const { origin, versions } of declared) {
-    for (const [name, version] of Object.entries(versions)) {
-      const uses = byName.get(name) ?? [];
-      uses.push({ origin, version });
-      byName.set(name, uses);
-    }
-  }
-  const skews: SingletonSkew[] = [];
-  for (const [name, uses] of byName) {
-    const reference = uses[0];
-    if (!reference) continue;
-    const divergent = uses.find((use) => use.version !== reference.version);
-    if (divergent) skews.push({ name, uses, divergent });
-  }
-  return skews;
+export interface DeclaredVersion {
+  readonly origin: string;
+  readonly version: string;
 }
 
-export function formatSkew(skew: SingletonSkew): string {
-  return `${skew.name} is ${skew.uses.map((use) => `${use.origin}=${use.version}`).join(", ")}`;
+export interface VersionConflict {
+  readonly name: string;
+  /** Every origin's declaration for this name, in declaration order. */
+  readonly declaredBy: DeclaredVersion[];
+  /** The first declaration that disagrees with the reference — the origin to realign. */
+  readonly misaligned: DeclaredVersion;
+}
+
+export function findVersionConflicts(declared: OriginVersions[]): VersionConflict[] {
+  const byName = new Map<string, DeclaredVersion[]>();
+  for (const { origin, versions } of declared) {
+    for (const [name, version] of Object.entries(versions)) {
+      const declarations = byName.get(name) ?? [];
+      declarations.push({ origin, version });
+      byName.set(name, declarations);
+    }
+  }
+  const conflicts: VersionConflict[] = [];
+  for (const [name, declaredBy] of byName) {
+    const reference = declaredBy[0];
+    if (!reference) continue;
+    const misaligned = declaredBy.find((declaration) => declaration.version !== reference.version);
+    if (misaligned) conflicts.push({ name, declaredBy, misaligned });
+  }
+  return conflicts;
+}
+
+export function describeConflict(conflict: VersionConflict): string {
+  return `${conflict.name} is ${conflict.declaredBy
+    .map((declaration) => `${declaration.origin}=${declaration.version}`)
+    .join(", ")}`;
 }
 
 /**

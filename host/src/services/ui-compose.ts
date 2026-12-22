@@ -12,7 +12,7 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { Clock, Data, Effect, Result, Schema } from "effect";
-import { compositionSkews } from "every-plugin/shared-deps-spec";
+import { findVersionConflicts } from "every-plugin/shared-deps-spec";
 import type { BosEnv } from "everything-dev/config";
 import {
   CORE_UI_PLUGIN_KEY as CORE_UI_KEY,
@@ -358,15 +358,15 @@ export function sharedSingletonSkew(
       ? [{ origin: source.key, versions: source.sharedVersions }]
       : [],
   );
-  const skew = compositionSkews(declared)[0];
-  if (!skew) return null;
-  const reference = skew.uses[0]!;
+  const conflict = findVersionConflicts(declared)[0];
+  if (!conflict) return null;
+  const reference = conflict.declaredBy[0]!;
   return new SharedSingletonSkewError({
-    name: skew.name,
+    name: conflict.name,
     versionA: reference.version,
     sourceA: reference.origin,
-    versionB: skew.divergent.version,
-    sourceB: skew.divergent.origin,
+    versionB: conflict.misaligned.version,
+    sourceB: conflict.misaligned.origin,
   });
 }
 

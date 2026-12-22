@@ -19,9 +19,9 @@ import {
   type PinLedgerService,
 } from "every-plugin/remote-runtime";
 import {
-  type CompositionVersions,
-  compositionSkews,
-  formatSkew,
+  describeConflict,
+  findVersionConflicts,
+  type OriginVersions,
   type SharedConfigInput,
 } from "every-plugin/shared-deps-spec";
 import { CORE_UI_PLUGIN_KEY, CORE_UI_REQUIRED_CAPABILITIES } from "every-plugin/ui/manifest";
@@ -284,7 +284,7 @@ export async function checkUiCompositionCompat(
     }),
   );
 
-  const declared: CompositionVersions[] = resolved.flatMap((entry) =>
+  const declared: OriginVersions[] = resolved.flatMap((entry) =>
     entry.reachable
       ? [
           {
@@ -299,11 +299,11 @@ export async function checkUiCompositionCompat(
       : [],
   );
 
-  const skews = compositionSkews(declared);
-  const skewReason =
-    skews.length === 0
+  const conflicts = findVersionConflicts(declared);
+  const conflictReason =
+    conflicts.length === 0
       ? null
-      : `shared singleton skew across UI remotes: ${skews.map(formatSkew).join("; ")}`;
+      : `shared singleton skew across UI remotes: ${conflicts.map(describeConflict).join("; ")}`;
 
   const remotes: UiCompositionRemote[] = resolved.map((entry) => {
     const url = uiRemotes.find((s) => s.remote === entry.remote)!.url;
@@ -316,7 +316,7 @@ export async function checkUiCompositionCompat(
         reason: entry.reason,
       };
     }
-    if (!skewReason) {
+    if (!conflictReason) {
       return {
         remote: entry.remote,
         url,
@@ -329,7 +329,7 @@ export async function checkUiCompositionCompat(
       url,
       reachable: true,
       ok: false,
-      reason: skewReason,
+      reason: conflictReason,
     };
   });
 

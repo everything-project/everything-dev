@@ -1,10 +1,10 @@
 import path from "node:path";
 import {
   CORE_SHARED_DEPS,
-  compositionSkews,
   createUiSharedDeps,
+  describeConflict,
   EFFECT_CRITICAL_SHARED_DEPS,
-  formatSkew,
+  findVersionConflicts,
   getPluginSharedDependencies,
   isEffectCriticalSharedDep,
   mergeSharedMaps,
@@ -301,40 +301,40 @@ describe("host registration policy helpers", () => {
 });
 
 describe("composition coherence comparator", () => {
-  it("returns no skews when every origin agrees on every named singleton", () => {
+  it("finds no conflicts when every origin declares the same version", () => {
     expect(
-      compositionSkews([
+      findVersionConflicts([
         { origin: "ui", versions: { react: "19.2.9", "react-dom": "19.2.9" } },
         { origin: "votes", versions: { react: "19.2.9" } },
       ]),
     ).toEqual([]);
   });
 
-  it("keeps declaration order and names the reference-plus-divergent pair", () => {
-    const skews = compositionSkews([
+  it("names the conflict in declaration order — reference first, misaligned origin second", () => {
+    const conflicts = findVersionConflicts([
       { origin: "ui", versions: { react: "19.2.9", sonner: "2.0.0" } },
       { origin: "a", versions: { react: "19.2.9" } },
       { origin: "b", versions: { react: "19.2.4" } },
     ]);
-    expect(skews).toHaveLength(1);
-    expect(skews[0]?.name).toBe("react");
-    expect(skews[0]?.uses).toEqual([
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]?.name).toBe("react");
+    expect(conflicts[0]?.declaredBy).toEqual([
       { origin: "ui", version: "19.2.9" },
       { origin: "a", version: "19.2.9" },
       { origin: "b", version: "19.2.4" },
     ]);
-    expect(skews[0]?.divergent).toEqual({ origin: "b", version: "19.2.4" });
+    expect(conflicts[0]?.misaligned).toEqual({ origin: "b", version: "19.2.4" });
   });
 
-  it("formats the skew as origin=version pairs in declaration order", () => {
+  it("describes the conflict as origin=version pairs in declaration order", () => {
     expect(
-      formatSkew({
+      describeConflict({
         name: "react",
-        uses: [
+        declaredBy: [
           { origin: "app.ui", version: "19.2.9" },
           { origin: "plugins.votes.ui", version: "19.2.4" },
         ],
-        divergent: { origin: "plugins.votes.ui", version: "19.2.4" },
+        misaligned: { origin: "plugins.votes.ui", version: "19.2.4" },
       }),
     ).toBe("react is app.ui=19.2.9, plugins.votes.ui=19.2.4");
   });
