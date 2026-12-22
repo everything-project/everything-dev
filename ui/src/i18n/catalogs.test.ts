@@ -23,7 +23,7 @@ describe("app message catalogs", () => {
 
   it("compiles interpolated messages with their argument tokens", () => {
     const messages = getAppMessages("es");
-    expect(messages["apply.slug.available"]).toEqual(expect.any(Array));
-    expect(messages["apply.slug.available"]).toContainEqual(["hostname"]);
+    expect(messages["footer.ecosystem"]).toEqual(expect.any(Array));
+    expect(messages["footer.ecosystem"]).toContainEqual(["project"]);
   });
 });
