@@ -57,7 +57,6 @@ export class ApiKeysService extends Context.Service<
         gateway: string;
         name?: string;
         expiresIn?: number;
-        fastkvWrite?: boolean;
       },
     ) => Effect.Effect<InferOutput<"createApiKey">, AuthFailure>;
     updateApiKey: (
@@ -162,9 +161,7 @@ export const buildApiKeysService = ({ auth, db }: { auth: Auth; db: Db }) =>
               configId: "user-keys",
               name: input.name ?? deriveDeployKeyName(input.account, input.gateway),
               expiresIn: input.expiresIn,
-              permissions: input.fastkvWrite
-                ? PUBLISH_DELEGATE_PERMISSIONS
-                : DEPLOY_KEY_PERMISSIONS,
+              permissions: DEPLOY_KEY_PERMISSIONS,
               metadata: { account: input.account, gateway: input.gateway },
             },
           }),
@@ -194,7 +191,5 @@ export const buildApiKeysService = ({ auth, db }: { auth: Auth; db: Db }) =>
       attemptAuth(() => verifyKeyWithPermissionFallback(auth, headers, input)),
   });
 
-const DEPLOY_KEY_PERMISSIONS = { bundles: ["write"] };
-
-// The scoped publish delegate (plan 125 §9.1): FastKV-write scope on the same revocable key.
-const PUBLISH_DELEGATE_PERMISSIONS = { bundles: ["write"], publish: ["write"] };
+// The scoped publish delegate (plan 125 §9.1): bundles + FastKV-write on one revocable key.
+const DEPLOY_KEY_PERMISSIONS = { bundles: ["write"], publish: ["write"] };
