@@ -1,3 +1,4 @@
+import type { ConfigError } from "@distilled.cloud/fly-io/Errors";
 import { Effect, Layer } from "effect";
 import {
   DeployFailed,
@@ -46,7 +47,7 @@ interface RuntimeDescriptorLike {
 export const hostingLayers = (
   substrate: HostingSubstrate,
   fly: FlyStageOptions,
-): Effect.Effect<Layer.Layer<HostingAdapter | StageTeardown>, Error> =>
+): Effect.Effect<Layer.Layer<HostingAdapter | StageTeardown, ConfigError>, Error> =>
   Effect.tryPromise({
     try: async () => {
       if (substrate === "fly") {
