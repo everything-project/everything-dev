@@ -2,7 +2,6 @@ import { Effect } from "effect";
 import { z } from "zod";
 import { RecordNotFound, RegistryUnavailable, RegistryUntrusted } from "./errors";
 
-/** The thin tag's ledger: one immutable digest pin per version record. */
 export const RegistryLedgerSchema = z.object({
   schemaVersion: z.literal(1),
   latest: z.string(),
@@ -36,12 +35,6 @@ export const ModuleRecordSchema = z.object({
 
 export type ModuleRecord = z.infer<typeof ModuleRecordSchema>;
 
-/**
- * The registry seam — resolution and verification run against this port, so
- * the FastKV registry is an adapter swap and tests use an in-memory ledger.
- * Production adapters: `httpRegistry` today, the FastKV reader at the train
- * leg.
- */
 export interface RegistryPort {
   readonly ledger: (
     account: string,
@@ -111,11 +104,6 @@ export interface ModuleCoordinate {
   readonly name: string;
 }
 
-/**
- * The imported tag's key IS the registry coordinate — `alice/search/Search`
- * resolves to account `alice`, module `search`. Anything that is not a
- * three-segment coordinate is a malformed generated package.
- */
 export const coordinateOf = (tagId: string): Effect.Effect<ModuleCoordinate, RegistryUntrusted> => {
   const segments = tagId.split("/");
   if (segments.length < 3 || !segments[0] || !segments[1]) {
@@ -134,11 +122,6 @@ const sha256 = async (bytes: string): Promise<string> => {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-/**
- * Record-first resolution: ledger → pin pick → fetch the immutable bytes →
- * verify the digest over exactly the bytes received — before anything is
- * parsed or used.
- */
 export const resolveRecord = (
   port: RegistryPort,
   coordinate: ModuleCoordinate,

@@ -48,9 +48,7 @@ type TagOf<V extends PlacementInput> =
 type TagsOf<E extends Record<string, PlacementInput>> = TagOf<E[keyof E]>;
 
 export interface ComposeSpec<E extends Record<string, PlacementInput>> {
-  /** A port, or a base URL for the built-in HTTP adapter. Default: `EVERY_REGISTRY_URL`. */
   readonly registry?: RegistryPort | string;
-  /** The program-carrier seam; defaults to the node child-process carrier. */
   readonly spawn?: SpawnPort;
   readonly modules: E;
 }

@@ -328,26 +328,28 @@ export declare const registryModuleSummarySchema: import("effect/StandardSchema"
     readonly selfHost: boolean;
     readonly demo: boolean;
 }> & Schema.Struct<{
-    readonly publisher: Schema.String;
-    readonly name: Schema.String;
-    readonly latestVersion: Schema.String;
-    readonly description: Schema.NullOr<Schema.String>;
-    readonly provides: Schema.$Array<Schema.String>;
-    readonly requiresCount: Schema.Natural;
-    readonly compat: Schema.Struct<{
+    publisher: Schema.String;
+    name: Schema.String;
+    latestVersion: Schema.String;
+    description: Schema.NullOr<Schema.String>;
+    provides: Schema.$Array<Schema.String>;
+    requiresCount: Schema.Natural;
+    compat: Schema.Struct<{
         readonly effect: Schema.String;
         readonly orpc: Schema.String;
     }>;
-    readonly hostedUrl: Schema.NullOr<Schema.String>;
-    readonly selfHost: Schema.Boolean;
-    readonly demo: Schema.Boolean;
+    hostedUrl: Schema.NullOr<Schema.String>;
+    selfHost: Schema.Boolean;
+    demo: Schema.Boolean;
 }>;
+export type RegistryModuleSummary = (typeof registryModuleSummarySchema)["Type"];
 export declare const registryModuleDetailSchema: import("effect/StandardSchema").StandardJSONSchemaV1<{
     readonly publisher: string;
     readonly name: string;
     readonly latestVersion: string;
     readonly description: string | null;
     readonly provides: readonly string[];
+    readonly requiresCount: number;
     readonly compat: {
         readonly effect: string;
         readonly orpc: string;
@@ -379,6 +381,7 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
     readonly latestVersion: string;
     readonly description: string | null;
     readonly provides: readonly string[];
+    readonly requiresCount: number;
     readonly compat: {
         readonly effect: string;
         readonly orpc: string;
@@ -410,6 +413,7 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
     readonly latestVersion: string;
     readonly description: string | null;
     readonly provides: readonly string[];
+    readonly requiresCount: number;
     readonly compat: {
         readonly effect: string;
         readonly orpc: string;
@@ -441,6 +445,7 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
     readonly latestVersion: string;
     readonly description: string | null;
     readonly provides: readonly string[];
+    readonly requiresCount: number;
     readonly compat: {
         readonly effect: string;
         readonly orpc: string;
@@ -472,6 +477,7 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
     readonly latestVersion: Schema.String;
     readonly description: Schema.NullOr<Schema.String>;
     readonly provides: Schema.$Array<Schema.String>;
+    readonly requiresCount: Schema.Natural;
     readonly compat: Schema.Struct<{
         readonly effect: Schema.String;
         readonly orpc: Schema.String;
@@ -498,6 +504,7 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
     }>>;
     readonly composeSnippet: Schema.String;
 }>;
+export type RegistryModuleDetail = (typeof registryModuleDetailSchema)["Type"];
 export declare const contract: {
     listRegistryApps: import("@orpc/contract").ProcedureContract<import("effect/StandardSchema").StandardJSONSchemaV1<{
         readonly q?: string | undefined;
@@ -2263,19 +2270,19 @@ export declare const contract: {
             readonly selfHost: boolean;
             readonly demo: boolean;
         }> & Schema.Struct<{
-            readonly publisher: Schema.String;
-            readonly name: Schema.String;
-            readonly latestVersion: Schema.String;
-            readonly description: Schema.NullOr<Schema.String>;
-            readonly provides: Schema.$Array<Schema.String>;
-            readonly requiresCount: Schema.Natural;
-            readonly compat: Schema.Struct<{
+            publisher: Schema.String;
+            name: Schema.String;
+            latestVersion: Schema.String;
+            description: Schema.NullOr<Schema.String>;
+            provides: Schema.$Array<Schema.String>;
+            requiresCount: Schema.Natural;
+            compat: Schema.Struct<{
                 readonly effect: Schema.String;
                 readonly orpc: Schema.String;
             }>;
-            readonly hostedUrl: Schema.NullOr<Schema.String>;
-            readonly selfHost: Schema.Boolean;
-            readonly demo: Schema.Boolean;
+            hostedUrl: Schema.NullOr<Schema.String>;
+            selfHost: Schema.Boolean;
+            demo: Schema.Boolean;
         }>>;
     }>, Record<never, never>>;
     getModule: import("@orpc/contract").ProcedureContract<import("effect/StandardSchema").StandardJSONSchemaV1<{
@@ -2300,6 +2307,7 @@ export declare const contract: {
             readonly latestVersion: string;
             readonly description: string | null;
             readonly provides: readonly string[];
+            readonly requiresCount: number;
             readonly compat: {
                 readonly effect: string;
                 readonly orpc: string;
@@ -2333,6 +2341,7 @@ export declare const contract: {
             readonly latestVersion: string;
             readonly description: string | null;
             readonly provides: readonly string[];
+            readonly requiresCount: number;
             readonly compat: {
                 readonly effect: string;
                 readonly orpc: string;
@@ -2366,6 +2375,7 @@ export declare const contract: {
             readonly latestVersion: string;
             readonly description: string | null;
             readonly provides: readonly string[];
+            readonly requiresCount: number;
             readonly compat: {
                 readonly effect: string;
                 readonly orpc: string;
@@ -2399,6 +2409,7 @@ export declare const contract: {
             readonly latestVersion: string;
             readonly description: string | null;
             readonly provides: readonly string[];
+            readonly requiresCount: number;
             readonly compat: {
                 readonly effect: string;
                 readonly orpc: string;
@@ -2432,6 +2443,7 @@ export declare const contract: {
             readonly latestVersion: string;
             readonly description: string | null;
             readonly provides: readonly string[];
+            readonly requiresCount: number;
             readonly compat: {
                 readonly effect: string;
                 readonly orpc: string;
@@ -2463,6 +2475,7 @@ export declare const contract: {
             readonly latestVersion: string;
             readonly description: string | null;
             readonly provides: readonly string[];
+            readonly requiresCount: number;
             readonly compat: {
                 readonly effect: string;
                 readonly orpc: string;
@@ -2494,6 +2507,7 @@ export declare const contract: {
             readonly latestVersion: string;
             readonly description: string | null;
             readonly provides: readonly string[];
+            readonly requiresCount: number;
             readonly compat: {
                 readonly effect: string;
                 readonly orpc: string;
@@ -2525,6 +2539,7 @@ export declare const contract: {
             readonly latestVersion: string;
             readonly description: string | null;
             readonly provides: readonly string[];
+            readonly requiresCount: number;
             readonly compat: {
                 readonly effect: string;
                 readonly orpc: string;
@@ -2556,6 +2571,7 @@ export declare const contract: {
             readonly latestVersion: Schema.String;
             readonly description: Schema.NullOr<Schema.String>;
             readonly provides: Schema.$Array<Schema.String>;
+            readonly requiresCount: Schema.Natural;
             readonly compat: Schema.Struct<{
                 readonly effect: Schema.String;
                 readonly orpc: Schema.String;

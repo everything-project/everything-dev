@@ -20,13 +20,6 @@ const taggedForCode = (code: string) => {
 
 type WireClient = Record<string, ((...callArgs: unknown[]) => Promise<unknown>) | undefined>;
 
-/**
- * The generic contract→Effect lift. A wire client's promise-returning methods
- * become Effect-returning methods; a thrown `ORPCError` becomes a tagged
- * error whose `_tag` is the ORPC code the contract declared — so
- * `Effect.catchTag("KEY_NOT_FOUND", …)` works across the wire, typed by the
- * generated package's declared interface.
- */
 export const effectClient = <S extends object>(client: unknown): S =>
   new Proxy({} as S, {
     get:

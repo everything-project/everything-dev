@@ -3,12 +3,6 @@ import { RPCLink } from "@orpc/client/fetch";
 import { Effect } from "effect";
 import { ContractMismatch, WireInternal } from "./errors";
 
-/**
- * The wire carrier — a typed client over a served module contract. Connect
- * verifies the served contract hash against the record's pin before the
- * client exists, so "what you compiled against" is checked to be "what
- * serves you" — the ADR 0046 spine's edge, before first call.
- */
 export const wireClient = (
   baseUrl: string,
   opts: {

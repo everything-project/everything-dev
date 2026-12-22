@@ -12,10 +12,6 @@ const writeJson = (res: import("node:http").ServerResponse, body: unknown) => {
   res.end(JSON.stringify(body));
 };
 
-/**
- * A loopback oRPC module server for compose tests: the served contract,
- * /health, and the /rpc mount the wire carrier dispatches against.
- */
 export const serveFixture = (options: {
   contractHash: string;
   handler: RPCHandler<any>;

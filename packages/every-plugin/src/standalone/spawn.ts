@@ -3,18 +3,10 @@ import { Effect } from "effect";
 import { WireInternal } from "./errors";
 
 export interface SpawnedHandle {
-  /** Resolves when the child announces its served URL on stdout. */
   readonly url: Promise<string>;
-  /** SIGTERM → 2s → SIGKILL; resolves when the process is gone. */
   readonly kill: () => Promise<void>;
 }
 
-/**
- * The program-carrier seam — how compose boots a module's own process.
- * Production uses `nodeSpawn` (compiled `.mjs` entries from the dual-entry
- * build; `.ts` entries go through tsx for dev-authored mains). Tests provide
- * fakes; phase 2's supervisor semantics attach behind the same port.
- */
 export interface SpawnPort {
   readonly spawn: (main: string, env: Readonly<Record<string, string>>) => SpawnedHandle;
 }
