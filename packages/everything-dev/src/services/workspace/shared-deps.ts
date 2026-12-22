@@ -225,10 +225,7 @@ export const syncResolvedSharedDeps = (opts: {
     }
 
     const originalBos = JSON.stringify(bosConfig);
-    const catalog = yield* Effect.try({
-      try: () => readWorkspaceCatalog(workspaceRoot),
-      catch: (cause) => cause,
-    });
+    const catalog = readWorkspaceCatalog(workspaceRoot);
     const originalCatalog = JSON.stringify(catalog);
 
     const mode: SharedDepsSyncResult["mode"] =
