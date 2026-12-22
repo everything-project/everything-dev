@@ -3,6 +3,7 @@ import { runBrowserMountGate } from "../dev/browser-gate";
 import { type CompositionArtifacts, compositionArtifacts } from "./artifacts";
 import { type ResolvedOrigin, resolveOrigin } from "./origin";
 import { routeTreeDrift } from "./routes-gate";
+import { type RelayerCheck, relayerHealth } from "./relayer";
 import { type ServedState, servedState } from "./served-state";
 import { type SessionState, sessionState } from "./session-state";
 import { recentUnitErrors, type UnitError } from "./unit-errors";
@@ -53,6 +54,7 @@ export interface DoctorReport {
   readonly routes: readonly { path: string | null; owner: string; mount: string }[];
   readonly recentErrors: readonly UnitError[];
   readonly resolutionWarnings: readonly string[];
+  readonly relayer: RelayerCheck;
   readonly browser?: { readonly status: "passed" | "failed" | "skipped"; readonly detail: string };
   readonly drift: readonly DriftFinding[];
 }
@@ -73,6 +75,7 @@ export async function doctorReport(opts: DoctorReportOptions): Promise<DoctorRep
     ? await servedState(origin.origin, { lock: artifacts.lock, timeoutMs: opts.timeoutMs })
     : null;
   const recentErrors = await recentUnitErrors(projectDir, { tail: opts.tail });
+  const relayer = await relayerHealth(projectDir);
 
   let browser: DoctorReport["browser"];
   if (opts.browser && origin) {
@@ -90,6 +93,7 @@ export async function doctorReport(opts: DoctorReportOptions): Promise<DoctorRep
     routes: artifacts.map?.routes ?? [],
     recentErrors,
     resolutionWarnings: opts.resolutionWarnings ?? [],
+    relayer,
     ...(browser ? { browser } : {}),
     drift: artifactDrift(projectDir, artifacts),
   };

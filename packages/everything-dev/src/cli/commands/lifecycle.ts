@@ -1,4 +1,6 @@
+import process from "node:process";
 import { colors, icons } from "../../utils/theme";
+import { exitCodeFor } from "../exit-codes";
 import type { ResultRenderer } from "./context";
 
 export const lifecycleRenderers: Record<string, ResultRenderer> = {
@@ -59,7 +61,20 @@ export const lifecycleRenderers: Record<string, ResultRenderer> = {
         ),
       );
     }
+    if (Array.isArray(result.remediation) && result.remediation.length > 0) {
+      console.log();
+      console.log(colors.error("  ✗ Gasless publish key not installed — the login degraded:"));
+      for (const step of result.remediation) {
+        console.log(`    ${step}`);
+      }
+    }
     console.log();
+    // KEEP: the session stored (status "logged-in") but a leg failed —
+    // `code: 1` must not silently read as a clean login, so the exit happens
+    // here where the remediation block has already been shown.
+    if (exitCodeFor(result) === 1) {
+      process.exit(1);
+    }
     return;
   },
 

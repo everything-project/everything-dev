@@ -277,7 +277,7 @@ bos login --custody # also register the OutLayer custody wallet (agent-owned pub
 bos logout         # revoke the API key (best-effort) + delete the handle and exported key
 ```
 
-Sessions/keys expire (90 days by default); re-login is non-destructive. → [`talk-to-the-app`](.) skill for the authentication model and MCP access.
+Sessions/keys expire (90 days by default); re-login is non-destructive; a failed key leg exits 1. → [`talk-to-the-app`](.) skill for the authentication model and MCP access.
 
 ### `bos secrets set` / `list` / `remove`
 

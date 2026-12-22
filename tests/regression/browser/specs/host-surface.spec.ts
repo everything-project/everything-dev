@@ -43,10 +43,6 @@ test.describe("Host surface", () => {
   test("the sphere opens the menu, inspect swaps the view, escape restores it and focus", async ({
     page,
   }) => {
-    test.skip(
-      test.info().project.name === "backcompat",
-      "surfaced only when this mode composes SSR over the pinned remote ui — proper fix tracked in #1811",
-    );
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
 
@@ -75,10 +71,6 @@ test.describe("Host surface", () => {
   });
 
   test("the inspector opens over the window on mobile and closes on escape", async ({ page }) => {
-    test.skip(
-      test.info().project.name === "backcompat",
-      "flaky in this composition (passes on retry) — proper fix tracked in #1811",
-    );
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await waitForApp(page);

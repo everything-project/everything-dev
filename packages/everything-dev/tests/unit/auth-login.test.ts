@@ -243,6 +243,125 @@ describe("device login client", () => {
     expect(calls.some((call) => call.url.includes("/api/auth/api-key/create"))).toBe(true);
   });
 
+  it("surfaces the approval page's failed delegate-key outcome and names the relayer (#1736)", async () => {
+    const { calls } = stubFetchSequence([
+      { match: "/api/auth/device/code", status: 200, body: deviceCodeResponse() },
+      {
+        match: "/api/auth/device/token",
+        status: 200,
+        body: { access_token: "session-token-1", token_type: "Bearer" },
+      },
+      {
+        match: "/api/auth/device-link/claim",
+        status: 200,
+        body: {
+          success: true,
+          delegateKey: {
+            status: "failed",
+            reason: "Relayer underfunded",
+            detail: "account does not have enough balance",
+          },
+        },
+        headers: { "set-cookie": `${CLAIMED_COOKIE}; Path=/; HttpOnly; SameSite=Lax` },
+      },
+      { match: "/api/auth/api-key/create", status: 200, body: { id: "key-1", key: "edk_k" } },
+      {
+        match: "/api/auth/near/list-accounts",
+        status: 200,
+        body: { accounts: [], activeAccount: null },
+      },
+      {
+        match: "/api/auth/near/relayer-info",
+        status: 200,
+        body: {
+          enabled: true,
+          accountId: "abc1234567890abc.near",
+          mode: "ephemeral",
+          network: "mainnet",
+          balance: "20000000000000000000000",
+        },
+      },
+    ]);
+
+    const login = await startDeviceLogin({ siteUrl: SITE });
+    const approval = await login.waitForApproval();
+
+    expect(approval.delegateKey).toEqual({
+      status: "failed",
+      reason: "Relayer underfunded",
+      detail: "account does not have enough balance",
+      relayer: {
+        accountId: "abc1234567890abc.near",
+        mode: "ephemeral",
+        balance: "20000000000000000000000",
+        network: "mainnet",
+      },
+    });
+
+    const claim = calls.find((call) => call.url.includes("/device-link/claim"));
+    expect(JSON.parse((await new Response(claim?.init.body ?? null).text()) || "{}")).toMatchObject(
+      {
+        user_code: "ABCD-EFGH",
+      },
+    );
+  });
+
+  it("tolerates a relayer-info failure while surfacing the delegate-key outcome", async () => {
+    stubFetchSequence([
+      { match: "/api/auth/device/code", status: 200, body: deviceCodeResponse() },
+      {
+        match: "/api/auth/device/token",
+        status: 200,
+        body: { access_token: "session-token-1", token_type: "Bearer" },
+      },
+      {
+        match: "/api/auth/device-link/claim",
+        status: 200,
+        body: {
+          success: true,
+          delegateKey: { status: "failed", reason: "wallet rejected the key" },
+        },
+        headers: { "set-cookie": `${CLAIMED_COOKIE}; Path=/; HttpOnly; SameSite=Lax` },
+      },
+      { match: "/api/auth/api-key/create", status: 200, body: { id: "key-1", key: "edk_k" } },
+      {
+        match: "/api/auth/near/list-accounts",
+        status: 200,
+        body: { accounts: [], activeAccount: null },
+      },
+      { match: "/api/auth/near/relayer-info", status: 500, body: { message: "relayer down" } },
+    ]);
+
+    const login = await startDeviceLogin({ siteUrl: SITE });
+    const approval = await login.waitForApproval();
+
+    expect(approval.delegateKey).toEqual({
+      status: "failed",
+      reason: "wallet rejected the key",
+      relayer: null,
+    });
+  });
+
+  it("includes the server's error_description when the approval is denied", async () => {
+    stubFetchSequence([
+      { match: "/api/auth/device/code", status: 200, body: deviceCodeResponse() },
+      { match: "/api/auth/device/token", status: 400, body: { error: "authorization_pending" } },
+      {
+        match: "/api/auth/device/token",
+        status: 400,
+        body: {
+          error: "access_denied",
+          error_description: "You are not authorized to approve this device authorization",
+        },
+      },
+    ]);
+
+    const login = await startDeviceLogin({ siteUrl: SITE });
+    await expect(login.waitForApproval()).rejects.toThrow(
+      "denied on the approval page: You are not authorized to approve this device authorization",
+    );
+  });
+
   it("reuses the claimed session cookie for https sites too", async () => {
     const { calls } = stubFetchSequence([
       {
