@@ -313,15 +313,19 @@ the call site, restart semantics per carrier.
    record-first digest verification, `listModulesIndex` over the index
    family, and `modulesRegistryPort` bridging into the SDK's `RegistryPort`).
    ADR [0085](../adr/0085-module-registry-wire.md) (Proposed) records the
-   wire. **Remaining in phase 1**, ticketed for the next executor:
+   wire. **Also landed**: `contractJsonOf` (every-plugin/standalone) — the
+   canonical serialization ADR 0085 defines, hashed by the publisher and
+   re-hashed by the carrier's connect check against the served
+   `/contract.json`; proven end to end in the interface tests. **Remaining
+   in phase 1**, ticketed for the next executor:
    `bos modules add/list/search` (the CLI skin over
    `listModulesIndex`/`fetchVerifiedModuleRecord` — the machinery is
    `services/registry/modules.ts`), the generated-package codegen (the dts
    template emission in `every-plugin build`, per ADR 0085's install
    contract), the FastKV family write in the publish train's atomic batch
-   (three keys: manifest, record, index entry), and the train leg's
-   `contract.json` emission (the canonical serialization whose sha256 is
-   `contractHash`).
+   (three keys: manifest, record, index entry), and wiring
+   `contractJsonOf` into the build/serve legs (the derivation primitive is
+   landed; the emission points are not).
 3. `everything-dev/registry` — the module record schema (zod), the pure key
    parser (per the ADR 0072 key-split rule), the fetcher with digest + SRI
    verification, the pin ledger parameter.
