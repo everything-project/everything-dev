@@ -320,4 +320,117 @@ describe("device link", () => {
     const setCookie = claimRes.headers.get("set-cookie") ?? "";
     expect(setCookie).toContain("better-auth.session_token=");
   });
+
+  describe("delegate-key outcome (#1736)", () => {
+    const CLI_CLIENT = "bos-cli";
+
+    /** The approval page's flow with the key leg failing: bind the code,
+     * record the failed outcome, then approve and redeem anyway. */
+    async function degradedApproval() {
+      const codeRes = await services.handler(
+        authRequest("/device/code", { method: "POST", body: { client_id: CLI_CLIENT } }),
+      );
+      const code = (await codeRes.json()) as { device_code: string; user_code: string };
+      await services.handler(
+        authRequest(`/device?user_code=${code.user_code}`, { method: "GET", cookie: user.cookie }),
+      );
+      const recordRes = await services.handler(
+        authRequest("/device/approval-outcome", {
+          method: "POST",
+          body: {
+            userCode: code.user_code,
+            status: "failed",
+            reason: "Relayer underfunded",
+            detail: "account does not have enough balance",
+          },
+          cookie: user.cookie,
+        }),
+      );
+      expect(recordRes.status).toBe(200);
+      await services.handler(
+        authRequest("/device/approve", {
+          method: "POST",
+          body: { userCode: code.user_code },
+          cookie: user.cookie,
+        }),
+      );
+      const tokenRes = await services.handler(
+        authRequest("/device/token", {
+          method: "POST",
+          body: { grant_type: GRANT_TYPE, device_code: code.device_code, client_id: CLI_CLIENT },
+        }),
+      );
+      expect(tokenRes.status).toBe(200);
+      const token = (await tokenRes.json()) as { access_token: string };
+      return { code, token: token.access_token };
+    }
+
+    it("approves the grant even when the delegate-key leg failed — no infinite poll", async () => {
+      const { code, token } = await degradedApproval();
+
+      const claimRes = await services.handler(
+        authRequest("/device-link/claim", {
+          method: "POST",
+          body: {
+            token,
+            client_id: CLI_CLIENT,
+            user_code: code.user_code.toLowerCase(),
+          },
+        }),
+      );
+      expect(claimRes.status).toBe(200);
+      const body = (await claimRes.json()) as {
+        delegateKey?: { status: string; reason: string | null; detail: string | null };
+      };
+      expect(body.delegateKey).toEqual({
+        status: "failed",
+        reason: "Relayer underfunded",
+        detail: "account does not have enough balance",
+      });
+    });
+
+    it("returns no delegateKey on a clean approval", async () => {
+      const token = await exchangeApprovedDeviceCode(services, user);
+      const claimRes = await services.handler(
+        authRequest("/device-link/claim", {
+          method: "POST",
+          body: { token, client_id: CLIENT_ID, user_code: "WHATEVER1" },
+        }),
+      );
+      expect(claimRes.status).toBe(200);
+      const body = (await claimRes.json()) as { delegateKey?: unknown };
+      expect(body.delegateKey).toBeUndefined();
+    });
+
+    it("refuses to record an outcome for another user's code", async () => {
+      const codeRes = await services.handler(
+        authRequest("/device/code", { method: "POST", body: { client_id: CLI_CLIENT } }),
+      );
+      const code = (await codeRes.json()) as { user_code: string };
+      const other = await createTestUser(services);
+      await services.handler(
+        authRequest(`/device?user_code=${code.user_code}`, { method: "GET", cookie: user.cookie }),
+      );
+
+      const recordRes = await services.handler(
+        authRequest("/device/approval-outcome", {
+          method: "POST",
+          body: { userCode: code.user_code, status: "failed", reason: "x" },
+          cookie: other.cookie,
+        }),
+      );
+      expect(recordRes.status).toBe(403);
+    });
+
+    it("refuses to record an outcome for an unknown user code", async () => {
+      const recordRes = await services.handler(
+        authRequest("/device/approval-outcome", {
+          method: "POST",
+          body: { userCode: "ZZZZZZZZ", status: "failed", reason: "x" },
+          cookie: user.cookie,
+        }),
+      );
+      expect(recordRes.status).toBe(400);
+    });
+  });
 });

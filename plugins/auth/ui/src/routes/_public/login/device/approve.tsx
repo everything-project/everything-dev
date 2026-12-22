@@ -1,4 +1,4 @@
-import { CheckCircleIcon, DevicesIcon, KeyIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, DevicesIcon, KeyIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { sessionQueryOptions, useAuthClient } from "everything-dev/ui/auth";
@@ -8,6 +8,7 @@ import { AuthPanel } from "@/components/auth-panel";
 import { ErrorDetail } from "@/components/error-detail";
 import { InfoPopover } from "@/components/info-popover";
 import { LoginI18nProvider, useLoginTranslation } from "@/i18n/runtime";
+import { formatNearBalance, type RelayerFacts } from "@/lib/near";
 import { siteErrorMessage } from "@/lib/site-error";
 import { Button, Spinner } from "@/ui";
 import {
@@ -38,6 +39,14 @@ function DeviceApproveContent() {
   const { user_code, pubKey, contract, account, network, custody, source } = Route.useSearch();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; detail: string | null } | null>(null);
+  /** The delegate-key leg failed but the grant still approved (#1736) — the
+   * outcome rides to the CLI through the claim, and this panel explains why
+   * gasless publish stays unavailable. */
+  const [delegateFailure, setDelegateFailure] = useState<{
+    message: string;
+    detail: string | null;
+    relayer: RelayerFacts | null;
+  } | null>(null);
   const [approved, setApproved] = useState(false);
   const [custodyWallet, setCustodyWallet] = useState<{
     walletId: string;
@@ -96,9 +105,6 @@ function DeviceApproveContent() {
         .send();
       return true;
     },
-    onError: (mutationError: Error) => {
-      setError(siteErrorMessage(mutationError, t("auth.device.delegate.toastFailed")));
-    },
   });
 
   if (!session?.user) {
@@ -111,10 +117,54 @@ function DeviceApproveContent() {
 
   const isDelegateMode = !!pubKey && !!contract;
 
+  /** Best-effort relayer facts for the degraded panel (#1737) — the relayer's
+   * account ID is otherwise log-only in ephemeral mode. */
+  const fetchRelayerFacts = async (): Promise<RelayerFacts | null> => {
+    try {
+      const { data, error: infoError } = await auth.near.getRelayerInfo();
+      if (infoError || !data?.enabled || !data.accountId) return null;
+      return {
+        accountId: data.accountId,
+        mode: data.mode ?? "unknown",
+        balance: data.balance ?? "0",
+        network: data.network ?? custodyNetwork,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  /** Records the failed leg so the CLI's claim surfaces the reason — the
+   * degraded completion is the whole point (#1736): without it the grant
+   * never approves and `bos login` polls forever. */
+  const recordDelegateFailure = async (
+    message: string,
+    detail: string | null,
+  ): Promise<RelayerFacts | null> => {
+    const relayer = await fetchRelayerFacts();
+    try {
+      await auth.$fetch("/device/approval-outcome", {
+        method: "POST",
+        body: {
+          userCode: user_code,
+          status: "failed",
+          reason: message,
+          detail,
+        },
+      });
+    } catch {
+      // Best effort: an unrecorded outcome only costs the CLI its remediation
+      // message, never the login itself.
+    }
+    return relayer;
+  };
+
   const handleApprove = async () => {
     if (!user_code) return;
     setPending(true);
     setError(null);
+    let failed: { message: string; detail: string | null; relayer: RelayerFacts | null } | null =
+      null;
     if (isCustody && !custodyWallet) {
       try {
         await registerCustodyWallet.mutateAsync();
@@ -126,9 +176,11 @@ function DeviceApproveContent() {
     if (isDelegateMode) {
       try {
         await addDelegateKey.mutateAsync();
-      } catch {
-        setPending(false);
-        return;
+      } catch (mutationError) {
+        const fields = siteErrorMessage(mutationError, t("auth.device.delegate.toastFailed"));
+        const relayer = await recordDelegateFailure(fields.message, fields.detail);
+        failed = { message: fields.message, detail: fields.detail, relayer };
+        setDelegateFailure(failed);
       }
     }
     let approveFailure: { message: string; detail: string | null } | null = null;
@@ -146,7 +198,11 @@ function DeviceApproveContent() {
     }
     if (isDelegateMode || source === "cli") {
       setApproved(true);
-      toast.success(t("auth.device.approved.cli"));
+      if (failed) {
+        toast.warning(t("auth.device.delegate.degradedToast"));
+      } else {
+        toast.success(t("auth.device.approved.cli"));
+      }
       return;
     }
     toast.success(t("auth.device.approved.device"));
@@ -174,6 +230,45 @@ function DeviceApproveContent() {
   };
 
   if (approved) {
+    if (delegateFailure) {
+      return (
+        <AuthPanel
+          icon={<WarningCircleIcon />}
+          title={t("auth.device.delegate.degradedTitle")}
+          titleTestId="device.degraded-heading"
+          description={t("auth.device.delegate.degradedDescription")}
+        >
+          <ErrorDetail
+            message={delegateFailure.message}
+            detail={delegateFailure.detail}
+            testId="device.degraded-error"
+          />
+          {delegateFailure.relayer && (
+            <div
+              className="flex flex-col gap-1 rounded-2xl bg-muted px-4 py-3 text-sm"
+              data-testid="device.degraded-relayer"
+            >
+              <span className="break-all font-mono text-xs text-foreground">
+                {delegateFailure.relayer.accountId}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {t("auth.device.delegate.relayerLine", {
+                  mode: delegateFailure.relayer.mode,
+                  balance: formatNearBalance(delegateFailure.relayer.balance),
+                  network: delegateFailure.relayer.network,
+                })}
+              </span>
+            </div>
+          )}
+          <p
+            className="text-center text-sm text-muted-foreground"
+            data-testid="device.degraded-next"
+          >
+            {t("auth.device.delegate.remediation")}
+          </p>
+        </AuthPanel>
+      );
+    }
     return (
       <AuthPanel
         icon={<CheckCircleIcon />}

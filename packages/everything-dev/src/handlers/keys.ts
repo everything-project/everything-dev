@@ -14,6 +14,7 @@ import { mintPublishKey } from "../services/auth/publish-key";
 import type { DelegateKeyRecord, SessionCredential } from "../services/auth/session";
 import { SessionStore } from "../services/auth/session-store";
 import { SiteClient, type SiteClientShape } from "../services/auth/site-client";
+import { formatNearBalance } from "../services/diagnostics/relayer";
 import {
   fetchBosConfigFromFastKv,
   getRegistryNamespaceForAccount,
@@ -136,8 +137,10 @@ export function registerKeys(builder: BosBuilder) {
           const existingSession = sessions.read(configDir);
           let delegateKey: DelegateKeyRecord | null = reusableDelegate;
           let delegateNote: string | null = null;
+          let delegateRemediation: string[] | null = null;
           if (pendingKeyPair) {
-            if (approval.accountId === account) {
+            const outcome = approval.delegateKey;
+            if (approval.accountId === account && outcome?.status !== "failed") {
               delegateKey = {
                 publicKey: pendingKeyPair.publicKey,
                 privateKey: pendingKeyPair.privateKey,
@@ -147,9 +150,18 @@ export function registerKeys(builder: BosBuilder) {
                 mintedAt: isoAt(startedMs),
               };
             } else {
-              delegateNote = approval.accountId
-                ? `Gasless publish key not installed: signed in as ${approval.accountId}, but the configured account is ${account}.`
-                : `Gasless publish key not installed: no NEAR wallet was connected on the approval page (needed to add a key to ${account}).`;
+              const reason =
+                outcome?.reason?.trim() ||
+                outcome?.detail?.trim() ||
+                (outcome ? "the approval page could not add the key" : null);
+              if (outcome && approval.accountId === account) {
+                delegateNote = `Gasless publish key not installed: ${reason}.`;
+              } else {
+                delegateNote = approval.accountId
+                  ? `Gasless publish key not installed: signed in as ${approval.accountId}, but the configured account is ${account}.`
+                  : `Gasless publish key not installed: no NEAR wallet was connected on the approval page (needed to add a key to ${account}).`;
+              }
+              delegateRemediation = gaslessKeyRemediation(reason, outcome?.relayer ?? null);
             }
           }
           sessions.write(configDir, {
@@ -227,6 +239,8 @@ export function registerKeys(builder: BosBuilder) {
             expiresAt,
             loginUrl: login.verificationUrl,
             publishKey,
+            remediation: delegateRemediation,
+            ...(delegateRemediation ? { code: 1 } : {}),
             deployKey:
               input.key && deployKey && approval.apiKey && !approval.deployKeyWarning
                 ? {
@@ -416,6 +430,32 @@ async function exportPublishKey(
 
 function parseNearPrivateKey(privateKey: string): ReturnType<typeof parseKey> {
   return parseKey(privateKey);
+}
+
+/**
+ * The degraded-login remediation (#1736): the session completed but the
+ * gasless publish key is not on the account, so gasless publish stays
+ * unavailable until one of these steps lands. Names the relayer (#1737) when
+ * the site reported it — an unfunded relayer is the most common cause.
+ */
+export function gaslessKeyRemediation(
+  reason: string | null,
+  relayer: { accountId: string; mode: string; balance: string; network: string } | null,
+): string[] {
+  const steps = [`Reason: ${reason ?? "the approval page could not add the key"}.`];
+  if (relayer) {
+    steps.push(
+      `Relayer ${relayer.accountId} (${relayer.mode}, ${relayer.network}) holds ${formatNearBalance(relayer.balance)} — fund it to enable the gasless relay.`,
+    );
+  }
+  steps.push(
+    "Install the key later:",
+    "  bos login — retry the key (fixes a transient failure or a since-funded relayer)",
+    "  bos login --key — export a NEAR signing key to ~/.near-credentials instead",
+    "  or place a key for the account in ~/.near-credentials manually",
+    "Check the relayer anytime with: bos doctor",
+  );
+  return steps;
 }
 
 async function revokeApiKey(

@@ -44,6 +44,15 @@ export interface DeviceLoginOptions {
   deployKey?: { account: string; gateway: string };
 }
 
+/** The relayer facts the degraded-login remediation names (#1736/#1737) —
+ * fetched best-effort from the site's relayer-info endpoint. */
+export interface RelayerSummary {
+  accountId: string;
+  mode: string;
+  balance: string;
+  network: string;
+}
+
 export interface DeviceApproval {
   sessionToken: string;
   /** the NEAR account signed in on the approving browser (login mode) */
@@ -54,6 +63,15 @@ export interface DeviceApproval {
   custodyWallet: CustodyWalletRecord | null;
   /** why the scoped deploy-key mint degraded to a plain session key (non-fatal — deploy uploads fall back to the session key) */
   deployKeyWarning?: string;
+  /** the approval page's delegate-key outcome (#1736): the grant completed but
+   * the gasless publish key was not added — absent means added (or an older
+   * site that does not report outcomes). */
+  delegateKey?: {
+    status: "failed" | "skipped";
+    reason?: string | null;
+    detail?: string | null;
+    relayer?: RelayerSummary | null;
+  };
 }
 
 export interface DeviceLoginHandle {
@@ -151,10 +169,11 @@ export async function startDeviceLogin(
 
       if (status === 200) {
         const { access_token: sessionToken } = json as DeviceTokenSuccess;
-        return await completeLogin(siteUrl, sessionToken, opts, client);
+        return await completeLogin(siteUrl, sessionToken, code.user_code, opts, client);
       }
 
-      const error = (json as DeviceTokenError).error;
+      const tokenError = json as DeviceTokenError;
+      const error = tokenError.error;
       if (error === "authorization_pending") {
         const elapsedSeconds = Math.round((Date.now() - startedAt) / 1000);
         if (elapsedSeconds - reportedElapsedSeconds >= 30) {
@@ -168,11 +187,13 @@ export async function startDeviceLogin(
       } else if (error === "expired_token") {
         throw new Error("Login timed out — the device code expired before approval");
       } else if (error === "access_denied") {
-        throw new Error("Login request was denied on the approval page");
-      } else {
         throw new Error(
-          (json as DeviceTokenError).error_description ?? `Login failed (${error ?? status})`,
+          tokenError.error_description
+            ? `Login request was denied on the approval page: ${tokenError.error_description}`
+            : "Login request was denied on the approval page",
         );
+      } else {
+        throw new Error(tokenError.error_description ?? `Login failed (${error ?? status})`);
       }
 
       await new Promise((resolve) => setTimeout(resolve, intervalSeconds * 1000));
@@ -247,18 +268,39 @@ function buildVerificationUrl(
   return url.toString();
 }
 
+interface ClaimResponse {
+  success: boolean;
+  user?: { id: string; name: string };
+  delegateKey?: {
+    status: "failed" | "skipped";
+    reason?: string | null;
+    detail?: string | null;
+  };
+}
+
+interface RelayerInfoResponse {
+  enabled?: boolean;
+  accountId?: string;
+  mode?: string;
+  balance?: string;
+  network?: string;
+}
+
 async function completeLogin(
   siteUrl: string,
   sessionToken: string,
+  userCode: string,
   opts: DeviceLoginOptions,
   client: Pick<SiteClientShape, "authPost" | "rpcPost" | "getJson">,
 ): Promise<DeviceApproval> {
   // The token endpoint returns the raw session token; Better Auth session
   // cookies carry an HMAC signature, so exchange the token for a signed
-  // session cookie via the device-link claim endpoint (the QR pairing path).
+  // session cookie via the device-link claim endpoint (the QR pairing path) —
+  // the user code rides along so the claim carries the delegate-key outcome (#1736).
   const claim = await client.authPost(siteUrl, "/device-link/claim", {
     token: sessionToken,
     client_id: DEFAULT_CLIENT_ID,
+    user_code: userCode,
   });
   if (claim.status !== 200) {
     const detail = parseSiteErrorDetail(claim.status, claim.json);
@@ -270,6 +312,7 @@ async function completeLogin(
   if (!cookiePair?.includes("=")) {
     throw new Error("Session claim returned no session cookie");
   }
+  const claimed = claim.json as ClaimResponse;
 
   // A scoped deploy-key mint failure degrades to a plain session key rather
   // than failing the login — the most common cause (the config's publish
@@ -291,12 +334,50 @@ async function completeLogin(
     apiKey = await mintApiKey(siteUrl, cookiePair, opts, client);
   }
   const accountId = await resolveNearAccount(siteUrl, cookiePair, client);
+
+  let delegateKey: DeviceApproval["delegateKey"];
+  if (claimed.delegateKey) {
+    delegateKey = {
+      ...claimed.delegateKey,
+      relayer: await fetchRelayerSummary(siteUrl, cookiePair, client),
+    };
+  }
+
   const custodyWallet = opts.custody
     ? await fetchCustodyCredential(siteUrl, cookiePair, opts.custody.network, client).catch(
         () => null,
       )
     : null;
-  return { sessionToken, accountId, apiKey, custodyWallet, deployKeyWarning };
+  return { sessionToken, accountId, apiKey, custodyWallet, deployKeyWarning, delegateKey };
+}
+
+/** Best-effort relayer facts for the degraded-login remediation (#1737). */
+async function fetchRelayerSummary(
+  siteUrl: string,
+  cookiePair: string,
+  client: Pick<SiteClientShape, "authPost">,
+): Promise<RelayerSummary | null> {
+  try {
+    const { status, json } = await client.authPost(
+      siteUrl,
+      "/near/relayer-info",
+      {},
+      cookiePair,
+      undefined,
+      AbortSignal.timeout(10_000),
+    );
+    if (status !== 200) return null;
+    const info = json as RelayerInfoResponse;
+    if (!info.enabled || !info.accountId) return null;
+    return {
+      accountId: info.accountId,
+      mode: info.mode ?? "unknown",
+      balance: info.balance ?? "0",
+      network: info.network ?? "mainnet",
+    };
+  } catch {
+    return null;
+  }
 }
 
 interface CustodyCredentialResponse {

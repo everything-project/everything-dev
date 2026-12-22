@@ -879,6 +879,12 @@ export const LoginResultSchema = Schema.Struct({
       }),
     ),
   ),
+  /** Remediation steps rendered as a block when the login degraded (#1736) —
+   * e.g. the gasless publish key could not be installed. */
+  remediation: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  /** Explicit exit code for a degraded-but-completed login (#1736): the
+   * session stored but a leg failed — the CLI must not exit 0 silently. */
+  code: Schema.optional(Schema.Finite),
   warning: Schema.optional(Schema.NullOr(Schema.String)),
   error: Schema.optional(Schema.String),
 });
@@ -1670,6 +1676,19 @@ export const DoctorResultSchema = Schema.Struct({
   ),
   /** Warnings drained from the resolution session (e.g. an unresolved pinned manifest). */
   resolutionWarnings: Schema.Array(Schema.String),
+  /** Relayer health (#1737) — the funded relayer account gasless publish
+   * depends on, probed at the login session's site. */
+  relayer: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        accountId: Schema.String,
+        mode: Schema.String,
+        balance: Schema.String,
+        network: Schema.String,
+      }),
+    ),
+  ),
+  relayerNote: Schema.optional(Schema.NullOr(Schema.String)),
   drift: Schema.Array(
     Schema.Struct({
       kind: Schema.Literals(["artifact-session"]),

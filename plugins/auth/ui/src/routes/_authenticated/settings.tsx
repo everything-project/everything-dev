@@ -1,4 +1,5 @@
 import {
+  GasPumpIcon,
   GiftIcon,
   KeyIcon,
   ShieldCheckIcon,
@@ -35,6 +36,12 @@ const tabs = [
     icon: UserCircleIcon,
   },
   { value: "api-keys", to: "/settings/api-keys", labelKey: "settings.tab.apiKeys", icon: KeyIcon },
+  {
+    value: "relayer",
+    to: "/settings/relayer",
+    labelKey: "settings.tab.relayer",
+    icon: GasPumpIcon,
+  },
   {
     value: "referrals",
     to: "/settings/referrals",

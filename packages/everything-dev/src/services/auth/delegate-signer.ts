@@ -1,6 +1,7 @@
 import { isPrivateKey, Near, type PrivateKey } from "near-kit";
 import { colors } from "../../utils/theme";
 import { phase } from "../deploy/output";
+import { formatNearBalance } from "../diagnostics/relayer";
 import type { NetworkId } from "../registry/fastkv";
 import { openInBrowser, startDeviceLogin } from "./device-login";
 import { generateNearKeyPair } from "./near-cli";
@@ -120,7 +121,20 @@ export async function ensureDelegateKey(
   });
   console.log(`  Waiting for delegate-key approval at ${login.verificationUrl}…`);
 
-  await login.waitForApproval();
+  const approval = await login.waitForApproval();
+
+  // The grant approves even when the key leg fails (#1736) — a failed outcome
+  // means the key is NOT on the account, so saving its private half would
+  // plant a phantom signing key. Fail loud instead; the publish pipeline
+  // surfaces the reason.
+  if (approval.delegateKey?.status === "failed") {
+    throw new Error(
+      `Delegate key could not be added: ${approval.delegateKey.reason ?? "unknown error"}` +
+        (approval.delegateKey.relayer
+          ? ` — relayer ${approval.delegateKey.relayer.accountId} holds ${formatNearBalance(approval.delegateKey.relayer.balance)}; fund it to enable the gasless relay`
+          : " — check the relayer with bos doctor"),
+    );
+  }
 
   const record: DelegateKeyRecord = {
     publicKey: keyPair.publicKey,

@@ -894,6 +894,7 @@ export const siwn = (options: SIWNPluginOptions) => {
             console.log(`[siwn] Fund this account with NEAR to enable gasless relay`);
             console.log(`[siwn] Private key is encrypted in DB — persists across restarts`);
           }
+          void warnUnderfundedRelayer(network, state);
         } else if (relayerCfg) {
           console.warn(
             `[siwn] Relayer config provided but not initialized for ${network}. Check BETTER_AUTH_SECRET for ephemeral mode.`,
@@ -943,6 +944,29 @@ export const siwn = (options: SIWNPluginOptions) => {
 
   const getWriteNear = (network: "mainnet" | "testnet"): Near =>
     buildNearClient(network, getRpcUrl(network));
+
+  /** Below this balance the relayer cannot sustain long; mirrors the UI and
+   * bos doctor thresholds (#1737). */
+  const RELAYER_UNDERFUNDED_YOCTO = 50_000_000_000_000_000_000_000n; // 0.05Ⓝ
+
+  /** Best-effort boot-time balance probe — the account ID is log-only in
+   * ephemeral mode (#1737); RPC failures never block boot. */
+  const warnUnderfundedRelayer = async (
+    network: "mainnet" | "testnet",
+    state: RelayerState,
+  ): Promise<void> => {
+    try {
+      const account = await getNear(network).getAccount(state.accountId);
+      const balance = BigInt(account.balance);
+      if (balance >= RELAYER_UNDERFUNDED_YOCTO) return;
+      const near = Number(balance) / 1e24;
+      console.warn(
+        `[siwn] Relayer ${state.accountId} (${network}) holds ${near.toFixed(4)}Ⓝ — gasless relays will fail until it is funded`,
+      );
+    } catch {
+      // The balance probe is advisory — never block boot on it.
+    }
+  };
 
   return {
     id: "siwn",
