@@ -3,7 +3,6 @@ import {
   CORE_SHARED_DEPS,
   createUiSharedDeps,
   describeConflict,
-  EFFECT_CRITICAL_SHARED_DEPS,
   findVersionConflicts,
   getPluginSharedDependencies,
   isEffectCriticalSharedDep,
@@ -12,7 +11,6 @@ import {
   SHARED_DEP_SPECS,
   SharedDependencyResolutionError,
   type SharedDependencySpec,
-  toHostSharedEntry,
   UI_SHARED_DEPS,
 } from "every-plugin/shared-deps-spec";
 import { describe, expect, it } from "vitest";
@@ -75,11 +73,8 @@ describe("shared-deps-spec canonical list", () => {
     }
   });
 
-  it("effect-critical names are exactly the critical core entries", () => {
-    expect(namesOf(CORE_SHARED_DEPS.filter((spec) => spec.critical)).sort()).toEqual(
-      [...EFFECT_CRITICAL_SHARED_DEPS].sort(),
-    );
-    for (const name of EFFECT_CRITICAL_SHARED_DEPS) {
+  it("isEffectCriticalSharedDep keys off the critical core entries", () => {
+    for (const name of namesOf(CORE_SHARED_DEPS.filter((spec) => spec.critical))) {
       expect(isEffectCriticalSharedDep(name)).toBe(true);
     }
     expect(isEffectCriticalSharedDep("zod")).toBe(false);
@@ -134,7 +129,7 @@ describe("version resolution (loud)", () => {
 
   it("refuses unresolved sentinels loudly for config-declared entries", () => {
     for (const version of ["*", "latest", ""]) {
-      expect(() => toHostSharedEntry("react", { version })).toThrow(
+      expect(() => mergeSharedMaps({ react: { version } })).toThrow(
         SharedDependencyResolutionError,
       );
     }
@@ -273,15 +268,14 @@ describe("ticket 12 pins (no runtime debug)", () => {
 
 describe("host registration policy helpers", () => {
   it("normalizes config-declared entries with the host defaults", () => {
-    expect(toHostSharedEntry("every-plugin", { version: "9.9.9", singleton: true })).toEqual({
+    const merged = mergeSharedMaps({ "every-plugin": { version: "9.9.9", singleton: true } });
+    expect(merged["every-plugin"]).toMatchObject({
       version: "9.9.9",
       shareScope: "default",
-      shareConfig: {
-        singleton: true,
-        requiredVersion: false,
-        strictVersion: false,
-        eager: false,
-      },
+      singleton: true,
+      requiredVersion: false,
+      strictVersion: false,
+      eager: false,
     });
   });
 

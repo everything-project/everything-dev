@@ -1,3 +1,4 @@
+import { findVersionConflicts, type OriginVersions } from "every-plugin/shared-deps-spec";
 import type { BosConfigInput } from "../../types";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import {
@@ -140,10 +141,10 @@ export async function compositionSkewViolations(
   );
   if (uiRemotes.length === 0) return [];
 
-  const versionsByName = new Map<string, Array<{ remote: string; version: string }>>();
+  const declared: OriginVersions[] = [];
   const violations: string[] = [];
 
-  await Promise.all(
+  const resolvedRemotes = await Promise.all(
     uiRemotes.map(async ({ remote, base, digest }) => {
       try {
         const resolved = await resolveRemoteVersion({
@@ -151,30 +152,37 @@ export async function compositionSkewViolations(
           digest,
           ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
         });
-        for (const [name, version] of Object.entries(resolved.sharedVersions ?? {})) {
-          const uses = versionsByName.get(name) ?? [];
-          uses.push({ remote, version });
-          versionsByName.set(name, uses);
-        }
+        return {
+          remote,
+          versions: resolved.sharedVersions ?? {},
+          unresolvable: null as string | null,
+        };
       } catch (error) {
-        if (opts.verifiedRemotes?.has(remote)) return;
-        const reason = error instanceof Error ? error.message : String(error);
-        violations.push(
-          `Pinned UI remote "${remote}" version manifest does not serve at its production URL (${reason}) — ` +
-            `a consumer boot cannot derive its shared singletons; investigate the storage origin or redeploy the bundle.`,
-        );
+        const unresolvable = opts.verifiedRemotes?.has(remote)
+          ? null
+          : error instanceof Error
+            ? error.message
+            : String(error);
+        return { remote, versions: {} as Record<string, string>, unresolvable };
       }
     }),
   );
+  for (const entry of resolvedRemotes) {
+    if (entry.unresolvable !== null) {
+      violations.push(
+        `Pinned UI remote "${entry.remote}" version manifest does not serve at its production URL (${entry.unresolvable}) — ` +
+          `a consumer boot cannot derive its shared singletons; investigate the storage origin or redeploy the bundle.`,
+      );
+      continue;
+    }
+    declared.push({ origin: entry.remote, versions: entry.versions });
+  }
 
-  for (const [name, uses] of versionsByName) {
-    const first = uses[0];
-    if (!first) continue;
-    const diverged = uses.find((use) => use.version !== first.version);
-    if (!diverged) continue;
+  for (const conflict of findVersionConflicts(declared)) {
+    const reference = conflict.declaredBy[0]!;
     violations.push(
-      `Shared singleton "${name}" skew across UI sources: "${first.remote}" was built against ` +
-        `${first.version}, "${diverged.remote}" against ${diverged.version} — the composition refuses to load ` +
+      `Shared singleton "${conflict.name}" skew across UI sources: "${reference.origin}" was built against ` +
+        `${reference.version}, "${conflict.misaligned.origin}" against ${conflict.misaligned.version} — the composition refuses to load ` +
         `a split module graph. Redeploy the older bundle: \`bos upgrade\` realigns the release pin, ` +
         `\`bos deploy\` rebuilds against it (issue #546).`,
     );

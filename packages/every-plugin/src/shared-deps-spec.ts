@@ -99,8 +99,7 @@ const coreCriticalNames = CORE_SHARED_DEPS.flatMap((spec) => (spec.critical ? [s
  * entries — the one source of criticality (`strictVersion` pinning in the
  * runtime's version-check machinery keys off this list).
  */
-export const EFFECT_CRITICAL_SHARED_DEPS: readonly EffectCriticalSharedDepName[] =
-  coreCriticalNames;
+const EFFECT_CRITICAL_SHARED_DEPS: readonly EffectCriticalSharedDepName[] = coreCriticalNames;
 
 export type EffectCriticalSharedDepName = (typeof coreCriticalNames)[number];
 
@@ -378,7 +377,7 @@ export interface HostSharedEntry {
   };
 }
 
-export function toHostSharedEntry(name: string, config: SharedConfigInput): HostSharedEntry {
+function toHostSharedEntry(name: string, config: SharedConfigInput): HostSharedEntry {
   const normalized = normalizeSharedConfig(config, name);
   return {
     version: normalized.version,
