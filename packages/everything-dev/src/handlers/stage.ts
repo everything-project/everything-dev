@@ -81,13 +81,13 @@ const parseEnvEntries = (entries: readonly string[]) => {
 
 const loadSubstrateLayers = (
   substrate: StageSubstrate,
-  fly: { region?: string; data?: "pglite" | "neon" },
+  fly: { region?: string; data?: "pglite" | "neon"; org?: string },
 ) =>
   Effect.tryPromise({
     try: async () => {
       if (substrate === "fly") {
         const mod = await import("../services/hosting/fly");
-        return mod.flyHostingLayers({ region: fly.region, data: fly.data });
+        return mod.flyHostingLayers({ region: fly.region, data: fly.data, org: fly.org });
       }
       const mod = await import("../services/hosting/docker");
       return mod.dockerHostingLayers({ adopt: true });
@@ -165,7 +165,11 @@ export function registerStage(builder: BosBuilder) {
       const generatedSecret = input.secret ? undefined : secret;
 
       const layers = yield* Effect.result(
-        loadSubstrateLayers(input.substrate, { region: input.region, data: input.data }),
+        loadSubstrateLayers(input.substrate, {
+          region: input.region,
+          data: input.data,
+          org: input.org,
+        }),
       );
       if (Result.isFailure(layers)) {
         return { status: "error" as const, error: describeError(layers.failure) };
