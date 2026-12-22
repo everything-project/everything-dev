@@ -65,6 +65,10 @@ export function mfCheckGateStatus(parts: {
 }
 
 const envOf = (name: string): string | undefined => process.env[name];
+/**
+ * Progress printed mid-flow on purpose: each `Checking …` line precedes a
+ * blocking per-workspace typecheck, so it cannot ride the result (#1635).
+ */
 const stageLog = (message: string): void => {
   console.log(message);
 };

@@ -46,6 +46,15 @@ describe("flag parsing through the real compiled specs", () => {
     expect(bare.captured).not.toHaveProperty("remotePlugins");
   });
 
+  it("dev --plan parses as a boolean and stays absent without the flag (#1587)", async () => {
+    const probe = await probeCommandInput("dev", ["dev", "--plan"]);
+    expect(probe.outcome).toBe("success");
+    expect(probe.captured).toMatchObject({ plan: true });
+
+    const bare = await probeCommandInput("dev", ["dev"]);
+    expect(bare.captured).not.toHaveProperty("plan");
+  });
+
   it("defaults ride along when the flag is absent (dev defaults local sources)", async () => {
     const probe = await probeCommandInput("dev", ["dev"]);
     expect(probe.captured).toMatchObject({ host: "local", ui: "local", api: "local" });

@@ -176,30 +176,17 @@ describe("static slots are the default (plan 069 phase 1 step 3)", () => {
     expect(planStaticSlots(config, staticSlotEnvOf()).slots).toEqual([]);
   });
 
-  it("the BOS_DEV_STATIC gate still parses — but authored full outranks it", () => {
-    process.env.BOS_DEV_STATIC = "plugin:legacy";
+  it("authored full outranks the static default — no env key can opt a slot back in (#1585)", () => {
     const map = buildMapWithPlan(tmpRoot);
     expect(map.get("plugin:legacy")!.command).toBe("pnpm");
     expect(map.has("builder:plugin:legacy")).toBe(false);
   });
 
-  it("a key matching only a derived builder unit is reported — it enables no slot", () => {
+  it("a parent-side BOS_DEV_STATIC key list no longer reaches the plan — the reader is retired (#1585)", () => {
     process.env.BOS_DEV_STATIC = "api,builder:api";
-    const { descriptors: map, unmatchedKeys } = buildApply(tmpRoot);
-    expect(map.get("api")!.command).toBe(process.execPath);
-    expect(map.has("builder:api")).toBe(true);
-    expect(unmatchedKeys).toEqual(["builder:api"]);
-    expect(unmatchedKeys.includes("api")).toBe(false);
-  });
-
-  it("owner-form and plugin-form keys both match — unmatchedKeys reads kind/owner, not prefixes", () => {
-    process.env.BOS_DEV_STATIC = "votes,plugin:votes";
-    expect(buildApply(tmpRoot).unmatchedKeys).toEqual([]);
-    process.env.BOS_DEV_STATIC = "plugin-ui:votes,ui-static:plugin:votes";
-    expect(buildApply(tmpRoot).unmatchedKeys).toEqual([
-      "plugin-ui:votes",
-      "ui-static:plugin:votes",
-    ]);
+    const without = planStaticSlots(runtimeConfig(tmpRoot), { noWatch: false });
+    const withEnv = planStaticSlots(runtimeConfig(tmpRoot), staticSlotEnvOf());
+    expect(withEnv).toEqual(without);
   });
 });
 
@@ -270,17 +257,13 @@ describe("no-watch static slots (regression/CI shape)", () => {
 
 describe("the static-slot plan is the single source for both consumers", () => {
   it("the plan reads its gate from the injected env, not the process", () => {
-    const plan = planStaticSlots(runtimeConfig(tmpRoot), {
-      devStatic: "plugin:legacy",
-      noWatch: false,
-    });
+    const plan = planStaticSlots(runtimeConfig(tmpRoot), { noWatch: false });
     expect(plan.slots.map((slot) => slot.slotKey)).toEqual([
       "api",
       "auth",
       "plugin:votes",
       "plugin:widget",
     ]);
-    expect(plan.requestedKeys).toEqual(["plugin:legacy"]);
   });
 
   it("the application leaves the built map untouched", () => {

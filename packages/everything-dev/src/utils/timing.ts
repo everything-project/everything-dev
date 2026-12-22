@@ -30,7 +30,16 @@ export interface PhaseSpinner {
   stop(message?: string): void;
 }
 
-/** Clack spinner on a TTY; one plain line per phase transition otherwise — captured (agent, CI) output gets phase changes, never animation frames. The static branch also serves `--log-level info`: nothing hides behind a collapsing line when the operator asked to see everything. */
+/**
+ * Clack spinner on a TTY; one plain line per phase transition otherwise —
+ * captured (agent, CI) output gets phase changes, never animation frames. The
+ * static branch also serves `--log-level info`: nothing hides behind a
+ * collapsing line when the operator asked to see everything.
+ *
+ * Static lines go to stderr, the way `cargo` and `docker build` treat build
+ * progress: stdout is reserved for a command's result, so a document printed
+ * there (`bos dev --plan`) is the only thing a pipe or agent has to parse.
+ */
 export function phaseSpinner(startLabel: string, options?: { static?: boolean }): PhaseSpinner {
   if (process.stdout.isTTY && !options?.static) {
     const spinner = p.spinner();
@@ -40,15 +49,15 @@ export function phaseSpinner(startLabel: string, options?: { static?: boolean })
   let last: string | undefined;
   return {
     start: (label) => {
-      if (label) console.log(label);
+      if (label) console.error(label);
     },
     message: (label) => {
       if (label === last) return;
-      console.log(label);
+      console.error(label);
       last = label;
     },
     stop: (message) => {
-      if (message) console.log(message);
+      if (message) console.error(message);
     },
   };
 }

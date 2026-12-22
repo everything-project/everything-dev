@@ -77,6 +77,28 @@ for the newest session. `--log-level` or `BOS_LOG_LEVEL=info`
 restores the bootstrap chatter that is hidden by default; `DEBUG=1` shows all.
 ([ADR 0016](../adr/0016-unified-log-pipeline.md))
 
+A severity the writer stated is never downgraded, and each sink's threshold is stated rather than
+implied: the file takes everything, the screen and its export take the resolved level. A unit's
+identical consecutive lines fold into one run and leave as `line (xN)` when the run ends; errors
+never fold.
+
+`bos dev --plan` prints the unit set as JSON and exits without spawning, so a script can learn
+what a session would run before booting it. One object per unit:
+
+| Field | Meaning |
+|---|---|
+| `unit` | the unit key — `host`, `ui`, `api`, `auth`, `plugin:<id>`, or a derived sibling (`plugin-ui:*`, `builder:*`, `ui-static:*`) |
+| `kind` | `serve`, `watch`, `oneshot` or `probe` |
+| `owner` | the name the operator gave it — a plugin id, or the core unit's own name |
+| `source` | `local` or `remote` |
+| `command` | command and arguments; absent for a remote unit |
+| `port` | the planned port, `0` when the unit serves nothing |
+| `readiness` | the URL or path readiness is probed on |
+
+Stdout carries a command's result and nothing else: the phase progress `bos dev` prints while it
+works ("Building…", "Finding available ports…") goes to stderr, the way `cargo` and `docker build`
+treat build progress. A pipe or an agent can therefore read a document off stdout without filtering.
+
 ## What hot reload reaches
 
 | You edit | Reaches the browser or API |

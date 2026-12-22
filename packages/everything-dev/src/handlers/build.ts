@@ -24,6 +24,7 @@ export function registerBuild(builder: BosBuilder) {
         };
       }
       const bosConfig = session.config;
+      const notices: string[] = [];
 
       const buildEnv: BosEnv = "development";
 
@@ -59,7 +60,7 @@ export function registerBuild(builder: BosBuilder) {
         }),
       });
       for (const message of session.warnings) {
-        console.warn(message);
+        notices.push(message);
       }
 
       yield* Effect.tryPromise({
@@ -95,7 +96,7 @@ export function registerBuild(builder: BosBuilder) {
       });
 
       if (input.dryRun) {
-        return { status: "success" as const, built: [], skipped };
+        return { status: "success" as const, built: [], skipped, notices };
       }
 
       if (built.length === 0) {
@@ -104,6 +105,7 @@ export function registerBuild(builder: BosBuilder) {
           error: `Nothing to build — no local targets matched${skipped.length > 0 ? `: ${skipped.join(", ")}` : ""}`,
           built: [],
           skipped,
+          notices,
         };
       }
 
@@ -111,6 +113,7 @@ export function registerBuild(builder: BosBuilder) {
         status: "success" as const,
         built,
         skipped,
+        notices,
       };
     }),
   };

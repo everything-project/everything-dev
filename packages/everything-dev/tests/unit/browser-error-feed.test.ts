@@ -344,6 +344,7 @@ describe("attachBrowserErrorFeed", () => {
     Effect.gen(function* () {
       const events: LogEvent[] = [];
       const pipeline = createLogPipeline({
+        thresholds: { file: "debug", display: "warn", export: "warn" },
         sinks: {
           display: () => {},
           file: (event) => events.push(event),

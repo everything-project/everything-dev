@@ -32,6 +32,11 @@ const isoAt = (ms: number): string => new Date(ms).toISOString();
 
 export function registerKeys(builder: BosBuilder) {
   return {
+    /**
+     * Prints the one-time code mid-flow on purpose: the operator must read it
+     * while this handler blocks on the browser approval, so it cannot ride
+     * the result the way notices do (the #1635 sanctioned carve-out).
+     */
     login: builder.login.effect(function* (_opts, input) {
       const session = yield* ResolutionSessionService;
       const deviceLogin = yield* DeviceLoginService;
@@ -56,9 +61,10 @@ export function registerKeys(builder: BosBuilder) {
         deployKey = { account, gateway };
       }
 
-      const siteUrl = yield* Effect.promise(() =>
+      const site = yield* Effect.promise(() =>
         resolveLoginSiteUrl(input.site, session, staging, input.registry),
       );
+      const siteUrl = site.url;
 
       // The gasless-publish delegate key is approved in the same browser trip:
       // the CLI generates the keypair, the approval page adds its public half
@@ -173,9 +179,11 @@ export function registerKeys(builder: BosBuilder) {
             }
           }
 
-          let warning: string | null = null;
+          let warning: string | null = site.note;
           if (approval.deployKeyWarning) {
-            warning = approval.deployKeyWarning;
+            warning = warning
+              ? `${warning} ${approval.deployKeyWarning}`
+              : approval.deployKeyWarning;
           }
           if (delegateNote) {
             warning = warning ? `${warning} ${delegateNote}` : delegateNote;
@@ -322,54 +330,60 @@ async function logoutBody(
  * wins (that is how a local stack is targeted), and a derivation failure
  * falls back to the authored domain; with no config at all the platform root
  * is the default (`--site` remains the override).
+ * A note about how the site was resolved — a derivation that failed and fell
+ * back — rides the result as a warning instead of being printed mid-flow
+ * (#1635).
  */
 async function resolveLoginSiteUrl(
   siteInput: string | undefined,
   session: ResolutionSession | null,
   staging: boolean,
   registry?: string,
-): Promise<string> {
+): Promise<{ url: string; note: string | null }> {
+  const plain = (url: string) => ({ url, note: null });
   if (siteInput) {
-    return siteInput.replace(/\/+$/, "");
+    return plain(siteInput.replace(/\/+$/, ""));
   }
   if (staging) {
     const stagingDomain = session?.config?.staging?.domain ?? session?.config?.domain;
-    return stagingDomain ? `https://${stagingDomain}` : `https://dev.${DEFAULT_PARENT_GATEWAY}`;
+    return plain(
+      stagingDomain ? `https://${stagingDomain}` : `https://dev.${DEFAULT_PARENT_GATEWAY}`,
+    );
   }
   const derived = await deriveExtendsRootSite(session, registry);
-  if (derived) {
-    return derived;
+  if (derived.url) {
+    return { url: derived.url, note: derived.note };
   }
   const domain = session?.config?.domain;
-  return domain ? `https://${domain}` : `https://${DEFAULT_PARENT_GATEWAY}`;
+  return plain(domain ? `https://${domain}` : `https://${DEFAULT_PARENT_GATEWAY}`);
 }
 
 async function deriveExtendsRootSite(
   session: ResolutionSession | null,
   registry?: string,
-): Promise<string | null> {
+): Promise<{ url: string | null; note: string | null }> {
   const chain = session?.chain ?? [];
   const rootRef = [...chain].reverse().find((ref) => ref.startsWith("bos://"));
   if (!rootRef || !session) {
-    return null;
+    return { url: null, note: null };
   }
   const parsed = parseBosRef(rootRef);
   if (!parsed) {
-    return null;
+    return { url: null, note: null };
   }
   try {
     const parent = await fetchBosConfigFromFastKv<{ domain?: string }>(rootRef, registry);
     if (parent?.domain) {
-      return `https://${parent.domain}`;
+      return { url: `https://${parent.domain}`, note: null };
     }
-  } catch {
-    console.log(
-      colors.dim(
-        `  Note: could not derive the login site from ${rootRef} — falling back to the authored domain`,
-      ),
-    );
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return {
+      url: null,
+      note: `Could not derive the login site from ${rootRef} (${reason}) — falling back to the authored domain`,
+    };
   }
-  return null;
+  return { url: null, note: null };
 }
 
 /** `login --key`'s export: the shared mint, then the near-cli-rs keystore

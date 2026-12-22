@@ -7,18 +7,11 @@ import { Duration, Effect, Exit, Layer, Queue, Stream } from "effect";
 import * as Cause from "effect/Cause";
 import { TestClock } from "effect/testing";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ShellEnvLive } from "../../src/env/project-env";
 import { Supervisor, type UnitEvent, type UnitSpec } from "../../src/services/boot/units";
-import { DevRenderer } from "../../src/services/dev/render";
 import type { RestartPolicy } from "../../src/services/dev/restart-policy";
-import {
-  DevGeneratedEnvLive,
-  DevRuntimeConfigLive,
-  type ServiceDescriptor,
-  ServiceDescriptorMapLive,
-} from "../../src/services/dev/service-descriptor";
+import type { ServiceDescriptor } from "../../src/services/dev/service-descriptor";
 import type { DevSessionDeps, DevSessionHandle } from "../../src/services/dev/session";
-import { runDevSession } from "../../src/services/dev/session";
+import { devSessionEffect } from "../helpers/dev-session";
 
 const mocks = vi.hoisted(() => {
   const state = {
@@ -155,32 +148,19 @@ const runDriven = (
   let handle: DevSessionHandle | null = null;
   const program = Effect.gen(function* () {
     const sessionFiber = yield* Effect.forkChild(
-      Effect.scoped(
-        runDevSession(
-          mocks.tmpRoot,
-          packages as never,
-          (h) => {
-            handle = h;
-          },
-          { readinessDeadlineMs: 2_500, forceTimeoutMs: 1, exit: vi.fn(), ...deps },
-        ),
-      ).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            ServiceDescriptorMapLive(
-              new Map([
-                ["host", makeDescriptor("host")],
-                ["api", makeDescriptor("api")],
-                ["ui", makeDescriptor("ui")],
-              ]),
-            ),
-            DevRuntimeConfigLive(fakeRuntimeConfig),
-            DevGeneratedEnvLive({}),
-            ShellEnvLive({}),
-            Layer.succeed(DevRenderer, DevRenderer.of({ create: () => mocks.view })),
-            ScriptedSupervisor,
-          ),
-        ),
+      devSessionEffect(
+        {
+          configDir: mocks.tmpRoot,
+          orchestrator: packages,
+          descriptors: ["host", "api", "ui"].map(makeDescriptor),
+          runtimeConfig: fakeRuntimeConfig,
+          view: mocks.view,
+          deps: { readinessDeadlineMs: 2_500, forceTimeoutMs: 1, exit: vi.fn(), ...deps },
+          supervisor: ScriptedSupervisor,
+        },
+        (next) => {
+          handle = next;
+        },
       ),
     );
     yield* waitUntil(() => handle !== null, "the session handle");

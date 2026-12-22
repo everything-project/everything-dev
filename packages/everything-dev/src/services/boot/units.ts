@@ -1,5 +1,6 @@
 import type { Effect, Scope, Stream } from "effect";
 import { Context, Data } from "effect";
+import type { LogLevel } from "../dev/logs";
 
 /** How a named unit comes to life. The `_tag` variants are the kind axis —
  * no `kind` field, no predicates (ADR 0048). */
@@ -92,5 +93,7 @@ export type ProcessStatus = "pending" | "starting" | "ready" | "error";
 
 export interface ProcessCallbacks {
   onStatus: (name: string, status: ProcessStatus, message?: string) => void;
-  onLog: (name: string, line: string, isError?: boolean) => void;
+  /** `level` is the severity the writer stated; plain stream output leaves
+   * it absent and the pipeline derives one from the text and the stream. */
+  onLog: (name: string, line: string, isError?: boolean, level?: LogLevel) => void;
 }

@@ -287,23 +287,56 @@ function passesLevel(event: LogEvent, level: LogLevel): boolean {
   return LEVEL_RANK[event.level] <= LEVEL_RANK[level];
 }
 
-interface CollapsedDbEvent extends LogEvent {
-  collapsed: boolean;
+/** How long one source's identical lines keep folding into a run. */
+const REPEAT_WINDOW_MS = 2_000;
+
+interface RepeatRun {
+  event: LogEvent;
+  count: number;
 }
 
-class DbCollapser {
-  private runs = new Set<string>();
+/**
+ * Folds a source's identical consecutive lines into one run: the first copy
+ * passes through, the rest are counted, and when the run ends — a different
+ * line from that source, the window elapsing, or a flush — the tally leaves
+ * as one `line (xN)` event. Errors never fold: a failure flip must reach the
+ * tail on the line it happened.
+ */
+class RepeatCollapser {
+  private readonly runs = new Map<string, RepeatRun>();
 
-  feed(event: LogEvent): CollapsedDbEvent | null {
-    if (event.category === "db" && event.level !== "error") {
-      if (!this.runs.has(event.source)) {
-        this.runs.add(event.source);
-        return { ...event, line: "db ready", isError: false, level: "info", collapsed: true };
-      }
+  constructor(
+    private readonly windowMs: number,
+    private readonly release: (event: LogEvent) => void,
+  ) {}
+
+  feed(event: LogEvent): LogEvent | null {
+    if (event.level === "error") {
+      this.settle(event.source);
+      return event;
+    }
+    const run = this.runs.get(event.source);
+    if (run && run.event.line === event.line && run.event.level === event.level) {
+      run.count += 1;
       return null;
     }
-    this.runs.delete(event.source);
-    return { ...event, collapsed: false };
+    this.settle(event.source);
+    this.runs.set(event.source, { event, count: 1 });
+    if (this.windowMs > 0) {
+      setTimeout(() => this.settle(event.source), this.windowMs).unref?.();
+    }
+    return event;
+  }
+
+  settleAll(): void {
+    for (const source of this.runs.keys()) this.settle(source);
+  }
+
+  private settle(source: string): void {
+    const run = this.runs.get(source);
+    if (!run) return;
+    this.runs.delete(source);
+    if (run.count > 1) this.release({ ...run.event, line: `${run.event.line} (x${run.count})` });
   }
 }
 
@@ -311,6 +344,13 @@ interface LogPipelineSinks {
   display: (event: LogEvent) => void;
   file: (event: LogEvent) => void;
   export: (event: LogEvent) => void;
+}
+
+/** The lowest level each sink receives — stated here, never implied. */
+export interface LogPipelineThresholds {
+  file: LogLevel;
+  display: LogLevel;
+  export: LogLevel;
 }
 
 export interface LogPipeline {
@@ -322,13 +362,19 @@ export interface LogPipeline {
 }
 
 export function createLogPipeline(options: {
-  level?: LogLevel;
+  thresholds: LogPipelineThresholds;
   sinks: LogPipelineSinks;
+  collapseWindowMs?: number;
 }): LogPipeline {
-  const level = options.level ?? resolveLogLevel();
+  const thresholds = options.thresholds;
   const sinks = options.sinks;
   const normalizers = new Map<string, NormalizerState>();
-  const collapser = new DbCollapser();
+
+  const shown = (event: LogEvent) => {
+    if (passesLevel(event, thresholds.export)) sinks.export(event);
+    if (passesLevel(event, thresholds.display)) sinks.display(event);
+  };
+  const collapser = new RepeatCollapser(options.collapseWindowMs ?? REPEAT_WINDOW_MS, shown);
 
   const stateFor = (source: string): NormalizerState => {
     let state = normalizers.get(source);
@@ -341,12 +387,9 @@ export function createLogPipeline(options: {
 
   const emit = (meta: LogMeta, text: string) => {
     const event = classifyEvent({ ...meta, line: text });
-    sinks.file(event);
-    if (!passesLevel(event, level)) return;
+    if (passesLevel(event, thresholds.file)) sinks.file(event);
     const collapsed = collapser.feed(event);
-    if (!collapsed) return;
-    sinks.export(collapsed);
-    sinks.display(collapsed);
+    if (collapsed) shown(collapsed);
   };
 
   return {
@@ -368,6 +411,7 @@ export function createLogPipeline(options: {
         const completed = drainState(state);
         if (completed !== null) emit(completed.meta, completed.text);
       }
+      collapser.settleAll();
     },
   };
 }

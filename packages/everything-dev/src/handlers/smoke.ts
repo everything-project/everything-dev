@@ -6,6 +6,11 @@ import type { BosBuilder } from "./shared";
 
 export function registerSmoke(builder: BosBuilder) {
   return {
+    /**
+     * Prints its target line mid-flow on purpose: the gate and the image boot
+     * each block for minutes, and the operator needs to know what is running.
+     * Outcome lines ride the result as notices (#1635).
+     */
     smoke: builder.smoke.effect(function* (_opts, input) {
       const session = yield* ResolutionSessionService;
 
@@ -13,14 +18,12 @@ export function registerSmoke(builder: BosBuilder) {
       if (gateOrigin) {
         console.log(`smoke: browser mount gate against ${gateOrigin}`);
         const result = yield* Effect.tryPromise(() => runBrowserMountGate({ origin: gateOrigin }));
+        const consoleNotes = (result.consoleErrors ?? []).map((line) => `  ${line}`);
         if (result.status === "passed") {
-          console.log(`smoke: ${result.detail}`);
-          for (const line of result.consoleErrors ?? []) {
-            console.log(`  ${line}`);
-          }
           return {
             status: "ok" as const,
             summary: result.detail,
+            notices: consoleNotes,
           };
         }
         if (result.status === "skipped") {
@@ -29,12 +32,10 @@ export function registerSmoke(builder: BosBuilder) {
             error: `browser mount gate skipped: ${result.detail}`,
           };
         }
-        for (const line of result.consoleErrors ?? []) {
-          console.error(`  ${line}`);
-        }
         return {
           status: "error" as const,
           error: `browser mount gate failed: ${result.detail}`,
+          notices: consoleNotes,
         };
       }
 

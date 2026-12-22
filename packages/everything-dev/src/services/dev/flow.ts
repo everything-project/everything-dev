@@ -52,6 +52,16 @@ export class DevFlowService extends Context.Service<
             }),
           );
 
+          if ("plan" in outcome) {
+            return {
+              status: "planned" as const,
+              description: "bos dev unit plan",
+              processes: [],
+              timings: devTimings,
+              plan: outcome.plan,
+            };
+          }
+
           if ("failed" in outcome) {
             return {
               status: "error" as const,

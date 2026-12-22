@@ -189,6 +189,8 @@ export interface DevSessionHandle {
 export interface DevSessionDeps {
   exit?: (code: number) => void;
   forceTimeoutMs?: number;
+  /** Test seam: how long an exit waits for the log file to drain. */
+  logDrainMs?: number;
   reap?: (pid: number) => void;
   ppid?: () => number;
   parentAlive?: (pid: number) => boolean;
@@ -290,7 +292,13 @@ export const runDevSession = (
     const exit = deps.exit ?? ((code: number) => process.exit(code));
     const reap = deps.reap ?? reapTree;
     const forceTimeoutMs = deps.forceTimeoutMs ?? 5000;
+    const logDrainMs = deps.logDrainMs ?? 2000;
     const ppidNow = deps.ppid ?? (() => process.ppid);
+    /** Every exit path drains the log file through here, bounded so a stuck
+     * disk can never trap the operator in a session they asked to leave. */
+    const drainLogFile = Effect.fn("drainLogFile")(function* () {
+      yield* Effect.promise(() => logger.drain()).pipe(Effect.timeout(logDrainMs), Effect.ignore);
+    });
 
     const shutdown = yield* Deferred.make<void>();
 
@@ -340,7 +348,7 @@ export const runDevSession = (
       void logger.write(event);
     };
     const pipeline = createLogPipeline({
-      level: logLevel,
+      thresholds: { file: "debug", display: logLevel, export: logLevel },
       sinks: {
         display: (event) => {
           view?.addLog(event.source, event.line, event.level === "error");
@@ -379,6 +387,13 @@ export const runDevSession = (
 
     let shuttingDown = false;
 
+    const exitWhenDrained = (code: number) => {
+      void Effect.runPromiseWith(effectContext)(drainLogFile()).then(
+        () => exit(code),
+        () => exit(code),
+      );
+    };
+
     const force = () => {
       markForceExitInFlight();
       shuttingDown = true;
@@ -399,7 +414,7 @@ export const runDevSession = (
         unregisterPid(process.pid);
       } catch {}
       void Effect.runPromiseWith(effectContext)(Deferred.succeed(shutdown, undefined));
-      exit(0);
+      exitWhenDrained(0);
     };
 
     let gracefulCount = 0;
@@ -491,10 +506,7 @@ export const runDevSession = (
         pipeline.flush();
         detachEffectLogSink();
 
-        yield* Effect.promise(() => logger.drain()).pipe(
-          Effect.timeout("2 seconds"),
-          Effect.ignore,
-        );
+        yield* drainLogFile();
 
         view?.unmount();
 
@@ -535,8 +547,8 @@ export const runDevSession = (
         if (status === "error") pipeline.flushSource(name);
         view?.updateProcess(name, status, message);
       },
-      onLog: (name, line, isError) => {
-        pipeline.ingest({ source: name, line, isError });
+      onLog: (name, line, isError, level) => {
+        pipeline.ingest({ source: name, line, isError, level });
       },
     };
 
