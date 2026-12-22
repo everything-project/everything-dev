@@ -271,6 +271,233 @@ export declare const kvRelayWriteInput: import("effect/StandardSchema").Standard
 }> & Schema.Struct<{
     readonly payload: Schema.String;
 }>;
+export declare const registryModuleSummarySchema: import("effect/StandardSchema").StandardJSONSchemaV1<{
+    readonly publisher: string;
+    readonly name: string;
+    readonly latestVersion: string;
+    readonly description: string | null;
+    readonly provides: readonly string[];
+    readonly requiresCount: number;
+    readonly compat: {
+        readonly effect: string;
+        readonly orpc: string;
+    };
+    readonly hostedUrl: string | null;
+    readonly selfHost: boolean;
+    readonly demo: boolean;
+}, {
+    readonly publisher: string;
+    readonly name: string;
+    readonly latestVersion: string;
+    readonly description: string | null;
+    readonly provides: readonly string[];
+    readonly requiresCount: number;
+    readonly compat: {
+        readonly effect: string;
+        readonly orpc: string;
+    };
+    readonly hostedUrl: string | null;
+    readonly selfHost: boolean;
+    readonly demo: boolean;
+}> & import("effect/StandardSchema").StandardSchemaV1<{
+    readonly publisher: string;
+    readonly name: string;
+    readonly latestVersion: string;
+    readonly description: string | null;
+    readonly provides: readonly string[];
+    readonly requiresCount: number;
+    readonly compat: {
+        readonly effect: string;
+        readonly orpc: string;
+    };
+    readonly hostedUrl: string | null;
+    readonly selfHost: boolean;
+    readonly demo: boolean;
+}, {
+    readonly publisher: string;
+    readonly name: string;
+    readonly latestVersion: string;
+    readonly description: string | null;
+    readonly provides: readonly string[];
+    readonly requiresCount: number;
+    readonly compat: {
+        readonly effect: string;
+        readonly orpc: string;
+    };
+    readonly hostedUrl: string | null;
+    readonly selfHost: boolean;
+    readonly demo: boolean;
+}> & Schema.Struct<{
+    readonly publisher: Schema.String;
+    readonly name: Schema.String;
+    readonly latestVersion: Schema.String;
+    readonly description: Schema.NullOr<Schema.String>;
+    readonly provides: Schema.$Array<Schema.String>;
+    readonly requiresCount: Schema.Natural;
+    readonly compat: Schema.Struct<{
+        readonly effect: Schema.String;
+        readonly orpc: Schema.String;
+    }>;
+    readonly hostedUrl: Schema.NullOr<Schema.String>;
+    readonly selfHost: Schema.Boolean;
+    readonly demo: Schema.Boolean;
+}>;
+export declare const registryModuleDetailSchema: import("effect/StandardSchema").StandardJSONSchemaV1<{
+    readonly publisher: string;
+    readonly name: string;
+    readonly latestVersion: string;
+    readonly description: string | null;
+    readonly provides: readonly string[];
+    readonly compat: {
+        readonly effect: string;
+        readonly orpc: string;
+    };
+    readonly hostedUrl: string | null;
+    readonly selfHost: boolean;
+    readonly demo: boolean;
+    readonly contractHash: string;
+    readonly versions: readonly {
+        readonly version: string;
+        readonly publishedAt: string | null;
+        readonly contractHash: string;
+    }[];
+    readonly procedures: readonly {
+        readonly id: string;
+        readonly method: string;
+        readonly path: string;
+        readonly summary: string | null;
+        readonly errors: readonly string[];
+    }[];
+    readonly requires: readonly {
+        readonly as: string;
+        readonly tagId: string;
+    }[];
+    readonly composeSnippet: string;
+}, {
+    readonly publisher: string;
+    readonly name: string;
+    readonly latestVersion: string;
+    readonly description: string | null;
+    readonly provides: readonly string[];
+    readonly compat: {
+        readonly effect: string;
+        readonly orpc: string;
+    };
+    readonly hostedUrl: string | null;
+    readonly selfHost: boolean;
+    readonly demo: boolean;
+    readonly contractHash: string;
+    readonly versions: readonly {
+        readonly version: string;
+        readonly publishedAt: string | null;
+        readonly contractHash: string;
+    }[];
+    readonly procedures: readonly {
+        readonly id: string;
+        readonly method: string;
+        readonly path: string;
+        readonly summary: string | null;
+        readonly errors: readonly string[];
+    }[];
+    readonly requires: readonly {
+        readonly as: string;
+        readonly tagId: string;
+    }[];
+    readonly composeSnippet: string;
+}> & import("effect/StandardSchema").StandardSchemaV1<{
+    readonly publisher: string;
+    readonly name: string;
+    readonly latestVersion: string;
+    readonly description: string | null;
+    readonly provides: readonly string[];
+    readonly compat: {
+        readonly effect: string;
+        readonly orpc: string;
+    };
+    readonly hostedUrl: string | null;
+    readonly selfHost: boolean;
+    readonly demo: boolean;
+    readonly contractHash: string;
+    readonly versions: readonly {
+        readonly version: string;
+        readonly publishedAt: string | null;
+        readonly contractHash: string;
+    }[];
+    readonly procedures: readonly {
+        readonly id: string;
+        readonly method: string;
+        readonly path: string;
+        readonly summary: string | null;
+        readonly errors: readonly string[];
+    }[];
+    readonly requires: readonly {
+        readonly as: string;
+        readonly tagId: string;
+    }[];
+    readonly composeSnippet: string;
+}, {
+    readonly publisher: string;
+    readonly name: string;
+    readonly latestVersion: string;
+    readonly description: string | null;
+    readonly provides: readonly string[];
+    readonly compat: {
+        readonly effect: string;
+        readonly orpc: string;
+    };
+    readonly hostedUrl: string | null;
+    readonly selfHost: boolean;
+    readonly demo: boolean;
+    readonly contractHash: string;
+    readonly versions: readonly {
+        readonly version: string;
+        readonly publishedAt: string | null;
+        readonly contractHash: string;
+    }[];
+    readonly procedures: readonly {
+        readonly id: string;
+        readonly method: string;
+        readonly path: string;
+        readonly summary: string | null;
+        readonly errors: readonly string[];
+    }[];
+    readonly requires: readonly {
+        readonly as: string;
+        readonly tagId: string;
+    }[];
+    readonly composeSnippet: string;
+}> & Schema.Struct<{
+    readonly publisher: Schema.String;
+    readonly name: Schema.String;
+    readonly latestVersion: Schema.String;
+    readonly description: Schema.NullOr<Schema.String>;
+    readonly provides: Schema.$Array<Schema.String>;
+    readonly compat: Schema.Struct<{
+        readonly effect: Schema.String;
+        readonly orpc: Schema.String;
+    }>;
+    readonly hostedUrl: Schema.NullOr<Schema.String>;
+    readonly selfHost: Schema.Boolean;
+    readonly demo: Schema.Boolean;
+    readonly contractHash: Schema.String;
+    readonly versions: Schema.$Array<Schema.Struct<{
+        readonly version: Schema.String;
+        readonly publishedAt: Schema.NullOr<Schema.String>;
+        readonly contractHash: Schema.String;
+    }>>;
+    readonly procedures: Schema.$Array<Schema.Struct<{
+        readonly id: Schema.String;
+        readonly method: Schema.String;
+        readonly path: Schema.String;
+        readonly summary: Schema.NullOr<Schema.String>;
+        readonly errors: Schema.$Array<Schema.String>;
+    }>>;
+    readonly requires: Schema.$Array<Schema.Struct<{
+        readonly as: Schema.String;
+        readonly tagId: Schema.String;
+    }>>;
+    readonly composeSnippet: Schema.String;
+}>;
 export declare const contract: {
     listRegistryApps: import("@orpc/contract").ProcedureContract<import("effect/StandardSchema").StandardJSONSchemaV1<{
         readonly q?: string | undefined;
@@ -1901,6 +2128,466 @@ export declare const contract: {
                 retryAfter: import("zod").ZodOptional<import("zod").ZodNumber>;
                 maintenanceWindow: import("zod").ZodDefault<import("zod").ZodBoolean>;
                 estimatedUptime: import("zod").ZodOptional<import("zod").ZodString>;
+            }, import("zod/v4/core").$strip>;
+        };
+    }>;
+    listModules: import("@orpc/contract").ProcedureContract<import("effect/StandardSchema").StandardJSONSchemaV1<{
+        readonly q?: string | undefined;
+    }, {
+        readonly q?: string | undefined;
+    }> & import("effect/StandardSchema").StandardSchemaV1<{
+        readonly q?: string | undefined;
+    }, {
+        readonly q?: string | undefined;
+    }> & Schema.Struct<{
+        readonly q: Schema.optional<Schema.String>;
+    }>, import("effect/StandardSchema").StandardJSONSchemaV1<{
+        readonly data: readonly {
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly requiresCount: number;
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+        }[];
+    }, {
+        readonly data: readonly {
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly requiresCount: number;
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+        }[];
+    }> & import("effect/StandardSchema").StandardSchemaV1<{
+        readonly data: readonly {
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly requiresCount: number;
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+        }[];
+    }, {
+        readonly data: readonly {
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly requiresCount: number;
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+        }[];
+    }> & Schema.Struct<{
+        readonly data: Schema.$Array<import("effect/StandardSchema").StandardJSONSchemaV1<{
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly requiresCount: number;
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+        }, {
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly requiresCount: number;
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+        }> & import("effect/StandardSchema").StandardSchemaV1<{
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly requiresCount: number;
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+        }, {
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly requiresCount: number;
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+        }> & Schema.Struct<{
+            readonly publisher: Schema.String;
+            readonly name: Schema.String;
+            readonly latestVersion: Schema.String;
+            readonly description: Schema.NullOr<Schema.String>;
+            readonly provides: Schema.$Array<Schema.String>;
+            readonly requiresCount: Schema.Natural;
+            readonly compat: Schema.Struct<{
+                readonly effect: Schema.String;
+                readonly orpc: Schema.String;
+            }>;
+            readonly hostedUrl: Schema.NullOr<Schema.String>;
+            readonly selfHost: Schema.Boolean;
+            readonly demo: Schema.Boolean;
+        }>>;
+    }>, Record<never, never>>;
+    getModule: import("@orpc/contract").ProcedureContract<import("effect/StandardSchema").StandardJSONSchemaV1<{
+        readonly publisher: string;
+        readonly name: string;
+    }, {
+        readonly publisher: string;
+        readonly name: string;
+    }> & import("effect/StandardSchema").StandardSchemaV1<{
+        readonly publisher: string;
+        readonly name: string;
+    }, {
+        readonly publisher: string;
+        readonly name: string;
+    }> & Schema.Struct<{
+        readonly publisher: Schema.String;
+        readonly name: Schema.String;
+    }>, import("effect/StandardSchema").StandardJSONSchemaV1<{
+        readonly data: {
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+            readonly contractHash: string;
+            readonly versions: readonly {
+                readonly version: string;
+                readonly publishedAt: string | null;
+                readonly contractHash: string;
+            }[];
+            readonly procedures: readonly {
+                readonly id: string;
+                readonly method: string;
+                readonly path: string;
+                readonly summary: string | null;
+                readonly errors: readonly string[];
+            }[];
+            readonly requires: readonly {
+                readonly as: string;
+                readonly tagId: string;
+            }[];
+            readonly composeSnippet: string;
+        };
+    }, {
+        readonly data: {
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+            readonly contractHash: string;
+            readonly versions: readonly {
+                readonly version: string;
+                readonly publishedAt: string | null;
+                readonly contractHash: string;
+            }[];
+            readonly procedures: readonly {
+                readonly id: string;
+                readonly method: string;
+                readonly path: string;
+                readonly summary: string | null;
+                readonly errors: readonly string[];
+            }[];
+            readonly requires: readonly {
+                readonly as: string;
+                readonly tagId: string;
+            }[];
+            readonly composeSnippet: string;
+        };
+    }> & import("effect/StandardSchema").StandardSchemaV1<{
+        readonly data: {
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+            readonly contractHash: string;
+            readonly versions: readonly {
+                readonly version: string;
+                readonly publishedAt: string | null;
+                readonly contractHash: string;
+            }[];
+            readonly procedures: readonly {
+                readonly id: string;
+                readonly method: string;
+                readonly path: string;
+                readonly summary: string | null;
+                readonly errors: readonly string[];
+            }[];
+            readonly requires: readonly {
+                readonly as: string;
+                readonly tagId: string;
+            }[];
+            readonly composeSnippet: string;
+        };
+    }, {
+        readonly data: {
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+            readonly contractHash: string;
+            readonly versions: readonly {
+                readonly version: string;
+                readonly publishedAt: string | null;
+                readonly contractHash: string;
+            }[];
+            readonly procedures: readonly {
+                readonly id: string;
+                readonly method: string;
+                readonly path: string;
+                readonly summary: string | null;
+                readonly errors: readonly string[];
+            }[];
+            readonly requires: readonly {
+                readonly as: string;
+                readonly tagId: string;
+            }[];
+            readonly composeSnippet: string;
+        };
+    }> & Schema.Struct<{
+        readonly data: import("effect/StandardSchema").StandardJSONSchemaV1<{
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+            readonly contractHash: string;
+            readonly versions: readonly {
+                readonly version: string;
+                readonly publishedAt: string | null;
+                readonly contractHash: string;
+            }[];
+            readonly procedures: readonly {
+                readonly id: string;
+                readonly method: string;
+                readonly path: string;
+                readonly summary: string | null;
+                readonly errors: readonly string[];
+            }[];
+            readonly requires: readonly {
+                readonly as: string;
+                readonly tagId: string;
+            }[];
+            readonly composeSnippet: string;
+        }, {
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+            readonly contractHash: string;
+            readonly versions: readonly {
+                readonly version: string;
+                readonly publishedAt: string | null;
+                readonly contractHash: string;
+            }[];
+            readonly procedures: readonly {
+                readonly id: string;
+                readonly method: string;
+                readonly path: string;
+                readonly summary: string | null;
+                readonly errors: readonly string[];
+            }[];
+            readonly requires: readonly {
+                readonly as: string;
+                readonly tagId: string;
+            }[];
+            readonly composeSnippet: string;
+        }> & import("effect/StandardSchema").StandardSchemaV1<{
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+            readonly contractHash: string;
+            readonly versions: readonly {
+                readonly version: string;
+                readonly publishedAt: string | null;
+                readonly contractHash: string;
+            }[];
+            readonly procedures: readonly {
+                readonly id: string;
+                readonly method: string;
+                readonly path: string;
+                readonly summary: string | null;
+                readonly errors: readonly string[];
+            }[];
+            readonly requires: readonly {
+                readonly as: string;
+                readonly tagId: string;
+            }[];
+            readonly composeSnippet: string;
+        }, {
+            readonly publisher: string;
+            readonly name: string;
+            readonly latestVersion: string;
+            readonly description: string | null;
+            readonly provides: readonly string[];
+            readonly compat: {
+                readonly effect: string;
+                readonly orpc: string;
+            };
+            readonly hostedUrl: string | null;
+            readonly selfHost: boolean;
+            readonly demo: boolean;
+            readonly contractHash: string;
+            readonly versions: readonly {
+                readonly version: string;
+                readonly publishedAt: string | null;
+                readonly contractHash: string;
+            }[];
+            readonly procedures: readonly {
+                readonly id: string;
+                readonly method: string;
+                readonly path: string;
+                readonly summary: string | null;
+                readonly errors: readonly string[];
+            }[];
+            readonly requires: readonly {
+                readonly as: string;
+                readonly tagId: string;
+            }[];
+            readonly composeSnippet: string;
+        }> & Schema.Struct<{
+            readonly publisher: Schema.String;
+            readonly name: Schema.String;
+            readonly latestVersion: Schema.String;
+            readonly description: Schema.NullOr<Schema.String>;
+            readonly provides: Schema.$Array<Schema.String>;
+            readonly compat: Schema.Struct<{
+                readonly effect: Schema.String;
+                readonly orpc: Schema.String;
+            }>;
+            readonly hostedUrl: Schema.NullOr<Schema.String>;
+            readonly selfHost: Schema.Boolean;
+            readonly demo: Schema.Boolean;
+            readonly contractHash: Schema.String;
+            readonly versions: Schema.$Array<Schema.Struct<{
+                readonly version: Schema.String;
+                readonly publishedAt: Schema.NullOr<Schema.String>;
+                readonly contractHash: Schema.String;
+            }>>;
+            readonly procedures: Schema.$Array<Schema.Struct<{
+                readonly id: Schema.String;
+                readonly method: Schema.String;
+                readonly path: Schema.String;
+                readonly summary: Schema.NullOr<Schema.String>;
+                readonly errors: Schema.$Array<Schema.String>;
+            }>>;
+            readonly requires: Schema.$Array<Schema.Struct<{
+                readonly as: Schema.String;
+                readonly tagId: Schema.String;
+            }>>;
+            readonly composeSnippet: Schema.String;
+        }>;
+    }>, {
+        NOT_FOUND: {
+            readonly status: 404;
+            readonly data: import("zod").ZodObject<{
+                resource: import("zod").ZodOptional<import("zod").ZodString>;
+                resourceId: import("zod").ZodOptional<import("zod").ZodString>;
             }, import("zod/v4/core").$strip>;
         };
     }>;
