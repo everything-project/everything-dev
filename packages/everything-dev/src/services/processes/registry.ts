@@ -179,7 +179,7 @@ type RegistryLockResolution = RegistryFileLock | RegistryLockUnavailable;
 let registryLockResolution: RegistryLockResolution | undefined;
 let registryLockLookupDone = false;
 
-export type RegistryLockApi = RegistryFileLock | null;
+type RegistryLockApi = RegistryFileLock | null;
 
 export function setRegistryLockApiForTests(api: RegistryLockApi | undefined): void {
   if (api === undefined) {
@@ -321,7 +321,7 @@ export function claimedPorts(): Set<number> {
 }
 
 /** Port → the live registry entry claiming it, for occupancy diagnostics. */
-export function claimedPortOwners(): Map<number, PidEntry> {
+function claimedPortOwners(): Map<number, PidEntry> {
   const live = pruneDead(readRegistry());
   const out = new Map<number, PidEntry>();
   for (const entry of live) {

@@ -7,17 +7,17 @@ import { Effect, Schema } from "effect";
 import { CORE_UI_PLUGIN_KEY } from "every-plugin/ui/manifest";
 import type { RuntimeConfig } from "../../types";
 
-export interface UiFacadeConsumer {
+interface UiFacadeConsumer {
   readonly name: string;
   readonly workspaceRoot: string;
 }
 
-export interface UiFacadeResult {
+interface UiFacadeResult {
   readonly generated: string[];
   readonly skipped: string[];
 }
 
-export class UiFacadeError extends Schema.TaggedError<UiFacadeError>()("UiFacadeError", {
+class UiFacadeError extends Schema.TaggedError<UiFacadeError>()("UiFacadeError", {
   consumer: Schema.String,
   cause: Schema.String,
 }) {
@@ -31,7 +31,7 @@ const REVERSE_FACADE_DIR = "src/ui-remote.gen";
 const TYPES_TREE_DIRNAME = "src/lib/ui-types.gen";
 const PROVIDER_GEN_DIR = join(".bos", "ui-types");
 
-export interface UiFacadeSource {
+interface UiFacadeSource {
   readonly key: string;
   readonly root: string;
   readonly entryRel: string;
@@ -39,7 +39,7 @@ export interface UiFacadeSource {
   readonly relFromProject: string;
 }
 
-export function facadeSourcesOf(config: RuntimeConfig, configDir: string): UiFacadeSource[] {
+function facadeSourcesOf(config: RuntimeConfig, configDir: string): UiFacadeSource[] {
   const sources: UiFacadeSource[] = [];
   const push = (key: string, root: string, entryRel: string, expose: string): void => {
     const relFromProject = relative(configDir, root).split("\\").join("/");

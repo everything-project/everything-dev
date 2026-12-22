@@ -123,7 +123,7 @@ export async function isConfigAlreadyPublished(opts: {
 
 /** Per-workspace upload facts the renderer needs (#431) — the step reports,
  * the renderer shows. */
-export interface UploadUnitDetail {
+interface UploadUnitDetail {
   base: string;
   uploaded: number;
   skipped: number;

@@ -21,7 +21,7 @@ export interface SignerServiceShape {
   submit: (input: SubmitMode) => Promise<SubmitOutcome>;
 }
 
-export type SubmitMode =
+type SubmitMode =
   | {
       mode: "custody";
       account: string;
@@ -49,13 +49,13 @@ export type SubmitMode =
       strategy: SigningStrategy;
     };
 
-export interface SubmitOutcome {
+interface SubmitOutcome {
   success: boolean;
   txHash?: string;
 }
 
 /** The strategy dispatch, exported for the publish stage's procedural deps. */
-export const dispatchSubmit = (input: SubmitMode): Promise<SubmitOutcome> =>
+const dispatchSubmit = (input: SubmitMode): Promise<SubmitOutcome> =>
   input.mode === "custody"
     ? (async () => {
         await ensureCustodyBalance(input.custodyWallet);

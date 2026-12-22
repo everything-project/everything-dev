@@ -11,8 +11,8 @@ import { findWorkspaceRoot, workspaceDirOf } from "../workspace/workspace";
 import { buildChildRootScripts, getParentOnlyScriptKeys } from "./init";
 
 export const FRAMEWORK_PACKAGES = ["everything-dev", "every-plugin"];
-export const AUTH_CORE_PACKAGE = "@better-auth/core";
-export const AUTH_CORE_TRIGGER_PACKAGES = [
+const AUTH_CORE_PACKAGE = "@better-auth/core";
+const AUTH_CORE_TRIGGER_PACKAGES = [
   "better-auth",
   "better-near-auth",
   "@better-auth/api-key",
@@ -25,7 +25,7 @@ export function readRootPackageJson(projectDir: string): Record<string, unknown>
   return readJsonFile<Record<string, unknown>>(join(workspaceDirOf(projectDir), "package.json"));
 }
 
-export function readRootCatalogEntry(projectDir: string, packageName: string): string | undefined {
+function readRootCatalogEntry(projectDir: string, packageName: string): string | undefined {
   return readWorkspaceCatalog(workspaceDirOf(projectDir))[packageName];
 }
 
@@ -265,10 +265,7 @@ export function installDriftError(
   );
 }
 
-export function setCatalogRef(
-  field: Record<string, string> | undefined,
-  packageName: string,
-): boolean {
+function setCatalogRef(field: Record<string, string> | undefined, packageName: string): boolean {
   if (!field || !(packageName in field)) return false;
   if (field[packageName] === "catalog:" || field[packageName].startsWith("file:")) return false;
   field[packageName] = "catalog:";

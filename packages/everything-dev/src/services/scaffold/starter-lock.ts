@@ -86,7 +86,7 @@ async function fetchStarterLock(
   }
 }
 
-export interface StarterInstallOutcome {
+interface StarterInstallOutcome {
   frozen: boolean;
   compositionKey: string | undefined;
   notice?: string;

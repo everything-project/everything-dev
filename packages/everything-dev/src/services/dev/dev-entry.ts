@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-export interface DirectSpawn {
+interface DirectSpawn {
   readonly command: string;
   readonly args: string[];
 }

@@ -84,14 +84,14 @@ const gateBlockResult = (gate: GateBlocked): UpgradeResult => ({
   blockers: gate.findings.map(toPlainFinding),
 });
 
-export interface TypecheckWorkspaceEntry {
+interface TypecheckWorkspaceEntry {
   key: string;
   label: string;
   dir: string;
   ui?: boolean;
 }
 
-export interface TypecheckSkippedEntry {
+interface TypecheckSkippedEntry {
   key: string;
   label: string;
   reason: string;

@@ -110,7 +110,7 @@ function resolveDevelopmentTarget(
   return devTarget;
 }
 
-export interface BuildRuntimeConfigOptions {
+interface BuildRuntimeConfigOptions {
   plugins?: Record<string, RuntimePluginConfig>;
   hostSource?: "local" | "remote";
   uiSource?: "local" | "remote";
@@ -944,7 +944,7 @@ export function resolveUiRuntimeName(
   return typeof uiConfig?.name === "string" ? uiConfig.name : containerNameFromKey(key);
 }
 
-export function resolvePluginRuntimeName(
+function resolvePluginRuntimeName(
   explicitName: string | undefined,
   localPath: string | undefined,
   fallback: string,
@@ -1070,7 +1070,7 @@ export function resolveLocalDevelopmentPath(
   return localTarget ? resolve(baseDir, localTarget) : null;
 }
 
-export function resolveDevelopmentHostUrl(value: string | undefined): string {
+function resolveDevelopmentHostUrl(value: string | undefined): string {
   if (!value || isLocalDevelopmentTarget(value)) {
     return `http://localhost:${DEFAULT_HOST_PORT}`;
   }

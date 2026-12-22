@@ -9,9 +9,9 @@ import { resolveLocalDevelopmentPath } from "../../config";
 import type { BosConfig, RemoteDigest } from "../../types";
 import { readBuildReport } from "../deploy/version-manifest";
 
-export type UiSurfaceKind = "none" | "workspace" | "folder";
+type UiSurfaceKind = "none" | "workspace" | "folder";
 
-export interface LocalByteSlot {
+interface LocalByteSlot {
   key: string;
   kind: "app" | "plugin";
   workspace: string;
@@ -34,7 +34,7 @@ export interface LocalByteMaterialization {
   stop: () => Promise<void>;
 }
 
-export interface LocalByteOptions {
+interface LocalByteOptions {
   ssr: boolean;
 }
 

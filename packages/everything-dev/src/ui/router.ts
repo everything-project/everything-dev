@@ -1,7 +1,7 @@
 import type { AnyRouter } from "@tanstack/react-router";
 import type { HeadData, HeadLink, HeadMeta, HeadScript } from "./types";
 
-export function getMetaKey(meta: HeadMeta): string {
+function getMetaKey(meta: HeadMeta): string {
   if (!meta) return "null";
   if ("title" in meta) return "title";
   if ("charSet" in meta) return "charSet";
@@ -15,13 +15,13 @@ export function getMetaKey(meta: HeadMeta): string {
   return JSON.stringify(meta);
 }
 
-export function getLinkKey(link: HeadLink): string {
+function getLinkKey(link: HeadLink): string {
   const rel = (link as { rel?: string }).rel ?? "";
   const href = (link as { href?: string }).href ?? "";
   return `${rel}:${href}`;
 }
 
-export function getScriptKey(script: HeadScript): string {
+function getScriptKey(script: HeadScript): string {
   if (!script) return "null";
   if ("src" in script && script.src) return `src:${script.src}`;
   if ("children" in script && script.children) {

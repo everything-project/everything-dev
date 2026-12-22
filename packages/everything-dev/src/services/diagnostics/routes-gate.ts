@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CompositionArtifacts, CompositionMap } from "./artifacts";
 
-export interface DeclinedRouteGroup {
+interface DeclinedRouteGroup {
   readonly owner: string;
   readonly mount: string;
   readonly count: number;
@@ -60,7 +60,7 @@ export function routeTreeDrift(projectDir: string, map: CompositionMap): string[
   ];
 }
 
-export interface RoutesGateVerdict {
+interface RoutesGateVerdict {
   readonly red: boolean;
   readonly detail: readonly string[];
 }

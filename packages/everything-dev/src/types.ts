@@ -14,8 +14,6 @@ export type ExtendsConfig = Extract<Extends, Record<string, string | undefined>>
 export const SourceModeSchema = Schema.Literals(["local", "remote"]);
 export type SourceMode = (typeof SourceModeSchema)["Type"];
 
-export type DevModeConfig = DeepMutable<(typeof devModeSchema)["Type"]>;
-
 export type SharedConfig = DeepMutable<(typeof sharedDepSchema)["Type"]>;
 export type SharedDepConfig = SharedConfig;
 

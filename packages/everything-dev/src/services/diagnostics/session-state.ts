@@ -7,7 +7,7 @@ import { isEntryLive, type PidEntry, readRegistry } from "../processes/registry"
  * origin resolver — never touch the registry directly.
  */
 
-export interface SessionUnit {
+interface SessionUnit {
   readonly name: string;
   readonly port: number;
   readonly ready: boolean;

@@ -6,7 +6,7 @@ import {
 } from "../registry/resolution";
 import { readAuthoredOrLegacyJsonConfig } from "../scaffold/json-config-migration";
 
-export type RecommendableReleaseOutcome =
+type RecommendableReleaseOutcome =
   | { recommendable: true }
   | {
       recommendable: false;
@@ -14,7 +14,7 @@ export type RecommendableReleaseOutcome =
       detail?: string;
     };
 
-export interface RecommendableReleaseOptions {
+interface RecommendableReleaseOptions {
   fetchParent?: (account: string, gateway: string) => Promise<Record<string, unknown> | null>;
   seams?: Partial<ResolutionSeams>;
   cacheTtlMs?: number;

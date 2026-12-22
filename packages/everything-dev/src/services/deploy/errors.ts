@@ -38,7 +38,7 @@ export type PublishReason =
     };
 
 /** How far the stage got — snapshotted at the failure boundary for the wire result. */
-export interface PublishProgress {
+interface PublishProgress {
   built?: string[];
   skipped?: string[];
   deployResults?: WorkspaceDeployResult[];

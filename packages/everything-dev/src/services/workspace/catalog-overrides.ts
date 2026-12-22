@@ -58,7 +58,7 @@ const EXACT_VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
  * strip the operator. A specifier that doesn't reduce to an exact version is
  * skipped rather than emitted invalid.
  */
-export function exactReleaseAgeExclude(name: string, specifier: string): string | undefined {
+function exactReleaseAgeExclude(name: string, specifier: string): string | undefined {
   const exact = specifier
     .trim()
     .replace(/^[~^=]+/, "")
@@ -82,7 +82,7 @@ export function frameworkReleaseAgeExcludes(catalog: Record<string, string>): st
  * stranded-rc incident). Returns the uncovered `name@version` rows; empty
  * when covered (or when the catalog carries no exact framework rows).
  */
-export function releaseAgeExcludesCoverageGaps(doc: WorkspaceYamlDoc): string[] {
+function releaseAgeExcludesCoverageGaps(doc: WorkspaceYamlDoc): string[] {
   const excludes = new Set(doc.minimumReleaseAgeExclude ?? []);
   return frameworkReleaseAgeExcludes(doc.catalog ?? {}).filter((entry) => !excludes.has(entry));
 }

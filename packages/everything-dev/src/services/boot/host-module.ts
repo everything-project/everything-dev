@@ -140,15 +140,13 @@ function hostSkewRemediation(
   );
 }
 
-export class HostRemoteUrlMissing extends Data.TaggedError("HostRemoteUrlMissing")<
-  Record<never, never>
-> {
+class HostRemoteUrlMissing extends Data.TaggedError("HostRemoteUrlMissing")<Record<never, never>> {
   override get message() {
     return "remoteUrl not provided on host descriptor";
   }
 }
 
-export class HostModuleInvalid extends Data.TaggedError("HostModuleInvalid")<Record<never, never>> {
+class HostModuleInvalid extends Data.TaggedError("HostModuleInvalid")<Record<never, never>> {
   override get message() {
     return "Host module does not export runServer function";
   }

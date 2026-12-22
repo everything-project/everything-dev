@@ -58,7 +58,7 @@ export const DevOptionsSchema = Schema.Struct({
   ),
 });
 
-export const DevUnitPlanSchema = Schema.Struct({
+const DevUnitPlanSchema = Schema.Struct({
   unit: Schema.String,
   kind: Schema.String,
   owner: Schema.String,
@@ -68,7 +68,7 @@ export const DevUnitPlanSchema = Schema.Struct({
   readiness: Schema.optional(Schema.String),
 });
 
-export const DevResultSchema = Schema.Struct({
+const DevResultSchema = Schema.Struct({
   status: Schema.Literals(["started", "planned", "error"]),
   description: Schema.String,
   processes: Schema.Array(Schema.String),
@@ -83,7 +83,7 @@ export const DevResultSchema = Schema.Struct({
   ),
 });
 
-export const StartOptionsSchema = Schema.Struct({
+const StartOptionsSchema = Schema.Struct({
   port: Schema.optional(Schema.Finite),
   verbose: defaulted(
     described(
@@ -138,7 +138,7 @@ export const StartOptionsSchema = Schema.Struct({
   ),
 });
 
-export const StartResultSchema = Schema.Struct({
+const StartResultSchema = Schema.Struct({
   status: Schema.Literals(["running", "error"]),
   url: Schema.String,
   error: Schema.optional(Schema.String),
@@ -146,7 +146,7 @@ export const StartResultSchema = Schema.Struct({
   summary: Schema.optional(opaque<StartSummary>()),
 });
 
-export const BuildOptionsSchema = Schema.Struct({
+const BuildOptionsSchema = Schema.Struct({
   packages: defaulted(
     described(
       Schema.String,
@@ -178,18 +178,18 @@ export const BuildResultSchema = Schema.Struct({
   notices: Schema.optional(Schema.Array(Schema.String)),
 });
 
-export const ConfigOptionsSchema = Schema.Struct({
+const ConfigOptionsSchema = Schema.Struct({
   full: defaulted(described(Schema.Boolean, "Print the fully resolved configuration"), false),
 });
 
-export const ConfigResultSchema = Schema.Struct({
+const ConfigResultSchema = Schema.Struct({
   config: Schema.NullOr(Schema.Union([bosConfigInputView, bosConfigView])),
   packages: Schema.Array(Schema.String),
   remotes: Schema.Array(Schema.String),
   full: defaulted(Schema.Boolean, false),
 });
 
-export const RegistryUseOptionsSchema = Schema.Struct({
+const RegistryUseOptionsSchema = Schema.Struct({
   from: described(
     Schema.String,
     "Published runtime to compose from (account/gateway or bos:// URL)",
@@ -201,7 +201,7 @@ export const RegistryUseOptionsSchema = Schema.Struct({
   dryRun: defaulted(described(Schema.Boolean, "Preview the merged config without writing"), false),
 });
 
-export const RegistryUseResultSchema = Schema.Struct({
+const RegistryUseResultSchema = Schema.Struct({
   status: Schema.Literals(["updated", "dry-run", "error"]),
   from: Schema.String,
   applied: Schema.Array(Schema.String),
@@ -209,7 +209,7 @@ export const RegistryUseResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const PluginCompositionDeltaSchema = Schema.Struct({
+const PluginCompositionDeltaSchema = Schema.Struct({
   event: Schema.Literals(["added", "removed", "unchanged"]),
   key: Schema.String,
   scope: Schema.Literals(["app", "plugins"]),
@@ -227,7 +227,7 @@ export const PluginCompositionDeltaSchema = Schema.Struct({
   skill: Schema.optional(described(Schema.String, "Suggested intent skill to read next")),
 });
 
-export const PluginAddOptionsSchema = Schema.Struct({
+const PluginAddOptionsSchema = Schema.Struct({
   key: Schema.optional(
     described(
       Schema.String,
@@ -245,7 +245,7 @@ export const PluginAddOptionsSchema = Schema.Struct({
   production: Schema.optional(described(Schema.String, "Production URL override")),
 });
 
-export const PluginAddResultSchema = Schema.Struct({
+const PluginAddResultSchema = Schema.Struct({
   status: Schema.Literals(["added", "already-composed", "error"]),
   key: Schema.String,
   scope: Schema.optional(Schema.Literals(["app", "plugins"])),
@@ -265,14 +265,14 @@ export const PluginAddResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const PluginRemoveOptionsSchema = Schema.Struct({
+const PluginRemoveOptionsSchema = Schema.Struct({
   key: described(
     Schema.String,
     "Plugin key to drop from the composition — the app-level plugin (auth) is removed with the explicit auth: null omit; declared keys are deleted from the plugins map",
   ),
 });
 
-export const PluginRemoveResultSchema = Schema.Struct({
+const PluginRemoveResultSchema = Schema.Struct({
   status: Schema.Literals(["removed", "not-composed", "error"]),
   key: Schema.String,
   scope: Schema.optional(Schema.Literals(["app", "plugins"])),
@@ -280,7 +280,7 @@ export const PluginRemoveResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const CapabilityAddOptionsSchema = Schema.Struct({
+const CapabilityAddOptionsSchema = Schema.Struct({
   capability: described(
     Schema.Literals(["auth", "i18n", "docs"]),
     "Capability recipe to add (positional): auth (compose + sign-in affordance + secrets printout), i18n (catalogs + provider + language selector), docs (compose + content-source reminder) — ADR 0058",
@@ -288,7 +288,7 @@ export const CapabilityAddOptionsSchema = Schema.Struct({
   json: defaulted(described(Schema.Boolean, "Print the result as JSON"), false),
 });
 
-export const CapabilityAffordanceSchema = Schema.Struct({
+const CapabilityAffordanceSchema = Schema.Struct({
   status: described(
     Schema.Literals(["present", "scaffolded", "none"]),
     "present: the authored shell already carries the affordance; scaffolded: the recipe wrote it; none: the recipe has no affordance (docs)",
@@ -299,7 +299,7 @@ export const CapabilityAffordanceSchema = Schema.Struct({
   ),
 });
 
-export const CapabilityAddResultSchema = Schema.Struct({
+const CapabilityAddResultSchema = Schema.Struct({
   status: Schema.Literals(["added", "unchanged", "error"]),
   capability: Schema.String,
   delta: Schema.optional(PluginCompositionDeltaSchema),
@@ -324,7 +324,7 @@ export const CapabilityAddResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const PluginListResultSchema = Schema.Struct({
+const PluginListResultSchema = Schema.Struct({
   status: Schema.Literals(["listed", "error"]),
   plugins: Schema.Array(
     Schema.Struct({
@@ -341,11 +341,11 @@ export const PluginListResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const PluginPublishOptionsSchema = Schema.Struct({
+const PluginPublishOptionsSchema = Schema.Struct({
   key: Schema.String,
 });
 
-export const PluginPublishResultSchema = Schema.Struct({
+const PluginPublishResultSchema = Schema.Struct({
   status: Schema.Literals(["published", "error"]),
   key: Schema.String,
   path: Schema.optional(Schema.String),
@@ -358,7 +358,7 @@ export const PluginPublishResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const WorkspaceDeployResultSchema = Schema.Struct({
+const WorkspaceDeployResultSchema = Schema.Struct({
   key: Schema.String,
   kind: Schema.Literals(["app", "plugin"]),
   success: Schema.Boolean,
@@ -368,7 +368,7 @@ export const WorkspaceDeployResultSchema = Schema.Struct({
   warnings: defaulted(Schema.Array(Schema.String), []),
 });
 
-export const PublishOptionsSchema = Schema.Struct({
+const PublishOptionsSchema = Schema.Struct({
   dryRun: defaulted(
     described(Schema.Boolean, "Preview what would be published without writing"),
     false,
@@ -398,7 +398,7 @@ export const PublishOptionsSchema = Schema.Struct({
   ),
 });
 
-export const RollbackOptionsSchema = Schema.Struct({
+const RollbackOptionsSchema = Schema.Struct({
   listOnly: defaulted(Schema.Boolean, false),
   version: Schema.optional(Schema.String),
   previous: defaulted(
@@ -452,20 +452,20 @@ export const RollbackOptionsSchema = Schema.Struct({
   ),
 });
 
-export const RollbackHistoryEntrySchema = Schema.Struct({
+const RollbackHistoryEntrySchema = Schema.Struct({
   blockHeight: Schema.Finite,
   blockTimestamp: Schema.String,
   txHash: Schema.optional(Schema.String),
   summary: Schema.String,
 });
 
-export const RollbackRemoteCheckSchema = Schema.Struct({
+const RollbackRemoteCheckSchema = Schema.Struct({
   remote: Schema.String,
   ok: Schema.Boolean,
   reason: Schema.optional(Schema.String),
 });
 
-export const RollbackResultSchema = Schema.Struct({
+const RollbackResultSchema = Schema.Struct({
   status: Schema.Literals(["published", "error", "dry-run", "list"]),
   registryUrl: Schema.String,
   txHash: Schema.optional(Schema.String),
@@ -474,7 +474,7 @@ export const RollbackResultSchema = Schema.Struct({
   verification: Schema.optional(Schema.Array(RollbackRemoteCheckSchema)),
 });
 
-export const PromoteOptionsSchema = Schema.Struct({
+const PromoteOptionsSchema = Schema.Struct({
   version: described(
     Schema.String,
     "The deployment to activate — a block height (or timestamp prefix) from the publish history",
@@ -504,9 +504,9 @@ export const PromoteOptionsSchema = Schema.Struct({
   ),
 });
 
-export const PromoteResultSchema = RollbackResultSchema;
+const PromoteResultSchema = RollbackResultSchema;
 
-export const PublishResultSchema = Schema.Struct({
+const PublishResultSchema = Schema.Struct({
   status: Schema.Literals(["published", "error", "dry-run"]),
   registryUrl: Schema.String,
   txHash: Schema.optional(Schema.String),
@@ -520,7 +520,7 @@ export const PublishResultSchema = Schema.Struct({
   deployResults: Schema.optional(Schema.Array(WorkspaceDeployResultSchema)),
 });
 
-export const LockOptionsSchema = Schema.Struct({
+const LockOptionsSchema = Schema.Struct({
   check: defaulted(
     described(
       Schema.Boolean,
@@ -530,7 +530,7 @@ export const LockOptionsSchema = Schema.Struct({
   ),
 });
 
-export const LockResultSchema = Schema.Struct({
+const LockResultSchema = Schema.Struct({
   status: Schema.Literals(["written", "unchanged", "drift", "error"]),
   path: Schema.String,
   pointerDigest: Schema.optional(Schema.String),
@@ -539,7 +539,7 @@ export const LockResultSchema = Schema.Struct({
   code: Schema.optional(Schema.Finite),
 });
 
-export const CleanOptionsSchema = Schema.Struct({
+const CleanOptionsSchema = Schema.Struct({
   configDir: Schema.optional(
     described(Schema.String, "Config directory to clean (defaults to cwd)"),
   ),
@@ -549,7 +549,7 @@ export const CleanOptionsSchema = Schema.Struct({
   ),
 });
 
-export const CleanEntrySchema = Schema.Struct({
+const CleanEntrySchema = Schema.Struct({
   id: Schema.String,
   path: Schema.String,
   bytes: Schema.Finite,
@@ -557,7 +557,7 @@ export const CleanEntrySchema = Schema.Struct({
   reason: Schema.optional(Schema.String),
 });
 
-export const CleanResultSchema = Schema.Struct({
+const CleanResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "error"]),
   dryRun: Schema.Boolean,
   entries: Schema.Array(CleanEntrySchema),
@@ -565,7 +565,7 @@ export const CleanResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const SeedOptionsSchema = Schema.Struct({
+const SeedOptionsSchema = Schema.Struct({
   configDir: Schema.optional(described(Schema.String, "Config directory (defaults to cwd)")),
   env: defaulted(
     described(
@@ -584,19 +584,19 @@ export const SeedOptionsSchema = Schema.Struct({
   yes: defaulted(described(Schema.Boolean, "Skip the production confirmation prompt"), false),
 });
 
-export const SeedStepOutcomeSchema = Schema.Struct({
+const SeedStepOutcomeSchema = Schema.Struct({
   step: Schema.String,
   status: Schema.Literals(["ran", "failed"]),
   error: Schema.optional(Schema.String),
 });
 
-export const SeedOwnerOutcomeSchema = Schema.Struct({
+const SeedOwnerOutcomeSchema = Schema.Struct({
   mode: Schema.Literals(["near", "email"]),
   provisioned: Schema.Boolean,
   accountId: Schema.String,
 });
 
-export const SeedResultSchema = Schema.Struct({
+const SeedResultSchema = Schema.Struct({
   status: Schema.Literals(["seeded", "already-seeded", "skipped", "error"]),
   env: Schema.Literals(["development", "production"]),
   version: Schema.optional(Schema.Finite),
@@ -606,7 +606,7 @@ export const SeedResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const DeployOptionsSchema = Schema.Struct({
+const DeployOptionsSchema = Schema.Struct({
   statusList: defaulted(Schema.Boolean, false),
   env: defaulted(
     described(Schema.Literals(["production", "staging"]), "Environment: production or staging"),
@@ -699,7 +699,7 @@ export const DeployOptionsSchema = Schema.Struct({
   ),
 });
 
-export const DeployManifestListEntrySchema = Schema.Struct({
+const DeployManifestListEntrySchema = Schema.Struct({
   key: Schema.String,
   blockHeight: Schema.Finite,
   blockTimestamp: Schema.String,
@@ -707,7 +707,7 @@ export const DeployManifestListEntrySchema = Schema.Struct({
   publishedAt: Schema.optional(Schema.String),
 });
 
-export const DeployLegOutcomeSchema = Schema.Struct({
+const DeployLegOutcomeSchema = Schema.Struct({
   status: Schema.Literals(["ok", "skipped", "failed"]),
   detail: Schema.optional(Schema.String),
 });
@@ -742,7 +742,7 @@ export const DeployResultSchema = Schema.Struct({
   deployResults: Schema.optional(Schema.Array(WorkspaceDeployResultSchema)),
 });
 
-export const SmokeOptionsSchema = Schema.Struct({
+const SmokeOptionsSchema = Schema.Struct({
   image: Schema.optional(
     described(
       Schema.String,
@@ -784,7 +784,7 @@ export const SmokeOptionsSchema = Schema.Struct({
   ),
 });
 
-export const SmokeResultSchema = Schema.Struct({
+const SmokeResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "error"]),
   image: Schema.optional(Schema.String),
   summary: Schema.optional(Schema.String),
@@ -793,12 +793,12 @@ export const SmokeResultSchema = Schema.Struct({
   notices: Schema.optional(Schema.Array(Schema.String)),
 });
 
-export const OverrideSectionSchema = Schema.Literals(["ui", "api", "host", "plugins"]);
+const OverrideSectionSchema = Schema.Literals(["ui", "api", "host", "plugins"]);
 
 export const DEFAULT_LOGIN_EXPIRES_IN_SECONDS = 90 * 24 * 60 * 60;
 export const DEFAULT_DEPLOY_KEY_EXPIRES_IN_SECONDS = 365 * 24 * 60 * 60;
 
-export const LoginOptionsSchema = Schema.Struct({
+const LoginOptionsSchema = Schema.Struct({
   key: defaulted(
     described(
       Schema.Boolean,
@@ -834,7 +834,7 @@ export const LoginOptionsSchema = Schema.Struct({
   registry: Schema.optional(Schema.String),
 });
 
-export const LoginResultSchema = Schema.Struct({
+const LoginResultSchema = Schema.Struct({
   status: Schema.Literals(["logged-in", "error"]),
   siteUrl: Schema.String,
   accountId: Schema.optional(Schema.NullOr(Schema.String)),
@@ -889,11 +889,11 @@ export const LoginResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const LogoutOptionsSchema = Schema.Struct({
+const LogoutOptionsSchema = Schema.Struct({
   configDir: Schema.optional(described(Schema.String, "Override config directory")),
 });
 
-export const LogoutResultSchema = Schema.Struct({
+const LogoutResultSchema = Schema.Struct({
   status: Schema.Literals(["logged-out", "error"]),
   revokedApiKey: Schema.Boolean,
   removedPublishKey: Schema.Boolean,
@@ -901,14 +901,7 @@ export const LogoutResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const RuntimeOverrideTargetBaseSchema = Schema.Literals(["ui", "api", "plugins"]);
-
-export const RuntimeOverrideTargetSchema = Schema.Union([
-  RuntimeOverrideTargetBaseSchema,
-  Schema.String.check(Schema.isPattern(/^plugins\.(\*|[a-z0-9_-]+)$/)),
-]);
-
-export const InitOptionsSchema = Schema.Struct({
+const InitOptionsSchema = Schema.Struct({
   extends: Schema.optional(
     described(
       Schema.String,
@@ -974,19 +967,19 @@ export const InitOptionsSchema = Schema.Struct({
   json: defaulted(described(Schema.Boolean, "Print the result as JSON"), false),
 });
 
-export const InitCompositionEntrySchema = Schema.Struct({
+const InitCompositionEntrySchema = Schema.Struct({
   key: Schema.String,
   source: Schema.Literals(["local", "extends"]),
   mounts: Schema.Array(Schema.String),
   secrets: Schema.Array(Schema.String),
 });
 
-export const InitCompositionSchema = Schema.Struct({
+const InitCompositionSchema = Schema.Struct({
   inherited: Schema.Array(Schema.String),
   declared: Schema.Array(InitCompositionEntrySchema),
 });
 
-export const InitResultSchema = Schema.Struct({
+const InitResultSchema = Schema.Struct({
   status: Schema.Literals(["initialized", "error"]),
   directory: Schema.String,
   extendsRef: Schema.String,
@@ -1004,7 +997,7 @@ export const InitResultSchema = Schema.Struct({
 
 export type InitComposition = DeepMutable<(typeof InitCompositionSchema)["Type"]>;
 
-export const SyncResultSchema = Schema.Struct({
+const SyncResultSchema = Schema.Struct({
   status: Schema.Literals(["synced", "dry-run", "conflicted", "error"]),
   updated: Schema.Array(Schema.String),
   skipped: Schema.Array(Schema.String),
@@ -1014,7 +1007,7 @@ export const SyncResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const ImportOptionsSchema = Schema.Struct({
+const ImportOptionsSchema = Schema.Struct({
   workspace: described(Schema.String, "Workspace subtree path (e.g. plugins/auth)"),
   /** omitted → resolve the upstream from the authored config's extends chain */
   from: Schema.optional(
@@ -1039,12 +1032,12 @@ export const ImportOptionsSchema = Schema.Struct({
   json: defaulted(Schema.Boolean, false),
 });
 
-export const ImportRouteDeltaSchema = Schema.Struct({
+const ImportRouteDeltaSchema = Schema.Struct({
   oursOnly: Schema.Array(Schema.String),
   theirsOnly: Schema.Array(Schema.String),
 });
 
-export const ImportMigrationCollisionSchema = Schema.Struct({
+const ImportMigrationCollisionSchema = Schema.Struct({
   kind: Schema.Literal("tag-mismatch"),
   idx: Schema.Finite,
   localTag: Schema.optional(Schema.String),
@@ -1052,13 +1045,13 @@ export const ImportMigrationCollisionSchema = Schema.Struct({
   message: Schema.String,
 });
 
-export const ImportMigrationAppendSchema = Schema.Struct({
+const ImportMigrationAppendSchema = Schema.Struct({
   idx: Schema.Finite,
   fromTag: Schema.String,
   toTag: Schema.String,
 });
 
-export const ImportMigrationReconciliationSchema = Schema.Struct({
+const ImportMigrationReconciliationSchema = Schema.Struct({
   /** local journal tags kept verbatim (already applied, never renumbered) */
   kept: Schema.Array(Schema.String),
   /** upstream migrations renumbered and appended after the local tail */
@@ -1067,7 +1060,7 @@ export const ImportMigrationReconciliationSchema = Schema.Struct({
   contentMatched: Schema.Array(Schema.String),
 });
 
-export const ImportResultSchema = Schema.Struct({
+const ImportResultSchema = Schema.Struct({
   status: Schema.Literals(["imported", "dry-run", "conflicts", "error"]),
   workspace: Schema.String,
   from: Schema.String,
@@ -1161,7 +1154,7 @@ export const UpgradeOptionsSchema = Schema.Struct({
   migrationsOnly: defaulted(Schema.Boolean, false),
 });
 
-export const UpgradeAuditFindingSchema = Schema.Struct({
+const UpgradeAuditFindingSchema = Schema.Struct({
   check: Schema.String,
   path: Schema.String,
   severity: Schema.Literals(["blocker", "warn"]),
@@ -1195,7 +1188,7 @@ export const UpgradeAuditManifestSchema = Schema.Struct({
   }),
 });
 
-export const UpgradeResultSchema = Schema.Struct({
+const UpgradeResultSchema = Schema.Struct({
   status: Schema.Literals([
     "upgraded",
     "dry-run",
@@ -1265,14 +1258,14 @@ export const UpgradeResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const DeployedVersionStatusSchema = Schema.Struct({
+const DeployedVersionStatusSchema = Schema.Struct({
   publishedDigest: Schema.optional(Schema.String),
   servedDigest: Schema.optional(Schema.String),
   inSync: Schema.Boolean,
   error: Schema.optional(Schema.String),
 });
 
-export const StalenessFindingSchema = Schema.Union([
+const StalenessFindingSchema = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("nested-singleton"),
     workspace: Schema.String,
@@ -1307,7 +1300,7 @@ export const StalenessFindingSchema = Schema.Union([
 
 export type StalenessFinding = DeepMutable<(typeof StalenessFindingSchema)["Type"]>;
 
-export const StatusResultSchema = Schema.Struct({
+const StatusResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "error"]),
   deployedVersion: Schema.optional(DeployedVersionStatusSchema),
   staleness: Schema.optional(Schema.Array(StalenessFindingSchema)),
@@ -1332,7 +1325,7 @@ export const StatusResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const TypesGenOptionsSchema = Schema.Struct({
+const TypesGenOptionsSchema = Schema.Struct({
   env: Schema.optional(
     described(
       Schema.Literals(["development", "production"]),
@@ -1351,7 +1344,7 @@ export const TypesGenOptionsSchema = Schema.Struct({
   ),
 });
 
-export const TypesGenResultSchema = Schema.Struct({
+const TypesGenResultSchema = Schema.Struct({
   status: Schema.Literals(["success", "error"]),
   generated: Schema.Array(Schema.String),
   fetched: Schema.Array(Schema.String),
@@ -1360,7 +1353,7 @@ export const TypesGenResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const TypesPublishOptionsSchema = Schema.Struct({
+const TypesPublishOptionsSchema = Schema.Struct({
   file: described(
     Schema.String,
     "Module whose exported Effect schemas declare type IDs (annotate with identifier)",
@@ -1382,7 +1375,7 @@ export const TypesPublishOptionsSchema = Schema.Struct({
   ),
 });
 
-export const TypesPublishResultSchema = Schema.Struct({
+const TypesPublishResultSchema = Schema.Struct({
   status: Schema.Literals(["published", "dry-run", "unchanged", "error"]),
   account: Schema.optional(Schema.String),
   types: Schema.Array(
@@ -1397,14 +1390,14 @@ export const TypesPublishResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const DbStudioOptionsSchema = Schema.Struct({
+const DbStudioOptionsSchema = Schema.Struct({
   plugin: defaulted(
     described(Schema.String, "Plugin key: api, auth, or a plugin name (default: api)"),
     "api",
   ),
 });
 
-export const DbStudioResultSchema = Schema.Struct({
+const DbStudioResultSchema = Schema.Struct({
   status: Schema.Literals(["success", "error"]),
   plugin: Schema.String,
   source: Schema.Literals(["local", "remote"]),
@@ -1415,11 +1408,11 @@ export const DbStudioResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const DbDoctorOptionsSchema = Schema.Struct({
+const DbDoctorOptionsSchema = Schema.Struct({
   plugin: described(Schema.String, "Plugin key: api, auth, or a plugin name"),
 });
 
-export const DbDoctorResultSchema = Schema.Struct({
+const DbDoctorResultSchema = Schema.Struct({
   status: Schema.Literals(["success", "error"]),
   plugin: Schema.String,
   slug: Schema.String,
@@ -1437,7 +1430,7 @@ export const DbDoctorResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const DbRepairOptionsSchema = Schema.Struct({
+const DbRepairOptionsSchema = Schema.Struct({
   plugin: described(Schema.String, "Plugin key: api, auth, or a plugin name"),
   mode: defaulted(
     described(
@@ -1449,14 +1442,14 @@ export const DbRepairOptionsSchema = Schema.Struct({
   yes: Schema.optional(described(Schema.Boolean, "Skip confirmation prompt")),
 });
 
-export const DbRepairResultSchema = Schema.Struct({
+const DbRepairResultSchema = Schema.Struct({
   status: Schema.Literals(["repaired", "refused", "error"]),
   message: Schema.String,
   diagnosis: Schema.Unknown,
   error: Schema.optional(Schema.String),
 });
 
-export const PidEntrySchema = Schema.Struct({
+const PidEntrySchema = Schema.Struct({
   pid: Schema.Finite,
   configDir: Schema.String,
   parentPid: Schema.optional(Schema.Finite),
@@ -1479,13 +1472,13 @@ export const PidEntrySchema = Schema.Struct({
   description: Schema.String,
 });
 
-export const PsResultSchema = Schema.Struct({
+const PsResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "error"]),
   entries: Schema.Array(PidEntrySchema),
   error: Schema.optional(Schema.String),
 });
 
-export const LogsOptionsSchema = Schema.Struct({
+const LogsOptionsSchema = Schema.Struct({
   service: Schema.optional(
     described(Schema.String, "Filter by service name (e.g. host, api, auth, ui, plugin:votes)"),
   ),
@@ -1503,12 +1496,12 @@ export const LogsOptionsSchema = Schema.Struct({
   follow: Schema.optional(described(Schema.Boolean, "Stream the log as lines are appended")),
 });
 
-export const LogsResultSchema = Schema.Struct({
+const LogsResultSchema = Schema.Struct({
   logFile: Schema.String,
   lines: Schema.Array(Schema.String),
 });
 
-export const KillOptionsSchema = Schema.Struct({
+const KillOptionsSchema = Schema.Struct({
   configDir: Schema.optional(
     described(Schema.String, "Kill processes owned by a config directory (defaults to cwd)"),
   ),
@@ -1521,28 +1514,28 @@ export const KillOptionsSchema = Schema.Struct({
   all: defaulted(described(Schema.Boolean, "Kill processes across all config directories"), false),
 });
 
-export const KillResultSchema = Schema.Struct({
+const KillResultSchema = Schema.Struct({
   status: Schema.Literals(["killed", "error"]),
   killed: Schema.Array(Schema.Struct({ pid: Schema.Finite, configDir: Schema.String })),
   skipped: Schema.Array(Schema.Struct({ pid: Schema.Finite, reason: Schema.String })),
   error: Schema.optional(Schema.String),
 });
 
-export const TypecheckOptionsSchema = Schema.Struct({
+const TypecheckOptionsSchema = Schema.Struct({
   packages: defaulted(
     described(Schema.String, "Comma-separated workspace list (default: all)"),
     "all",
   ),
 });
 
-export const TypecheckWorkspaceResultSchema = Schema.Struct({
+const TypecheckWorkspaceResultSchema = Schema.Struct({
   workspace: Schema.String,
   passed: Schema.Boolean,
   output: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
 });
 
-export const TypecheckResultSchema = Schema.Struct({
+const TypecheckResultSchema = Schema.Struct({
   status: Schema.Literals(["success", "error"]),
   checked: Schema.Array(Schema.String),
   skipped: Schema.Array(Schema.String),
@@ -1550,11 +1543,11 @@ export const TypecheckResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const MfCheckOptionsSchema = Schema.Struct({
+const MfCheckOptionsSchema = Schema.Struct({
   timeoutMs: defaulted(Schema.Finite, 15_000),
 });
 
-export const ComposeStatusOptionsSchema = Schema.Struct({
+const ComposeStatusOptionsSchema = Schema.Struct({
   timeoutMs: defaulted(Schema.Finite, 15_000),
   url: Schema.optional(
     described(
@@ -1564,7 +1557,7 @@ export const ComposeStatusOptionsSchema = Schema.Struct({
   ),
 });
 
-export const ComposeStatusResultSchema = Schema.Struct({
+const ComposeStatusResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "drift", "error"]),
   target: Schema.String,
   source: Schema.optional(Schema.Literals(["explicit", "session", "authored"])),
@@ -1591,7 +1584,7 @@ export const ComposeStatusResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const DoctorOptionsSchema = Schema.Struct({
+const DoctorOptionsSchema = Schema.Struct({
   tail: defaulted(
     described(
       Schema.Finite.check(Schema.isInt()),
@@ -1609,7 +1602,7 @@ export const DoctorOptionsSchema = Schema.Struct({
   ),
 });
 
-export const DoctorResultSchema = Schema.Struct({
+const DoctorResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "error"]),
   error: Schema.optional(Schema.String),
   session: Schema.Struct({
@@ -1702,7 +1695,7 @@ export const DoctorResultSchema = Schema.Struct({
   ),
 });
 
-export const ComposeLogOptionsSchema = Schema.Struct({
+const ComposeLogOptionsSchema = Schema.Struct({
   limit: defaulted(Schema.Finite, 20),
   account: Schema.optional(
     described(Schema.String, "Target account — defaults to the authored config's"),
@@ -1712,7 +1705,7 @@ export const ComposeLogOptionsSchema = Schema.Struct({
   ),
 });
 
-export const ComposeLogResultSchema = Schema.Struct({
+const ComposeLogResultSchema = Schema.Struct({
   status: Schema.Literals(["listed", "error"]),
   account: Schema.String,
   gateway: Schema.String,
@@ -1728,7 +1721,7 @@ export const ComposeLogResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const ComposeExplainOptionsSchema = Schema.Struct({
+const ComposeExplainOptionsSchema = Schema.Struct({
   subject: described(
     Schema.String.check(Schema.isMinLength(1)),
     "A remote key (ui, docs-ui, …) or a route path (/docs)",
@@ -1736,7 +1729,7 @@ export const ComposeExplainOptionsSchema = Schema.Struct({
   timeoutMs: defaulted(Schema.Finite, 15_000),
 });
 
-export const ComposeExplainResultSchema = Schema.Struct({
+const ComposeExplainResultSchema = Schema.Struct({
   status: Schema.Literals(["explained", "error"]),
   subject: Schema.String,
   kind: Schema.optional(Schema.NullOr(Schema.Literals(["remote", "route"]))),
@@ -1744,7 +1737,7 @@ export const ComposeExplainResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const InfoOptionsSchema = Schema.Struct({
+const InfoOptionsSchema = Schema.Struct({
   domain: described(
     Schema.String.check(Schema.isMinLength(1)),
     "A deployed tenant domain (the gateway, e.g. citynode.app)",
@@ -1753,7 +1746,7 @@ export const InfoOptionsSchema = Schema.Struct({
   timeoutMs: defaulted(Schema.Finite, 15_000),
 });
 
-export const InfoResultSchema = Schema.Struct({
+const InfoResultSchema = Schema.Struct({
   status: Schema.Literals([
     "lockstep",
     "restart-pending",
@@ -1797,7 +1790,7 @@ export const InfoResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const InstallOptionsSchema = Schema.Struct({
+const InstallOptionsSchema = Schema.Struct({
   check: defaulted(
     described(
       Schema.Boolean,
@@ -1807,12 +1800,12 @@ export const InstallOptionsSchema = Schema.Struct({
   ),
 });
 
-export const InstallDriftSchema = Schema.Struct({
+const InstallDriftSchema = Schema.Struct({
   surface: Schema.Literals(["authored-config", "workspace-catalog"]),
   detail: Schema.String,
 });
 
-export const InstallResultSchema = Schema.Struct({
+const InstallResultSchema = Schema.Struct({
   status: Schema.Literals(["installed", "clean", "drift", "error"]),
   mode: Schema.Literals(["full", "check"]),
   release: Schema.optional(
@@ -1830,13 +1823,13 @@ export const InstallResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const PlatformCompatViolationSchema = Schema.Struct({
+const PlatformCompatViolationSchema = Schema.Struct({
   kind: Schema.Literals(["minChild", "shared-dep"]),
   name: Schema.optional(Schema.String),
   message: Schema.String,
 });
 
-export const MfCheckRemoteResultSchema = Schema.Struct({
+const MfCheckRemoteResultSchema = Schema.Struct({
   role: Schema.String,
   url: Schema.String,
   reachable: Schema.Boolean,
@@ -1845,7 +1838,7 @@ export const MfCheckRemoteResultSchema = Schema.Struct({
   reason: Schema.optional(Schema.String),
 });
 
-export const MfCheckUiRemoteSchema = Schema.Struct({
+const MfCheckUiRemoteSchema = Schema.Struct({
   remote: Schema.String,
   url: Schema.String,
   reachable: Schema.Boolean,
@@ -1853,12 +1846,12 @@ export const MfCheckUiRemoteSchema = Schema.Struct({
   reason: Schema.optional(Schema.String),
 });
 
-export const MfCheckCapabilitySchema = Schema.Struct({
+const MfCheckCapabilitySchema = Schema.Struct({
   name: Schema.String,
   present: Schema.Boolean,
 });
 
-export const MfCheckConsumerCapabilitySchema = Schema.Struct({
+const MfCheckConsumerCapabilitySchema = Schema.Struct({
   consumer: Schema.String,
   source: Schema.String,
   expose: Schema.String,
@@ -1868,12 +1861,12 @@ export const MfCheckConsumerCapabilitySchema = Schema.Struct({
   reason: Schema.optional(Schema.String),
 });
 
-export const MfCheckConsumerCapabilitiesSchema = Schema.Struct({
+const MfCheckConsumerCapabilitiesSchema = Schema.Struct({
   ok: Schema.Boolean,
   consumers: Schema.Array(MfCheckConsumerCapabilitySchema),
 });
 
-export const MfCheckCapabilitiesSchema = Schema.Struct({
+const MfCheckCapabilitiesSchema = Schema.Struct({
   ok: Schema.Boolean,
   reachable: Schema.Boolean,
   web: Schema.Array(MfCheckCapabilitySchema),
@@ -1881,7 +1874,7 @@ export const MfCheckCapabilitiesSchema = Schema.Struct({
   reason: Schema.optional(Schema.String),
 });
 
-export const MfCheckResultSchema = Schema.Struct({
+const MfCheckResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "fail"]),
   hostVersion: Schema.NullOr(Schema.String),
   hostReachable: Schema.Boolean,
@@ -1914,40 +1907,40 @@ export type InstallResult = DeepMutable<(typeof InstallResultSchema)["Type"]>;
 export type CheckGateResult = DeepMutable<(typeof CheckGateResultSchema)["Type"]>;
 export type CheckResult = DeepMutable<(typeof CheckResultSchema)["Type"]>;
 
-export const CheckOptionsSchema = Schema.Struct({
+const CheckOptionsSchema = Schema.Struct({
   timeoutMs: defaulted(
     described(Schema.Finite, "Per-gate network timeout for remote checks"),
     15_000,
   ),
 });
 
-export const CheckGateResultSchema = Schema.Struct({
+const CheckGateResultSchema = Schema.Struct({
   gate: Schema.Literals(["install", "lock", "manifest", "mf", "routes"]),
   status: Schema.Literals(["ok", "red", "error"]),
   detail: Schema.optional(Schema.Array(Schema.String)),
 });
 
-export const CheckResultSchema = Schema.Struct({
+const CheckResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "red", "error"]),
   gates: Schema.Array(CheckGateResultSchema),
   error: Schema.optional(Schema.String),
 });
 
-export const ManifestOptionsSchema = Schema.Struct({
+const ManifestOptionsSchema = Schema.Struct({
   check: defaulted(
     described(Schema.Boolean, "Also run the release compat check against the local workspace"),
     false,
   ),
 });
 
-export const VerifyFileMismatchSchema = Schema.Struct({
+const VerifyFileMismatchSchema = Schema.Struct({
   file: Schema.String,
   expected: Schema.String,
   actual: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
 });
 
-export const VerifyRemoteResultSchema = Schema.Struct({
+const VerifyRemoteResultSchema = Schema.Struct({
   remote: Schema.String,
   base: Schema.String,
   manifest: Schema.String,
@@ -1968,21 +1961,21 @@ export const VerifyRemoteResultSchema = Schema.Struct({
   mismatches: Schema.Array(VerifyFileMismatchSchema),
 });
 
-export const VerifyChainEntryResultSchema = Schema.Struct({
+const VerifyChainEntryResultSchema = Schema.Struct({
   remote: Schema.String,
   url: Schema.String,
   ok: Schema.Boolean,
   reason: Schema.optional(Schema.String),
 });
 
-export const VerifyFreshnessSchema = Schema.Struct({
+const VerifyFreshnessSchema = Schema.Struct({
   behind: Schema.Boolean,
   pinned: Schema.optional(Schema.String),
   published: Schema.optional(Schema.String),
   message: Schema.String,
 });
 
-export const VerifyOptionsSchema = Schema.Struct({
+const VerifyOptionsSchema = Schema.Struct({
   json: defaulted(described(Schema.Boolean, "Print the report as JSON"), false),
   registry: Schema.optional(described(Schema.String, "Registry base URL override")),
   depth: defaulted(
@@ -1994,7 +1987,7 @@ export const VerifyOptionsSchema = Schema.Struct({
   ),
 });
 
-export const VerifyResultSchema = Schema.Struct({
+const VerifyResultSchema = Schema.Struct({
   /** fail = a pin no longer resolves byte-for-byte (rot); drift = behind the
    * parent's release (advisory — never blocks); ok = verified */
   status: Schema.Literals(["ok", "drift", "fail"]),
@@ -2004,7 +1997,7 @@ export const VerifyResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const ManifestResultSchema = Schema.Struct({
+const ManifestResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "absent", "fail"]),
   version: Schema.NullOr(Schema.String),
   source: Schema.optional(Schema.String),
@@ -2029,7 +2022,7 @@ export const ManifestResultSchema = Schema.Struct({
   ),
 });
 
-export const SecretsSetOptionsSchema = Schema.Struct({
+const SecretsSetOptionsSchema = Schema.Struct({
   name: described(Schema.String, "Secret name (UPPER_SNAKE_CASE; BOS_* and PORT are reserved)"),
   value: Schema.optional(described(Schema.String, "Secret value — omitted: hidden prompt (TTY)")),
   site: Schema.optional(
@@ -2037,7 +2030,7 @@ export const SecretsSetOptionsSchema = Schema.Struct({
   ),
 });
 
-export const SecretsSetResultSchema = Schema.Struct({
+const SecretsSetResultSchema = Schema.Struct({
   status: Schema.Literals(["set", "error"]),
   name: Schema.optional(Schema.String),
   siteUrl: Schema.optional(Schema.String),
@@ -2045,7 +2038,7 @@ export const SecretsSetResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const SecretsListOptionsSchema = Schema.Struct({
+const SecretsListOptionsSchema = Schema.Struct({
   account: Schema.optional(
     described(Schema.String, "Target runtime account (default: the declared config)"),
   ),
@@ -2055,7 +2048,7 @@ export const SecretsListOptionsSchema = Schema.Struct({
   site: Schema.optional(Schema.String),
 });
 
-export const SecretsListResultSchema = Schema.Struct({
+const SecretsListResultSchema = Schema.Struct({
   status: Schema.Literals(["listed", "error"]),
   secrets: Schema.optional(
     Schema.Array(
@@ -2071,7 +2064,7 @@ export const SecretsListResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const SecretsRotateOptionsSchema = Schema.Struct({
+const SecretsRotateOptionsSchema = Schema.Struct({
   previous: Schema.optional(
     described(
       Schema.String,
@@ -2081,7 +2074,7 @@ export const SecretsRotateOptionsSchema = Schema.Struct({
   site: Schema.optional(Schema.String),
 });
 
-export const SecretsRotateResultSchema = Schema.Struct({
+const SecretsRotateResultSchema = Schema.Struct({
   status: Schema.Literals(["rotated", "error"]),
   rotated: Schema.optional(Schema.Finite),
   failed: Schema.optional(Schema.Finite),
@@ -2089,12 +2082,12 @@ export const SecretsRotateResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-export const SecretsRemoveOptionsSchema = Schema.Struct({
+const SecretsRemoveOptionsSchema = Schema.Struct({
   name: described(Schema.String, "Secret name to remove"),
   yes: defaulted(described(Schema.Boolean, "Skip the confirmation prompt"), false),
 });
 
-export const SecretsRemoveResultSchema = Schema.Struct({
+const SecretsRemoveResultSchema = Schema.Struct({
   status: Schema.Literals(["removed", "not-found", "error"]),
   name: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
@@ -2115,7 +2108,7 @@ const StageRefSchema = Schema.Struct({
   substrate: defaulted(StageSubstrateSchema, "docker"),
 });
 
-export const StageDeployOptionsSchema = Schema.Struct({
+const StageDeployOptionsSchema = Schema.Struct({
   stage: described(
     StageNameSchema,
     "Stage name — the alchemy stage that materializes this runtime deployment (one Fly app, one container)",
@@ -2153,7 +2146,7 @@ export const StageDeployOptionsSchema = Schema.Struct({
   ),
 });
 
-export const StageFailureKindSchema = Schema.Literals([
+const StageFailureKindSchema = Schema.Literals([
   "deploy-failed",
   "health-timeout",
   "hosting-error",
@@ -2174,9 +2167,9 @@ export const StageDeployResultSchema = Schema.Struct({
   hint: Schema.optional(Schema.String),
 });
 
-export const StageStatusOptionsSchema = StageRefSchema;
+const StageStatusOptionsSchema = StageRefSchema;
 
-export const StageStatusResultSchema = Schema.Struct({
+const StageStatusResultSchema = Schema.Struct({
   status: Schema.Literals(["running", "stopped", "unknown", "error"]),
   stage: Schema.optional(Schema.String),
   url: Schema.optional(Schema.String),
@@ -2186,9 +2179,9 @@ export const StageStatusResultSchema = Schema.Struct({
   hint: Schema.optional(Schema.String),
 });
 
-export const StageStopOptionsSchema = StageRefSchema;
+const StageStopOptionsSchema = StageRefSchema;
 
-export const StageStopResultSchema = Schema.Struct({
+const StageStopResultSchema = Schema.Struct({
   status: Schema.Literals(["stopped", "error"]),
   stage: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
@@ -2196,12 +2189,12 @@ export const StageStopResultSchema = Schema.Struct({
   hint: Schema.optional(Schema.String),
 });
 
-export const StageDestroyOptionsSchema = Schema.Struct({
+const StageDestroyOptionsSchema = Schema.Struct({
   ...StageRefSchema.fields,
   yes: defaulted(described(Schema.Boolean, "Skip the confirmation prompt"), false),
 });
 
-export const StageDestroyResultSchema = Schema.Struct({
+const StageDestroyResultSchema = Schema.Struct({
   status: Schema.Literals(["destroyed", "not-found", "error"]),
   stage: Schema.optional(Schema.String),
   warning: Schema.optional(Schema.String),
@@ -2210,7 +2203,7 @@ export const StageDestroyResultSchema = Schema.Struct({
   hint: Schema.optional(Schema.String),
 });
 
-export const StageListResultSchema = Schema.Struct({
+const StageListResultSchema = Schema.Struct({
   status: Schema.Literals(["listed", "error"]),
   stages: Schema.optional(
     Schema.Array(
@@ -2232,7 +2225,7 @@ export const StageListResultSchema = Schema.Struct({
 
 const StageCredentialProviderSchema = Schema.Literals(["fly", "neon", "cloudflare"]);
 
-export const StageCredentialsOptionsSchema = Schema.Struct({
+const StageCredentialsOptionsSchema = Schema.Struct({
   mint: defaulted(
     described(
       Schema.Boolean,
@@ -2252,7 +2245,7 @@ export const StageCredentialsOptionsSchema = Schema.Struct({
   ),
 });
 
-export const StageCredentialsResultSchema = Schema.Struct({
+const StageCredentialsResultSchema = Schema.Struct({
   status: Schema.Literals(["assembled", "error"]),
   checks: Schema.optional(
     Schema.Array(

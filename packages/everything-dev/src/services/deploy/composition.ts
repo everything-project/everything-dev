@@ -82,12 +82,12 @@ export function stampRemotesFromRelease(input: {
   return { stamped: outcome.stamped };
 }
 
-export interface CompositionGateReport {
+interface CompositionGateReport {
   ok: boolean;
   violations: string[];
 }
 
-export interface CompositionGateInput {
+interface CompositionGateInput {
   configDir: string;
   authoredConfig: Record<string, unknown>;
   resolvedShape: Record<string, unknown>;
@@ -187,7 +187,7 @@ export async function compositionSkewViolations(
  * and workspace catalog against its OWN pinned release — a child resolving
  * via record-first never fails for being older than the parent's latest.
  */
-export function platformCompatViolations(manifest: Manifest, configDir: string): string[] {
+function platformCompatViolations(manifest: Manifest, configDir: string): string[] {
   const root = findWorkspaceRoot(configDir)?.dir ?? configDir;
   const violations = checkPlatformCompat(manifest, {
     platformVersion: readInstalledFrameworkVersion(configDir, "everything-dev"),

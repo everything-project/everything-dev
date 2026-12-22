@@ -38,7 +38,7 @@ export class CliBoot extends Context.Service<
   );
 }
 
-export interface CliRuntime {
+interface CliRuntime {
   client: any;
   projectDir: string | undefined;
   configPath: string | null;
@@ -46,7 +46,7 @@ export interface CliRuntime {
 
 let booted: CliRuntime | undefined;
 
-export const bootCliRuntime = async (configPathOverride?: string): Promise<CliRuntime> => {
+const bootCliRuntime = async (configPathOverride?: string): Promise<CliRuntime> => {
   if (booted) return booted;
 
   const cwdConfigPath = findConfigPath();

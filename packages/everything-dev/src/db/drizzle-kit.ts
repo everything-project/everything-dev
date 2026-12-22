@@ -7,7 +7,7 @@ import type { DatabaseBinding } from "./bindings";
 import { pgliteDataDirOf } from "./driver";
 import { type DataDirLockHandle, releaseDataDirLock, takeDataDirLock } from "./lockfile";
 
-export class DrizzleKitError extends Data.TaggedError("DrizzleKitError")<{
+class DrizzleKitError extends Data.TaggedError("DrizzleKitError")<{
   readonly command: string;
   readonly message: string;
   readonly exitCode: number | undefined;
@@ -159,7 +159,7 @@ export default defineConfig({
   return dbDir;
 }
 
-export interface DrizzleKitOptions {
+interface DrizzleKitOptions {
   readonly projectDir: string;
   readonly onLog?: (message: string) => void;
 }

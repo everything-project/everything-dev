@@ -27,7 +27,7 @@ interface AuthGuardContext {
   authClient: AuthClient;
 }
 
-export interface AuthGuardArgs {
+interface AuthGuardArgs {
   context: AuthGuardContext;
   location: { href: string };
 }

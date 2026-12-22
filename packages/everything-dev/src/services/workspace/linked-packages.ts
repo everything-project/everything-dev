@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { resolveLocalDevelopmentPath } from "../../config";
 import type { BosConfig, RuntimeConfig } from "../../types";
 
-export interface LocalPackage {
+interface LocalPackage {
   readonly name: string;
   readonly dir: string;
 }

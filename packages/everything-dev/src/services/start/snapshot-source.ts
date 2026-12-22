@@ -11,7 +11,7 @@
 import type { BosConfig } from "../../types";
 import { type BootSnapshot, verifiedBootSnapshot } from "../snapshot/schema";
 
-export interface RegistryResolution {
+interface RegistryResolution {
   config: BosConfig;
   source: "registry" | "snapshot";
   /** Degradation and persist notes — the boot surfaces them in the start
@@ -19,7 +19,7 @@ export interface RegistryResolution {
   warnings: string[];
 }
 
-export interface RegistryConfigSourceDeps {
+interface RegistryConfigSourceDeps {
   /** The registry fetch. Throws on transport failure; returns null for the
    * definitive "no config published" negative. */
   fetchPublishedConfig: (

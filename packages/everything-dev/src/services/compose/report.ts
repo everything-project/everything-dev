@@ -9,7 +9,7 @@ export interface VersionSnapshot {
   pendingRestart?: string[];
 }
 
-export type SlotState = "parity" | "differ" | "pointerless" | "unlocked";
+type SlotState = "parity" | "differ" | "pointerless" | "unlocked";
 
 export interface ComposeSlot {
   key: string;
@@ -38,7 +38,7 @@ export function pairSlots(
   });
 }
 
-export function lockFrozenDigest(entry: CompositionLockfile["remotes"][string]): string | null {
+function lockFrozenDigest(entry: CompositionLockfile["remotes"][string]): string | null {
   if (entry.kind === "pluginRef") return entry.ref;
   return entry.digest?.manifest ?? entry.integrity ?? null;
 }
@@ -97,7 +97,7 @@ function countPinMoves(previous: unknown, current: unknown): number {
   return moved;
 }
 
-export interface ExplainSubject {
+interface ExplainSubject {
   kind: "remote" | "route";
   lines: string[];
 }

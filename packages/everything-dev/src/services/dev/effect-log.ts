@@ -12,7 +12,7 @@ import {
   toEffectLogLevel,
 } from "./logs";
 
-export interface EffectLogTargets {
+interface EffectLogTargets {
   file: (event: LogEvent) => void;
   export: (event: LogEvent) => void;
 }

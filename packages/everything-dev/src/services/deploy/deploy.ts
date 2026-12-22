@@ -13,14 +13,14 @@ import { type PublishInput, PublishService, toPublishBridge } from "./publish/pi
 import { type DeployRender, DeployRenderService } from "./render";
 import { executionTierSummary, resolveExecutionTier } from "./tier";
 
-export interface DeploySession {
+interface DeploySession {
   readonly config: BosConfig;
   readonly runtime: RuntimeConfig | null;
   readonly root: string;
   readonly rawConfig: BosConfigInput | null;
 }
 
-export interface DeployInput {
+interface DeployInput {
   readonly registry?: string;
   readonly env: "production" | "staging";
   readonly build: boolean;

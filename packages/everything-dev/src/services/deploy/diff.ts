@@ -25,13 +25,13 @@ export interface PreviousPin {
   integrity: string;
 }
 
-export interface DeployStateFile {
+interface DeployStateFile {
   version: 1;
   /** key: `<account>/<gateway>`, then workspace key → pin */
   apps: Record<string, Record<string, PreviousPin>>;
 }
 
-export const BUNDLE_BASE_PATTERN = /\/bundles\/([^/]+)\/([^/]+)\/([^/]+)\/$/;
+const BUNDLE_BASE_PATTERN = /\/bundles\/([^/]+)\/([^/]+)\/([^/]+)\/$/;
 
 export function workspaceKeyOfBase(base: string): string | null {
   const match = BUNDLE_BASE_PATTERN.exec(`${base.replace(/\/$/, "")}/`);
@@ -63,7 +63,7 @@ export function readDeployState(configDir: string): DeployStateFile {
   }
 }
 
-export function writeDeployState(configDir: string, state: DeployStateFile): void {
+function writeDeployState(configDir: string, state: DeployStateFile): void {
   const path = deployStatePath(configDir);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(state, null, 2)}\n`);
@@ -106,7 +106,7 @@ export function digestsFromPublishedConfig(
   return pins;
 }
 
-export interface WorkspaceDiff {
+interface WorkspaceDiff {
   /** files that must be uploaded (new or changed) */
   upload: DistFile[];
   /** number of files skipped because the previous manifest holds identical bytes */

@@ -7,7 +7,7 @@ import { type SessionState, sessionState } from "./session-state";
  * surface that probes an origin resolves through here.
  */
 
-export type OriginSource = "explicit" | "session" | "authored";
+type OriginSource = "explicit" | "session" | "authored";
 
 export interface ResolvedOrigin {
   readonly origin: string;

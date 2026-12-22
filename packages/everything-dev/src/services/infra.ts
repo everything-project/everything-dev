@@ -25,20 +25,20 @@ const VESTIGIAL_SECRETS = new Set([
  */
 const PGLITE_TEST_DATABASE_URL = defaults.pgliteTestUrl;
 
-export interface DatabaseConvention {
+interface DatabaseConvention {
   secret: string;
   slug: string;
   url: string;
 }
 
-export interface RedisConvention {
+interface RedisConvention {
   secret: string;
   slug: string;
   port: number;
   url: string;
 }
 
-export interface SecretGroup {
+interface SecretGroup {
   section: string;
   secrets: string[];
 }
@@ -53,7 +53,7 @@ interface DevPortState {
 
 export type { DevPortState };
 
-export interface PortState {
+interface PortState {
   devPorts?: DevPortState;
 }
 
@@ -100,7 +100,7 @@ function databaseUrl(secret: string): string {
   return pgliteDefaultUrlForSlug(normalizeDatabaseSlug(secret));
 }
 
-export function buildConventionalDatabases(secrets: string[]): DatabaseConvention[] {
+function buildConventionalDatabases(secrets: string[]): DatabaseConvention[] {
   const databaseSecrets = uniqueSecrets(
     secrets.filter((secret) => secret.endsWith("_DATABASE_URL")),
   );
@@ -113,7 +113,7 @@ export function buildConventionalDatabases(secrets: string[]): DatabaseConventio
     });
 }
 
-export function buildConventionalRedis(secrets: string[]): RedisConvention[] {
+function buildConventionalRedis(secrets: string[]): RedisConvention[] {
   const redisSecrets = uniqueSecrets(secrets.filter((secret) => secret.endsWith("_REDIS_URL")));
 
   return redisSecrets

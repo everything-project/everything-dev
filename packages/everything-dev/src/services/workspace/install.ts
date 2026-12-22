@@ -7,12 +7,12 @@ import { openResolution } from "../resolution/session";
 import { syncResolvedSharedDeps } from "./shared-deps";
 import { findWorkspaceRoot } from "./workspace";
 
-export interface InstallDriftEntry {
+interface InstallDriftEntry {
   surface: "authored-config" | "workspace-catalog";
   detail: string;
 }
 
-export interface InstallWorkspaceResult {
+interface InstallWorkspaceResult {
   deps: "rendered" | "clean";
   drift: InstallDriftEntry[];
   pnpmVersion?: string | null;

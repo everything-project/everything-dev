@@ -2,12 +2,12 @@ import { generateKeyPairSync } from "node:crypto";
 import { Data, Effect } from "effect";
 import { execa } from "execa";
 
-export interface NearKeyPair {
+interface NearKeyPair {
   publicKey: string;
   privateKey: string;
 }
 
-export interface KeychainTransactionConfig {
+interface KeychainTransactionConfig {
   account: string;
   contract: string;
   method: string;
@@ -16,12 +16,12 @@ export interface KeychainTransactionConfig {
   verbose?: boolean;
 }
 
-export interface KeychainTransactionResult {
+interface KeychainTransactionResult {
   success: true;
   txHash?: string;
 }
 
-export interface FunctionCallAccessKeyConfig {
+interface FunctionCallAccessKeyConfig {
   account: string;
   contract: string;
   allowance: string;
@@ -34,7 +34,7 @@ const NEAR_CLI_VERSION = "0.23.5";
 const INSTALLER_URL = `https://github.com/near/near-cli-rs/releases/download/v${NEAR_CLI_VERSION}/near-cli-rs-installer.sh`;
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
-export class NearCliNotFoundError extends Data.TaggedError("NearCliNotFoundError")<{
+class NearCliNotFoundError extends Data.TaggedError("NearCliNotFoundError")<{
   readonly detail?: string;
 }> {
   override get message() {
@@ -236,7 +236,7 @@ export async function listPublishKeys(config: {
   return oldKeys;
 }
 
-export interface FunctionCallAccessKeyCommand {
+interface FunctionCallAccessKeyCommand {
   account: string;
   contract: string;
   allowance: string;

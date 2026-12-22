@@ -17,7 +17,7 @@ export function makeSourceArchiveTempDir(prefix = "bos-source-archive-"): string
  * by the sha256 of its own bytes, and paired with the local SRI used for
  * client-side dedupe (the manifest field itself carries the server SRI).
  */
-export interface SourceArchive {
+interface SourceArchive {
   /** Object path within the workspace's bundle namespace: `source/<name>.tar.gz`. */
   file: string;
   /** Absolute path of the built archive on disk. */

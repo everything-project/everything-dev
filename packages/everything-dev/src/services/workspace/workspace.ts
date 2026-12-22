@@ -38,7 +38,7 @@ export interface DepsReport {
   readonly fresh: readonly WorkspaceMember[];
 }
 
-export interface DepsBuildFailureEntry {
+interface DepsBuildFailureEntry {
   readonly member: WorkspaceMember;
   readonly exitCode: number;
   readonly output: string;
@@ -340,7 +340,7 @@ export interface StalenessVerdict {
   readonly oracle: StalenessOracleKind;
 }
 
-export interface StalenessOracle {
+interface StalenessOracle {
   isStale(member: WorkspaceMember): Promise<boolean>;
   /** Post-build hook (#430): hash oracles persist the input hash. Optional. */
   recordBuilt?(member: WorkspaceMember): Promise<void>;
@@ -743,7 +743,7 @@ interface BuildCacheEntry {
 }
 
 /** Keys the ADR 0018 build shape, never the ambient NODE_ENV label (vitest forces `test`). */
-export function buildShapeEnvKey(
+function buildShapeEnvKey(
   env: { NODE_ENV?: string | undefined; DEPLOY?: string | undefined } = process.env,
 ): string {
   const shape = env.NODE_ENV === "production" ? "production" : "development";

@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { ImportRewrite } from "../domain";
 import { listFiles, readText } from "../fs";
 
-export const IMPORT_REWRITES: ReadonlyArray<readonly [string, string]> = [
+const IMPORT_REWRITES: ReadonlyArray<readonly [string, string]> = [
   ['from "@/auth"', 'from "@/app"'],
   ["from '@/auth'", "from '@/app'"],
   ['from "@/lib/auth-utils"', 'from "@/lib/auth"'],

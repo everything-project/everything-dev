@@ -1649,10 +1649,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "DeepMutable",
   },
   {
-    "kind": "type",
-    "name": "DevModeConfig",
-  },
-  {
     "kind": "const",
     "name": "DevModePairSchema",
   },

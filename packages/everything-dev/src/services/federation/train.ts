@@ -18,7 +18,7 @@ export function resolveAuthWorkspace(
     : null;
 }
 
-export interface MfManifest {
+interface MfManifest {
   shared?: Array<{ name?: string; version?: string; requiredVersion?: string | null }>;
 }
 
@@ -28,7 +28,7 @@ export function everyPluginStamp(manifest: MfManifest): string | null {
   return entry?.version ?? entry?.requiredVersion ?? null;
 }
 
-export type FederationTrainCheck =
+type FederationTrainCheck =
   | { ok: true; stamp: string }
   | {
       ok: false;

@@ -40,7 +40,7 @@ export interface ReleaseRemoteRef extends RemoteRecord {
  * release step records them in the release manifest so pinned children can
  * re-point inherited remotes at these bytes.
  */
-export function collectReleaseRemoteDigests(config: Record<string, unknown>): ReleaseRemoteRef[] {
+function collectReleaseRemoteDigests(config: Record<string, unknown>): ReleaseRemoteRef[] {
   const remotes: ReleaseRemoteRef[] = [];
   walkRemotes(config, ({ remote, entry }) => {
     if (typeof entry !== "object" || entry === null) return;
@@ -56,7 +56,7 @@ export function collectReleaseRemoteDigests(config: Record<string, unknown>): Re
 }
 
 /** The `Record<remote, RemoteRecord>` shape the manifest schema stores. */
-export function releaseRemoteMap(config: Record<string, unknown>): Record<string, RemoteRecord> {
+function releaseRemoteMap(config: Record<string, unknown>): Record<string, RemoteRecord> {
   return Object.fromEntries(
     collectReleaseRemoteDigests(config).map(({ remote, base, digest }) => [
       remote,
@@ -164,7 +164,7 @@ export function resolveExactCatalog(configDir: string): Record<string, string> {
   return resolved;
 }
 
-export interface PlatformManifestPublishHome {
+interface PlatformManifestPublishHome {
   key: string;
   value: string;
   integrity: string;
@@ -231,7 +231,7 @@ export function composePlatformManifestPublishEntry(opts: {
   };
 }
 
-export interface DerivedImageRef {
+interface DerivedImageRef {
   image: string;
   tag: string;
   digest?: string;

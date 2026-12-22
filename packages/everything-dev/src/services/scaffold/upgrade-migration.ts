@@ -36,7 +36,7 @@ const DEFAULT_REALIGN_DEADLINE = DEFAULT_UPGRADE_PHASE_DEADLINES.realign;
 
 /** Migration-phase scope (ADR 0032): template reconciliation rides the
  * framework version delta — with no delta nothing touches the tree. */
-export interface MigrationScope {
+interface MigrationScope {
   /** true when the upgrade moves framework versions (or `--from` says so) */
   versionDelta: boolean;
   /** caller-configurable realign deadline (upgrade.ts's `deadlineOf("realign")`)

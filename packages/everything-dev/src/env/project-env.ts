@@ -6,11 +6,11 @@ import * as p from "@clack/prompts";
 import { config as loadDotenv } from "dotenv";
 import { Context, Data, Effect, Layer } from "effect";
 
-export class EnvEnsureError extends Data.TaggedError("EnvEnsureError")<{ cause: unknown }> {}
+class EnvEnsureError extends Data.TaggedError("EnvEnsureError")<{ cause: unknown }> {}
 
 export class EnvLoadError extends Data.TaggedError("EnvLoadError")<{ cause: unknown }> {}
 
-export interface EnvDrift {
+interface EnvDrift {
   key: string;
   from: string | undefined;
   to: string;

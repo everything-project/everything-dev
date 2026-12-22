@@ -47,7 +47,7 @@ export interface SmokeOptions {
   readonly hydrationBrowser?: HydrationBrowser;
 }
 
-export interface SmokeResult {
+interface SmokeResult {
   readonly ok: boolean;
   readonly image: string;
   readonly summary?: string;

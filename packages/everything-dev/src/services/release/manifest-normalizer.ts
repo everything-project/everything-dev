@@ -34,7 +34,7 @@ type NormalizeManifestOptions = {
   removePublishScripts?: boolean;
 };
 
-export type NormalizeTreeOptions = NormalizeManifestOptions & {
+type NormalizeTreeOptions = NormalizeManifestOptions & {
   sourceRootDir: string;
   targetDir: string;
 };
@@ -132,7 +132,7 @@ function normalizeDependencyMap(
   return modified;
 }
 
-export function normalizePackageManifest(
+function normalizePackageManifest(
   pkg: PackageJson,
   spec: NormalizationSpec,
   options: NormalizeManifestOptions,
@@ -302,11 +302,7 @@ function assertNoUnresolvedWorkspaceRefs(pkg: PackageJson, packageName: string) 
   }
 }
 
-export function stageReleasePackage(opts: {
-  repoRoot: string;
-  packageName: string;
-  outDir: string;
-}) {
+function stageReleasePackage(opts: { repoRoot: string; packageName: string; outDir: string }) {
   const sourceDir = join(opts.repoRoot, "packages", opts.packageName);
 
   rmSync(opts.outDir, { recursive: true, force: true });

@@ -5,7 +5,7 @@ import {
   reconcileWorkspaceYamlFile,
 } from "../workspace/catalog-overrides";
 
-export interface ReleaseAgeOffender {
+interface ReleaseAgeOffender {
   name: string;
   version: string;
 }
@@ -55,7 +55,7 @@ function releaseAgeError(offenders: ReleaseAgeOffender[], output: string): Error
   );
 }
 
-export interface InstallRemediationOptions {
+interface InstallRemediationOptions {
   /** The workspace root (pnpm-workspace.yaml / pnpm-lock.yaml live here). */
   workspaceDir: string;
   /** The install invocation — re-invoked for the post-repair retry. */

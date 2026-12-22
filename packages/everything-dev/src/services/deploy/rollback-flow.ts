@@ -16,7 +16,7 @@ import { buildRollbackPayload, verifyRollbackSnapshot } from "./rollback";
  * implementation; the callers differ in how they pick and vet the target.
  */
 
-export interface RollbackSnapshotInput {
+interface RollbackSnapshotInput {
   account: string;
   domain: string;
   env: "production" | "staging";
@@ -29,7 +29,7 @@ export interface RollbackSnapshotInput {
   dryRun?: boolean;
 }
 
-export interface RollbackSnapshotOutcome {
+interface RollbackSnapshotOutcome {
   ok: boolean;
   registryUrl: string;
   txHash?: string;

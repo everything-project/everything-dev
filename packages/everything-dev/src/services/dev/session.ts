@@ -117,7 +117,7 @@ process.on("uncaughtException", (err) => {
   if (forceExitInFlight) process.exit(1);
 });
 
-export interface ProcessState {
+interface ProcessState {
   name: string;
   status: ProcessStatus;
   port: number;

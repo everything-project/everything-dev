@@ -17,7 +17,7 @@ export function compareSemver(a: string | undefined, b: string | undefined): num
   return compare(left, right);
 }
 
-export type ParsedPlatformPin =
+type ParsedPlatformPin =
   | { readonly kind: "exact"; readonly release: string }
   | { readonly kind: "range"; readonly range: string };
 

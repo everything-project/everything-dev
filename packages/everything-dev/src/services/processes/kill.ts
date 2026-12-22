@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { Clock, Effect } from "effect";
 import { isPidAlive } from "./registry";
 
-export interface KillEscalationOptions {
+interface KillEscalationOptions {
   terminateMs?: number;
   signal?: NodeJS.Signals;
 }

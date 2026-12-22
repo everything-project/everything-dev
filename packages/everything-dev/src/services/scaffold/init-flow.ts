@@ -88,7 +88,7 @@ export async function fetchInitParent(
   return { parentConfig, parentPluginKeys };
 }
 
-export interface SourceReleaseGate {
+interface SourceReleaseGate {
   stamp?: string;
   refusal?: string;
   warning?: string;

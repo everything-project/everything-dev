@@ -30,7 +30,7 @@ export function missingReferences(records: ReadonlyArray<TypeRecord>): string[] 
   );
 }
 
-export function sharedShortIds(declared: readonly string[]): string[] {
+function sharedShortIds(declared: readonly string[]): string[] {
   const byShort = new Map<string, string[]>();
   for (const id of declared) {
     const parsed = parseTypeId(id);
@@ -45,7 +45,7 @@ export function sharedShortIds(declared: readonly string[]): string[] {
 
 const jsonPointer = (segment: string) => segment.replaceAll("~", "~0").replaceAll("/", "~1");
 
-export interface CompiledTypes {
+interface CompiledTypes {
   readonly module: string;
   readonly jsonSchema: string;
 }
@@ -108,7 +108,7 @@ export function compileTypes(records: ReadonlyArray<TypeRecord>): CompiledTypes 
   };
 }
 
-export interface TypeArtifactsResult {
+interface TypeArtifactsResult {
   readonly generated: ReadonlyArray<string>;
   readonly failed: ReadonlyArray<string>;
 }

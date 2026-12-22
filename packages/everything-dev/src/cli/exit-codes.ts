@@ -1,7 +1,7 @@
 /** The CLI's exit-code mapping (ticket #426): one place decides the process
  * exit code from a command result — status "error", a bare error string, or
  * an explicit `code` field. */
-export type ExitCode = 0 | 1;
+type ExitCode = 0 | 1;
 
 export function exitCodeFor(
   result:

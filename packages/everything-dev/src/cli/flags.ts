@@ -169,7 +169,7 @@ const argumentOf = (plan: FieldPlan): Argument.Argument<unknown> => {
   return argument.pipe(Argument.optional) as Argument.Argument<unknown>;
 };
 
-export type CompiledParams = {
+type CompiledParams = {
   params: Record<string, Flag.Flag<unknown> | Argument.Argument<unknown>>;
   positionals: readonly string[];
 };

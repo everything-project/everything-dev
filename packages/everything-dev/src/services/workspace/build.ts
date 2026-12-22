@@ -27,7 +27,7 @@ const buildCommands: Record<string, { cmd: string; args: string[] }> = {
   api: { cmd: "pnpm", args: ["run", "build"] },
 };
 
-export type WorkspaceTarget = {
+type WorkspaceTarget = {
   key: string;
   kind: "app" | "plugin";
   path: string;
@@ -205,7 +205,7 @@ export function buildEnv(
 }
 
 /** Warning segments: a WARNING/⚠ line opens a segment to the next blank line. */
-export function extractBuildWarnings(stderr: string): string[] {
+function extractBuildWarnings(stderr: string): string[] {
   const warnings: string[] = [];
   let current: string[] | null = null;
   for (const line of stderr.split("\n")) {
@@ -459,7 +459,7 @@ export async function buildWorkspaceTargets(
   return { built, skipped, deployResults: input.deploy ? deployResults : undefined };
 }
 
-export function buildConcurrencyCap(requested?: number): number {
+function buildConcurrencyCap(requested?: number): number {
   const cpus = os.cpus().length;
   const cap = Math.max(1, Math.min(requested ?? cpus, cpus));
   return cap;

@@ -3,9 +3,9 @@ import { isUnhealthyWatchOutcome, type RuntimeStateSample } from "./promote-prob
 import { waitFor } from "./wait-for";
 
 export const ADOPTION_VERIFY_BUDGET_MS = 10 * 60_000;
-export const ADOPTION_VERIFY_INTERVAL_MS = 15_000;
+const ADOPTION_VERIFY_INTERVAL_MS = 15_000;
 
-export type AdoptionVerdict =
+type AdoptionVerdict =
   | { state: "adopted"; reason: string }
   | { state: "pending"; reason: string }
   | { state: "unhealthy"; reason: string };
@@ -50,7 +50,7 @@ export function evaluateAdoptionSample(input: {
   };
 }
 
-export interface AdoptionPollResult {
+interface AdoptionPollResult {
   adopted: boolean;
   reason: string;
   samples: number;
@@ -58,7 +58,7 @@ export interface AdoptionPollResult {
   neverReachable: boolean;
 }
 
-export interface AdoptionPollDeps {
+interface AdoptionPollDeps {
   sample?: (baseUrl: string) => Promise<RuntimeStateSample>;
 }
 
