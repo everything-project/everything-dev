@@ -82,11 +82,6 @@ export function createPluginRuntime<TRegistry extends Record<string, PluginRegis
   if (options?.appShared) {
     assertAppSharedResolvable(Object.keys(options.appShared));
   }
-  // The boot plane's integrity by construction: the spine's fetch hook is
-  // installed on the boot instance HERE, at the wrapper that owns the spine
-  // and the deploy flow's ledger — not by adoption-order luck (the
-  // orchestrator's `loadRemoteModule("host/Server")` rides this instance's
-  // hook for every entry and chunk fetch).
   installFetchHook(getFederationInstance(), spine.hookHandler);
   return createManagedPluginRuntime(config, {
     spine,

@@ -164,11 +164,16 @@ describe("HOST_PROVIDED_DEPS contract derivation (plan 124, C3 — three scopes 
   });
 
   it("derives ui from the critical package-resolution specs, exclusions named", () => {
-    expect(HOST_PROVIDED_DEPS.ui.map((spec) => spec.name).sort()).toEqual(
-      UI_SHARED_DEPS.filter((spec) => spec.critical && spec.resolution === "package")
-        .map((spec) => spec.name)
-        .sort(),
-    );
+    expect(HOST_PROVIDED_DEPS.ui.map((spec) => spec.name).sort()).toEqual([
+      "@lingui/core",
+      "@lingui/react",
+      "@orpc/client",
+      "@orpc/contract",
+      "@tanstack/react-query",
+      "@tanstack/react-router",
+      "react",
+      "react-dom",
+    ]);
     expect(UI_SHARED_DEPS.find((spec) => spec.name === "sonner")?.critical).toBe(false);
     expect(
       UI_SHARED_DEPS.filter((spec) => spec.resolution === "subpath").map((spec) => spec.name),

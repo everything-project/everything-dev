@@ -356,7 +356,7 @@ describe("probeWorkspaceLinker — the nodeLinker: hoisted boot assert (plan 124
 });
 
 describe("collectDevPreflightFindings", () => {
-  it("aggregates the probes in stable order — framework, plugins, secrets, singletons", () => {
+  it("aggregates the probes in stable order — framework, linker, plugins, secrets, singletons", () => {
     const root = tmp("preflight-aggregate-");
     writeHoistedWorkspace(root, "hoisted");
     declareFramework(root);

@@ -213,7 +213,7 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
           ...options.appSharedEntries,
         ])
         .pipe(
-          // A shared map that cannot assemble is unrecoverable boot
+          // KEEP: a shared map that cannot assemble is unrecoverable boot
           // breakage — the defect channel, like the MF init failure below.
           Effect.orDie,
         );

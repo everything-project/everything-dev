@@ -1,17 +1,17 @@
 import path from "node:path";
-import { Effect, Layer } from "effect";
-import { IntegritySpine } from "every-plugin/remote-runtime";
+import type { IntegritySpine } from "every-plugin/remote-runtime";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RouterModule, RuntimeConfig } from "@/types";
-import { CompositionRuntime } from "../../src/services/federation/instance";
 import { makeSsrSpine } from "../../src/services/federation/shared";
 import { createTestApiClient } from "../helpers/api-client";
 import { ensureUiServerDistBuild } from "../helpers/bundled-ssr-module";
+import { buildCompositionRuntime } from "../helpers/compose-runtime";
 import {
   buildTestClientRuntimeConfig,
   createMockAuthClient,
   loadTestRuntimeConfig,
 } from "../helpers/runtime-config";
+import { consumeStream } from "../helpers/ssr-stream";
 import { type StaticDistServer, startStaticDistServer } from "../helpers/static-dist-server";
 
 /**
@@ -30,19 +30,6 @@ import { type StaticDistServer, startStaticDistServer } from "../helpers/static-
  */
 
 const workspaceRoot = path.resolve(import.meta.dirname, "../../..");
-
-async function consumeStream(stream: ReadableStream): Promise<string> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let html = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    html += decoder.decode(value, { stream: true });
-  }
-  html += decoder.decode();
-  return html;
-}
 
 const NONCE_A = "bm9uY2UtYS0tLS0t";
 const NONCE_B = "bm9uY2UtYi0tLS0t";
@@ -99,14 +86,7 @@ describe("generation swap purges the global container slots — the retired gene
       },
     };
 
-    const runtime = (await Effect.runPromise(
-      Effect.gen(function* () {
-        return yield* CompositionRuntime;
-      }).pipe(
-        Effect.provide(CompositionRuntime.layer),
-        Effect.provide(Layer.succeed(IntegritySpine, countingSpine)),
-      ),
-    )) as never as InstanceType<typeof CompositionRuntime>;
+    const runtime = await buildCompositionRuntime(countingSpine);
 
     const sessionA = runtime.ensureRemotes([{ name: "ui", entry: entryA }]);
     const modA = await (

@@ -4,13 +4,6 @@ export {
   type BundleCacheService,
 } from "./bundle-cache";
 export {
-  ComposeRemoteRuntime,
-  type ComposeRemoteSpec,
-  type ComposeRuntimeError,
-  type ComposeRuntimeInputs,
-  type ComposeSession,
-} from "./compose-runtime";
-export {
   describeCause,
   describeNodeError,
   HostSharedUnresolvable,

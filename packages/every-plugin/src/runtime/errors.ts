@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { Cause, Data } from "effect";
 import type { z } from "zod";
+import { describeNodeError } from "../remote-runtime/errors";
 
 export class PluginRuntimeError extends Data.TaggedError("PluginRuntimeError")<{
   readonly pluginId?: string;
@@ -17,7 +18,13 @@ export class ModuleFederationError extends Data.TaggedError("ModuleFederationErr
   readonly pluginId: string;
   readonly remoteUrl: string;
   readonly cause?: Error;
-}> {}
+}> {
+  override get message() {
+    return this.cause === undefined
+      ? `plugin "${this.pluginId}" failed to load from ${this.remoteUrl}`
+      : describeNodeError(this.cause);
+  }
+}
 
 export { RemoteReconcileError, type RemoteReconcileTag } from "../remote-runtime/errors";
 

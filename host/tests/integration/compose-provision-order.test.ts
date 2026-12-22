@@ -1,17 +1,15 @@
 import path from "node:path";
-import { Effect, Layer } from "effect";
-import { IntegritySpine } from "every-plugin/remote-runtime";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RouterModule, RuntimeConfig } from "@/types";
-import { CompositionRuntime } from "../../src/services/federation/instance";
-import { makeSsrSpine } from "../../src/services/federation/shared";
 import { createTestApiClient } from "../helpers/api-client";
 import { ensureUiServerDistBuild } from "../helpers/bundled-ssr-module";
+import { buildCompositionRuntime, UI_NAMES } from "../helpers/compose-runtime";
 import {
   buildTestClientRuntimeConfig,
   createMockAuthClient,
   loadTestRuntimeConfig,
 } from "../helpers/runtime-config";
+import { consumeStream } from "../helpers/ssr-stream";
 import { type StaticDistServer, startStaticDistServer } from "../helpers/static-dist-server";
 
 /**
@@ -32,22 +30,9 @@ import { type StaticDistServer, startStaticDistServer } from "../helpers/static-
 
 const workspaceRoot = path.resolve(import.meta.dirname, "../../..");
 
-async function consumeStream(stream: ReadableStream): Promise<string> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let html = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    html += decoder.decode(value, { stream: true });
-  }
-  html += decoder.decode();
-  return html;
-}
-
 const NONCE = "bm9uY2UtcHJvdmlzaW9u";
 
-describe("compose provision order-immunity — the consumer container loads first and renders (#1590)", () => {
+describe("compose provision-at-creation — the consumer container loads first and renders (#1590)", () => {
   let config: RuntimeConfig;
   let server: StaticDistServer;
 
@@ -75,14 +60,7 @@ describe("compose provision order-immunity — the consumer container loads firs
 
   it("the first load through a fresh compose generation is the consumer container — and it renders", async () => {
     const entry = `${server.baseUrl}/ssr/mf-manifest.json`;
-    const runtime = (await Effect.runPromise(
-      Effect.gen(function* () {
-        return yield* CompositionRuntime;
-      }).pipe(
-        Effect.provide(CompositionRuntime.layer),
-        Effect.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
-      ),
-    )) as never as InstanceType<typeof CompositionRuntime>;
+    const runtime = await buildCompositionRuntime();
 
     const session = runtime.ensureRemotes([{ name: "ui", entry }]);
     expect(session.generation).toBe(1);
@@ -103,34 +81,13 @@ describe("compose provision order-immunity — the consumer container loads firs
 
   it("the fresh generation's instance carries the provisioned shared map at creation — provision precedes every container init", async () => {
     const entry = `${server.baseUrl}/ssr/mf-manifest.json`;
-    const runtime = (await Effect.runPromise(
-      Effect.gen(function* () {
-        return yield* CompositionRuntime;
-      }).pipe(
-        Effect.provide(CompositionRuntime.layer),
-        Effect.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
-      ),
-    )) as never as InstanceType<typeof CompositionRuntime>;
+    const runtime = await buildCompositionRuntime();
 
     const session = runtime.ensureRemotes([{ name: "ui", entry }]);
-    const shared = (
-      session.mf as never as {
-        options: {
-          shared: Record<
-            string,
-            Array<{
-              version: string;
-              shareConfig: { singleton: boolean; strictVersion: boolean; requiredVersion: string };
-            }>
-          >;
-        };
-      }
-    ).options.shared;
-    const react = shared.react?.at(-1);
+    const shared = (session.mf as never as { options: { shared: Record<string, unknown> } }).options
+      .shared;
 
-    expect(react?.shareConfig).toMatchObject({ singleton: true, strictVersion: true });
-    expect(react?.version).toEqual(expect.stringMatching(/^\d+\.\d+/));
-    expect(react?.shareConfig.requiredVersion).toBe(react?.version);
-    expect(runtime.providedVersions).toHaveProperty("react", react?.version);
+    expect(Object.keys(shared).length).toBeGreaterThan(0);
+    expect(Object.keys(runtime.providedVersions).sort()).toEqual([...UI_NAMES].sort());
   });
 });

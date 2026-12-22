@@ -1,11 +1,6 @@
 import { createInstance } from "@module-federation/enhanced/runtime";
 import { Context, Effect, Layer } from "effect";
-import {
-  describeCause,
-  type HostSharedUnresolvable,
-  NodeError,
-  SharedProvisionError,
-} from "./errors";
+import { describeCause, NodeError, SharedProvisionError } from "./errors";
 import { installFetchHook, purgeInstanceRemotes } from "./instance-internals";
 import { IntegritySpine } from "./integrity-spine";
 import type { MfInstance } from "./node-spawner";
@@ -44,8 +39,6 @@ export interface ComposeRuntimeInputs {
   readonly onEvent?: (event: "join" | "retire", subject: string, detail: string) => void;
 }
 
-export type ComposeRuntimeError = HostSharedUnresolvable | SharedProvisionError | NodeError;
-
 /**
  * The shared Module Federation composition runtime, swapped by generation —
  * the compose-plane port of the host's `instance.ts` semantics (ADR 0049,
@@ -80,6 +73,10 @@ export type ComposeRuntimeError = HostSharedUnresolvable | SharedProvisionError 
  * 7. The verified-fetch spine is installed on every generation instance at
  *    creation — pinned entry and chunk bytes are verified in the fetch
  *    pipeline and evaluated by MF's own loader (#1553).
+ *
+ * The host's live copy (`host/src/services/federation/instance.ts`) is the
+ * consumed implementation until L1 migrates it onto this service — this port
+ * stays behavior-identical to it; diff the two when adopting.
  */
 export class ComposeRemoteRuntime extends Context.Service<
   ComposeRemoteRuntime,
@@ -93,7 +90,9 @@ export class ComposeRemoteRuntime extends Context.Service<
     readonly ensureSession: (
       remotes: readonly ComposeRemoteSpec[],
       declared?: ReadonlySet<string>,
-    ) => Effect.Effect<ComposeSession, ComposeRuntimeError>;
+    ) => Effect.Effect<ComposeSession, NodeError>;
+    /** Best effort on the runtime's public module cache — a failure only
+     * leaves a stale module reused in dev. */
     readonly bypassModuleCache: (
       session: ComposeSession,
       remoteName: string,

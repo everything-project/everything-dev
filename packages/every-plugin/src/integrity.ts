@@ -18,7 +18,10 @@ export class IntegrityMismatch extends Data.TaggedError("IntegrityMismatch")<{
   readonly actual: string;
 }> {
   override get message() {
-    return `integrity mismatch for ${this.url} (expected ${this.expected}, got ${this.actual})`;
+    return (
+      `integrity mismatch for ${this.url} (expected ${this.expected}, got ${this.actual}) — ` +
+      `the CDN copy changed; the config pin is the contract, republish or investigate`
+    );
   }
 }
 
@@ -34,7 +37,10 @@ export class ProvenanceUnknown extends Data.TaggedError("ProvenanceUnknown")<{
         : typeof this.cause === "string"
           ? this.cause
           : "unknown cause";
-    return `the origin for ${this.url} could not be verified (${detail})`;
+    return (
+      `the origin for ${this.url} could not be verified (${detail}) — ` +
+      `CDN/registry outage; the next load re-probes`
+    );
   }
 }
 
