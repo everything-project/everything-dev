@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createUiSharedDeps, SharedDependencyResolutionError } from "every-plugin/shared-deps-spec";
+import { parse } from "yaml";
 import type { RuntimeConfig } from "../../types";
 import { frameworkPackageRequirements, installedPackageDir } from "../framework-packages";
 
@@ -135,6 +136,36 @@ export function probeSharedSingletons(
   return findings;
 }
 
+/**
+ * The `nodeLinker: hoisted` boot assert (plan 124, C2): the linker posture is
+ * silently load-bearing — every shared-singleton resolution and MF's own
+ * cwd-anchored require walk assumes one hoisted copy per package under the
+ * workspace root. pnpm's default (`isolated`) puts copies in the virtual
+ * store, so an unset or non-hoisted value makes the process's single-copy
+ * guarantee structural fiction; the boot assert makes it a checked invariant.
+ */
+export function probeWorkspaceLinker(root: string): PreflightProbeFinding[] {
+  const workspaceYamlPath = join(root, "pnpm-workspace.yaml");
+  let nodeLinker: string | undefined;
+  if (existsSync(workspaceYamlPath)) {
+    try {
+      nodeLinker = (
+        parse(readFileSync(workspaceYamlPath, "utf8")) as { nodeLinker?: string } | null
+      )?.nodeLinker;
+    } catch {}
+  }
+  if (nodeLinker === "hoisted") return [];
+  return [
+    {
+      error: `the workspace's pnpm nodeLinker is ${
+        nodeLinker === undefined ? "unset (pnpm's isolated default)" : `"${nodeLinker}"`
+      } — the shared-singleton resolution and MF's cwd-anchored requires assume one hoisted copy per package`,
+      remediation: `set nodeLinker: hoisted in ${workspaceYamlPath}, then pnpm install`,
+      blocking: true,
+    },
+  ];
+}
+
 export function collectDevPreflightFindings(
   context: DevPreflightProbeContext,
   options: DevPreflightProbeOptions = {},
@@ -166,6 +197,7 @@ export function collectDevPreflightFindings(
   ];
   return [
     ...probeFrameworkPackages(context.root),
+    ...probeWorkspaceLinker(context.root),
     ...probePluginWorkspaces(spawnable),
     ...probeDeclaredSecrets(secretSlots, context.env),
     ...probeSharedSingletons(uiWorkspaces, options),
