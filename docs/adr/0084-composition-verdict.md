@@ -100,6 +100,19 @@ guarantee in prose while the runtime produces none of it in data.
    [ADR 0046](./0046-verification-spine.md) migration posture, not a flag
    day.
 
+6. **Command topology — the walker is plumbing; commands are porcelain.** No
+   command owns a check; the module is the walker service, not any CLI verb.
+   `bos verify` is the walker's canonical surface: it walks every
+   requirement to `audit` depth and renders the verdict — the one command
+   that tells the truth about a composition. `bos doctor` composes that
+   verdict with the operational joins that are *not* composition
+   requirements — session state, recent errors, relayer health, the browser
+   gate — and renders them for humans; it never re-implements a check. `bos
+   mf check` renders the `load` ceiling, `bos check` the `publish` ceiling,
+   `bos compose explain` reads the same records. Doctor is the largest
+   *surface* and the likeliest god-surface — the discipline that prevents it
+   is owning zero checks.
+
 What this does **not** do: Effect-ify the async fetch plumbing (the
 [ADR 0046](./0046-verification-spine.md) posture — the handler boundary
 already bridges), migrate every guard in one PR, or move requirements into
@@ -112,6 +125,18 @@ graduates on its own evidence).
   verdict pipeline, no per-surface join.
 - Doctor, `bos status`, and `bos mf check` converge on one wire; ADR 0074's
   "one verdict, one wire" becomes literal at composition granularity.
+- **The serving plane carries the verdict.** The version/health wire includes
+  the serve-plane `RequirementCheck[]` and the last boot verdict, so remote
+  surfaces — the sphere, the inspector, the MCP catalog (ADR 0076), doctor
+  against a remote host — read the same truth without re-implementing checks
+  client-side.
+- **The guarantee ledger becomes enforceable.** A test walks the checker
+  registry against `docs/agents/guarantees.md`: every registered requirement
+  cites a row, every row cites a tier, no orphans in either direction. The
+  ledger stops being prose and becomes the registry's spec.
+- **Machine wire.** `bos verify --json` (and the served verdict) emit
+  `CompositionVerdict` directly — agents consume the same verdict humans
+  read.
 - The checker registry is the god-module risk: it must stay a router (record,
   order, join) and never grow check logic. Checkers that need each other's
   outputs compose as Effects, not as walker features.
