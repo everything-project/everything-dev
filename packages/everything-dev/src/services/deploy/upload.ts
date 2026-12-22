@@ -1,5 +1,7 @@
 import { readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { Effect } from "effect";
+import type { BuildEntryReport } from "every-plugin/build/artifact-names";
 import type {
   ManifestSignature,
   SourceRef,
@@ -7,6 +9,7 @@ import type {
 } from "every-plugin/version-manifest";
 import { signaturePayloadOf, versionDirPath } from "every-plugin/version-manifest";
 import { MISSING_MANIFEST } from "../../constants";
+import { NodeIoLayer } from "../platform/node-io";
 import { diffWorkspaceFiles, localSriMap, mergedFileIntegrity, type PreviousPin } from "./diff";
 import { buildSourceArchive, makeSourceArchiveTempDir } from "./source-archive";
 import {
@@ -154,8 +157,8 @@ async function pinWorkspaceVersionManifest(
     account: string;
     gateway: string;
     workspace: string;
-    report: ReturnType<typeof readBuildReport>;
-    ssrReport: ReturnType<typeof readBuildReport>;
+    report: BuildEntryReport | null;
+    ssrReport: BuildEntryReport | null;
     integrityMap: Record<string, string>;
     files?: Record<string, string>;
     /** slot-relative immutable version directory the coordinates live in (#826) */
@@ -230,13 +233,18 @@ async function resolveSourceReference(
   },
 ): Promise<{ source: SourceRef } | { memory: true }> {
   const notes = input.notes;
-  const outDir = makeSourceArchiveTempDir();
+  const outDir = await Effect.runPromise(Effect.provide(makeSourceArchiveTempDir(), NodeIoLayer));
   try {
-    const archive = await deps.buildSourceArchive({
-      repoRoot: input.repoRoot,
-      workspace: input.workspaceDir,
-      outDir,
-    });
+    const archive = await Effect.runPromise(
+      Effect.provide(
+        deps.buildSourceArchive({
+          repoRoot: input.repoRoot,
+          workspace: input.workspaceDir,
+          outDir,
+        }),
+        NodeIoLayer,
+      ),
+    );
     if (input.previousDigest) {
       try {
         const resolved = await deps.resolveRemoteVersion({
@@ -343,8 +351,12 @@ export async function uploadWorkspaceBundle(
       previousDigest: input.previousPin,
       notes,
     });
-    const report = deps.readBuildReport(input.distDir);
-    const ssrReport = deps.readBuildReport(join(input.distDir, "ssr"));
+    const report = await Effect.runPromise(
+      Effect.provide(deps.readBuildReport(input.distDir), NodeIoLayer),
+    );
+    const ssrReport = await Effect.runPromise(
+      Effect.provide(deps.readBuildReport(join(input.distDir, "ssr")), NodeIoLayer),
+    );
     const entryIntegrity = report ? outcome.fileIntegrity[report.entry] : undefined;
     const ssrEntryIntegrity = ssrReport?.entry
       ? outcome.fileIntegrity[`ssr/${ssrReport.entry}`]

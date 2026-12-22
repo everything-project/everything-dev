@@ -5,6 +5,7 @@ import { MISSING_CONFIG_MESSAGE, readAuthoredConfigInput } from "../../config";
 import type { PhaseTiming, UpgradeOptions, UpgradeResult } from "../../contract";
 import { formatUnknownError } from "../../utils/errors";
 import { readNodeModulesVersion } from "../framework-version";
+import { NodeIoLayer } from "../platform/node-io";
 import { openResolution } from "../resolution/session";
 import { syncResolvedSharedDeps } from "../workspace/shared-deps";
 import { describeCleanoutItem, runCleanout } from "./cleanout";
@@ -231,11 +232,16 @@ export const runMigrationPhaseEffect = Effect.fn("upgrade.migrationPhase")(funct
       throw new Error(`${MISSING_CONFIG_MESSAGE} in current directory`);
     }
 
-    return syncResolvedSharedDeps({
-      configDir: projectDir,
-      hostMode: "local",
-      bosConfig: configSession.config,
-    });
+    return Effect.runPromise(
+      Effect.provide(
+        syncResolvedSharedDeps({
+          configDir: projectDir,
+          hostMode: "local",
+          bosConfig: configSession.config,
+        }),
+        NodeIoLayer,
+      ),
+    );
   });
 
   if (!options.noInstall) {

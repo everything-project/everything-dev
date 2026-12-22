@@ -79,9 +79,12 @@ export function buildRelayerConfig(
     config: { accountId?: string } | undefined,
     privateKey: string | undefined,
   ): RelayerConfig | undefined {
-    const base = pickDefined(config);
-    if (!base?.accountId) {
-      return base as RelayerConfig | undefined;
+    if (!config) return undefined;
+    // A present-but-empty block is explicit ephemeral intent — collapsing it to
+    // undefined left `siwn.relayer: { mainnet: {} }` silently disabled (#1838).
+    const base = (pickDefined(config) ?? {}) as RelayerConfig;
+    if (!base.accountId) {
+      return base;
     }
     if (!privateKey) {
       throw new Error(

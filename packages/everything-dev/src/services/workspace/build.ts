@@ -8,6 +8,7 @@ import type { WorkspaceDeployResult } from "../../contract";
 import type { BosConfig, BosPluginRef, RuntimeConfig } from "../../types";
 import { run } from "../../utils/run";
 import { readInstalledFrameworkVersion } from "../framework-version";
+import { NodeIoLayer } from "../platform/node-io";
 import { type RemoteBuildCache, remoteBuildCacheFromEnv } from "./remote-build-cache";
 import { syncResolvedSharedDeps } from "./shared-deps";
 import {
@@ -353,12 +354,17 @@ export async function buildWorkspaceTargets(
     return { built: [], skipped };
   }
 
-  const sharedSync = await syncResolvedSharedDeps({
-    configDir: input.configDir,
-    hostMode: "local",
-    bosConfig: input.bosConfig ?? undefined,
-    extendsChain: [],
-  });
+  const sharedSync = await Effect.runPromise(
+    Effect.provide(
+      syncResolvedSharedDeps({
+        configDir: input.configDir,
+        hostMode: "local",
+        bosConfig: input.bosConfig ?? undefined,
+        extendsChain: [],
+      }),
+      NodeIoLayer,
+    ),
+  );
   if (sharedSync.catalogChanged) {
     await run("pnpm", ["install"], {
       cwd: findWorkspaceRoot(input.configDir)?.dir ?? input.configDir,

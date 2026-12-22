@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { getExtendsRef } from "../../utils/bos-ref";
 import {
   type ResolutionOutcome,
@@ -15,7 +16,7 @@ type RecommendableReleaseOutcome =
     };
 
 interface RecommendableReleaseOptions {
-  fetchParent?: (account: string, gateway: string) => Promise<Record<string, unknown> | null>;
+  fetchParent?: (account: string, gateway: string) => Effect.Effect<Record<string, unknown> | null>;
   seams?: Partial<ResolutionSeams>;
   cacheTtlMs?: number;
 }
@@ -72,13 +73,15 @@ async function classifyRecommendableRelease(
   if (!localConfig) return { recommendable: true };
   let outcome: ResolutionOutcome;
   try {
-    outcome = await resolveRelease({
-      query: { kind: "Pinned", release: targetVersion },
-      localConfig: withSelfRefForRootConfig(localConfig),
-      configDir: projectDir,
-      ...(options.fetchParent ? { fetchParent: options.fetchParent } : {}),
-      ...(options.seams ? { seams: options.seams } : {}),
-    });
+    outcome = await Effect.runPromise(
+      resolveRelease({
+        query: { kind: "Pinned", release: targetVersion },
+        localConfig: withSelfRefForRootConfig(localConfig),
+        configDir: projectDir,
+        ...(options.fetchParent ? { fetchParent: options.fetchParent } : {}),
+        ...(options.seams ? { seams: options.seams } : {}),
+      }),
+    );
   } catch (error) {
     return {
       recommendable: false,

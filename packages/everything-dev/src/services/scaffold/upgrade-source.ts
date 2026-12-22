@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { getExtendsRef, parseBosRef } from "../../utils/bos-ref";
 import { parsePlatformPin } from "../../utils/semver";
 import { readInstalledFrameworkVersion } from "../framework-version";
@@ -30,7 +31,7 @@ export interface ExtendedRootSource {
  * production seams (the test seam). Cache reads are never overridable: the
  * upgrade-of-record refuses cache stand-ins when choosing a release. */
 export type ExtendedRootSourceOptions = {
-  fetchParent?: (account: string, gateway: string) => Promise<Record<string, unknown> | null>;
+  fetchParent?: (account: string, gateway: string) => Effect.Effect<Record<string, unknown> | null>;
   seams?: Omit<Partial<ResolutionSeams>, "cacheRead">;
 };
 
@@ -88,7 +89,7 @@ export async function resolveLatestReleaseForUpgrade(input: {
 }): Promise<ResolvedPlatformManifest> {
   const seams: Partial<ResolutionSeams> = {
     ...input.options?.seams,
-    cacheRead: () => neverCached,
+    cacheRead: () => Effect.succeed(neverCached),
   };
   const common = {
     localConfig: input.localConfig,
@@ -98,14 +99,16 @@ export async function resolveLatestReleaseForUpgrade(input: {
     ...(input.options?.fetchParent ? { fetchParent: input.options.fetchParent } : {}),
   };
 
-  const latest = await resolveRelease({ ...common, query: { kind: "Latest" } });
+  const latest = await Effect.runPromise(resolveRelease({ ...common, query: { kind: "Latest" } }));
   if (latest.state === "Unresolved") throw unresolvableError(latest);
 
   // post-cutover the thin tag already carries (and verifies) the digest of
   // the record it names; the explicit verification is what guards the
   // pre-cutover full-manifest tag
   const release = latest.manifest.frameworkVersion;
-  const record = await resolveRelease({ ...common, query: { kind: "Pinned", release } });
+  const record = await Effect.runPromise(
+    resolveRelease({ ...common, query: { kind: "Pinned", release } }),
+  );
   if (record.state === "Unresolved") {
     const chain = record.context.chain.join(" → ");
     if (record.reason === "unreachable") {
@@ -145,12 +148,14 @@ export async function readExtendedRootSource(
     );
   }
 
-  const walk = await walkExtendsChain({
-    localConfig,
-    localRepository:
-      typeof localConfig.repository === "string" ? localConfig.repository : undefined,
-    ...(options.fetchParent ? { fetchParent: options.fetchParent } : {}),
-  });
+  const walk = await Effect.runPromise(
+    walkExtendsChain({
+      localConfig,
+      localRepository:
+        typeof localConfig.repository === "string" ? localConfig.repository : undefined,
+      ...(options.fetchParent ? { fetchParent: options.fetchParent } : {}),
+    }),
+  );
   const extendsChain = walk.chain.map((node) => `bos://${node.account}/${node.gateway}`);
   if (walk.circularAt) {
     throw new Error(`Circular extends detected while resolving upgrade source: ${walk.circularAt}`);
@@ -178,19 +183,21 @@ export async function readExtendedRootSource(
   if (authoredPin?.kind === "range") {
     const installedPlatformVersion = readInstalledFrameworkVersion(projectDir, "everything-dev");
     try {
-      const outcome = await resolveRelease({
-        query: {
-          kind: "Range",
-          range: authoredPin.range,
-          ...(installedPlatformVersion ? { platformVersion: installedPlatformVersion } : {}),
-        },
-        localConfig,
-        localRepository:
-          typeof localConfig.repository === "string" ? localConfig.repository : undefined,
-        configDir: projectDir,
-        seams: { ...options.seams, cacheRead: () => neverCached },
-        ...(options.fetchParent ? { fetchParent: options.fetchParent } : {}),
-      });
+      const outcome = await Effect.runPromise(
+        resolveRelease({
+          query: {
+            kind: "Range",
+            range: authoredPin.range,
+            ...(installedPlatformVersion ? { platformVersion: installedPlatformVersion } : {}),
+          },
+          localConfig,
+          localRepository:
+            typeof localConfig.repository === "string" ? localConfig.repository : undefined,
+          configDir: projectDir,
+          seams: { ...options.seams, cacheRead: () => Effect.succeed(neverCached) },
+          ...(options.fetchParent ? { fetchParent: options.fetchParent } : {}),
+        }),
+      );
       if (outcome.state === "Resolved") {
         authoredRange = { range: authoredPin.range, resolvesTo: outcome.manifest.frameworkVersion };
       }

@@ -86,7 +86,7 @@ describe("relayerHealth — the bos doctor relayer line (#1737)", () => {
     expect(check.note).toContain(SITE);
   });
 
-  it("notes an uninitialized relayer even on a 200", async () => {
+  it("notes an unconfigured relayer (enabled: false, no error) even on a 200", async () => {
     writeSession(credential);
     vi.stubGlobal(
       "fetch",
@@ -99,7 +99,30 @@ describe("relayerHealth — the bos doctor relayer line (#1737)", () => {
     );
     const check = await relayerHealth(dir);
     expect(check.health).toBeNull();
-    expect(check.note).toContain("not configured or failed to initialize");
+    expect(check.note).toContain("not enabled in its authored config");
+    expect(check.note).toContain("siwn.relayer");
+  });
+
+  it("distinguishes a failing relayer (the endpoint's error field) from an unconfigured one (#1838)", async () => {
+    writeSession(credential);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              enabled: false,
+              error: "BETTER_AUTH_SECRET required for relayer key encryption",
+              subAccountAvailable: false,
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+    const check = await relayerHealth(dir);
+    expect(check.health).toBeNull();
+    expect(check.note).toContain("failed to initialize");
+    expect(check.note).toContain("BETTER_AUTH_SECRET required");
   });
 
   it("notes an unreachable site", async () => {
