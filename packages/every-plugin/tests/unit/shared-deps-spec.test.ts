@@ -1,8 +1,12 @@
 import path from "node:path";
 import {
+  allSingletonSkews,
   CORE_SHARED_DEPS,
   createUiSharedDeps,
+  divergedSingletonUse,
   EFFECT_CRITICAL_SHARED_DEPS,
+  firstSingletonSkew,
+  formatSingletonSkewUses,
   getPluginSharedDependencies,
   isEffectCriticalSharedDep,
   mergeSharedMaps,
@@ -295,5 +299,57 @@ describe("host registration policy helpers", () => {
         { react: { version: "19.2.4", singleton: false } },
       ),
     ).toThrow(/Conflicting shared dependency "react"/);
+  });
+});
+
+describe("composition skew comparator", () => {
+  const skewUses = (byName: Record<string, Array<[string, string]>>) =>
+    new Map(
+      Object.entries(byName).map(([name, uses]) => [
+        name,
+        uses.map(([origin, version]) => ({ origin, version })),
+      ]),
+    );
+
+  it("returns null when every origin agrees on every named singleton", () => {
+    expect(
+      firstSingletonSkew(
+        skewUses({
+          react: [
+            ["ui", "19.2.9"],
+            ["votes", "19.2.9"],
+          ],
+        }),
+      ),
+    ).toBeNull();
+    expect(divergedSingletonUse([{ origin: "ui", version: "19.2.9" }])).toBeNull();
+    expect(divergedSingletonUse([])).toBeNull();
+  });
+
+  it("keeps insertion order and names the reference-plus-divergent pair", () => {
+    const skews = allSingletonSkews(
+      skewUses({
+        react: [
+          ["ui", "19.2.9"],
+          ["a", "19.2.9"],
+          ["b", "19.2.4"],
+        ],
+        sonner: [["ui", "2.0.0"]],
+      }),
+    );
+    expect(skews).toHaveLength(1);
+    expect(skews[0]?.name).toBe("react");
+    expect(skews[0]?.uses[0]?.origin).toBe("ui");
+    expect(skews[0]?.diverged.origin).toBe("b");
+    expect(skews[0]?.diverged.version).toBe("19.2.4");
+  });
+
+  it("formats the skew as origin=version pairs in map order", () => {
+    expect(
+      formatSingletonSkewUses("react", [
+        { origin: "app.ui", version: "19.2.9" },
+        { origin: "plugins.votes.ui", version: "19.2.4" },
+      ]),
+    ).toBe("react is app.ui=19.2.9, plugins.votes.ui=19.2.4");
   });
 });

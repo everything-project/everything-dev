@@ -12,6 +12,7 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { Clock, Data, Effect, Result, Schema } from "effect";
+import { firstSingletonSkew, type SingletonSkewUse } from "every-plugin/shared-deps-spec";
 import type { BosEnv } from "everything-dev/config";
 import {
   CORE_UI_PLUGIN_KEY as CORE_UI_KEY,
@@ -352,30 +353,26 @@ export class SharedSingletonSkewError extends Data.TaggedError("SharedSingletonS
 export function sharedSingletonSkew(
   composable: ComposableSource[],
 ): SharedSingletonSkewError | null {
-  const byName = new Map<string, Array<{ source: string; version: string }>>();
+  const byName = new Map<string, SingletonSkewUse[]>();
   for (const { source, manifest } of composable) {
     const shared = source.sharedVersions;
     if (!shared || manifest.name !== source.key) continue;
     for (const [name, version] of Object.entries(shared)) {
       const uses = byName.get(name) ?? [];
-      uses.push({ source: source.key, version });
+      uses.push({ origin: source.key, version });
       byName.set(name, uses);
     }
   }
-  for (const [name, uses] of byName) {
-    const first = uses[0]!;
-    const diverged = uses.find((use) => use.version !== first.version);
-    if (diverged) {
-      return new SharedSingletonSkewError({
-        name,
-        versionA: first.version,
-        sourceA: first.source,
-        versionB: diverged.version,
-        sourceB: diverged.source,
-      });
-    }
-  }
-  return null;
+  const skew = firstSingletonSkew(byName);
+  if (!skew) return null;
+  const reference = skew.uses[0]!;
+  return new SharedSingletonSkewError({
+    name: skew.name,
+    versionA: reference.version,
+    sourceA: reference.origin,
+    versionB: skew.diverged.version,
+    sourceB: skew.diverged.origin,
+  });
 }
 
 export class SharedProcessSkewError extends Data.TaggedError("SharedProcessSkewError")<{

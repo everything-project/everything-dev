@@ -548,6 +548,48 @@ export function resolvedUiSharedVersions(workspaceRoot?: string): Record<string,
 }
 
 /**
+ * The composition skew comparator (#546) shared by the host's boot guard and
+ * mf check's mirror: versions of one singleton grouped by origin (a UI source
+ * key or a federation remote name); the first use is the reference version and
+ * the first divergent use names the skew pair.
+ */
+export interface SingletonSkewUse {
+  readonly origin: string;
+  readonly version: string;
+}
+
+export interface SingletonSkew {
+  readonly name: string;
+  readonly uses: SingletonSkewUse[];
+  readonly diverged: SingletonSkewUse;
+}
+
+export function divergedSingletonUse(uses: SingletonSkewUse[]): SingletonSkewUse | null {
+  const first = uses[0];
+  if (!first) return null;
+  return uses.find((use) => use.version !== first.version) ?? null;
+}
+
+export function allSingletonSkews(usesByName: Map<string, SingletonSkewUse[]>): SingletonSkew[] {
+  const skews: SingletonSkew[] = [];
+  for (const [name, uses] of usesByName) {
+    const diverged = divergedSingletonUse(uses);
+    if (diverged) skews.push({ name, uses, diverged });
+  }
+  return skews;
+}
+
+export function firstSingletonSkew(
+  usesByName: Map<string, SingletonSkewUse[]>,
+): SingletonSkew | null {
+  return allSingletonSkews(usesByName)[0] ?? null;
+}
+
+export function formatSingletonSkewUses(name: string, uses: SingletonSkewUse[]): string {
+  return `${name} is ${uses.map((use) => `${use.origin}=${use.version}`).join(", ")}`;
+}
+
+/**
  * The UI shared-dep versions the host build resolved at build time, stamped
  * into the host bundle by the host rsbuild config's `source.define`
  * (`__BOS_UI_SHARED_VERSIONS__`). The bundled spec copy reads the stamp
