@@ -100,6 +100,19 @@ export interface ModuleCoordinate {
   readonly name: string;
 }
 
+export const parseModuleRef = (ref: string): { coordinate: ModuleCoordinate; pin?: string } => {
+  const withoutScheme = ref.replace(/^near:\/\//, "");
+  const [path, pin] = withoutScheme.split("@");
+  const segments = (path ?? "").split("/");
+  if (segments.length !== 2 || !segments[0] || !segments[1]) {
+    throw new RecordNotFound({ ref });
+  }
+  return {
+    coordinate: { account: segments[0]!, name: segments[1]! },
+    pin: pin || undefined,
+  };
+};
+
 export const coordinateOf = (tagId: string): Effect.Effect<ModuleCoordinate, RegistryUntrusted> => {
   const segments = tagId.split("/");
   if (segments.length < 3 || !segments[0] || !segments[1]) {

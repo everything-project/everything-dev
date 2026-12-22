@@ -539,6 +539,53 @@ export const LockResultSchema = Schema.Struct({
   code: Schema.optional(Schema.Finite),
 });
 
+export const ModulesListOptionsSchema = Schema.Struct({
+  q: Schema.optional(described(Schema.String, "Filter by module, publisher, or tag substring")),
+  network: Schema.optional(Schema.Literals(["mainnet", "testnet"])),
+  registry: Schema.optional(described(Schema.String, "Registry namespace override")),
+  limit: defaulted(described(Schema.Finite, "Maximum index entries to read"), 200),
+});
+
+export const ModulesListItemSchema = Schema.Struct({
+  account: Schema.String,
+  name: Schema.String,
+  version: Schema.String,
+  publishedAt: Schema.String,
+  recordDigest: Schema.String,
+});
+
+export const ModulesListResultSchema = Schema.Struct({
+  data: Schema.Array(ModulesListItemSchema),
+  network: Schema.String,
+  error: Schema.optional(Schema.String),
+});
+
+export const ModulesGetOptionsSchema = Schema.Struct({
+  ref: described(
+    Schema.String,
+    "Module reference — near://<publisher>/<name>[@pin] (pin: exact, ^, or ~)",
+  ),
+  network: Schema.optional(Schema.Literals(["mainnet", "testnet"])),
+  registry: Schema.optional(described(Schema.String, "Registry namespace override")),
+});
+
+export const ModulesGetResultSchema = Schema.Struct({
+  found: Schema.Boolean,
+  ref: Schema.String,
+  account: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.String),
+  version: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
+  contractHash: Schema.optional(Schema.String),
+  provides: Schema.optional(Schema.Array(Schema.String)),
+  requires: Schema.optional(Schema.Array(Schema.String)),
+  compatEffect: Schema.optional(Schema.String),
+  compatOrpc: Schema.optional(Schema.String),
+  hostedUrl: Schema.optional(Schema.String),
+  digestVerified: Schema.optional(Schema.Boolean),
+  error: Schema.optional(Schema.String),
+});
+
 export const CleanOptionsSchema = Schema.Struct({
   configDir: Schema.optional(
     described(Schema.String, "Config directory to clean (defaults to cwd)"),
@@ -2296,6 +2343,8 @@ export const commandOptionSchemas = {
   capabilityAdd: CapabilityAddOptionsSchema,
   publish: PublishOptionsSchema,
   lock: LockOptionsSchema,
+  modulesList: ModulesListOptionsSchema,
+  modulesGet: ModulesGetOptionsSchema,
   clean: CleanOptionsSchema,
   seed: SeedOptionsSchema,
   rollback: RollbackOptionsSchema,
@@ -2395,6 +2444,14 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/clean" })
     .input(standardSchema(CleanOptionsSchema))
     .output(standardSchema(CleanResultSchema)),
+  modulesList: oc
+    .route({ method: "POST", path: "/modules/list" })
+    .input(standardSchema(ModulesListOptionsSchema))
+    .output(standardSchema(ModulesListResultSchema)),
+  modulesGet: oc
+    .route({ method: "POST", path: "/modules/get" })
+    .input(standardSchema(ModulesGetOptionsSchema))
+    .output(standardSchema(ModulesGetResultSchema)),
   seed: oc
     .route({ method: "POST", path: "/seed" })
     .input(standardSchema(SeedOptionsSchema))
@@ -2578,6 +2635,9 @@ export type PublishOptions = DeepMutable<(typeof PublishOptionsSchema)["Type"]>;
 export type PublishResult = DeepMutable<(typeof PublishResultSchema)["Type"]>;
 export type LockOptions = DeepMutable<(typeof LockOptionsSchema)["Type"]>;
 export type LockResult = DeepMutable<(typeof LockResultSchema)["Type"]>;
+export type ModulesListItem = DeepMutable<(typeof ModulesListItemSchema)["Type"]>;
+export type ModulesListResult = DeepMutable<(typeof ModulesListResultSchema)["Type"]>;
+export type ModulesGetResult = DeepMutable<(typeof ModulesGetResultSchema)["Type"]>;
 export type CleanResult = DeepMutable<(typeof CleanResultSchema)["Type"]>;
 export type SeedOptions = DeepMutable<(typeof SeedOptionsSchema)["Type"]>;
 export type SeedResult = DeepMutable<(typeof SeedResultSchema)["Type"]>;
@@ -2762,6 +2822,19 @@ export const cliCommandMeta = {
     summary:
       "Freeze the resolved composition into bos.lock.json (--check verifies drift for CI — exit 1)",
     interactive: false,
+  },
+  modulesList: {
+    commandPath: ["modules", "list"],
+    summary:
+      "List the published Effect modules in the registry's index family (--q filters; agents: this is the module catalog)",
+    interactive: false,
+  },
+  modulesGet: {
+    commandPath: ["modules", "get"],
+    summary:
+      "Fetch one published module's record — digest-verified before parse (near://<publisher>/<name>[@pin])",
+    interactive: false,
+    fields: { ref: { positional: true } },
   },
   clean: {
     commandPath: ["clean"],

@@ -73,11 +73,12 @@ describe("the module reader", () => {
       });
     const servedRecord = overrides.recordBytes ?? recordBytes;
     return (url: string): Response => {
+      const envelope = (value: string) => JSON.stringify({ entries: [{ key: "match", value }] });
       if (url.includes("manifest.json")) {
-        return new Response(manifest, { status: 200 });
+        return new Response(envelope(manifest), { status: 200 });
       }
       if (url.includes("versions%2F1.0.0.json")) {
-        return new Response(servedRecord, { status: 200 });
+        return new Response(envelope(servedRecord), { status: 200 });
       }
       return new Response(null, { status: 404 });
     };
@@ -90,9 +91,17 @@ describe("the module reader", () => {
       fetchImpl: (url) => {
         urls.push(String(url));
         return Promise.resolve(
-          new Response(JSON.stringify({ schemaVersion: 1, latest: "1.0.0", records: {} }), {
-            status: 200,
-          }),
+          new Response(
+            JSON.stringify({
+              entries: [
+                {
+                  key: "modules/acme.near/fixture/manifest.json",
+                  value: JSON.stringify({ schemaVersion: 1, latest: "1.0.0", records: {} }),
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
         );
       },
     });
@@ -121,7 +130,14 @@ describe("the module reader", () => {
     });
     const listImpl = ((url: string) => {
       if (url.includes("modules%2Ffixture.json")) {
-        return Promise.resolve(new Response(indexBytes, { status: 200 }));
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              entries: [{ key: "index/acme.near/modules/fixture.json", value: indexBytes }],
+            }),
+            { status: 200 },
+          ),
+        );
       }
       if (url.includes("/v0/latest/")) {
         return Promise.resolve(

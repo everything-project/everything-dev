@@ -17,6 +17,7 @@ export {
   type ModuleCoordinate,
   type ModuleRecord,
   ModuleRecordSchema,
+  parseModuleRef,
   pickVersion,
   type RegistryLedger,
   type RegistryPort,

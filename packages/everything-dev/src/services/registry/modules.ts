@@ -68,7 +68,14 @@ const readKeyBytes = async (
     if (response.status === 404) return null;
     throw new ModulesUnavailable({ key: keyPath, cause: `HTTP ${response.status}` });
   }
-  return await response.text();
+  const payload = (await response.json()) as {
+    entries?: Array<{ key?: string; value?: string | null }>;
+  };
+  const entry = (payload.entries ?? []).find(
+    (candidate) => candidate.key === keyPath || candidate.key === undefined,
+  );
+  const value = entry?.value;
+  return typeof value === "string" && value.length > 0 ? value : null;
 };
 
 export async function fetchModulesManifest(
@@ -77,7 +84,7 @@ export async function fetchModulesManifest(
 ): Promise<ModulesManifest | null> {
   const keyPath = modulesManifestKeyPath(coordinate.account, coordinate.name);
   const raw = await readKeyBytes(coordinate.account, keyPath, opts);
-  if (raw === null) return null;
+  if (raw === null || raw === "" || raw === "null") return null;
   const parsed = JSON.parse(raw) as Partial<ModulesManifest>;
   if (
     parsed.schemaVersion !== 1 ||
