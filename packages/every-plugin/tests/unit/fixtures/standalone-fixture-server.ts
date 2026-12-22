@@ -13,7 +13,7 @@ const writeJson = (res: import("node:http").ServerResponse, body: unknown) => {
 };
 
 export const serveFixture = (options: {
-  contractHash: string;
+  contractJson: string;
   handler: RPCHandler<any>;
   port?: number;
 }): Promise<FixtureServer> =>
@@ -24,16 +24,18 @@ export const serveFixture = (options: {
         writeJson(res, { ok: true });
         return;
       }
-      if (url.pathname === "/contract-hash") {
-        writeJson(res, { hash: options.contractHash });
+      if (url.pathname === "/contract.json") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(options.contractJson);
         return;
       }
       const request = new Request(`http://fixture${req.url}`, {
         method: req.method,
         headers: req.headers as Record<string, string>,
         body: req.method === "GET" || req.method === "HEAD" ? undefined : (req as never),
+        // @ts-expect-error undici duplex streaming body
         duplex: "half",
-      } as never);
+      });
       const stripped = url.pathname.startsWith("/rpc/")
         ? url.pathname.slice(4)
         : url.pathname === "/rpc"

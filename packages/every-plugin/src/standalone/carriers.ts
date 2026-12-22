@@ -2,6 +2,9 @@ import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import { Effect } from "effect";
 import { ContractMismatch, WireInternal } from "./errors";
+import { sha256 } from "./record";
+
+export const CONTRACT_JSON_PATH = "/contract.json";
 
 export const wireClient = (
   baseUrl: string,
@@ -15,7 +18,7 @@ export const wireClient = (
     if (opts.apiKey) headers["x-api-key"] = opts.apiKey;
 
     const res = yield* Effect.tryPromise({
-      try: () => fetch(`${baseUrl}/contract-hash`, { headers }),
+      try: () => fetch(`${baseUrl}${CONTRACT_JSON_PATH}`, { headers }),
       catch: (cause) => new WireInternal({ cause }),
     });
     if (!res.ok) {
@@ -26,7 +29,7 @@ export const wireClient = (
       });
     }
     const served = yield* Effect.tryPromise({
-      try: async () => ((await res.json()) as { hash: string }).hash,
+      try: async () => sha256(await res.text()),
       catch: (cause) => new WireInternal({ cause }),
     });
     if (served !== opts.expectedContractHash) {

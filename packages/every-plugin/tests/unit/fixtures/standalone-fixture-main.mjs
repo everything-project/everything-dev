@@ -6,8 +6,6 @@ import { RPCHandler } from "@orpc/server/fetch";
 import "@orpc/openapi/extensions/route";
 import { z } from "zod";
 
-const CONTRACT_HASH = "fixture-hash-1";
-
 const contract = oc.router({
   ping: oc.route({ method: "GET", path: "/ping" }).output(z.object({ ok: z.literal(true) })),
   get: oc
@@ -16,6 +14,49 @@ const contract = oc.router({
     .output(z.object({ key: z.string(), value: z.string() }))
     .errors({ KEY_NOT_FOUND: { status: 404, message: "No such key" } }),
 });
+
+const stableStringify = (value) => {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+};
+
+const jsonSchemaOf = (schema) => {
+  try {
+    return z.toJSONSchema(schema);
+  } catch {
+    return { unrepresentable: true };
+  }
+};
+
+const walkContract = (router, path, procedures) => {
+  for (const [key, value] of Object.entries(router)) {
+    if (value === null || typeof value !== "object") continue;
+    const nextPath = [...path, key];
+    if ("~orpc" in value) {
+      const def = value["~orpc"];
+      procedures[nextPath.join(".")] = {
+        input: (def.inputSchemas ?? []).map(jsonSchemaOf),
+        output: (def.outputSchemas ?? []).map(jsonSchemaOf),
+        errors: Object.fromEntries(
+          Object.entries(def.errorMap ?? {}).map(([code, entry]) => [
+            code,
+            jsonSchemaOf(entry?.schema),
+          ]),
+        ),
+      };
+      continue;
+    }
+    walkContract(value, nextPath, procedures);
+  }
+};
+
+const procedures = {};
+walkContract(contract, [], procedures);
+const contractJson = stableStringify({ procedures });
 
 const builder = implement(contract);
 const handler = new RPCHandler({
@@ -35,9 +76,9 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify({ ok: true }));
     return;
   }
-  if (url.pathname === "/contract-hash") {
+  if (url.pathname === "/contract.json") {
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ hash: CONTRACT_HASH }));
+    res.end(contractJson);
     return;
   }
   const stripped = url.pathname.startsWith("/rpc/")

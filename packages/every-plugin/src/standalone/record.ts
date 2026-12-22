@@ -10,27 +10,22 @@ export const RegistryLedgerSchema = z.object({
 export type RegistryLedger = z.infer<typeof RegistryLedgerSchema>;
 
 export const ModuleRecordSchema = z.object({
-  name: z.string(),
+  schemaVersion: z.literal(1),
   version: z.string(),
-  publisher: z.string(),
+  description: z.string(),
   contractHash: z.string(),
   provides: z.object({
     tagIds: z.array(z.string()),
-    rpc: z.literal(true),
   }),
-  requires: z.array(
-    z.object({
-      as: z.string(),
-      tagId: z.string(),
-      compat: z.object({ effect: z.string(), orpc: z.string() }).optional(),
-    }),
-  ),
+  requires: z.array(z.string()),
   compat: z.object({ effect: z.string(), orpc: z.string() }),
   placement: z.object({
     hostedUrl: z.string().optional(),
-    selfHost: z.boolean(),
   }),
+  dir: z.string().optional(),
+  dts: z.string().optional(),
   program: z.object({ entry: z.string() }).optional(),
+  signature: z.unknown().optional(),
 });
 
 export type ModuleRecord = z.infer<typeof ModuleRecordSchema>;
@@ -117,7 +112,7 @@ export const coordinateOf = (tagId: string): Effect.Effect<ModuleCoordinate, Reg
   return Effect.succeed({ account: segments[0]!, name: segments[1]! });
 };
 
-const sha256 = async (bytes: string): Promise<string> => {
+export const sha256 = async (bytes: string): Promise<string> => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(bytes));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };

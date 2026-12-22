@@ -52,7 +52,6 @@ export interface ModulesRecord {
   readonly program?: { readonly entry: string };
   readonly signature?: unknown;
 }
-
 export interface ModulesIndexEntry {
   readonly account: string;
   readonly name: string;

@@ -9,6 +9,7 @@ import { z } from "zod";
 import {
   type ComposeError,
   compose,
+  contractJsonOf,
   type ModuleTag,
   nodeSpawn,
   program,
@@ -19,7 +20,16 @@ import {
 } from "../../src/standalone/index";
 import { serveFixture } from "./fixtures/standalone-fixture-server";
 
-const CONTRACT_HASH = "fixture-hash-1";
+const fixtureContract = oc.router({
+  ping: oc.route({ method: "GET", path: "/ping" }).output(z.object({ ok: z.literal(true) })),
+  get: oc
+    .route({ method: "GET", path: "/values/{key}" })
+    .input(z.object({ key: z.string() }))
+    .output(z.object({ key: z.string(), value: z.string() }))
+    .errors({ KEY_NOT_FOUND: { status: 404, message: "No such key" } }),
+});
+
+const { json: CONTRACT_JSON, hash: CONTRACT_HASH } = contractJsonOf(fixtureContract);
 
 interface FixtureService {
   ping(): Effect.Effect<{ ok: true }, never>;
@@ -33,14 +43,14 @@ const Fixture = tagFor<FixtureService>("acme/fixture/Fixture");
 const sha256 = (bytes: string): string => createHash("sha256").update(bytes).digest("hex");
 
 const fixtureRecord = (hostedUrl: string | undefined) => ({
-  name: "fixture",
+  schemaVersion: 1 as const,
   version: "1.0.0",
-  publisher: "acme",
+  description: "demo",
   contractHash: CONTRACT_HASH,
-  provides: { tagIds: ["acme/fixture/Fixture"], rpc: true },
+  provides: { tagIds: ["acme/fixture/Fixture"] },
   requires: [],
   compat: { effect: "^4.1.0", orpc: "^2.0.0-beta" },
-  placement: hostedUrl ? { hostedUrl, selfHost: false } : { selfHost: true },
+  placement: hostedUrl ? { hostedUrl } : {},
   program: hostedUrl ? undefined : { entry: "tests/unit/fixtures/standalone-fixture-main.mjs" },
 });
 
@@ -82,15 +92,7 @@ const composeErrorOf = async (layer: Layer.Layer<any, ComposeError>): Promise<Co
   );
 
 const fixtureHandler = () => {
-  const contract = oc.router({
-    ping: oc.route({ method: "GET", path: "/ping" }).output(z.object({ ok: z.literal(true) })),
-    get: oc
-      .route({ method: "GET", path: "/values/{key}" })
-      .input(z.object({ key: z.string() }))
-      .output(z.object({ key: z.string(), value: z.string() }))
-      .errors({ KEY_NOT_FOUND: { status: 404, message: "No such key" } }),
-  });
-  const builder = implement(contract);
+  const builder = implement(fixtureContract);
   return new RPCHandler({
     ping: builder.ping.handler(() => ({ ok: true })),
     get: builder.get.handler(({ input, errors }) => {
@@ -104,7 +106,7 @@ const fixtureHandler = () => {
 
 describe("every-plugin/standalone compose", () => {
   it("a bare tag composes from the record and the calls come back typed, errors caught by tag", async () => {
-    const server = await serveFixture({ contractHash: CONTRACT_HASH, handler: fixtureHandler() });
+    const server = await serveFixture({ contractJson: CONTRACT_JSON, handler: fixtureHandler() });
     try {
       const layer = compose({
         registry: memoryRegistry(fixtureRecord(server.url)),
@@ -132,7 +134,7 @@ describe("every-plugin/standalone compose", () => {
   });
 
   it("a tampered record refuses at layer build with RegistryUntrusted — before any call", async () => {
-    const server = await serveFixture({ contractHash: CONTRACT_HASH, handler: fixtureHandler() });
+    const server = await serveFixture({ contractJson: CONTRACT_JSON, handler: fixtureHandler() });
     try {
       const error = await composeErrorOf(
         compose({
@@ -150,7 +152,7 @@ describe("every-plugin/standalone compose", () => {
   });
 
   it("compat skew refuses, naming the dependency — effect and orpc both gated", async () => {
-    const server = await serveFixture({ contractHash: CONTRACT_HASH, handler: fixtureHandler() });
+    const server = await serveFixture({ contractJson: CONTRACT_JSON, handler: fixtureHandler() });
     try {
       const effectError = await composeErrorOf(
         compose({
@@ -186,7 +188,7 @@ describe("every-plugin/standalone compose", () => {
 
   it("a host serving a different contract refuses at connect with ContractMismatch", async () => {
     const server = await serveFixture({
-      contractHash: "other-hash",
+      contractJson: JSON.stringify({ procedures: { ping: { output: [] } } }),
       handler: fixtureHandler(),
     });
     try {
