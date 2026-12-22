@@ -1,7 +1,7 @@
 import { CubeIcon, MagnifyingGlassIcon, PlugIcon, StackIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useApiClient } from "@/app";
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
@@ -31,20 +31,10 @@ export const Route = createFileRoute("/_public/modules/")({
 
 function ModulesPage() {
   const apiClient = useApiClient();
-  const { data, isPending, error } = useQuery(registryModulesQueryOptions(apiClient));
   const [query, setQuery] = useState("");
+  const { data, isPending, error } = useQuery(registryModulesQueryOptions(apiClient, query));
 
-  const filtered = useMemo(() => {
-    const modules = data?.data ?? [];
-    const needle = query.trim().toLowerCase();
-    if (!needle) return modules;
-    return modules.filter(
-      (moduleSummary) =>
-        moduleSummary.name.toLowerCase().includes(needle) ||
-        moduleSummary.publisher.toLowerCase().includes(needle) ||
-        moduleSummary.provides.some((tagId) => tagId.toLowerCase().includes(needle)),
-    );
-  }, [data, query]);
+  const modules = data?.data ?? [];
 
   return (
     <PageContainer variant="wide">
@@ -90,13 +80,13 @@ function ModulesPage() {
         <p className="text-sm text-muted-foreground" data-testid="modules-error">
           Couldn't load the catalog. {String(error)}
         </p>
-      ) : filtered.length === 0 ? (
+      ) : modules.length === 0 ? (
         <p className="text-sm text-muted-foreground" data-testid="modules-empty">
           No modules match. Publishing opens with the next registry train — plan 126, phase 1.
         </p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="modules-catalog">
-          {filtered.map((moduleSummary) => (
+          {modules.map((moduleSummary) => (
             <ModuleCard
               key={`${moduleSummary.publisher}/${moduleSummary.name}`}
               module={moduleSummary}

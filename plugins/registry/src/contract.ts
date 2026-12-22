@@ -280,23 +280,25 @@ export const kvRelayWriteInput = orpcSchema(Schema.Struct({ payload: Schema.Stri
 
 const kvRelayWriteOutput = orpcSchema(Schema.Struct({ data: registryRelayResultSchema }));
 
-export const registryModuleSummarySchema = orpcSchema(
-  Schema.Struct({
-    publisher: Schema.String,
-    name: Schema.String,
-    latestVersion: Schema.String,
-    description: Schema.NullOr(Schema.String),
-    provides: Schema.Array(Schema.String),
-    requiresCount: Schema.Natural,
-    compat: Schema.Struct({
-      effect: Schema.String,
-      orpc: Schema.String,
-    }),
-    hostedUrl: Schema.NullOr(Schema.String),
-    selfHost: Schema.Boolean,
-    demo: Schema.Boolean,
+const registryModuleSummaryFields = {
+  publisher: Schema.String,
+  name: Schema.String,
+  latestVersion: Schema.String,
+  description: Schema.NullOr(Schema.String),
+  provides: Schema.Array(Schema.String),
+  requiresCount: Schema.Natural,
+  compat: Schema.Struct({
+    effect: Schema.String,
+    orpc: Schema.String,
   }),
-);
+  hostedUrl: Schema.NullOr(Schema.String),
+  selfHost: Schema.Boolean,
+  demo: Schema.Boolean,
+};
+
+export const registryModuleSummarySchema = orpcSchema(Schema.Struct(registryModuleSummaryFields));
+
+export type RegistryModuleSummary = (typeof registryModuleSummarySchema)["Type"];
 
 const moduleVersionSchema = Schema.Struct({
   version: Schema.String,
@@ -319,18 +321,7 @@ const moduleRequiresSchema = Schema.Struct({
 
 export const registryModuleDetailSchema = orpcSchema(
   Schema.Struct({
-    publisher: Schema.String,
-    name: Schema.String,
-    latestVersion: Schema.String,
-    description: Schema.NullOr(Schema.String),
-    provides: Schema.Array(Schema.String),
-    compat: Schema.Struct({
-      effect: Schema.String,
-      orpc: Schema.String,
-    }),
-    hostedUrl: Schema.NullOr(Schema.String),
-    selfHost: Schema.Boolean,
-    demo: Schema.Boolean,
+    ...registryModuleSummaryFields,
     contractHash: Schema.String,
     versions: Schema.Array(moduleVersionSchema),
     procedures: Schema.Array(moduleProcedureSchema),
@@ -338,6 +329,8 @@ export const registryModuleDetailSchema = orpcSchema(
     composeSnippet: Schema.String,
   }),
 );
+
+export type RegistryModuleDetail = (typeof registryModuleDetailSchema)["Type"];
 
 const listModulesInput = orpcSchema(
   Schema.Struct({

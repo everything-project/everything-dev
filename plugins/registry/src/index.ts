@@ -12,7 +12,8 @@ import {
   DEFAULT_REGISTRY_NAMESPACE,
   RegistryConfigService,
 } from "./services/config";
-import { ModuleCatalog, ModuleCatalogLive } from "./services/module-catalog";
+import { ModuleCatalog } from "./services/module-catalog";
+import { ModuleCatalogDemoLive } from "./services/module-catalog-demo";
 import {
   type RegistryRelayForwarder,
   RegistryRelayRefused,
@@ -79,7 +80,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
           RegistryClient,
           bindRegistryClient(config.variables.registryNamespace ?? DEFAULT_REGISTRY_NAMESPACE),
         ),
-        ModuleCatalogLive,
+        ModuleCatalogDemoLive,
       );
     }),
 

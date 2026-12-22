@@ -10,14 +10,14 @@ export type RegistryModuleDetail = Awaited<ReturnType<ApiClient["registry"]["get
 const MODULE_STALE_TIME = 60 * 1000;
 
 export const registryModuleQueryKeys = {
-  list: ["registry-modules"] as const,
+  list: (q?: string) => ["registry-modules", q ?? null] as const,
   detail: (publisher: string, name: string) => ["registry-module", publisher, name] as const,
 };
 
-export function registryModulesQueryOptions(apiClient: ApiClient) {
+export function registryModulesQueryOptions(apiClient: ApiClient, q?: string) {
   return queryOptions({
-    queryKey: registryModuleQueryKeys.list,
-    queryFn: () => apiClient.registry.listModules({}),
+    queryKey: registryModuleQueryKeys.list(q),
+    queryFn: () => apiClient.registry.listModules(q ? { q } : {}),
     staleTime: MODULE_STALE_TIME,
   });
 }
