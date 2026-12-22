@@ -15,7 +15,7 @@ import { fileExists, readText } from "../fs";
  * wins; shadowed route skipped") but pre-fix releases mark the shadowed
  * children without splicing them out of `pending`, so the loop exits
  * non-empty and throws a false "unresolvable parentage" — the prod boot
- * failure this guard watches for. Run with: pnpm compose-seam [--live]
+ * failure this guard watches for.
  */
 
 export const UI_MANIFEST_PATH = "ui/src/manifest.gen.json";
@@ -311,13 +311,3 @@ export const composeFindings = (probe: ComposeProbe, everyPluginVersion: string)
     }),
   ];
 };
-
-export const checkComposeSeam = (
-  projectDir: string,
-  options?: ProbeOptions,
-): Effect.Effect<Finding[], Error> =>
-  Effect.gen(function* () {
-    const probe = yield* probeComposeSeam(projectDir, options);
-    const version = yield* readEveryPluginVersion(projectDir);
-    return composeFindings(probe, version);
-  });

@@ -623,13 +623,6 @@ export type RemotePath = ${
       .join(" |\n  ") || "never"
   };
 
-export interface RuntimeMountEntry {
-  id: string;
-  declaredBy: string;
-  recordId: string;
-}
-
-export const RUNTIME_MOUNTS: RuntimeMountEntry[] = ${json(map.mounts)};
 export const DECLINED_CLAIMS: DeclinedClaimEntry[] = ${json(map.declined)};
 
 export const UNRESOLVED_SOURCES: UnresolvedSourceEntry[] = ${json(map.unresolved)};

@@ -1,7 +1,6 @@
 import { SchemaAST } from "effect";
 import { Argument, Flag } from "effect/cli";
-import { commandOptionSchemas } from "../contract";
-import { cliCommandMeta } from "../contract.meta";
+import { cliCommandMeta, commandOptionSchemas } from "../contract";
 import { flagDefaultOf } from "../utils/standard-schema";
 
 type UnionLike = { types: readonly SchemaAST.AST[] };

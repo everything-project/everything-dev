@@ -431,7 +431,6 @@ const runtimeDependencyNodeFields = {
   contractUrl: Schema.optional(Schema.String),
 };
 const RuntimeDependencyNodeStruct = Schema.Struct(runtimeDependencyNodeFields);
-export const RuntimeDependencyNodeSchema = RuntimeDependencyNodeStruct;
 export type RuntimeDependencyNode = DeepMutable<(typeof RuntimeDependencyNodeStruct)["Type"]>;
 
 const clientCompositionInfoFields = {

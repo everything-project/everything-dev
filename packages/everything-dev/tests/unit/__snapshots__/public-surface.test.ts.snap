@@ -1753,10 +1753,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "RuntimeDependencyNode",
   },
   {
-    "kind": "const",
-    "name": "RuntimeDependencyNodeSchema",
-  },
-  {
     "kind": "type",
     "name": "RuntimePluginConfig",
   },

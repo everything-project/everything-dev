@@ -236,25 +236,6 @@ export async function listPublishKeys(config: {
   return oldKeys;
 }
 
-export async function deleteAccessKeys(
-  account: string,
-  publicKeys: string[],
-  network: "mainnet" | "testnet",
-): Promise<void> {
-  const args = [
-    "account",
-    "delete-keys",
-    account,
-    "public-keys",
-    publicKeys.join(","),
-    "network-config",
-    network,
-    "sign-with-keychain",
-    "send",
-  ];
-  await runNearCommand(args);
-}
-
 export interface FunctionCallAccessKeyCommand {
   account: string;
   contract: string;

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
-import { MISSING_MANIFEST } from "../../contract-strings";
+import { MISSING_MANIFEST } from "../../constants";
 
 /**
  * The auth app remote's local workspace, derived from the resolved config:

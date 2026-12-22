@@ -7,7 +7,7 @@
  * is hidden and reports at most once.
  */
 
-import { WELL_KNOWN_VERSION_PATH } from "../contract-strings";
+import { WELL_KNOWN_VERSION_PATH } from "../constants";
 
 const DEFAULT_POLL_INTERVAL_MS = 60_000;
 const VERSION_WATCH_HEADER = "x-everything-version-watch";

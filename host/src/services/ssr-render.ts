@@ -83,8 +83,6 @@ export interface SsrRenderRequestContext {
   cspHeader?: string | null;
 }
 
-export { isSsrAvailable };
-
 const CLIENT_CONFIG_TTL_MS = 30_000;
 const MAX_CLIENT_CONFIG_CACHE_SIZE = 512;
 

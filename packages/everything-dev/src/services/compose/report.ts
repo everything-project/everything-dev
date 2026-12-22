@@ -1,4 +1,4 @@
-import { type CompositionLockfile, lockfilePointerDigest } from "../lockfile/schema";
+import type { CompositionLockfile } from "../lockfile/schema";
 
 export interface VersionSnapshot {
   deploymentDigest?: string;
@@ -182,11 +182,6 @@ export function composeStatusVerdict(
   return slots.every((slot) => slot.state === "parity" || slot.state === "pointerless")
     ? "ok"
     : "drift";
-}
-
-export function lockSummary(lock: CompositionLockfile | null): string | null {
-  if (!lock) return null;
-  return short(lockfilePointerDigest(lock));
 }
 
 const short = (digest: string | null | undefined): string =>

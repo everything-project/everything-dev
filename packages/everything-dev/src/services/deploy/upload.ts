@@ -6,7 +6,7 @@ import type {
   WorkspaceVersionManifest,
 } from "every-plugin/version-manifest";
 import { signaturePayloadOf, versionDirPath } from "every-plugin/version-manifest";
-import { MISSING_MANIFEST } from "../../contract-strings";
+import { MISSING_MANIFEST } from "../../constants";
 import { diffWorkspaceFiles, localSriMap, mergedFileIntegrity, type PreviousPin } from "./diff";
 import { buildSourceArchive, makeSourceArchiveTempDir } from "./source-archive";
 import {

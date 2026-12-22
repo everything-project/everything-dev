@@ -1,5 +1,5 @@
 import { Command } from "effect/cli";
-import { cliCommandMeta } from "../../contract.meta";
+import { cliCommandMeta } from "../../contract";
 import { type BosCommandWiring, bosCommand } from "../command";
 import { checkRenderers } from "./check";
 import { cleanRenderers } from "./clean";

@@ -73,14 +73,6 @@ interface CompositionHealth {
 }
 
 /**
- * One serving state for boot and requests: requests capture ONE snapshot
- * state (config + both serving caches) and a swap flips readers atomically
- * (C7); boot composition warms the snapshot's own compose cache, so the boot
- * work is never re-done. Boot composition is awaited before /health
- * registers, so "composing" never reaches a response — and if it somehow
- * could, the honest answer is degraded, not ready.
- */
-/**
  * The serving build's identity (#537) — the subset of the platform release
  * manifest a consumer needs to answer "which build is this stack composing
  * against?" with one request. Injected at boot by the process that loads

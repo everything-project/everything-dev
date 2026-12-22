@@ -97,7 +97,7 @@ async function republishWithTransientRetry(
 /** Stamp + republish the target snapshot verbatim. Callers own verification:
  * the smoke protocol refuses unverified targets via
  * `rollbackToPreviousSnapshot`; the command runs its two-stage check and
- * passes `skipVerify` once it has vetted (or --forced) the snapshot. */
+ * passes `skipVerify` once it has vetted (or --force'd) the snapshot. */
 export async function publishRollbackSnapshot(
   targetValue: unknown,
   input: RollbackSnapshotInput,

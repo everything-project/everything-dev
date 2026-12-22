@@ -42,10 +42,6 @@ export interface ServiceDescriptor {
   owner: string;
 }
 
-/** KEEP: false for derived sibling addresses — `builder:*`, `plugin-ui:*`, `ui-static:*`. */
-export const isOwnerAddress = (unit: { readonly key: string; readonly owner: string }): boolean =>
-  unit.key === unit.owner || unit.key === `plugin:${unit.owner}`;
-
 export const UI_COMPANION_PREFIX = "plugin-ui:";
 
 export const uiCompanionKey = (owner: string): string => `${UI_COMPANION_PREFIX}${owner}`;

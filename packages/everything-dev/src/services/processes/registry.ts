@@ -6,7 +6,6 @@ import {
   openSync,
   readFileSync,
   renameSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { access } from "node:fs/promises";
@@ -309,15 +308,6 @@ export function unregisterPid(pid: number): void {
     const next = pruneDead(entries).filter((entry) => entry.pid !== pid);
     if (next.length === entries.length) return;
     writeRegistry(next);
-  });
-}
-
-export function removeRegistryFile(): void {
-  withRegistryLock(() => {
-    const path = getRegistryPath();
-    if (existsSync(path)) {
-      rmSync(path, { force: true });
-    }
   });
 }
 

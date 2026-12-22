@@ -1,4 +1,5 @@
 import { Effect, Layer } from "effect";
+import { pointerDigest } from "everything-dev/digest";
 import type { BosConfig, RuntimeConfig } from "everything-dev/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfigService } from "../../src/services/config";
@@ -7,7 +8,6 @@ import {
   adoptBackoffMs,
   DEFAULT_WATCH_INTERVAL_MS,
   emptyAdoptLedger,
-  pointerDigest,
   recordTickOutcome,
   runWatchTick,
 } from "../../src/services/snapshot-watch";

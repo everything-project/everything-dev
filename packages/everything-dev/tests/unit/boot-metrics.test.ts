@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { writeBootMetrics } from "../../src/boot-metrics";
+import { writeBootMetrics } from "../../src/services/dev/boot-metrics";
 
 describe("writeBootMetrics", () => {
   const tempDirs: string[] = [];

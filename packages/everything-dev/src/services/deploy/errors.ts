@@ -1,6 +1,6 @@
 import { Data } from "effect";
+import type { MISSING_MANIFEST } from "../../constants";
 import type { WorkspaceDeployResult } from "../../contract";
-import type { MISSING_MANIFEST } from "../../contract-strings";
 import type { BosConfigInput } from "../../types";
 import type { PublishedDiff } from "./changed-slots";
 

@@ -5,7 +5,7 @@ import { Cause, Context, Effect, Exit, Fiber, Layer, Option, Semaphore } from "e
 import { hasFolderFormUi } from "every-plugin/build/ui";
 import type { ManifestSignature } from "every-plugin/version-manifest";
 import { findConfigPath, isAppDescriptorPath, resolveUiRuntimeName } from "../../../config";
-import { MISSING_MANIFEST } from "../../../contract-strings";
+import { MISSING_MANIFEST } from "../../../constants";
 import { openResolution } from "../../../services/resolution/session";
 import type { BosConfig, BosConfigInput } from "../../../types";
 import { domainOf } from "../../../types";

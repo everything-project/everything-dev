@@ -7,7 +7,6 @@
 export type {
   AuthClient,
   AuthContext,
-  CreateAuthClientOptions,
   Organization,
   Passkey,
   SessionData,
@@ -15,12 +14,8 @@ export type {
 
 export {
   authClient,
-  authClientFromContext,
   clearAuthenticatedQueries,
-  createAuthClient,
   loginHref,
-  organizationMembersQueryKey,
-  organizationMembersQueryOptions,
   refreshSessionCache,
   requireAdmin,
   requireSession,
@@ -28,8 +23,6 @@ export {
   sessionQueryKey,
   sessionQueryOptions,
   useAuthClient,
-  useRelayHistory,
   useSession,
-  useSessionPending,
 } from "everything-dev/ui/auth";
 export type * from "./auth-types.gen";

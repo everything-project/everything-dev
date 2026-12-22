@@ -14,13 +14,6 @@ import {
 } from "effect";
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
 import { watchParentPipe } from "every-plugin/dev/watch";
-import {
-  type BootMetrics,
-  type BootMetricsService,
-  formatBootAnatomy,
-  readPreviousBootMetricsSync,
-  writeBootMetrics,
-} from "../../boot-metrics";
 import type { PhaseTiming } from "../../contract";
 import { getProcessEnv } from "../../env/process-env";
 import { ShellEnvLive } from "../../env/project-env";
@@ -64,6 +57,13 @@ import {
   initialAdoptState,
 } from "./adopt";
 import { remoteUiCsrNotice } from "./boot";
+import {
+  type BootMetrics,
+  type BootMetricsService,
+  formatBootAnatomy,
+  readPreviousBootMetricsSync,
+  writeBootMetrics,
+} from "./boot-metrics";
 import { attachBrowserErrorFeed } from "./browser-errors";
 import { resolveDirectSpawn } from "./dev-entry";
 import {
