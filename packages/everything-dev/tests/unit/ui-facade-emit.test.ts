@@ -33,9 +33,9 @@ const writeProject = (root: string): void => {
   );
 };
 
-const localUiConfig = (root: string): RuntimeConfig =>
+const localUiConfig = (localPath: string): RuntimeConfig =>
   ({
-    ui: { source: "local", localPath: join(root, "ui") },
+    ui: { source: "local", localPath },
   }) as unknown as RuntimeConfig;
 
 beforeEach(() => {
@@ -54,7 +54,7 @@ afterEach(() => {
 describe("emitUiFacades", () => {
   it("anchors the generated tsconfig at the project root, not process.cwd()", async () => {
     const result = await Effect.runPromise(
-      emitUiFacadesEffect(projectRoot, localUiConfig(projectRoot)),
+      emitUiFacadesEffect(projectRoot, localUiConfig(join(projectRoot, "ui"))),
     );
 
     expect(result.skipped).toEqual([]);
@@ -85,11 +85,7 @@ describe("emitUiFacades", () => {
   });
 
   it("resolves a workspace-relative local source against the project root", async () => {
-    const result = await Effect.runPromise(
-      emitUiFacadesEffect(projectRoot, {
-        ui: { source: "local", localPath: "ui" },
-      } as unknown as RuntimeConfig),
-    );
+    const result = await Effect.runPromise(emitUiFacadesEffect(projectRoot, localUiConfig("ui")));
 
     expect(result.skipped).toEqual([]);
     expect(

@@ -65,24 +65,33 @@ function facadeSourcesOf(config: RuntimeConfig, configDir: string): UiFacadeSour
   return sources;
 }
 
-export function uiFacadeConsumers(runtimeConfig: RuntimeConfig): UiFacadeConsumer[] {
+export function uiFacadeConsumers(
+  runtimeConfig: RuntimeConfig,
+  configDir: string,
+): UiFacadeConsumer[] {
   const providerPath =
-    runtimeConfig.ui?.source === "local" ? (runtimeConfig.ui.localPath ?? undefined) : undefined;
+    runtimeConfig.ui?.source === "local"
+      ? resolve(configDir, runtimeConfig.ui.localPath ?? "")
+      : undefined;
   const consumers: UiFacadeConsumer[] = [];
+  const push = (name: string, workspaceRoot: string): void => {
+    const root = resolve(configDir, workspaceRoot);
+    if (!existsSync(join(root, "src"))) return;
+    consumers.push({ name, workspaceRoot: root });
+  };
   const authUi = runtimeConfig.auth?.ui;
   if (authUi?.source === "local" && authUi.localPath) {
-    consumers.push({ name: "auth", workspaceRoot: authUi.localPath });
+    push("auth", authUi.localPath);
   }
   for (const [key, plugin] of Object.entries(runtimeConfig.plugins ?? {})) {
     const ui = plugin?.ui;
     if (ui?.source === "local" && ui.localPath) {
-      consumers.push({ name: key, workspaceRoot: ui.localPath });
+      push(key, ui.localPath);
     }
   }
   const seen = new Set<string>();
   return consumers.filter((consumer) => {
     if (consumer.workspaceRoot === providerPath || seen.has(consumer.workspaceRoot)) return false;
-    if (!existsSync(join(consumer.workspaceRoot, "src"))) return false;
     seen.add(consumer.workspaceRoot);
     return true;
   });
@@ -372,15 +381,13 @@ export const emitUiFacadesEffect = Effect.fn("emitUiFacades")(function* (
   const result: UiFacadeResult = { generated: [], skipped: [] };
   const projectRoot = resolve(configDir);
   const sources = facadeSourcesOf(runtimeConfig, projectRoot);
-  const consumers = uiFacadeConsumers(runtimeConfig);
+  const consumers = uiFacadeConsumers(runtimeConfig, projectRoot);
 
   const workspaces = new Map<string, string>();
   if (runtimeConfig.ui?.source === "local" && runtimeConfig.ui.localPath) {
     workspaces.set(resolve(projectRoot, runtimeConfig.ui.localPath), "ui");
   }
-  for (const consumer of consumers) {
-    workspaces.set(resolve(projectRoot, consumer.workspaceRoot), consumer.name);
-  }
+  for (const consumer of consumers) workspaces.set(consumer.workspaceRoot, consumer.name);
 
   const failures: string[] = [];
   const emitted = new Set<string>();
