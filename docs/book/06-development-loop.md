@@ -80,7 +80,7 @@ restores the bootstrap chatter that is hidden by default; `DEBUG=1` shows all.
 A severity the writer stated is never downgraded, and each sink's threshold is stated rather than
 implied: the file takes everything, the screen and its export take the resolved level. A unit's
 identical consecutive lines fold into one run and leave as `line (xN)` when the run ends; errors
-never fold. `bos dev --no-attach <unit>` mutes one unit on screen while the file keeps recording it.
+never fold.
 
 `bos dev --plan` prints the unit set as JSON and exits without spawning, so a script can learn
 what a session would run before booting it. One object per unit:
@@ -94,12 +94,10 @@ what a session would run before booting it. One object per unit:
 | `command` | command and arguments; absent for a remote unit |
 | `port` | the planned port, `0` when the unit serves nothing |
 | `readiness` | the URL or path readiness is probed on |
-| `attached` | `false` where `--no-attach` mutes the unit |
 
-`bos dev --no-attach <unit>` (repeatable) mutes a unit on the on-screen tail; it still runs and the
-log file still records everything. A name is `host`, `ui`, `api`, `auth`, a plugin id — which mutes
-every unit it owns: its slot, ui companion and watcher — or an exact unit key. A name that matches
-no unit fails the boot and lists the valid keys. Use `--plan` to discover the names first.
+Stdout carries a command's result and nothing else: the phase progress `bos dev` prints while it
+works ("Building…", "Finding available ports…") goes to stderr, the way `cargo` and `docker build`
+treat build progress. A pipe or an agent can therefore read a document off stdout without filtering.
 
 ## What hot reload reaches
 

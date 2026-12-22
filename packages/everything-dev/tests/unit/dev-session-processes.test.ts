@@ -3,27 +3,11 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { Effect, Exit, Layer } from "effect";
+import { Effect, Exit } from "effect";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { spawnSupervised } from "../../src/dev/supervise";
-import { ShellEnvLive } from "../../src/env/project-env";
-import { SupervisorLive } from "../../src/services/boot/adapters";
-import { DevRenderer } from "../../src/services/dev/render";
-import {
-  DevGeneratedEnvLive,
-  DevRuntimeConfigLive,
-  type ServiceDescriptor,
-  ServiceDescriptorMapLive,
-} from "../../src/services/dev/service-descriptor";
-import {
-  type DevSessionDeps,
-  type DevSessionHandle,
-  MutedUnits,
-  runDevSession,
-  superviseParent,
-} from "../../src/services/dev/session";
+import { superviseParent } from "../../src/services/dev/session";
 import { reapGroup } from "../../src/services/processes/kill";
 import {
   isPidAlive,
@@ -32,6 +16,7 @@ import {
   writeRegistry,
 } from "../../src/services/processes/registry";
 import type { RuntimeConfig } from "../../src/types";
+import { type DevSessionDeps, recordingView, startDevSession } from "../helpers/dev-session";
 import { groupMembersOf } from "../helpers/group-members";
 
 const fixtureDir = fileURLToPath(new URL("../fixtures/", import.meta.url));
@@ -106,67 +91,33 @@ const makeRuntimeConfig = (hostPort: number, apiPort: number, uiPort: number): R
   plugins: {},
 });
 
-const noopHandle = () => ({
-  updateProcess: () => {},
-  addLog: () => {},
-  exportSummary: () => {},
-  unmount: () => {},
-});
+interface SessionOptions {
+  deps?: DevSessionDeps;
+  view?: DevRendererHandle;
+}
 
+/** Two real fake-service units on the grabbed ports. */
 const startSession = (
   configDir: string,
   ports: [number, number, number],
-  deps: DevSessionDeps = {},
-  descriptorOpts: { ignoreTerm?: boolean; extraArgs?: Record<string, string[]> } = {},
-  view: ReturnType<typeof noopHandle> = noopHandle(),
-  extraLayer: Layer.Layer<never> = Layer.empty,
-) => {
-  const ignoreTerm = descriptorOpts.ignoreTerm ?? false;
-  const extraArgs = descriptorOpts.extraArgs ?? {};
-  const descriptors = new Map<string, ServiceDescriptor>([
-    ["service-a", fakeDescriptor("service-a", ports[0], ignoreTerm, extraArgs["service-a"])],
-    ["service-b", fakeDescriptor("service-b", ports[1], ignoreTerm, extraArgs["service-b"])],
-  ]);
-  const orchestrator = {
-    packages: ["service-a", "service-b"],
-    description: "process-death contract",
-    env: {},
-  };
-  let handle: DevSessionHandle | null = null;
-  const program = Effect.scoped(
-    runDevSession(
-      configDir,
-      orchestrator,
-      (sessionHandle) => {
-        handle = sessionHandle;
-      },
-      { readinessDeadlineMs: 500, ...deps },
-    ),
-  ).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        ServiceDescriptorMapLive(descriptors),
-        DevRuntimeConfigLive(makeRuntimeConfig(ports[0], ports[1], ports[2])),
-        DevGeneratedEnvLive({}),
-        ShellEnvLive({}),
-        Layer.succeed(DevRenderer, DevRenderer.of({ create: () => view })),
-        extraLayer,
-        SupervisorLive({
-          generatedEnv: {},
-          shellTier: {},
-          runtimeConfig: makeRuntimeConfig(ports[0], ports[1], ports[2]),
-        }),
-      ),
-    ),
-  );
-  return {
-    handle: () => {
-      if (!handle) throw new Error("session handle never became ready");
-      return handle;
+  units: { ignoreTerm?: boolean; extraArgs?: Record<string, string[]> } = {},
+  options: SessionOptions = {},
+) =>
+  startDevSession({
+    configDir,
+    orchestrator: {
+      packages: ["service-a", "service-b"],
+      description: "process-death contract",
+      env: {},
     },
-    done: Effect.runPromiseExit(program),
-  };
-};
+    descriptors: [
+      fakeDescriptor("service-a", ports[0], units.ignoreTerm, units.extraArgs?.["service-a"]),
+      fakeDescriptor("service-b", ports[1], units.ignoreTerm, units.extraArgs?.["service-b"]),
+    ],
+    runtimeConfig: makeRuntimeConfig(ports[0], ports[1], ports[2]),
+    deps: options.deps,
+    view: options.view,
+  });
 
 // The suite's single readiness definition, mirroring the Go harness's
 // awaitRegistryEntry: the session writes childPids only after every spawned
@@ -278,9 +229,14 @@ describe("runDevSession process-death contract (real children)", () => {
     const tmp = makeTmp();
     process.env.BO_PID_REGISTRY_PATH = join(tmp, "pids.json");
     const ports = await grabPorts();
-    const { handle, done } = startSession(tmp, ports, {
-      exit: (code) => exitCodes.push(code),
-    });
+    const { handle, done } = startSession(
+      tmp,
+      ports,
+      {},
+      {
+        deps: { exit: (code) => exitCodes.push(code) },
+      },
+    );
 
     const entry = await awaitRegistryEntry();
     const childPids = entry.childPids ?? [];
@@ -314,14 +270,16 @@ describe("runDevSession process-death contract (real children)", () => {
     const { handle, done } = startSession(
       tmp,
       ports,
-      {
-        exit: (code) => exitCodes.push(code),
-        // Teardown must escalate through handle.kill's own SIGTERM→SIGKILL
-        // window (~3s for the ignoring child); keep the session force timer
-        // out of the race.
-        forceTimeoutMs: 10_000,
-      },
       { ignoreTerm: true },
+      {
+        deps: {
+          exit: (code) => exitCodes.push(code),
+          // Teardown must escalate through handle.kill's own SIGTERM→SIGKILL
+          // window (~3s for the ignoring child); keep the session force timer
+          // out of the race.
+          forceTimeoutMs: 10_000,
+        },
+      },
     );
     const entry = await awaitRegistryEntry();
     const childPids = entry.childPids ?? [];
@@ -350,9 +308,14 @@ describe("runDevSession process-death contract (real children)", () => {
     process.env.BO_PID_REGISTRY_PATH = join(tmp, "pids.json");
     const ports = await grabPorts();
     const exitCodes: number[] = [];
-    const { handle, done } = startSession(tmp, ports, {
-      exit: (code) => exitCodes.push(code),
-    });
+    const { handle, done } = startSession(
+      tmp,
+      ports,
+      {},
+      {
+        deps: { exit: (code) => exitCodes.push(code) },
+      },
+    );
 
     const entry = await awaitRegistryEntry();
     const childPids = entry.childPids ?? [];
@@ -369,77 +332,39 @@ describe("runDevSession process-death contract (real children)", () => {
     expect(readRegistry().some((e) => e.pid === process.pid)).toBe(false);
   }, 20_000);
 
-  it("--no-attach mutes a unit on the display tail while the log file still records it (#1585)", async () => {
-    const tmp = makeTmp();
-    process.env.BO_PID_REGISTRY_PATH = join(tmp, "pids.json");
-    process.env.BOS_LOG_LEVEL = "debug";
-    const ports = await grabPorts();
-    const shown: string[] = [];
-    const view = { ...noopHandle(), addLog: (_source: string, line: string) => shown.push(line) };
-    const exitCodes: number[] = [];
-    const { handle, done } = startSession(
-      tmp,
-      ports,
-      { exit: (code) => exitCodes.push(code) },
-      { extraArgs: { "service-a": ["--say"], "service-b": ["--say"] } },
-      view,
-      Layer.succeed(MutedUnits, new Set(["service-a"])),
-    );
-    const entry = await awaitRegistryEntry();
-    const childPids = entry.childPids ?? [];
-    recordAll(childPids);
-
-    const nonce = `muted-line-${process.pid}`;
-    const other = `heard-line-${process.pid}`;
-    await say(ports[0], nonce);
-    await say(ports[1], other);
-    await vi.waitFor(() => expect(shown.some((line) => line.includes(other))).toBe(true));
-
-    handle().shutdown("graceful");
-    await done;
-
-    expect(shown.some((line) => line.includes(nonce))).toBe(false);
-    const logsDir = join(tmp, ".bos", "logs");
-    const recorded = readdirSync(logsDir)
-      .filter((name) => name.startsWith("dev-"))
-      .map((name) => readFileSync(join(logsDir, name), "utf-8"))
-      .join("");
-    expect(recorded).toContain(nonce);
-    expect(recorded).toContain(other);
-  }, 20_000);
-
   it("a force exit drains the log file before leaving — the last lines reach disk", async () => {
     const tmp = makeTmp();
     process.env.BO_PID_REGISTRY_PATH = join(tmp, "pids.json");
     process.env.BOS_LOG_LEVEL = "debug";
     const ports = await grabPorts();
-    const shown: string[] = [];
-    const view = { ...noopHandle(), addLog: (_source: string, line: string) => shown.push(line) };
+    const { view, lines: shown } = recordingView();
     const nonce = `last-words-${process.pid}`;
     let fileAtExit = "";
     const exitCodes: number[] = [];
     const { handle, done } = startSession(
       tmp,
       ports,
+      { extraArgs: { "service-a": ["--say"] } },
       {
-        exit: (code) => {
-          exitCodes.push(code);
-          const logsDir = join(tmp, ".bos", "logs");
-          for (const name of readdirSync(logsDir)) {
-            if (!name.startsWith("dev-")) continue;
-            fileAtExit += readFileSync(join(logsDir, name), "utf-8");
-          }
+        view,
+        deps: {
+          exit: (code) => {
+            exitCodes.push(code);
+            const logsDir = join(tmp, ".bos", "logs");
+            for (const name of readdirSync(logsDir)) {
+              if (!name.startsWith("dev-")) continue;
+              fileAtExit += readFileSync(join(logsDir, name), "utf-8");
+            }
+          },
         },
       },
-      { extraArgs: { "service-a": ["--say"] } },
-      view,
     );
     const entry = await awaitRegistryEntry();
     const childPids = entry.childPids ?? [];
     recordAll(childPids);
 
     await say(ports[0], nonce);
-    await vi.waitFor(() => expect(shown.some((line) => line.includes(nonce))).toBe(true));
+    await vi.waitFor(() => expect(shown.some((entry) => entry.line.includes(nonce))).toBe(true));
 
     handle().shutdown("force");
 
@@ -456,10 +381,14 @@ describe("runDevSession process-death contract (real children)", () => {
     const ports = await grabPorts();
     let parentAlive = true;
     const exitCodes: number[] = [];
-    const { done } = startSession(tmp, ports, {
-      exit: (code) => exitCodes.push(code),
-      parentAlive: () => parentAlive,
-    });
+    const { done } = startSession(
+      tmp,
+      ports,
+      {},
+      {
+        deps: { exit: (code) => exitCodes.push(code), parentAlive: () => parentAlive },
+      },
+    );
 
     const entry = await awaitRegistryEntry();
     const childPids = entry.childPids ?? [];
@@ -482,10 +411,14 @@ describe("runDevSession process-death contract (real children)", () => {
     const realPpid = process.ppid;
     let fakePpid = realPpid;
     const exitCodes: number[] = [];
-    const { handle, done } = startSession(tmp, ports, {
-      exit: (code) => exitCodes.push(code),
-      ppid: () => fakePpid,
-    });
+    const { handle, done } = startSession(
+      tmp,
+      ports,
+      {},
+      {
+        deps: { exit: (code) => exitCodes.push(code), ppid: () => fakePpid },
+      },
+    );
 
     const entry = await awaitRegistryEntry();
     const childPids = entry.childPids ?? [];
@@ -572,9 +505,14 @@ describe("runDevSession process-death contract (real children)", () => {
     writeRegistry([seed]);
 
     const ports = await grabPorts();
-    const { handle, done } = startSession(tmp, ports, {
-      exit: (code) => exitCodes.push(code),
-    });
+    const { handle, done } = startSession(
+      tmp,
+      ports,
+      {},
+      {
+        deps: { exit: (code) => exitCodes.push(code) },
+      },
+    );
 
     await awaitRegistryEntry();
 
@@ -592,9 +530,14 @@ describe("runDevSession process-death contract (real children)", () => {
     const tmp = makeTmp();
     process.env.BO_PID_REGISTRY_PATH = join(tmp, "pids.json");
     const ports = await grabPorts();
-    const { handle, done } = startSession(tmp, ports, {
-      exit: (code) => exitCodes.push(code),
-    });
+    const { handle, done } = startSession(
+      tmp,
+      ports,
+      {},
+      {
+        deps: { exit: (code) => exitCodes.push(code) },
+      },
+    );
 
     const entry = await awaitRegistryEntry();
     const childPids = entry.childPids ?? [];
@@ -643,8 +586,8 @@ describe("runDevSession process-death contract (real children)", () => {
     const { handle, done } = startSession(
       tmp,
       ports,
-      { exit: (code) => exitCodes.push(code) },
       { extraArgs: { "service-a": ["--exit-after-ready", "--pid-log", pidLog] } },
+      { deps: { exit: (code) => exitCodes.push(code) } },
     );
 
     const entry = await awaitRegistryEntry();

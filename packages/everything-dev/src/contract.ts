@@ -56,12 +56,6 @@ export const DevOptionsSchema = Schema.Struct({
       "Print the unit plan as JSON — unit, kind, owner, command, port, readiness — and exit without spawning anything",
     ),
   ),
-  noAttach: Schema.optional(
-    described(
-      Schema.Array(Schema.String),
-      "Repeatable: pass --no-attach <unit> per unit to mute its output (it still runs; the log file still records everything)",
-    ),
-  ),
 });
 
 export const DevUnitPlanSchema = Schema.Struct({
@@ -72,7 +66,6 @@ export const DevUnitPlanSchema = Schema.Struct({
   command: Schema.optional(Schema.String),
   port: Schema.Finite,
   readiness: Schema.optional(Schema.String),
-  attached: Schema.Boolean,
 });
 
 export const DevResultSchema = Schema.Struct({

@@ -1,7 +1,6 @@
 import path from "node:path";
 import {
   Clock,
-  Context,
   Data,
   DateTime,
   Deferred,
@@ -9,7 +8,6 @@ import {
   Exit,
   Fiber,
   Layer,
-  Option,
   Schedule,
   type Scope,
   Stream,
@@ -108,8 +106,6 @@ const markForceExitInFlight = () => {
   forceExitInFlight = true;
 };
 
-const NO_MUTED_UNITS: ReadonlySet<string> = new Set();
-
 const realConsoleError = console.error.bind(console);
 
 process.on("unhandledRejection", (reason) => {
@@ -189,10 +185,6 @@ const isInteractiveSupported = (): boolean => {
 export interface DevSessionHandle {
   shutdown: (mode: "graceful" | "force") => void;
 }
-
-/** Units whose output is muted on the display tail (`bos dev --no-attach`).
- * They still run, and the log file still records every line. */
-export class MutedUnits extends Context.Service<MutedUnits, ReadonlySet<string>>()("MutedUnits") {}
 
 export interface DevSessionDeps {
   exit?: (code: number) => void;
@@ -347,7 +339,6 @@ export const runDevSession = (
     const readyUnits = new Set<string>();
     const exitedBeforeReady = new Set<string>();
     const handles = new Map<string, UnitHandle>();
-    const muted = Option.getOrElse(yield* Effect.serviceOption(MutedUnits), () => NO_MUTED_UNITS);
     const fileSink = (event: LogEvent) => {
       // Log persistence is a development surface — production stacks
       // stream to stdout (captured by the smoke) and skip the file sink
@@ -360,7 +351,6 @@ export const runDevSession = (
       thresholds: { file: "debug", display: logLevel, export: logLevel },
       sinks: {
         display: (event) => {
-          if (muted.has(event.source)) return;
           view?.addLog(event.source, event.line, event.level === "error");
         },
         file: fileSink,
@@ -1110,7 +1100,6 @@ const runApp = (
         DevRuntimeConfigLive(data.runtimeConfig),
         DevGeneratedEnvLive(data.envGenerated),
         ShellEnvLive(data.shellEnv),
-        Layer.succeed(MutedUnits, new Set(data.mutedUnits ?? [])),
         rendererLayer,
         SupervisorLive({
           generatedEnv: data.envGenerated,
@@ -1147,7 +1136,6 @@ export interface DevSessionData {
   envGenerated: Record<string, string>;
   shellEnv: Record<string, string>;
   timings?: PhaseTiming[];
-  mutedUnits?: readonly string[];
 }
 
 export interface StartSummary {

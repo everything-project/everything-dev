@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Exit, Layer, Queue, Stream } from "effect";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ShellEnvLive } from "../../src/env/project-env";
 import { BootFailure } from "../../src/services/boot/types";
 import {
   Supervisor,
@@ -14,15 +13,10 @@ import {
   type UnitSpec,
 } from "../../src/services/boot/units";
 import { remoteUiCsrNotice } from "../../src/services/dev/boot";
-import { DevRenderer } from "../../src/services/dev/render";
-import {
-  DevGeneratedEnvLive,
-  DevRuntimeConfigLive,
-  type ServiceDescriptor,
-  ServiceDescriptorMapLive,
-} from "../../src/services/dev/service-descriptor";
+import type { ServiceDescriptor } from "../../src/services/dev/service-descriptor";
 import type { DevSessionDeps, DevSessionHandle } from "../../src/services/dev/session";
-import { runDevSession } from "../../src/services/dev/session";
+import type { RuntimeConfig } from "../../src/types";
+import { devSessionEffect } from "../helpers/dev-session";
 
 const mocks = vi.hoisted(() => {
   const state = {
@@ -141,26 +135,19 @@ const runSession = (
   },
 ) => {
   let handle: DevSessionHandle | null = null;
-  const program = Effect.scoped(
-    runDevSession(
-      mocks.tmpRoot,
-      { ...orchestrator, packages: units.packages } as never,
-      (h) => {
-        handle = h;
-      },
-      { readinessDeadlineMs: READINESS_DEADLINE_MS, ...deps },
-    ),
-  ).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        ServiceDescriptorMapLive(new Map(units.descriptors.map((d) => [d.key, d]))),
-        DevRuntimeConfigLive(runtimeConfig),
-        DevGeneratedEnvLive({}),
-        ShellEnvLive({}),
-        Layer.succeed(DevRenderer, DevRenderer.of({ create: () => mocks.view })),
-        ScriptedSupervisor,
-      ),
-    ),
+  const program = devSessionEffect(
+    {
+      configDir: mocks.tmpRoot,
+      orchestrator: { ...orchestrator, packages: units.packages } as never,
+      descriptors: units.descriptors,
+      runtimeConfig: runtimeConfig as RuntimeConfig,
+      view: mocks.view,
+      deps: { readinessDeadlineMs: READINESS_DEADLINE_MS, ...deps },
+      supervisor: ScriptedSupervisor,
+    },
+    (next) => {
+      handle = next;
+    },
   );
   return {
     program,

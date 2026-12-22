@@ -3,21 +3,14 @@ import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Effect, Exit, Layer } from "effect";
+import { Effect, Exit } from "effect";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ShellEnvLive } from "../../src/env/project-env";
-import { SupervisorLive } from "../../src/services/boot/adapters";
 import { DEV_ADOPT_POLL_MS } from "../../src/services/dev/adopt";
-import { DevRenderer } from "../../src/services/dev/render";
-import {
-  DevGeneratedEnvLive,
-  DevRuntimeConfigLive,
-  type ServiceDescriptor,
-  ServiceDescriptorMapLive,
-} from "../../src/services/dev/service-descriptor";
-import { type DevSessionHandle, runDevSession } from "../../src/services/dev/session";
+import type { ServiceDescriptor } from "../../src/services/dev/service-descriptor";
+import type { DevSessionHandle } from "../../src/services/dev/session";
 import { reapGroup } from "../../src/services/processes/kill";
 import type { RuntimeConfig } from "../../src/types";
+import { devSessionEffect, recordingView } from "../helpers/dev-session";
 
 const fixturePath = fileURLToPath(new URL("../fixtures/fake-plugin-service.mjs", import.meta.url));
 // The plugin workspace is materialized at runtime — the sampler reads a BUILT
@@ -105,8 +98,6 @@ describe("dev backend adopt — child replacement on a plugin rebuild", () => {
     timeout: 40_000,
   }, async () => {
     port = await grabPort();
-    const logs: string[] = [];
-
     const descriptor: ServiceDescriptor = {
       key: "plugin:votes",
       kind: "serve",
@@ -124,38 +115,19 @@ describe("dev backend adopt — child replacement on a plugin rebuild", () => {
     };
     const runtimeConfig = describeRuntimeConfig(port);
 
-    const program = Effect.scoped(
-      runDevSession(
-        tempDir,
-        { packages: ["plugin:votes"], description: "adopt contract", env: {} },
-        (handle) => {
-          session = handle;
-        },
-        {
-          exit: () => {},
-        },
-      ),
-    ).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          ServiceDescriptorMapLive(new Map([["plugin:votes", descriptor]])),
-          DevRuntimeConfigLive(runtimeConfig),
-          DevGeneratedEnvLive({}),
-          ShellEnvLive({}),
-          Layer.succeed(
-            DevRenderer,
-            DevRenderer.of({
-              create: () => ({
-                updateProcess: () => {},
-                addLog: (source, line) => logs.push(`${source}:${line}`),
-                exportSummary: () => {},
-                unmount: () => {},
-              }),
-            }),
-          ),
-          SupervisorLive({ generatedEnv: {}, shellTier: {}, runtimeConfig }),
-        ),
-      ),
+    const { view, lines: logs } = recordingView();
+    const program = devSessionEffect(
+      {
+        configDir: tempDir,
+        orchestrator: { packages: ["plugin:votes"], description: "adopt contract", env: {} },
+        descriptors: [descriptor],
+        runtimeConfig,
+        view,
+        deps: { exit: () => {} },
+      },
+      (handle) => {
+        session = handle;
+      },
     );
     const done = Effect.runPromiseExit(program);
 
@@ -182,7 +154,7 @@ describe("dev backend adopt — child replacement on a plugin rebuild", () => {
 
     await vi.waitFor(
       () => {
-        expect(logs).toContainEqual(
+        expect(logs.map((entry) => entry.line)).toContainEqual(
           expect.stringContaining(`${basename(pluginWorkspace)} moved to generation 1`),
         );
       },

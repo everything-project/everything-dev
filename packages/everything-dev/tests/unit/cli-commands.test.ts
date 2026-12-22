@@ -55,21 +55,6 @@ describe("flag parsing through the real compiled specs", () => {
     expect(bare.captured).not.toHaveProperty("plan");
   });
 
-  it("--no-attach repeats per unit and stays absent without the flag (#1585)", async () => {
-    const probe = await probeCommandInput("dev", [
-      "dev",
-      "--no-attach",
-      "host",
-      "--no-attach",
-      "plugin:votes",
-    ]);
-    expect(probe.outcome).toBe("success");
-    expect(probe.captured).toMatchObject({ noAttach: ["host", "plugin:votes"] });
-
-    const bare = await probeCommandInput("dev", ["dev"]);
-    expect(bare.captured).not.toHaveProperty("noAttach");
-  });
-
   it("defaults ride along when the flag is absent (dev defaults local sources)", async () => {
     const probe = await probeCommandInput("dev", ["dev"]);
     expect(probe.captured).toMatchObject({ host: "local", ui: "local", api: "local" });

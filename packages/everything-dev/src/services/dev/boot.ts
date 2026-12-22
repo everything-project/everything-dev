@@ -45,7 +45,7 @@ import {
 } from "./service-descriptor";
 import type { DevSessionData } from "./session";
 import { planStaticSlots, staticSlotEnvOf, withStaticSlots } from "./static-slots";
-import { devUnitPlan, resolveMutedUnits } from "./unit-plan";
+import { devUnitPlan } from "./unit-plan";
 export interface BootstrapDeps {
   readonly session: ResolutionSession | null;
 }
@@ -356,18 +356,8 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
 
     plan.orchestrator.packages = [...services.keys()];
 
-    const { muted, unknown } = resolveMutedUnits(services, input.noAttach ?? []);
-    if (unknown.length > 0) {
-      const unitKeys = [...services.keys()].map((key) => `"${key}"`).join(", ");
-      return yield* new DevPreflightFailed({
-        messages: unknown.map(
-          (name) =>
-            `--no-attach ${name}: no such unit — name a unit (host, ui, api, auth, a plugin id) or an exact key (${unitKeys})`,
-        ),
-      });
-    }
     if (input.plan) {
-      return { plan: devUnitPlan(services, new Set(muted)) };
+      return { plan: devUnitPlan(services) };
     }
 
     const coherenceFailures = devUiCoherenceFailures(plan.runtimeConfig);
@@ -510,7 +500,6 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
         envGenerated: plan.envGenerated,
         shellEnv: shell,
         timings,
-        mutedUnits: muted,
       } satisfies DevSessionData,
       description: buildDescription(services) || plan.description,
       processes: packages,

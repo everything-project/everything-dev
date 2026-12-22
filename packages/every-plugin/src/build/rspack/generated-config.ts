@@ -17,8 +17,15 @@ export default createPluginBaseConfig(${hasOverrides ? "buildOverrides" : "{}"})
  * ship their own `rspack.config.js`. Returns the workspace-relative config
  * path to pass via `--config`, or `null` when the workspace has its own
  * `rspack.config.js` and bare `rspack build` should be used.
+ *
+ * The notice that a config was synthesized is printed unless `quiet` is set;
+ * a caller that generates configs for many workspaces at once owns its own
+ * reporting and passes `quiet`.
  */
-export function ensureGeneratedRspackConfig(cwd: string = process.cwd()): string | null {
+export function ensureGeneratedRspackConfig(
+  cwd: string = process.cwd(),
+  options: { quiet?: boolean } = {},
+): string | null {
   if (fs.existsSync(path.join(cwd, "rspack.config.js"))) return null;
 
   const overridesPath = path.resolve(cwd, "build.config.ts");
@@ -28,8 +35,10 @@ export function ensureGeneratedRspackConfig(cwd: string = process.cwd()): string
   fs.mkdirSync(generatedDir, { recursive: true });
   fs.writeFileSync(generatedConfig, generatedRspackConfig(hasOverrides));
 
-  console.log(
-    "[every-plugin] rspack.config.js not found — using the every-plugin build composition.",
-  );
+  if (!options.quiet) {
+    console.log(
+      "[every-plugin] rspack.config.js not found — using the every-plugin build composition.",
+    );
+  }
   return path.join(".every-plugin", "rspack.config.generated.mjs");
 }

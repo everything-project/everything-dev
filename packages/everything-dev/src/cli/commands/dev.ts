@@ -9,15 +9,6 @@ import { exitCodeFor } from "../exit-codes";
 import { clearSpinnerStopLine, printStartSummary, printTimingSummary } from "../render/dev";
 import type { CommandContext } from "./context";
 
-const rerouteConsoleLog = (enabled: boolean): (() => void) => {
-  if (!enabled) return () => {};
-  const log = console.log;
-  console.log = (...args: unknown[]) => console.error(...args);
-  return () => {
-    console.log = log;
-  };
-};
-
 const mountSession = async (
   mode: BootMode,
   projectDir: string | undefined,
@@ -54,9 +45,6 @@ export const runDev = async (ctx: CommandContext): Promise<void> => {
   };
   pluginEvents.on("progress", onDevProgress);
 
-  // --plan owns stdout: the document is the only thing a script should have
-  // to parse, so progress and library notices go to stderr for that run.
-  const restoreLog = rerouteConsoleLog(input.plan === true);
   let result: DevResult;
   try {
     result = await client.dev(input as DevOptions);
@@ -67,7 +55,6 @@ export const runDev = async (ctx: CommandContext): Promise<void> => {
   if (exitCodeFor(result) === 1) {
     devSpinner.stop("Failed");
     flushCapturedEffectLog();
-    restoreLog();
     console.error(`[CLI] ${result.description}`);
     process.exit(1);
   }
@@ -75,7 +62,6 @@ export const runDev = async (ctx: CommandContext): Promise<void> => {
   devSpinner.stop();
   flushCapturedEffectLog();
   clearSpinnerStopLine();
-  restoreLog();
   if (result.status === "planned") {
     console.log(JSON.stringify(result.plan, null, 2));
     return;

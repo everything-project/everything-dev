@@ -18,7 +18,8 @@ bos dev
 # Isolate work
 bos dev --api remote     # UI only
 bos dev --ui remote      # API only
-bos dev                  # Full local (rarely needed)
+
+bos dev --plan           # unit plan as JSON on stdout (progress → stderr)
 
 # Pin individual service ports (explicitly-passed flags are pinned; unset services derive from the base)
 bos dev --port 3100 --api-port 3101 --ui-port 3103 --auth-port 3102 --plugin-port-start 3110

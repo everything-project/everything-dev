@@ -139,7 +139,7 @@ const builderSiblings = (
   slot: StaticSlot,
   ssr: boolean,
 ): ServiceDescriptor[] => {
-  const rspackConfig = ensureGeneratedRspackConfig(slot.localPath);
+  const rspackConfig = ensureGeneratedRspackConfig(slot.localPath, { quiet: true });
   const rspackArgs = slot.oneshot
     ? ["exec", "rspack", "build", ...(rspackConfig ? ["--config", rspackConfig] : [])]
     : [

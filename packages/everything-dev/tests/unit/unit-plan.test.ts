@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ServiceDescriptor } from "../../src/services/dev/service-descriptor";
-import { devUnitPlan, resolveMutedUnits } from "../../src/services/dev/unit-plan";
+import { devUnitPlan } from "../../src/services/dev/unit-plan";
 
 const descriptor = (key: string, owner: string, extra: Partial<ServiceDescriptor> = {}) =>
   ({
@@ -35,24 +35,6 @@ const services = new Map<string, ServiceDescriptor>([
   ["plugin:docs", descriptor("plugin:docs", "docs", { source: "remote", command: undefined })],
 ]);
 
-describe("resolveMutedUnits (#1585)", () => {
-  it("an owner name selects every unit it owns — the watcher and ui companion included", () => {
-    const { muted, unknown } = resolveMutedUnits(services, ["votes"]);
-    expect(muted.sort()).toEqual(["builder:plugin:votes", "plugin-ui:votes", "plugin:votes"]);
-    expect(unknown).toEqual([]);
-  });
-
-  it("an exact unit key selects only that unit; a plugin id and its plugin: key are the same name", () => {
-    expect(resolveMutedUnits(services, ["host"]).muted).toEqual(["host"]);
-    expect(resolveMutedUnits(services, ["plugin-ui:votes"]).muted).toEqual(["plugin-ui:votes"]);
-    expect(resolveMutedUnits(services, ["plugin:votes"]).muted).toEqual(["plugin:votes"]);
-  });
-
-  it("a name matching no unit is reported, so the session can fail loud", () => {
-    expect(resolveMutedUnits(services, ["host", "nosuch"]).unknown).toEqual(["nosuch"]);
-  });
-});
-
 describe("devUnitPlan (#1587)", () => {
   it("lists every unit with kind, owner, source, command, port and readiness", () => {
     const plan = devUnitPlan(services, new Set());
@@ -65,7 +47,6 @@ describe("devUnitPlan (#1587)", () => {
       command: `${process.execPath} serve host`,
       port: 3004,
       readiness: "http://localhost:3004/health",
-      attached: true,
     });
     const builder = plan.find((row) => row.unit === "builder:plugin:votes");
     expect(builder).toMatchObject({
@@ -80,17 +61,5 @@ describe("devUnitPlan (#1587)", () => {
       port: 3011,
     });
     expect(plan.find((row) => row.unit === "plugin:docs")?.command).toBeUndefined();
-  });
-
-  it("marks muted units as not attached, in plan order", () => {
-    const { muted } = resolveMutedUnits(services, ["votes"]);
-    const plan = devUnitPlan(services, new Set(muted));
-    expect(
-      plan
-        .filter((row) => !row.attached)
-        .map((row) => row.unit)
-        .sort(),
-    ).toEqual(["builder:plugin:votes", "plugin-ui:votes", "plugin:votes"].sort());
-    expect(plan.map((row) => row.unit)).toEqual([...services.keys()]);
   });
 });
