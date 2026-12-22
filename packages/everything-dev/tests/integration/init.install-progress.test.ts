@@ -1,12 +1,13 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml } from "yaml";
 import {
   PNPM_PACKAGE_MANAGER,
   removeStrayLockfiles,
   scaffoldMinimalProject,
+  skillApprovalNotice,
   writeChildWorkspaceYaml,
 } from "../../src/services/scaffold/init";
 
@@ -148,5 +149,86 @@ describe("writeChildWorkspaceYaml", () => {
         catalog: { react: "^19.3.0", effect: "4.0.0-rc.117" },
       }),
     ).toBe(false);
+  });
+
+  it("seeds the framework's own packages as pre-approved agent skills", () => {
+    const fresh = mkdtempSync(join(tmpdir(), "bos-init-skill-approvals-"));
+    try {
+      writeChildWorkspaceYaml(fresh, { packages: ["ui"], catalog: {} });
+      const doc = parseYaml(readFileSync(join(fresh, "pnpm-workspace.yaml"), "utf-8")) as {
+        permissions?: Record<string, { skills?: boolean }>;
+      };
+      expect(doc.permissions?.["everything-dev"]).toEqual({ skills: true });
+      expect(doc.permissions?.["every-plugin"]).toEqual({ skills: true });
+    } finally {
+      rmSync(fresh, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps an explicit operator decision over the seeded rows", () => {
+    const existing = mkdtempSync(join(tmpdir(), "bos-init-skill-approvals-keep-"));
+    try {
+      writeFileSync(
+        join(existing, "pnpm-workspace.yaml"),
+        "packages:\n  - ui\npermissions:\n  everything-dev:\n    skills: false\n",
+      );
+      writeChildWorkspaceYaml(existing, { packages: ["ui"], catalog: {} });
+      const doc = parseYaml(readFileSync(join(existing, "pnpm-workspace.yaml"), "utf-8")) as {
+        permissions?: Record<string, { skills?: boolean }>;
+      };
+      expect(doc.permissions?.["everything-dev"]).toEqual({ skills: false });
+      expect(doc.permissions?.["every-plugin"]).toEqual({ skills: true });
+    } finally {
+      rmSync(existing, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("skillApprovalNotice", () => {
+  let testDir: string;
+
+  beforeEach(() => {
+    testDir = mkdtempSync(join(tmpdir(), "bos-init-skill-notice-"));
+  });
+
+  afterEach(() => {
+    rmSync(testDir, { recursive: true, force: true });
+  });
+
+  const writePermissions = (rows: Record<string, boolean>): void => {
+    writeChildWorkspaceYaml(testDir, { packages: ["ui"], catalog: {} });
+    const doc = parseYaml(readFileSync(join(testDir, "pnpm-workspace.yaml"), "utf-8")) as {
+      permissions?: Record<string, { skills?: boolean }>;
+    };
+    for (const [name, skills] of Object.entries(rows)) {
+      doc.permissions = { ...doc.permissions, [name]: { skills } };
+    }
+    const lines = ["packages:", "  - ui", "permissions:"];
+    for (const [name, entry] of Object.entries(doc.permissions)) {
+      lines.push(`  ${/(^@|[^a-z0-9@/.-])/i.test(name) ? `'${name}'` : name}:`);
+      lines.push(`    skills: ${entry.skills === false ? "false" : "true"}`);
+    }
+    writeFileSync(join(testDir, "pnpm-workspace.yaml"), `${lines.join("\n")}\n`);
+  };
+
+  it("names the third-party packages the converge leg approved", () => {
+    writePermissions({
+      "@hot-labs/near-connect@https://codeload.github.com/elliotBraem/near-connect/tar.gz/83355f1": true,
+      "@tanstack/react-router": true,
+    });
+    expect(skillApprovalNotice(testDir, true)).toBe(
+      "[init] pnpm agent skills approved: @hot-labs/near-connect@https://codeload.github.com/elliotBraem/near-connect/tar.gz/83355f1, @tanstack/react-router — review the policy under `permissions` in pnpm-workspace.yaml (`pnpm approve`)",
+    );
+  });
+
+  it("stays silent when only the framework's own packages are approved", () => {
+    expect(skillApprovalNotice(testDir, true)).toBeUndefined();
+  });
+
+  it("keeps the remediation explicit when the converge leg did not run", () => {
+    writePermissions({ dotenv: false });
+    expect(skillApprovalNotice(testDir, false)).toBe(
+      "[init] pnpm approve did not run — the framework's own packages are pre-approved in pnpm-workspace.yaml; run `pnpm approve` to review any remaining agent-skill packages — the rest (dotenv)",
+    );
   });
 });

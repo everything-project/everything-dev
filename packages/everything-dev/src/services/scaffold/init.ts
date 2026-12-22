@@ -49,6 +49,9 @@ import { quietSpawnEnv } from "./quiet-spawn";
 
 export { PNPM_PACKAGE_MANAGER };
 
+/** The framework packages whose dep-shipped agent skills a child inherits. */
+const FIRST_PARTY_SKILL_PACKAGES = ["everything-dev", "every-plugin"] as const;
+
 /**
  * The child's workspace manifest: pnpm-workspace.yaml is canonical (v2, ADR
  * 0026) — packages globs synthesized from the child's override sections, the
@@ -65,6 +68,7 @@ export function writeChildWorkspaceYaml(
     nodeLinker?: string;
     linkWorkspacePackages?: boolean;
     ignoreScripts?: boolean;
+    permissions?: Record<string, { skills?: boolean }>;
   } = {};
   if (existsSync(yamlPath)) {
     try {
@@ -118,11 +122,47 @@ export function writeChildWorkspaceYaml(
     changed = true;
   }
 
+  // KEEP: the framework's own packages pre-approved — a child never approves the
+  // platform by hand (#1836); an explicit operator row is never flipped.
+  const permissions = doc.permissions ?? {};
+  for (const name of FIRST_PARTY_SKILL_PACKAGES) {
+    if (permissions[name] === undefined) {
+      permissions[name] = { skills: true };
+      changed = true;
+    }
+  }
+  if (changed) {
+    doc.permissions = permissions;
+  }
+
   if (changed) {
     writeFileSync(yamlPath, `${stringifyYaml(doc, { lineWidth: 0 }).trimEnd()}\n`);
     return true;
   }
   return false;
+}
+
+/** Names what the converge leg approved beyond the framework's own packages (#1836). */
+export function skillApprovalNotice(destination: string, approved: boolean): string | undefined {
+  const yamlPath = join(destination, "pnpm-workspace.yaml");
+  let thirdParty: string[] = [];
+  try {
+    const parsed = parseYaml(readFileSync(yamlPath, "utf-8")) as {
+      permissions?: Record<string, unknown>;
+    } | null;
+    thirdParty = Object.keys(parsed?.permissions ?? {})
+      .filter((name) => !(FIRST_PARTY_SKILL_PACKAGES as readonly string[]).includes(name))
+      .sort();
+  } catch {
+    thirdParty = [];
+  }
+
+  if (!approved) {
+    const rest = thirdParty.length > 0 ? ` — the rest (${thirdParty.join(", ")})` : "";
+    return `[init] pnpm approve did not run — the framework's own packages are pre-approved in pnpm-workspace.yaml; run \`pnpm approve\` to review any remaining agent-skill packages${rest}`;
+  }
+  if (thirdParty.length === 0) return undefined;
+  return `[init] pnpm agent skills approved: ${thirdParty.join(", ")} — review the policy under \`permissions\` in pnpm-workspace.yaml (\`pnpm approve\`)`;
 }
 
 /**
