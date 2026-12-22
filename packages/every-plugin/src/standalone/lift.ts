@@ -20,6 +20,11 @@ const taggedForCode = (code: string) => {
 
 type WireClient = Record<string, ((...callArgs: unknown[]) => Promise<unknown>) | undefined>;
 
+interface WireTaggedFailure {
+  readonly _tag: string;
+  readonly message?: string;
+}
+
 export const effectClient = <S extends object>(client: unknown): S =>
   new Proxy({} as S, {
     get:
@@ -32,7 +37,7 @@ export const effectClient = <S extends object>(client: unknown): S =>
           }
           return yield* Effect.tryPromise({
             try: () => method(...args),
-            catch: (cause): { readonly _tag: string } => {
+            catch: (cause): WireTaggedFailure => {
               if (cause instanceof ORPCError) {
                 const data =
                   typeof cause.data === "object" && cause.data !== null

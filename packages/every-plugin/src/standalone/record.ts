@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Effect } from "effect";
 import { z } from "zod";
 import { RecordNotFound, RegistryUnavailable, RegistryUntrusted } from "./errors";
@@ -112,10 +113,7 @@ export const coordinateOf = (tagId: string): Effect.Effect<ModuleCoordinate, Reg
   return Effect.succeed({ account: segments[0]!, name: segments[1]! });
 };
 
-export const sha256 = async (bytes: string): Promise<string> => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(bytes));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-};
+export const sha256 = (bytes: string): string => createHash("sha256").update(bytes).digest("hex");
 
 export const resolveRecord = (
   port: RegistryPort,
@@ -139,7 +137,7 @@ export const resolveRecord = (
     if (bytes === null) {
       return yield* new RecordNotFound({ ref: `${ref} (${version})` });
     }
-    const served = yield* Effect.promise(() => sha256(bytes));
+    const served = yield* Effect.sync(() => sha256(bytes));
     if (served !== digest) {
       return yield* new RegistryUntrusted({
         ref,

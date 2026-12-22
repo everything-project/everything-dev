@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
 import { Data, Effect } from "effect";
-import { type RegistryPort, RegistryUnavailable } from "every-plugin/standalone";
+import { type ModuleRecord, type RegistryPort, RegistryUnavailable } from "every-plugin/standalone";
 import { fetchRaw } from "../../utils/http-client";
 import {
   networkIdForAccount,
@@ -38,20 +37,6 @@ export interface ModulesManifest {
   readonly records: Readonly<Record<string, string>>;
 }
 
-export interface ModulesRecord {
-  readonly schemaVersion: 1;
-  readonly version: string;
-  readonly description: string;
-  readonly contractHash: string;
-  readonly provides: { readonly tagIds: readonly string[] };
-  readonly requires: readonly string[];
-  readonly compat: { readonly effect: string; readonly orpc: string };
-  readonly placement: { readonly hostedUrl?: string };
-  readonly dir?: string;
-  readonly dts?: string;
-  readonly program?: { readonly entry: string };
-  readonly signature?: unknown;
-}
 export interface ModulesIndexEntry {
   readonly account: string;
   readonly name: string;
@@ -59,8 +44,6 @@ export interface ModulesIndexEntry {
   readonly publishedAt: string;
   readonly recordDigest: string;
 }
-
-const sha256Hex = (bytes: string): string => createHash("sha256").update(bytes).digest("hex");
 
 const networkFor = (account: string, opts?: ModulesReadOptions): "mainnet" | "testnet" =>
   opts?.network ?? networkIdForAccount(account);
@@ -118,10 +101,10 @@ export async function fetchModulesRecord(
   coordinate: ModuleCoordinate,
   version: string,
   opts?: ModulesReadOptions,
-): Promise<ModulesRecord | null> {
+): Promise<ModuleRecord | null> {
   const bytes = await fetchModulesRecordBytes(coordinate, version, opts);
   if (bytes === null) return null;
-  return JSON.parse(bytes) as ModulesRecord;
+  return JSON.parse(bytes) as ModuleRecord;
 }
 
 export async function fetchModulesRecordBytes(
@@ -131,31 +114,6 @@ export async function fetchModulesRecordBytes(
 ): Promise<string | null> {
   const keyPath = modulesVersionKeyPath(coordinate.account, coordinate.name, version);
   return await readKeyBytes(coordinate.account, keyPath, opts);
-}
-
-export async function fetchVerifiedModuleRecord(
-  coordinate: ModuleCoordinate,
-  pin?: string,
-  opts?: ModulesReadOptions,
-): Promise<string> {
-  const ref = `near://${coordinate.account}/${coordinate.name}${pin ? `@${pin}` : ""}`;
-  const manifest = await fetchModulesManifest(coordinate, opts);
-  if (manifest === null) {
-    throw new ModulesKeyInvalid({ key: ref, reason: "no manifest in the registry" });
-  }
-  const version = pin ?? manifest.latest;
-  const bytes = await fetchModulesRecordBytes(coordinate, version, opts);
-  if (bytes === null) {
-    throw new ModulesKeyInvalid({ key: `${ref} (${version})`, reason: "record not found" });
-  }
-  const digest = manifest.records[version];
-  if (digest !== undefined && sha256Hex(bytes) !== digest) {
-    throw new ModulesKeyInvalid({
-      key: `${ref} (${version})`,
-      reason: "digest mismatch — the served bytes do not match the manifest pin",
-    });
-  }
-  return bytes;
 }
 
 export async function listModulesIndex(

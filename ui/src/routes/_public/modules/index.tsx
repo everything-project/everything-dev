@@ -134,11 +134,7 @@ function ModuleCard({ module: summary }: { module: RegistryModuleSummary }) {
 
       <div className="mt-auto flex items-center gap-2 text-xs text-muted-foreground">
         <Badge variant="secondary">effect {summary.compat.effect}</Badge>
-        {summary.selfHost ? (
-          <Badge variant="outline">self-host / program</Badge>
-        ) : (
-          <Badge variant="outline">hosted wire</Badge>
-        )}
+        {!summary.hostedUrl && <Badge variant="outline">self-host / program</Badge>}
         {summary.demo && (
           <Badge variant="outline" className="ml-auto">
             demo

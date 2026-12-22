@@ -529,3 +529,38 @@ Implementation: `every-plugin/standalone`'s record schema matches the
 adjudicated wire; `everything-dev` gains the key family, the FastKV-shaped
 reader, and the `RegistryPort` bridge (all under
 `services/registry/modules*.ts`, golden-tested).
+
+### Leg 4 — the review of the extraction (2026-12-21): fixes + the MF verdict
+
+A second two-axis review (standards + spec) over the extraction, plus a
+carrier-tail design pass:
+
+- **Spec fixes applied**: the duplicate digest-verifier in the everything-dev
+  reader is deleted (ADR 0085 §5 — one implementation; the reader only
+  reads), the compat gate now reads the **installed** effect/@orpc versions
+  from the co-installed packages' manifests (Leg 2 decision 5 — the constant
+  is gone; the shared-singleton discipline is what makes the resolved
+  package the consumer's actual copy), and the registry catalog's contract
+  drops the ADR-rejected fields (`selfHost`, `requires[].as`) so the
+  graduating slice stops baking them in.
+- **Idiom fixes applied**: one sync sha256 (the WebCrypto copy is gone),
+  `contract-json` is its own subpath (`every-plugin/contract-json` — author
+  and consumer audiences split; standalone imports it internally; the L1
+  move takes the file, not a fork), the lift's internal failure type is
+  named (`WireTaggedFailure`), and the everything-dev reader consumes the
+  SDK's canonical `ModuleRecord` type (the hand-restated interface is
+  deleted — the drift-killer rule).
+- **Rejected with reasons**: rebuilding the lift around a fixed
+  `WireProcedureError` would sacrifice `catchTag` fidelity per ORPC code —
+  the dynamic tag factory is the runtime counterpart of the generated
+  package's declared error unions; the 7-member `ComposeError` union on the
+  layer's E channel is idiomatic v4 (build-time failures are the documented
+  idiom); the promise-based reader matches its siblings in
+  `services/registry/` (house consistency wins over forcing Effect onto a
+  fetch layer).
+- **The MF verdict** (see ADR 0085 §5a): the carrier seam is URL-shaped;
+  in-process MF is the first genuinely second tail, admitted as a
+  `Placement` kind + the record's `remote.entry` SRI — phase 2/3, gated on
+  the dual-entry build. Wire stays the product; the platform host stays
+  MF-native in-process. `unit.ts`'s mutable `exportsRef` closure is #1536's
+  file and is flagged on that PR, not fixed here.

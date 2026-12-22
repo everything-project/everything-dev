@@ -1,6 +1,5 @@
-export { type CompatRange, compatSatisfied, SUPPORTED_COMPAT } from "./compat";
+export { type CompatRange, compatSatisfied } from "./compat";
 export { type ComposeSpec, compose, type Placement, program, wire } from "./compose";
-export { type ContractJson, contractJsonOf } from "./contract-json";
 export {
   CompatRefused,
   type ComposeError,

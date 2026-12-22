@@ -14,7 +14,6 @@ const demoCatalog: RegistryModuleDetail[] = [
     requiresCount: 0,
     compat: demoCompat,
     hostedUrl: "https://search.alice.near.app",
-    selfHost: false,
     demo: true,
     contractHash: "sha256:ee6b2814ec9f449a",
     versions: [
@@ -63,7 +62,6 @@ const docs = yield* search.query({ q: "invoices", limit: 10 });`,
     requiresCount: 0,
     compat: demoCompat,
     hostedUrl: null,
-    selfHost: true,
     demo: true,
     contractHash: "sha256:41c9a7b2e05d1f33",
     versions: [
@@ -119,7 +117,6 @@ const value = yield* vault.get({ key: doc.id }).pipe(
     requiresCount: 1,
     compat: demoCompat,
     hostedUrl: null,
-    selfHost: true,
     demo: true,
     contractHash: "sha256:9d1f0ca4b7e62311",
     versions: [
@@ -138,7 +135,7 @@ const value = yield* vault.get({ key: doc.id }).pipe(
         errors: ["SOURCE_UNREACHABLE"],
       },
     ],
-    requires: [{ as: "search", tagId: "alice/search/Search" }],
+    requires: ["alice/search/Search"],
     composeSnippet: `import { compose, program, wire } from "every-plugin/standalone";
 import { Search } from "@registry/alice__search";
 import { Indexer } from "@registry/bob__indexer";

@@ -6,10 +6,10 @@ import { Effect, type Layer } from "effect";
 import { describe, expect, it } from "vitest";
 import "@orpc/openapi/extensions/route";
 import { z } from "zod";
+import { contractJsonOf } from "../../src/contract-json";
 import {
   type ComposeError,
   compose,
-  contractJsonOf,
   type ModuleTag,
   nodeSpawn,
   program,
@@ -179,7 +179,7 @@ describe("every-plugin/standalone compose", () => {
       );
       expect(orpcError._tag).toBe("CompatRefused");
       if (orpcError._tag === "CompatRefused") {
-        expect(orpcError.dependency).toBe("orpc");
+        expect(orpcError.dependency).toBe("@orpc/contract");
       }
     } finally {
       await server.close();

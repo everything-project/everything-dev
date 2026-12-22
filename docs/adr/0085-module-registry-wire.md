@@ -47,9 +47,17 @@ Caret pins (`@^1.2.0`) need the version set; a single-digest tag cannot resolve 
   "dir": "versions/<dirId>",
   "dts": "<SRI of dir/index.d.ts>",
   "program": { "entry": "<SRI of dir/program.mjs>" },
+  "remote": { "entry": "<SRI of dir/remote-entry.mjs>" },
   "signature": { "algorithm": "ed25519", "publicKey": "ed25519:<base58>", "value": "<base64>" }
 }
 ```
+
+`remote` (added 2026-12-21, the carrier-tail review): the dual-entry build emits
+a Module Federation remote entry beside the program main; the record pins its
+SRI because the in-process carrier composes the module's own `Layer` straight
+from the remote entry — there is no wire to re-hash, so the entry SRI is the
+whole trust claim. Gated on the dual-entry build; until then the field is
+absent and in-process is unavailable.
 
 Deleted from the prototype, with the argument that deleted them:
 
@@ -65,7 +73,9 @@ Deleted from the prototype, with the argument that deleted them:
 
 **4. The signature.** The house block (`ManifestSignature`) reused verbatim; the canonical payload is the record minus `signature`, key-sorted stable serialization; verification order is digest → parse → payload re-derivation → ed25519 verify → contract connect check, all before `Layer.build`. The anchor is namespace=signer (ADR 0001) — the FastKV write under `modules/<account>/` is already account-signed; key-registry anchoring depth is deferred.
 
-**5. Verification has one implementation.** The standalone SDK's `resolveRecord` owns ledger→pin→bytes→digest-before-parse; the everything-dev reader (`services/registry/modules.ts`) only reads, and `modulesRegistryPort` bridges it into the SDK's `RegistryPort` — so `compose({ registry: modulesRegistryPort() })` works inside a bos world and the spine never grows a second verifier. Signature verification attaches at `bos modules add` and at compose-before-use when key distribution lands.
+**5. Verification has one implementation.** The standalone SDK's `resolveRecord` owns ledger→pin→bytes→digest-before-parse; the everything-dev reader (`services/registry/modules.ts`) only reads, and `modulesRegistryPort` bridges it into the SDK's `RegistryPort` — so `compose({ registry: modulesRegistryPort() })` works inside a bos world and the spine never grows a second verifier. Signature verification attaches at `bos modules add` and at compose-before-use when key distribution lands. (Enforced 2026-12-21: a duplicate digest-verifier that had grown in the reader was deleted.)
+
+**5a. The carrier tails.** Both shipped carriers (wire, program) converge on one tail — resolve placement → wire client → lifted client. A review (2026-12-21) confirmed the seam is URL-shaped, not carrier-neutral, and that the first genuinely second tail is an **in-process Module Federation carrier**: load the module's remote entry via the runtime's MF machinery (its `entryIntegrityPlugin`/`PinnedFetch` already verify entry integrity), build the module's own `Layer` under compose's scope, and provide it under the tag — whose runtime identity (the coordinate string) is the module's own `Context.Service` key, so no lift, no proxy. The record's `remote.entry` SRI field is the gate; `Placement` gains an `"in-process"` kind and the entryLayer forks at the tail only. No `CarrierPort` generalization — it would swallow registry/trust work that doesn't belong behind it. Phasing: phase 2/3, after the dual-entry build; wire stays the product (Decision 3), in-process the depth escape hatch, and the platform host remains MF-native in-process exactly as it is today.
 
 **6. The install contract (`bos modules add`) is install, not regenerate.** The record carries a prebuilt, SRI-pinned `.d.ts` generated at the publisher's build; `add` = fetch ledger → resolve record (digest-verified) → verify the dts SRI → check the dts's embedded `contractHash` equals the record's → check its exported tag ids ⊆ `provides.tagIds` → write `node_modules/@registry/<publisher>__<name>/` (`package.json`, `index.js` = `tagFor(tagId)` stubs, `index.d.ts` = verified bytes). No schema compiler ships to consumers; publisher TS quirks stay publisher-side; a contract tweak is a new version, and versions are cheap.
 

@@ -124,9 +124,6 @@ function ModuleDetailPage() {
         </h2>
         <div className="flex flex-wrap gap-2">
           {moduleDetail.hostedUrl && <Badge variant="secondary">{moduleDetail.hostedUrl}</Badge>}
-          {moduleDetail.selfHost && (
-            <Badge variant="secondary">self-host via program carrier</Badge>
-          )}
           <Badge variant="outline">contract {moduleDetail.contractHash}</Badge>
         </div>
         <p className="max-w-2xl text-sm text-muted-foreground">
@@ -147,8 +144,8 @@ function ModuleDetailPage() {
             </Badge>
           ))}
           {moduleDetail.requires.map((requirement) => (
-            <Badge key={requirement.tagId} variant="outline">
-              requires {requirement.tagId} (as {requirement.as})
+            <Badge key={requirement} variant="outline">
+              requires {requirement}
             </Badge>
           ))}
         </div>

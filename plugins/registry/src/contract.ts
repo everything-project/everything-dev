@@ -292,7 +292,6 @@ const registryModuleSummaryFields = {
     orpc: Schema.String,
   }),
   hostedUrl: Schema.NullOr(Schema.String),
-  selfHost: Schema.Boolean,
   demo: Schema.Boolean,
 };
 
@@ -314,10 +313,7 @@ const moduleProcedureSchema = Schema.Struct({
   errors: Schema.Array(Schema.String),
 });
 
-const moduleRequiresSchema = Schema.Struct({
-  as: Schema.String,
-  tagId: Schema.String,
-});
+const moduleRequiresSchema = Schema.String;
 
 export const registryModuleDetailSchema = orpcSchema(
   Schema.Struct({

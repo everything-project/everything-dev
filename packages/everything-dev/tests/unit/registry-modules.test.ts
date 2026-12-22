@@ -3,7 +3,6 @@ import { compose } from "every-plugin/standalone";
 import { describe, expect, it } from "vitest";
 import {
   fetchModulesManifest,
-  fetchVerifiedModuleRecord,
   listModulesIndex,
   modulesRegistryPort,
 } from "../../src/services/registry/modules";
@@ -100,35 +99,6 @@ describe("the module reader", () => {
     expect(manifest?.latest).toBe("1.0.0");
     expect(urls[0]).toContain("/v0/latest/");
     expect(urls[0]).toContain("modules%2Facme.near%2Ffixture%2Fmanifest.json");
-  });
-
-  it("verifies the digest against the served bytes — unpinned follows latest", async () => {
-    const bytes = await fetchVerifiedModuleRecord(coordinate, undefined, {
-      fetchImpl: registryFixture({}),
-    });
-    expect(JSON.parse(bytes).version).toBe("1.0.0");
-  });
-
-  it("refuses tampered served bytes before parse", async () => {
-    const failure = await fetchVerifiedModuleRecord(coordinate, undefined, {
-      fetchImpl: registryFixture({
-        recordBytes: JSON.stringify({ ...record, version: "9.9.9-tampered" }, null, 2),
-      }),
-    }).then(
-      () => null,
-      (error: { _tag?: string; reason?: string }) => error,
-    );
-    expect(failure?._tag).toBe("ModulesKeyInvalid");
-    expect(failure?.reason).toContain("digest mismatch");
-  });
-
-  it("a pinned version reads the record directly and survives a moved tag", async () => {
-    const bytes = await fetchVerifiedModuleRecord(coordinate, "1.0.0", {
-      fetchImpl: registryFixture({
-        manifestBytes: JSON.stringify({ schemaVersion: 1, latest: "2.0.0", records: {} }),
-      }),
-    });
-    expect(JSON.parse(bytes).version).toBe("1.0.0");
   });
 
   it("the RegistryPort adapter feeds compose — resolution fails loud on an absent manifest", async () => {

@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { Effect } from "effect";
 import { CompatRefused } from "./errors";
 
@@ -5,11 +6,6 @@ export interface CompatRange {
   readonly effect: string;
   readonly orpc: string;
 }
-
-export const SUPPORTED_COMPAT: CompatRange = {
-  effect: "^4.1.0",
-  orpc: "^2.0.0-beta",
-};
 
 const majorOf = (version: string): number => {
   const match = /(\d+)/.exec(version);
@@ -19,21 +15,27 @@ const majorOf = (version: string): number => {
 export const compatSatisfied = (supported: string, required: string): boolean =>
   majorOf(supported) === majorOf(required);
 
+const installedVersionOf = (packageName: string): string => {
+  const require = createRequire(import.meta.url);
+  const manifest = require(`${packageName}/package.json`) as { version?: string };
+  return manifest.version ?? "unknown";
+};
+
 export const gateCompat = (
   ref: string,
   required: CompatRange,
 ): Effect.Effect<void, CompatRefused> =>
   Effect.gen(function* () {
     const gates: Array<[string, string, string]> = [
-      ["effect", SUPPORTED_COMPAT.effect, required.effect],
-      ["orpc", SUPPORTED_COMPAT.orpc, required.orpc],
+      ["effect", installedVersionOf("effect"), required.effect],
+      ["@orpc/contract", installedVersionOf("@orpc/contract"), required.orpc],
     ];
-    for (const [dependency, supported, range] of gates) {
-      if (!compatSatisfied(supported, range)) {
+    for (const [dependency, installed, range] of gates) {
+      if (!compatSatisfied(installed, range)) {
         return yield* new CompatRefused({
           ref,
           dependency,
-          supported,
+          supported: installed,
           required: range,
         });
       }
