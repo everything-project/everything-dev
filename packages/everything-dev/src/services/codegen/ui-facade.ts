@@ -29,6 +29,7 @@ class UiFacadeError extends Schema.TaggedError<UiFacadeError>()("UiFacadeError",
 const FACADE_FILENAME = "src/ui.gen.ts";
 const REVERSE_FACADE_DIR = "src/ui-remote.gen";
 const TYPES_TREE_DIRNAME = "src/lib/ui-types.gen";
+/** Relative to the project root — `emitSourceDeclarations` anchors it there, never at process.cwd(). */
 const PROVIDER_GEN_DIR = join(".bos", "ui-types");
 
 interface UiFacadeSource {
@@ -42,9 +43,10 @@ interface UiFacadeSource {
 function facadeSourcesOf(config: RuntimeConfig, configDir: string): UiFacadeSource[] {
   const sources: UiFacadeSource[] = [];
   const push = (key: string, root: string, entryRel: string, expose: string): void => {
-    const relFromProject = relative(configDir, root).split("\\").join("/");
-    if (!existsSync(join(root, entryRel))) return;
-    sources.push({ key, root, entryRel, expose, relFromProject });
+    const absoluteRoot = resolve(configDir, root);
+    const relFromProject = relative(configDir, absoluteRoot).split("\\").join("/");
+    if (!existsSync(join(absoluteRoot, entryRel))) return;
+    sources.push({ key, root: absoluteRoot, entryRel, expose, relFromProject });
   };
   if (config.ui?.source === "local" && config.ui.localPath) {
     push(
@@ -91,7 +93,7 @@ function emitSourceDeclarations(source: UiFacadeSource, projectRoot: string): st
   if (!existsSync(join(source.root, "tsconfig.json"))) {
     throw new Error(`ui source "${source.key}" has no tsconfig.json — cannot emit declarations`);
   }
-  const genDir = join(PROVIDER_GEN_DIR, source.key);
+  const genDir = join(projectRoot, PROVIDER_GEN_DIR, source.key);
   const outDir = join(genDir, "types");
   const emittedEntry = join(
     outDir,
@@ -374,9 +376,11 @@ export const emitUiFacadesEffect = Effect.fn("emitUiFacades")(function* (
 
   const workspaces = new Map<string, string>();
   if (runtimeConfig.ui?.source === "local" && runtimeConfig.ui.localPath) {
-    workspaces.set(runtimeConfig.ui.localPath, "ui");
+    workspaces.set(resolve(projectRoot, runtimeConfig.ui.localPath), "ui");
   }
-  for (const consumer of consumers) workspaces.set(consumer.workspaceRoot, consumer.name);
+  for (const consumer of consumers) {
+    workspaces.set(resolve(projectRoot, consumer.workspaceRoot), consumer.name);
+  }
 
   const failures: string[] = [];
   const emitted = new Set<string>();
