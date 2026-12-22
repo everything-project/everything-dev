@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { CORE_UI_PLUGIN_KEY } from "every-plugin/ui/manifest";
 
-export interface DiscoveredPluginRoute {
+interface DiscoveredPluginRoute {
   readonly path: string;
   readonly plugin: string;
   readonly mount: string;
@@ -11,7 +11,7 @@ export type RouteDiscovery =
   | { readonly status: "ok"; readonly route: DiscoveredPluginRoute }
   | { readonly status: "skip"; readonly reason: string };
 
-export interface HydrationConsoleMessage {
+interface HydrationConsoleMessage {
   type(): string;
   text(): string;
 }
@@ -31,19 +31,19 @@ export interface HydrationBrowser {
   open(): Promise<{ page: HydrationPage; close: () => Promise<void> }>;
 }
 
-export interface HydrationCheckOptions {
+interface HydrationCheckOptions {
   readonly baseUrl: string;
   readonly document: string;
   readonly requireSmoke?: boolean;
   readonly browser?: HydrationBrowser;
 }
 
-export interface HydrationCheckResult {
+interface HydrationCheckResult {
   readonly status: "passed" | "failed" | "skipped";
   readonly detail: string;
 }
 
-export const HYDRATION_FAILURE_SIGNATURES = [
+const HYDRATION_FAILURE_SIGNATURES = [
   "is not in the runtime compose payload",
   "compose payload malformed",
   "resolved empty on the server",

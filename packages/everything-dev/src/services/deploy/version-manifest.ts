@@ -1,5 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import {
   type BuildEntryReport,
   BuildEntryReportSchema,
@@ -22,16 +23,23 @@ import {
 } from "../verify/engine";
 import { manifestDocumentUrl, reasonOf } from "./manifest-verify";
 
-/** Read a workspace dist's build-report.json (the entry-name report). */
-export function readBuildReport(distRoot: string): BuildEntryReport | null {
-  const reportPath = join(distRoot, BUILD_REPORT_FILENAME);
-  if (!existsSync(reportPath)) return null;
-  try {
-    return BuildEntryReportSchema.parse(JSON.parse(readFileSync(reportPath, "utf8")));
-  } catch {
-    return null;
-  }
-}
+/** Read a workspace dist's build-report.json (the entry-name report). A
+ * missing or malformed report reads as null — the deploy leg then aborts
+ * with the pin-must-exist error at the caller. */
+export const readBuildReport = (
+  distRoot: string,
+): Effect.Effect<BuildEntryReport | null, never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const reportPath = path.join(distRoot, BUILD_REPORT_FILENAME);
+    if (!(yield* fs.exists(reportPath))) return null;
+    const raw = yield* fs.readFileString(reportPath, "utf8");
+    return yield* Effect.try({
+      try: () => BuildEntryReportSchema.parse(JSON.parse(raw)),
+      catch: (cause) => cause,
+    });
+  }).pipe(Effect.orElseSucceed(() => null));
 
 /**
  * Compose the workspace's version manifest from the dist build reports and

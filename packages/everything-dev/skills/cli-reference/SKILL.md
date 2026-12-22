@@ -2,7 +2,7 @@
 name: cli-reference
 description: Quick reference for all bos CLI commands — flags, options, environment settings, and links to detailed guidance in related skills. Use when any bos command comes up or the user needs a CLI overview.
 metadata:
-  sources: "packages/everything-dev/src/contract.ts,packages/everything-dev/src/contract.meta.ts,packages/everything-dev/src/cli.ts,packages/everything-dev/src/cli/flags.ts,packages/everything-dev/src/services/hosting/fly.ts"
+  sources: "packages/everything-dev/src/contract.ts,packages/everything-dev/src/cli.ts,packages/everything-dev/src/cli/flags.ts,packages/everything-dev/src/services/hosting/fly.ts"
 ---
 
 > **Config form:** the authored config is `bos.app.ts` (canonical, preferred when both exist). A legacy `bos.config.json` is still supported for older children. Where this doc says `bos.config.json` for the *local authored file*, read "the authored config". The published artifact on FastKV keeps the key name `bos.config.json`.

@@ -5,6 +5,7 @@ import { MISSING_CONFIG_MESSAGE, readAuthoredConfigInput } from "../../config";
 import type { PhaseTiming, UpgradeOptions, UpgradeResult } from "../../contract";
 import { formatUnknownError } from "../../utils/errors";
 import { readNodeModulesVersion } from "../framework-version";
+import { NodeIoLayer } from "../platform/node-io";
 import { openResolution } from "../resolution/session";
 import { syncResolvedSharedDeps } from "../workspace/shared-deps";
 import { describeCleanoutItem, runCleanout } from "./cleanout";
@@ -36,7 +37,7 @@ const DEFAULT_REALIGN_DEADLINE = DEFAULT_UPGRADE_PHASE_DEADLINES.realign;
 
 /** Migration-phase scope (ADR 0032): template reconciliation rides the
  * framework version delta — with no delta nothing touches the tree. */
-export interface MigrationScope {
+interface MigrationScope {
   /** true when the upgrade moves framework versions (or `--from` says so) */
   versionDelta: boolean;
   /** caller-configurable realign deadline (upgrade.ts's `deadlineOf("realign")`)
@@ -231,11 +232,16 @@ export const runMigrationPhaseEffect = Effect.fn("upgrade.migrationPhase")(funct
       throw new Error(`${MISSING_CONFIG_MESSAGE} in current directory`);
     }
 
-    return syncResolvedSharedDeps({
-      configDir: projectDir,
-      hostMode: "local",
-      bosConfig: configSession.config,
-    });
+    return Effect.runPromise(
+      Effect.provide(
+        syncResolvedSharedDeps({
+          configDir: projectDir,
+          hostMode: "local",
+          bosConfig: configSession.config,
+        }),
+        NodeIoLayer,
+      ),
+    );
   });
 
   if (!options.noInstall) {

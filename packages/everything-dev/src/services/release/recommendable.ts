@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { getExtendsRef } from "../../utils/bos-ref";
 import {
   type ResolutionOutcome,
@@ -6,7 +7,7 @@ import {
 } from "../registry/resolution";
 import { readAuthoredOrLegacyJsonConfig } from "../scaffold/json-config-migration";
 
-export type RecommendableReleaseOutcome =
+type RecommendableReleaseOutcome =
   | { recommendable: true }
   | {
       recommendable: false;
@@ -14,8 +15,8 @@ export type RecommendableReleaseOutcome =
       detail?: string;
     };
 
-export interface RecommendableReleaseOptions {
-  fetchParent?: (account: string, gateway: string) => Promise<Record<string, unknown> | null>;
+interface RecommendableReleaseOptions {
+  fetchParent?: (account: string, gateway: string) => Effect.Effect<Record<string, unknown> | null>;
   seams?: Partial<ResolutionSeams>;
   cacheTtlMs?: number;
 }
@@ -72,13 +73,15 @@ async function classifyRecommendableRelease(
   if (!localConfig) return { recommendable: true };
   let outcome: ResolutionOutcome;
   try {
-    outcome = await resolveRelease({
-      query: { kind: "Pinned", release: targetVersion },
-      localConfig: withSelfRefForRootConfig(localConfig),
-      configDir: projectDir,
-      ...(options.fetchParent ? { fetchParent: options.fetchParent } : {}),
-      ...(options.seams ? { seams: options.seams } : {}),
-    });
+    outcome = await Effect.runPromise(
+      resolveRelease({
+        query: { kind: "Pinned", release: targetVersion },
+        localConfig: withSelfRefForRootConfig(localConfig),
+        configDir: projectDir,
+        ...(options.fetchParent ? { fetchParent: options.fetchParent } : {}),
+        ...(options.seams ? { seams: options.seams } : {}),
+      }),
+    );
   } catch (error) {
     return {
       recommendable: false,

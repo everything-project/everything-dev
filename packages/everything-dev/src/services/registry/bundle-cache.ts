@@ -1,8 +1,12 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { join, resolve } from "node:path";
 import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import { BundleCacheError, type BundleCacheService } from "every-plugin/remote-runtime";
+import { NodeIoLayer } from "../platform/node-io";
 
 /**
  * Bundle disk cache — last-known-good bytes (ADR 0011): when origin bytes
@@ -12,16 +16,11 @@ import { BundleCacheError, type BundleCacheService } from "every-plugin/remote-r
  * (`<account>/<gateway>/<rest>`) and never a deployment: a fallback only
  * serves bytes that re-verify against the current pin.
  */
-
 export function bundleCacheRoot(): string {
-  return path.resolve(joinDefault());
+  return resolve(join(process.cwd(), ".bos", "bundle-cache"));
 }
 
-function joinDefault(): string {
-  return path.join(process.cwd(), ".bos", "bundle-cache");
-}
-
-export function bundleCachePath(url: string): string | null {
+function cacheKeyOf(url: string): { account: string; gateway: string; decoded: string } | null {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -39,48 +38,60 @@ export function bundleCachePath(url: string): string | null {
   } catch {
     return null;
   }
-  const root = path.resolve(bundleCacheRoot());
-  const filePath = path.resolve(root, account, gateway, decoded);
-  if (!filePath.startsWith(root + path.sep)) return null;
-  return filePath;
+  return { account, gateway, decoded };
 }
 
-export async function readBundleCache(url: string): Promise<Uint8Array | null> {
-  const filePath = bundleCachePath(url);
-  if (!filePath) return null;
-  try {
-    return new Uint8Array(await readFile(filePath));
-  } catch (cause) {
-    // ENOENT is a miss; any other failure is a defect the adapter reports.
-    if ((cause as NodeJS.ErrnoException)?.code === "ENOENT") return null;
-    throw cause;
-  }
-}
+/** The seam's I/O on the R channel — tests close it with an in-memory
+ * `FileSystem` (`FileSystem.layerNoop`) instead of fixture directories. */
+export const readBundleCache = Effect.fn("BundleCache.read")(function* (url: string) {
+  const key = cacheKeyOf(url);
+  if (!key) return null;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const filePath = path.resolveWithin(
+    bundleCacheRoot(),
+    `${key.account}/${key.gateway}/${key.decoded}`,
+  );
+  if (Option.isNone(filePath)) return null;
+  return yield* fs
+    .readFile(filePath.value)
+    .pipe(
+      Effect.catch((error) =>
+        error.reason._tag === "NotFound"
+          ? Effect.succeed(null)
+          : Effect.fail(new BundleCacheError({ op: "read", url, cause: error })),
+      ),
+    );
+});
 
-export async function writeBundleCache(url: string, bytes: Uint8Array): Promise<void> {
-  const filePath = bundleCachePath(url);
-  if (!filePath) return;
-  await mkdir(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.${process.pid}.${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}.tmp`;
-  await writeFile(tmp, bytes);
-  await rename(tmp, filePath);
-}
+export const writeBundleCache = Effect.fn("BundleCache.write")(function* (
+  url: string,
+  bytes: Uint8Array,
+) {
+  const key = cacheKeyOf(url);
+  if (!key) return;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const filePath = path.resolveWithin(
+    bundleCacheRoot(),
+    `${key.account}/${key.gateway}/${key.decoded}`,
+  );
+  if (Option.isNone(filePath)) return;
+  const writeStep = <A>(effect: Effect.Effect<A, PlatformError.PlatformError>) =>
+    effect.pipe(Effect.mapError((cause) => new BundleCacheError({ op: "write", url, cause })));
+  const tmp = `${filePath.value}.${process.pid}.${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}.tmp`;
+  yield* writeStep(fs.makeDirectory(path.dirname(filePath.value), { recursive: true }));
+  yield* writeStep(fs.writeFile(tmp, bytes));
+  yield* writeStep(fs.rename(tmp, filePath.value));
+});
 
 /** The bundle cache as the seam's `BundleCacheService` — failures are
  * REPORTED (`BundleCacheError`), never swallowed here: the spine owns the
  * best-effort policy (reads log-and-miss, writes are ignored), so the
  * decision is visible at the consumer. One adapter for both planes that hold
- * a disk cache (everything-dev's boot spine, the host's SSR spine); the seam
- * stays ignorant of the storage layout. */
+ * a disk cache (everything-dev's boot spine, the host's SSR spine); the
+ * seam stays ignorant of the storage layout. */
 export const bundleCacheService: BundleCacheService = {
-  read: (url) =>
-    Effect.tryPromise({
-      try: () => readBundleCache(url),
-      catch: (cause) => new BundleCacheError({ op: "read", url, cause }),
-    }),
-  write: (url, bytes) =>
-    Effect.tryPromise({
-      try: () => writeBundleCache(url, bytes),
-      catch: (cause) => new BundleCacheError({ op: "write", url, cause }),
-    }),
+  read: (url) => readBundleCache(url).pipe(Effect.provide(NodeIoLayer)),
+  write: (url, bytes) => writeBundleCache(url, bytes).pipe(Effect.provide(NodeIoLayer)),
 };

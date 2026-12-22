@@ -27,17 +27,17 @@ export class ApiManifestFormatError extends Schema.TaggedError<ApiManifestFormat
   { url: Schema.String, message: Schema.String },
 ) {}
 
-export class MissingContractTypesError extends Schema.TaggedError<MissingContractTypesError>()(
+class MissingContractTypesError extends Schema.TaggedError<MissingContractTypesError>()(
   "MissingContractTypesError",
   { pluginName: Schema.String, message: Schema.String },
 ) {}
 
-export class ContractTypesFetchError extends Schema.TaggedError<ContractTypesFetchError>()(
+class ContractTypesFetchError extends Schema.TaggedError<ContractTypesFetchError>()(
   "ContractTypesFetchError",
   { url: Schema.String, message: Schema.String },
 ) {}
 
-export class ContractTypesChecksumError extends Schema.TaggedError<ContractTypesChecksumError>()(
+class ContractTypesChecksumError extends Schema.TaggedError<ContractTypesChecksumError>()(
   "ContractTypesChecksumError",
   { url: Schema.String, message: Schema.String },
 ) {}
@@ -62,7 +62,7 @@ export class ContractPinError extends Schema.TaggedError<ContractPinError>()("Co
   cause: Schema.optional(Schema.Unknown),
 }) {}
 
-export type ApiContractError =
+type ApiContractError =
   | ApiManifestFetchError
   | ApiManifestFormatError
   | MissingContractTypesError

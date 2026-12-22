@@ -6,7 +6,7 @@ import type { ResolutionIo, WalkLink } from "./resolution/session";
 import { walkExtendsChain } from "./resolution/session";
 import { PIPELINE_FIELDS } from "./scaffold/json-config-migration";
 
-export const APP_LEVEL_PLUGIN_KEYS: ReadonlySet<string> = new Set(["auth"]);
+const APP_LEVEL_PLUGIN_KEYS: ReadonlySet<string> = new Set(["auth"]);
 
 export const isAppLevelPluginKey = (key: string): boolean => APP_LEVEL_PLUGIN_KEYS.has(key);
 
@@ -21,7 +21,7 @@ export const intentSkillFor = (key: string): string =>
 
 export type Scope = "app" | "plugins";
 
-export interface PluginCompositionDelta {
+interface PluginCompositionDelta {
   event: "added" | "removed" | "unchanged";
   key: string;
   scope: Scope;
@@ -63,7 +63,7 @@ export const targetedRef = (ref: string, targetPath: string): string =>
 export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-export interface ExpressedChainEntry {
+interface ExpressedChainEntry {
   entry?: Record<string, unknown>;
   unexpressible?: string;
 }
@@ -107,14 +107,14 @@ export function expressChainEntry(
   return { entry: rest };
 }
 
-export interface ChainEntryMatch {
+interface ChainEntryMatch {
   key: string;
   targetPath: string;
   entry: unknown;
   declaringRef: string | null;
 }
 
-export type ChainLookup =
+type ChainLookup =
   | { status: "found"; match: ChainEntryMatch; lookedIn: string[] }
   | { status: "not-found"; lookedIn: string[] };
 

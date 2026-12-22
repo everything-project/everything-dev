@@ -14,7 +14,7 @@ export interface DatabaseBinding {
   readonly url: string;
 }
 
-export class DatabaseBindingError extends Data.TaggedError("DatabaseBindingError")<{
+class DatabaseBindingError extends Data.TaggedError("DatabaseBindingError")<{
   readonly pluginKey: string;
   readonly message: string;
 }> {}
@@ -140,7 +140,7 @@ function resolvePluginBinding(
   };
 }
 
-export interface DatabaseBindingsOptions {
+interface DatabaseBindingsOptions {
   readonly projectDir: string;
   readonly loadRuntimeConfig: () => Promise<RuntimeConfig | null>;
   /** May return a promise — a rejection propagates into the binding error instead of silently proceeding with an unloaded .env. */

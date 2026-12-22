@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-export interface SkillVersionSync {
+interface SkillVersionSync {
   file: string;
   from: string;
   to: string;

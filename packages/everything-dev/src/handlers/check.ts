@@ -12,6 +12,7 @@ import {
 import { readInstalledFrameworkVersion } from "../services/framework-version";
 import { checkCompositionLock } from "../services/lockfile/freeze";
 import { ManifestService } from "../services/platform/manifest";
+import { NodeIoLayer } from "../services/platform/node-io";
 import { ResolutionSessionService } from "../services/resolution/session";
 import { readWorkspaceCatalog } from "../services/workspace/catalog";
 import { installWorkspace } from "../services/workspace/install";
@@ -40,7 +41,9 @@ export function registerCheck(builder: BosBuilder) {
         const results: CheckGateResult[] = [];
 
         results.push(
-          await installWorkspace({ configDir: root, mode: "check" })
+          await Effect.runPromise(
+            Effect.provide(installWorkspace({ configDir: root, mode: "check" }), NodeIoLayer),
+          )
             .then(
               (result): CheckGateResult => ({
                 gate: "install",

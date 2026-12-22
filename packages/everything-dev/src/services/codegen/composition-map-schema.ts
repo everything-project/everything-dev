@@ -112,7 +112,7 @@ export type RuntimeLockfileProvenance = DeepMutable<
   (typeof RuntimeLockfileProvenanceSchema)["Type"]
 >;
 
-export const CompositionMapSchema = Schema.Struct({
+const CompositionMapSchema = Schema.Struct({
   generatedAt: Schema.String,
   env: Schema.String,
   release: Schema.NullOr(Schema.String),

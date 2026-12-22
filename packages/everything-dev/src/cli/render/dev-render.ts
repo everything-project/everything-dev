@@ -153,7 +153,7 @@ const SIBLING_PREFIXES = ["builder:", "builder-ui:", "ui-static:", UI_COMPANION_
 const isSiblingRow = (proc: DevProcessState): boolean =>
   SIBLING_PREFIXES.some((prefix) => proc.name.startsWith(prefix));
 
-export interface MergedProcess extends DevProcessState {
+interface MergedProcess extends DevProcessState {
   ui?: DevProcessState;
   builders?: DevProcessState[];
 }
@@ -267,7 +267,7 @@ const getStatusIcon = (proc: DevProcessState): string => {
 
 /** The named services come first — they are the ones every session has —
  * and the plugins the operator added follow. */
-export const sectionProcesses = (
+const sectionProcesses = (
   processes: MergedProcess[],
 ): Array<{
   key: string;
@@ -350,7 +350,7 @@ const renderBanner = (description: string): string[] => [
 const getHostPort = (processes: DevProcessState[]): number =>
   processes.find((p) => p.name === "host")?.port || DEFAULT_HOST_PORT;
 
-export function renderDevLines(state: DevSessionState): string[] {
+function renderDevLines(state: DevSessionState): string[] {
   const rows = mergePluginUiRows(state.processes);
   const lines: string[] = renderBanner(state.description);
 

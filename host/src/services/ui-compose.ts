@@ -1009,11 +1009,6 @@ export const composeUi = Effect.fn("composeUi")(function* (
   return variant;
 });
 
-export interface ClientCompose {
-  digest: string;
-  clientPayload: ComposePayload;
-}
-
 /**
  * Client compose payload without the SSR machinery — manifests + digest +
  * plugin web entries only. The no-SSR client shell (default dev, CSR-only

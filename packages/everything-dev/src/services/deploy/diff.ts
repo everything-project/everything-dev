@@ -1,5 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import type { BosConfigInput } from "../../types";
 import { computeSri } from "../verify/engine";
 import { collectRemoteDescriptors } from "./rollback";
@@ -25,13 +27,13 @@ export interface PreviousPin {
   integrity: string;
 }
 
-export interface DeployStateFile {
+interface DeployStateFile {
   version: 1;
   /** key: `<account>/<gateway>`, then workspace key → pin */
   apps: Record<string, Record<string, PreviousPin>>;
 }
 
-export const BUNDLE_BASE_PATTERN = /\/bundles\/([^/]+)\/([^/]+)\/([^/]+)\/$/;
+const BUNDLE_BASE_PATTERN = /\/bundles\/([^/]+)\/([^/]+)\/([^/]+)\/$/;
 
 export function workspaceKeyOfBase(base: string): string | null {
   const match = BUNDLE_BASE_PATTERN.exec(`${base.replace(/\/$/, "")}/`);
@@ -47,48 +49,75 @@ export function localSriMap(files: DistFile[]): Record<string, string> {
   return Object.fromEntries(files.map((file) => [file.path, localObjectIntegrity(file.bytes)]));
 }
 
-const deployStatePath = (configDir: string) => join(configDir, ".bos", "deploy-state.json");
+const deployStatePath = (path: Path.Path, configDir: string) =>
+  path.join(configDir, ".bos", "deploy-state.json");
 
-export function readDeployState(configDir: string): DeployStateFile {
-  const path = deployStatePath(configDir);
-  if (!existsSync(path)) return { version: 1, apps: {} };
-  try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<DeployStateFile>;
+/** The local deploy-state pointer — a malformed or absent file reads as the
+ * empty state (the pointer is an optimization over the published pins). */
+export const readDeployState = (
+  configDir: string,
+): Effect.Effect<DeployStateFile, never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const file = deployStatePath(path, configDir);
+    const readOrEmpty = Effect.orElseSucceed((): DeployStateFile => ({ version: 1, apps: {} }));
+    const parsed = yield* Effect.gen(function* () {
+      if (!(yield* fs.exists(file))) return null;
+      const raw = yield* fs.readFileString(file, "utf8");
+      return yield* Effect.try({
+        try: () => JSON.parse(raw) as Partial<DeployStateFile>,
+        catch: (cause) => cause,
+      });
+    }).pipe(
+      Effect.flatMap((parsed) =>
+        parsed !== null &&
+        parsed.version === 1 &&
+        typeof parsed.apps === "object" &&
+        parsed.apps !== null
+          ? Effect.succeed({ version: 1, apps: parsed.apps as DeployStateFile["apps"] })
+          : Effect.succeed({ version: 1, apps: {} }),
+      ),
+      readOrEmpty,
+    );
     if (parsed.version !== 1 || typeof parsed.apps !== "object" || parsed.apps === null) {
       return { version: 1, apps: {} };
     }
     return { version: 1, apps: parsed.apps as DeployStateFile["apps"] };
-  } catch {
-    return { version: 1, apps: {} };
-  }
-}
+  });
 
-export function writeDeployState(configDir: string, state: DeployStateFile): void {
-  const path = deployStatePath(configDir);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(state, null, 2)}\n`);
-}
+const writeDeployState = (
+  configDir: string,
+  state: DeployStateFile,
+): Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const file = deployStatePath(path, configDir);
+    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+    yield* fs.writeFileString(file, `${JSON.stringify(state, null, 2)}\n`);
+  });
 
-export function upsertDeployStatePins(
+export const upsertDeployStatePins = (
   configDir: string,
   account: string,
   gateway: string,
   pins: Record<string, PreviousPin>,
-): void {
-  const state = readDeployState(configDir);
-  const appKey = `${account}/${gateway}`;
-  state.apps[appKey] = { ...state.apps[appKey], ...pins };
-  writeDeployState(configDir, state);
-}
+): Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const state = yield* readDeployState(configDir);
+    const appKey = `${account}/${gateway}`;
+    state.apps[appKey] = { ...state.apps[appKey], ...pins };
+    yield* writeDeployState(configDir, state);
+  });
 
 /** Previous pins by workspace key, from the local deploy-state pointer. */
-export function pinsFromDeployState(
+export const pinsFromDeployState = (
   configDir: string,
   account: string,
   gateway: string,
-): Record<string, PreviousPin> {
-  return readDeployState(configDir).apps[`${account}/${gateway}`] ?? {};
-}
+): Effect.Effect<Record<string, PreviousPin>, never, FileSystem.FileSystem | Path.Path> =>
+  Effect.map(readDeployState(configDir), (state) => state.apps[`${account}/${gateway}`] ?? {});
 
 /** Previous pins by workspace key, from the published config's remote pins. */
 export function digestsFromPublishedConfig(
@@ -106,7 +135,7 @@ export function digestsFromPublishedConfig(
   return pins;
 }
 
-export interface WorkspaceDiff {
+interface WorkspaceDiff {
   /** files that must be uploaded (new or changed) */
   upload: DistFile[];
   /** number of files skipped because the previous manifest holds identical bytes */

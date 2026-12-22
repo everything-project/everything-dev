@@ -38,7 +38,7 @@ export class CliBoot extends Context.Service<
   );
 }
 
-export interface CliRuntime {
+interface CliRuntime {
   client: any;
   projectDir: string | undefined;
   configPath: string | null;
@@ -46,7 +46,7 @@ export interface CliRuntime {
 
 let booted: CliRuntime | undefined;
 
-export const bootCliRuntime = async (configPathOverride?: string): Promise<CliRuntime> => {
+const bootCliRuntime = async (configPathOverride?: string): Promise<CliRuntime> => {
   if (booted) return booted;
 
   const cwdConfigPath = findConfigPath();
@@ -104,10 +104,8 @@ export async function warnIfOutdated(client: any, command: string): Promise<void
         frameworkPackages.includes(p.name),
     );
 
-    if (linked.length > 0) {
-      for (const pkg of linked) {
-        console.log(colors.dim(`    ${pkg.name} is linked locally (v${pkg.installed})`));
-      }
+    for (const pkg of linked) {
+      console.log(colors.dim(`    ${pkg.name} is linked locally (v${pkg.installed})`));
     }
 
     if (outdated.length === 0) return;

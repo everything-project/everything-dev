@@ -13,7 +13,7 @@ import { recentUnitErrors, type UnitError } from "./unit-errors";
  * descriptive report. Read-only — doctor reports, gates gate.
  */
 
-export interface DoctorReportOptions {
+interface DoctorReportOptions {
   readonly projectDir: string;
   /** The resolved session's identity fields — doctor renders, it never resolves. */
   readonly identity?: {
@@ -31,7 +31,7 @@ export interface DoctorReportOptions {
   readonly url?: string | undefined;
 }
 
-export interface IdentitySection {
+interface IdentitySection {
   readonly extends?: string;
   readonly account?: string;
   readonly domain?: string;
@@ -39,7 +39,7 @@ export interface IdentitySection {
   readonly release?: string;
 }
 
-export interface DriftFinding {
+interface DriftFinding {
   readonly kind: "artifact-session";
   readonly detail: string;
 }

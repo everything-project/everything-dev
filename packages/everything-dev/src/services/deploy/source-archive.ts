@@ -1,15 +1,17 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import { create as tarCreate } from "tar";
 import { listWorkspaceSubtreeFiles } from "../../utils/workspace-subtree";
 import { computeSriHash } from "./integrity";
 
 /** Temp directory for a source archive step (caller passes it as `outDir`). */
-export function makeSourceArchiveTempDir(prefix = "bos-source-archive-"): string {
-  return mkdtempSync(join(tmpdir(), prefix));
-}
+export const makeSourceArchiveTempDir = (
+  prefix = "bos-source-archive-",
+): Effect.Effect<string, PlatformError.PlatformError, FileSystem.FileSystem> =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.makeTempDirectory({ prefix }));
 
 /**
  * A per-workspace source archive built for the deploy pipeline (#406): the
@@ -17,7 +19,7 @@ export function makeSourceArchiveTempDir(prefix = "bos-source-archive-"): string
  * by the sha256 of its own bytes, and paired with the local SRI used for
  * client-side dedupe (the manifest field itself carries the server SRI).
  */
-export interface SourceArchive {
+interface SourceArchive {
   /** Object path within the workspace's bundle namespace: `source/<name>.tar.gz`. */
   file: string;
   /** Absolute path of the built archive on disk. */
@@ -25,7 +27,7 @@ export interface SourceArchive {
   /** Local SRI of the archive bytes — dedupe key against the previous pin. */
   integrity: string;
   /** Removes the archive's temp directory. */
-  cleanup: () => void;
+  cleanup: () => Effect.Effect<void, PlatformError.PlatformError>;
 }
 
 /**
@@ -37,31 +39,48 @@ export interface SourceArchive {
  * bytes; file mtimes differ only when source files change, which changes the
  * name anyway).
  */
-export async function buildSourceArchive(input: {
+export const buildSourceArchive = (input: {
   repoRoot: string;
   workspace: string;
   outDir: string;
-}): Promise<SourceArchive> {
-  const files = await listWorkspaceSubtreeFiles(input.repoRoot, input.workspace);
-  if (files.length === 0) {
-    throw new Error(`[source-archive] workspace subtree is empty: ${input.workspace}`);
-  }
+}): Effect.Effect<
+  SourceArchive,
+  Error | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const files = yield* Effect.tryPromise({
+      try: () => listWorkspaceSubtreeFiles(input.repoRoot, input.workspace),
+      catch: (cause) => new Error(String(cause), { cause }),
+    });
+    if (files.length === 0) {
+      return yield* Effect.fail(
+        new Error(`[source-archive] workspace subtree is empty: ${input.workspace}`),
+      );
+    }
 
-  const pendingPath = join(input.outDir, ".pending.tar.gz");
-  await tarCreate(
-    { file: pendingPath, cwd: input.repoRoot, portable: true, gzip: { level: 9 } },
-    files,
-  );
+    const pendingPath = path.join(input.outDir, ".pending.tar.gz");
+    yield* Effect.tryPromise({
+      try: () =>
+        tarCreate(
+          { file: pendingPath, cwd: input.repoRoot, portable: true, gzip: { level: 9 } },
+          files,
+        ),
+      catch: (cause) => new Error(String(cause), { cause }),
+    });
 
-  const bytes = readFileSync(pendingPath);
-  const name = `source.${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}.tar.gz`;
-  const path = join(input.outDir, name);
-  renameSync(pendingPath, path);
+    const archiveBytes = yield* fs.readFile(pendingPath);
+    const bytes = new Uint8Array(archiveBytes);
+    const name = `source.${createHash("sha256").update(archiveBytes).digest("hex").slice(0, 16)}.tar.gz`;
+    const archivePath = path.join(input.outDir, name);
+    yield* fs.rename(pendingPath, archivePath);
 
-  return {
-    file: `source/${name}`,
-    path,
-    integrity: computeSriHash(bytes),
-    cleanup: () => rmSync(input.outDir, { recursive: true, force: true }),
-  };
-}
+    return {
+      file: `source/${name}`,
+      path: archivePath,
+      integrity: computeSriHash(archiveBytes),
+      cleanup: () => fs.remove(input.outDir, { recursive: true, force: true }),
+    };
+  });

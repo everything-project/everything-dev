@@ -67,7 +67,7 @@ export async function uploadBundle(input: {
 /** Per-request file-count cap for `uploadWorkspaceDist`: each file costs the
  * server a stat+put round trip against object storage, so request count — not
  * byte size — is what keeps a batch inside the CDN proxy's response timeout. */
-export const DEFAULT_MAX_FILES_PER_REQUEST = 100;
+const DEFAULT_MAX_FILES_PER_REQUEST = 100;
 
 export async function uploadWorkspaceDist(input: {
   origin: string;

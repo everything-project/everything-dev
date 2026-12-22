@@ -19,7 +19,7 @@ const EXTENSIONS = [
   ".mjs",
 ];
 
-export interface PruneResult {
+interface PruneResult {
   pruned: string[];
   reachable: number;
 }

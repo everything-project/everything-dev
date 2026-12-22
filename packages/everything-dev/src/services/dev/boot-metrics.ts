@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { PhaseTiming } from "./utils/timing";
+import type { PhaseTiming } from "../../utils/timing";
 
 export interface BootMetricsService {
   name: string;

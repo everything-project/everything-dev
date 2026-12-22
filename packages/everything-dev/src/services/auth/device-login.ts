@@ -29,7 +29,7 @@ const DEFAULT_CLIENT_ID = DEVICE_LINK_CLIENT_ID;
 const DEFAULT_POLL_INTERVAL_SECONDS = 5;
 const SLOW_DOWN_PENALTY_SECONDS = 5;
 
-export interface DeviceLoginOptions {
+interface DeviceLoginOptions {
   siteUrl: string;
   /** label for the approving device, shown on the approval page */
   device?: string;
@@ -45,7 +45,7 @@ export interface DeviceLoginOptions {
   deployKey?: { account: string; gateway: string };
 }
 
-export interface DeviceApproval {
+interface DeviceApproval {
   sessionToken: string;
   /** the NEAR account signed in on the approving browser (login mode) */
   accountId: string | null;
@@ -66,7 +66,7 @@ export interface DeviceApproval {
   };
 }
 
-export interface DeviceLoginHandle {
+interface DeviceLoginHandle {
   userCode: string;
   verificationUrl: string;
   waitForApproval: (timeoutMs?: number) => Promise<DeviceApproval>;
@@ -208,7 +208,7 @@ export async function startDeviceLogin(
 
 /** The device login as a Context.Service tag (ticket #423) — the login
  * handler yields it; tests provide fake site clients. */
-export class DeviceLoginError extends Data.TaggedError("DeviceLoginError")<{
+class DeviceLoginError extends Data.TaggedError("DeviceLoginError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {}

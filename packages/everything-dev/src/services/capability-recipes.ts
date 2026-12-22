@@ -20,9 +20,9 @@ import {
 import { GateBlocked } from "./scaffold/upgrade-audit/domain";
 import { migrateI18nSeam } from "./scaffold/upgrade-audit/steps/migrate-i18n-seam";
 
-export type CapabilityKind = "auth" | "i18n" | "docs";
+type CapabilityKind = "auth" | "i18n" | "docs";
 
-export interface CapabilityComposeDeps {
+interface CapabilityComposeDeps {
   composePlugin: (key: string) => Promise<PluginAddResult>;
   projectDir: string;
 }
@@ -131,10 +131,7 @@ const mountIntoPublicRoute = (
   return written ? { mounted: [PUBLIC_ROUTE], failed: false } : { mounted: [], failed: true };
 };
 
-export const renderSignInButtonSnippet = (opts: {
-  withButton: boolean;
-  translated: boolean;
-}): string => {
+const renderSignInButtonSnippet = (opts: { withButton: boolean; translated: boolean }): string => {
   const label = opts.translated ? '{t("nav.signIn")}' : "Sign in";
   const translationImport = opts.translated
     ? 'import { useAppTranslation } from "@/i18n/runtime";\n'
@@ -187,10 +184,7 @@ export const renderSignInButtonSnippet = (opts: {
   ].join("\n");
 };
 
-export const renderLanguageSelectorSnippet = (opts: {
-  rich: boolean;
-  withSelect: boolean;
-}): string => {
+const renderLanguageSelectorSnippet = (opts: { rich: boolean; withSelect: boolean }): string => {
   if (opts.rich && opts.withSelect) {
     return [
       'import { TranslateIcon } from "@phosphor-icons/react";',
@@ -259,8 +253,8 @@ export const renderLanguageSelectorSnippet = (opts: {
   ].join("\n");
 };
 
-export const AUTHENTICATED_ROUTE = "ui/src/routes/_authenticated.tsx";
-export const AUTHENTICATED_DASHBOARD_ROUTE = "ui/src/routes/_authenticated/dashboard.tsx";
+const AUTHENTICATED_ROUTE = "ui/src/routes/_authenticated.tsx";
+const AUTHENTICATED_DASHBOARD_ROUTE = "ui/src/routes/_authenticated/dashboard.tsx";
 
 const renderAuthenticatedRoute = (): string =>
   [
@@ -305,7 +299,7 @@ const renderAuthenticatedDashboard = (): string =>
     "",
   ].join("\n");
 
-export const scaffoldAuthenticatedMount = (
+const scaffoldAuthenticatedMount = (
   projectDir: string,
 ): { status: "present" | "scaffolded" | "none"; files: string[]; notes: string[] } => {
   const notes: string[] = [];
@@ -342,7 +336,7 @@ export const detectSignInAffordance = (projectDir: string): string | null => {
   );
 };
 
-export const scaffoldSignInAffordance = (
+const scaffoldSignInAffordance = (
   projectDir: string,
 ): { status: "present" | "scaffolded" | "none"; files: string[]; notes: string[] } => {
   const notes: string[] = [];
@@ -389,7 +383,7 @@ export const scaffoldSignInAffordance = (
   return { status: "scaffolded", files: written, notes };
 };
 
-export const detectLanguageSelector = (
+const detectLanguageSelector = (
   projectDir: string,
 ): { component: boolean; mountedIn: string | null } => {
   const component = existsSync(join(projectDir, LANGUAGE_SELECTOR));
@@ -397,7 +391,7 @@ export const detectLanguageSelector = (
   return { component, mountedIn };
 };
 
-export const scaffoldLanguageSelector = (
+const scaffoldLanguageSelector = (
   projectDir: string,
 ): { status: "present" | "scaffolded" | "none"; files: string[]; notes: string[] } => {
   const notes: string[] = [];
@@ -490,7 +484,7 @@ const providerMountedInRoot = (projectDir: string): boolean => {
   return rootSource?.includes(RUNTIME_IMPORT) ?? false;
 };
 
-export async function addAuthCapability(deps: CapabilityComposeDeps): Promise<CapabilityAddResult> {
+async function addAuthCapability(deps: CapabilityComposeDeps): Promise<CapabilityAddResult> {
   const { projectDir } = deps;
   const lookup = await chainEntryOrError(projectDir, "auth");
   if ("error" in lookup) {
@@ -540,7 +534,7 @@ export async function addAuthCapability(deps: CapabilityComposeDeps): Promise<Ca
   };
 }
 
-export async function addI18nCapability(projectDir: string): Promise<CapabilityAddResult> {
+async function addI18nCapability(projectDir: string): Promise<CapabilityAddResult> {
   const notes: string[] = [];
   const seam = await Effect.runPromise(readI18nSeam(projectDir));
   let seamWrote = false;
@@ -611,7 +605,7 @@ const hasLocalContent = (projectDir: string): boolean => {
   return false;
 };
 
-export async function addDocsCapability(deps: CapabilityComposeDeps): Promise<CapabilityAddResult> {
+async function addDocsCapability(deps: CapabilityComposeDeps): Promise<CapabilityAddResult> {
   const { projectDir } = deps;
   const lookup = await chainEntryOrError(projectDir, "docs");
   if ("error" in lookup) {

@@ -5,34 +5,34 @@ import { parse } from "yaml";
 import type { RuntimeConfig } from "../../types";
 import { frameworkPackageRequirements, installedPackageDir } from "../framework-packages";
 
-export interface PreflightProbeFinding {
+interface PreflightProbeFinding {
   readonly error: string;
   readonly remediation: string;
   readonly blocking: boolean;
 }
 
-export interface PluginWorkspaceRef {
+interface PluginWorkspaceRef {
   readonly id: string;
   readonly dir: string;
 }
 
-export interface UiWorkspaceRef {
+interface UiWorkspaceRef {
   readonly label: string;
   readonly dir: string;
 }
 
-export interface SecretSlotRef {
+interface SecretSlotRef {
   readonly slot: string;
   readonly secrets: string[];
 }
 
-export interface DevPreflightProbeContext {
+interface DevPreflightProbeContext {
   readonly root: string;
   readonly runtime: RuntimeConfig;
   readonly env: Record<string, string>;
 }
 
-export interface DevPreflightProbeOptions {
+interface DevPreflightProbeOptions {
   readonly resolveUiSharedDeps?: (workspaceRoot: string) => unknown;
 }
 

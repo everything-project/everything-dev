@@ -11,7 +11,7 @@ import {
 } from "../types";
 import { formatLeaves, type IssueLeaf, leavesOf, strictPartition } from "../utils/schema-strict";
 
-export class DescriptorDecodeError extends Schema.TaggedError<DescriptorDecodeError>()(
+class DescriptorDecodeError extends Schema.TaggedError<DescriptorDecodeError>()(
   "DescriptorDecodeError",
   {
     message: Schema.String,

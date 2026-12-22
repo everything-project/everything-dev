@@ -14,7 +14,7 @@ import { RETIRED_CHILD_SCRIPTS, workspaceDirOf } from "./upgrade-packages";
  * the `--dry-run` preview reports.
  */
 
-export interface CleanoutItem {
+interface CleanoutItem {
   /** repo-relative target the migration acts on */
   target: string;
   action: "absorb-and-delete" | "delete" | "scrub";
@@ -37,7 +37,7 @@ export function describeCleanoutItem(item: CleanoutItem, tense: "plan" | "done")
  * (no `extends`) keeps its own `.changeset/` and scripts: the release lever
  * lives there.
  */
-export async function isChildTree(projectDir: string): Promise<boolean> {
+async function isChildTree(projectDir: string): Promise<boolean> {
   try {
     const config = (await readAuthoredConfigInput(projectDir)) as Record<string, unknown> | null;
     if (!config) return false;

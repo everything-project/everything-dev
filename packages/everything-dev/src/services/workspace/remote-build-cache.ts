@@ -2,8 +2,8 @@ import { PLATFORM_CDN_ORIGIN } from "../deploy/cdn";
 import { type DistFile, uploadWorkspaceDist } from "../deploy/storage";
 
 export const BUILD_CACHE_REMOTE_ENV = "BOS_BUILD_CACHE_REMOTE";
-export const BUILD_CACHE_WORKSPACE = "build-cache";
-export const REMOTE_BUILD_CACHE_VERSION = 1;
+const BUILD_CACHE_WORKSPACE = "build-cache";
+const REMOTE_BUILD_CACHE_VERSION = 1;
 
 export interface RemoteBuildCacheKey {
   readonly member: string;
@@ -37,7 +37,7 @@ export interface RemoteBuildCache {
   }): Promise<void>;
 }
 
-export interface RemoteBuildCacheConfig {
+interface RemoteBuildCacheConfig {
   readonly account: string;
   readonly gateway: string;
   readonly storageOrigin?: string;

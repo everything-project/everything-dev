@@ -5,12 +5,11 @@ import { Cause, Context, Effect, Exit, Fiber, Layer, Option, Semaphore } from "e
 import { hasFolderFormUi } from "every-plugin/build/ui";
 import type { ManifestSignature } from "every-plugin/version-manifest";
 import { findConfigPath, isAppDescriptorPath, resolveUiRuntimeName } from "../../../config";
-import { MISSING_MANIFEST } from "../../../contract-strings";
+import { MISSING_MANIFEST } from "../../../constants";
 import { openResolution } from "../../../services/resolution/session";
 import type { BosConfig, BosConfigInput } from "../../../types";
 import { domainOf } from "../../../types";
 import { run } from "../../../utils/run";
-import { padRight } from "../../../utils/string";
 import { colors, icons } from "../../../utils/theme";
 import { signManifestPayloadCustody } from "../../auth/custody-signer";
 import { classifyTransactionOutcome, resolveSigningKey } from "../../auth/near-signer";
@@ -25,6 +24,7 @@ import {
 } from "../../lockfile/schema";
 import type { Manifest } from "../../platform/manifest";
 import { ManifestTagSchema } from "../../platform/manifest-schema";
+import { NodeIoLayer } from "../../platform/node-io";
 import { type ConfirmEntry, confirmPublish, describeConfirmTimeout } from "../../registry/confirm";
 import { DeployRecordSchema } from "../../registry/deploy-record";
 import { pointerDigest, remoteDigests } from "../../registry/digest";
@@ -124,7 +124,7 @@ export async function isConfigAlreadyPublished(opts: {
 
 /** Per-workspace upload facts the renderer needs (#431) — the step reports,
  * the renderer shows. */
-export interface UploadUnitDetail {
+interface UploadUnitDetail {
   base: string;
   uploaded: number;
   skipped: number;
@@ -271,6 +271,11 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   // (written after every confirmed publish), the published config is the
   // fallback. Neither → full upload. Hoisted above the build so pipelined
   // uploads can read it the moment a build completes.
+  const statePins = fullUpload
+    ? {}
+    : await Effect.runPromise(
+        Effect.provide(pinsFromDeployState(configDir, account, gateway), NodeIoLayer),
+      );
   const prevPins: Record<string, PreviousPin> = fullUpload
     ? {}
     : {
@@ -279,7 +284,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
           account,
           gateway,
         ),
-        ...pinsFromDeployState(configDir, account, gateway),
+        ...statePins,
       };
 
   const authoredPath = findConfigPath(configDir);
@@ -392,7 +397,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         uiOutcomeShared = uiOutcome.shared;
       } else {
         render?.line(
-          `    ${colors.green(icons.ok)} ${padRight(`${key}-ui`, 28)} → ${urlOrigin}/bundles/${account}/${gateway}/${key}-ui/`,
+          `    ${colors.green(icons.ok)} ${`${key}-ui`.padEnd(28)} → ${urlOrigin}/bundles/${account}/${gateway}/${key}-ui/`,
         );
       }
 
@@ -510,7 +515,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         render?.blank();
         for (const f of failures) {
           const errorLine = (f.error ?? "Failed").split("\n")[0];
-          render?.line(`    ${colors.error(icons.err)} ${padRight(f.key, 28)} ${errorLine}`);
+          render?.line(`    ${colors.error(icons.err)} ${f.key.padEnd(28)} ${errorLine}`);
         }
         render?.blank();
         if (!input.verbose) {
@@ -1032,7 +1037,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
 
   // Record the live pins for the next deploy's diff upload — only after the
   // config is confirmed published, so the pointer never claims undeployed state.
-  const persistDeployState = () => {
+  const persistDeployState = async () => {
     try {
       const pins = digestsFromPublishedConfig(
         ctx.publishPayload as BosConfigInput,
@@ -1040,7 +1045,9 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         gateway,
       );
       if (Object.keys(pins).length > 0) {
-        upsertDeployStatePins(configDir, account, gateway, pins);
+        await Effect.runPromise(
+          Effect.provide(upsertDeployStatePins(configDir, account, gateway, pins), NodeIoLayer),
+        );
       }
     } catch (error) {
       render?.line(
@@ -1120,7 +1127,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     });
     if (alreadyPublished) {
       render?.stepOk("already up to date — skipping the transaction");
-      persistDeployState();
+      await persistDeployState();
       persistLockfile();
       await stageBootSnapshot();
       return {
@@ -1269,7 +1276,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     } catch (error) {
       throw fail({ _tag: "confirm", error: formatNearError(error) }, result.txHash);
     }
-    persistDeployState();
+    await persistDeployState();
     persistLockfile();
     await stageBootSnapshot();
 

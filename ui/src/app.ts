@@ -153,48 +153,19 @@ export const apiConnectionError: ApiConnectionErrorCopy = () => {
 import type { ApiClient } from "./lib/api";
 import type { AuthClient as AuthClientType } from "./lib/auth";
 
-export {
-  type BuildTenantUrlOptions,
-  buildDraftFromResolvedConfig,
-  buildTenantUrl,
-  computeSsrEntryIntegrity,
-  computeSubresourceIntegrity,
-  computeUiEntryIntegrity,
-  diffDraft,
-  draftUiOverride,
-  emptyTenantConfigDraft,
-  gatewayForAccount,
-  type IntegrityCheckResult,
-  isLocalHostname,
-  normalizeBundleBaseUrl,
-  resolveClientEntryUrl,
-  resolveServerEntryUrl,
-  type TenantConfigDraft,
-  type TenantUiOverride,
-  tenantConfigDraftSchema,
-  tenantLabel,
-  verifySsrIntegrity,
-  verifyUiDigest,
-  verifyUiIntegrity,
-} from "everything-dev/ui/tenant";
 export type { ApiClient } from "./lib/api";
 export { createApiClient, useApiClient, useOrpc } from "./lib/api";
 export type { AuthClient, AuthContext, Organization, Passkey, SessionData } from "./lib/auth";
 export {
   authClient,
-  authClientFromContext,
   clearAuthenticatedQueries,
-  createAuthClient,
   loginHref,
-  organizationMembersQueryKey,
-  organizationMembersQueryOptions,
   requireAdmin,
   requireSession,
   sessionQueryKey,
   sessionQueryOptions,
   useAuthClient,
   useSession,
-  useSessionPending,
 } from "./lib/auth";
 
 import type {
@@ -204,18 +175,8 @@ import type {
 } from "everything-dev/ui/types";
 import type { SessionData } from "./lib/auth";
 
-export type {
-  ClientCompositionInfo,
-  ClientRuntimeConfig,
-} from "everything-dev/types";
-export type {
-  HeadData,
-  HeadLink,
-  HeadMeta,
-  HeadScript,
-  RenderResult,
-  RouterModule,
-} from "everything-dev/ui/types";
+export type { ClientRuntimeConfig } from "everything-dev/types";
+export type { HeadData, RouterModule } from "everything-dev/ui/types";
 
 export interface RouterContext extends BaseRouterContextWithApi<ApiClient, SessionData> {
   apiClient: ApiClient;

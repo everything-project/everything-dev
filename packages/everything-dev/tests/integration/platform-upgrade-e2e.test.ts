@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   resolveReleaseManifestForDeploy,
@@ -175,18 +176,28 @@ async function readFreshConfig(dir: string): Promise<Record<string, unknown>> {
  * tag/record reads point at the registry map; the cache read is forced-miss
  * inside readExtendedRootSource (policy — not overridable). */
 const upgradeSourceOptions: ExtendedRootSourceOptions = {
-  fetchParent,
+  fetchParent: (account, gateway) =>
+    Effect.tryPromise({
+      try: () => fetchParent(account, gateway),
+      catch: (cause) => new resolutionModule.SeamError({ detail: String(cause) }),
+    }).pipe(Effect.orElseSucceed(() => null)),
   seams: {
-    async readManifestTag(ref) {
-      const { accountId, gatewayId } = parseCompositionRef(ref);
-      return (registry.get(`apps/${accountId}/${gatewayId}/manifest.json`) as unknown) ?? null;
-    },
-    async readVersionRecord(ref, release) {
-      const { accountId, gatewayId } = parseCompositionRef(ref);
-      const value = registry.get(`apps/${accountId}/${gatewayId}/versions/${release}.json`);
-      return value === undefined ? null : JSON.stringify(value);
-    },
-    parseManifest: (value) => ManifestSchema.parse(value),
+    readManifestTag: (ref) =>
+      Effect.sync(() => {
+        const { accountId, gatewayId } = parseCompositionRef(ref);
+        return (registry.get(`apps/${accountId}/${gatewayId}/manifest.json`) as unknown) ?? null;
+      }),
+    readVersionRecord: (ref, release) =>
+      Effect.sync(() => {
+        const { accountId, gatewayId } = parseCompositionRef(ref);
+        const value = registry.get(`apps/${accountId}/${gatewayId}/versions/${release}.json`);
+        return value === undefined ? null : JSON.stringify(value);
+      }),
+    parseManifest: (value) =>
+      Effect.try({
+        try: () => ManifestSchema.parse(value),
+        catch: (cause) => new resolutionModule.SeamError({ detail: String(cause) }),
+      }),
   },
 };
 
@@ -460,11 +471,19 @@ describe("platform upgrade e2e — publish, pin, stale, re-pin, skew", () => {
     );
 
     const darkSeams: ExtendedRootSourceOptions = {
-      fetchParent,
+      fetchParent: (account, gateway) =>
+        Effect.tryPromise({
+          try: () => fetchParent(account, gateway),
+          catch: (cause) => new resolutionModule.SeamError({ detail: String(cause) }),
+        }).pipe(Effect.orElseSucceed(() => null)),
       seams: {
-        readManifestTag: async () => null,
-        readVersionRecord: async () => null,
-        parseManifest: (value) => ManifestSchema.parse(value),
+        readManifestTag: () => Effect.succeed(null),
+        readVersionRecord: () => Effect.succeed(null),
+        parseManifest: (value) =>
+          Effect.try({
+            try: () => ManifestSchema.parse(value),
+            catch: (cause) => new resolutionModule.SeamError({ detail: String(cause) }),
+          }),
       },
     };
     await expect(readExtendedRootSource(childDir, darkSeams)).rejects.toThrow(
@@ -1032,25 +1051,25 @@ describe("upgrade coherence — the mixed-tree replay (caret rows cannot float)"
    * machine mock answers both queries the upgrade source makes (Latest
    * target + record verification). */
   function mockUpgradeSeams(): void {
-    vi.spyOn(resolutionModule, "resolveRelease").mockImplementation(async (input) => {
+    vi.spyOn(resolutionModule, "resolveRelease").mockImplementation((input) => {
       if (input.query.kind === "Pinned" && input.query.release === RELEASE_VERSION) {
-        return {
+        return Effect.succeed({
           state: "Resolved",
           manifest: releaseManifest,
           source: { account: ACCOUNT, gateway: GATEWAY },
           from: "version",
           provenance: "record",
           fromCache: false,
-        } as never;
+        } as never);
       }
-      return {
+      return Effect.succeed({
         state: "Resolved",
         manifest: releaseManifest,
         source: { account: ACCOUNT, gateway: GATEWAY },
         from: "manifest",
         provenance: "pointer",
         fromCache: false,
-      } as never;
+      } as never);
     });
     vi.spyOn(initSourceModule, "fetchParentConfig").mockResolvedValue({
       repository: "https://github.com/everything-project/everything-dev",
@@ -1058,14 +1077,16 @@ describe("upgrade coherence — the mixed-tree replay (caret rows cannot float)"
     vi.spyOn(sessionModule, "openResolution").mockResolvedValue({
       config: { account: "child.near", domain: "child.example" },
     } as never);
-    vi.spyOn(sharedDepsModule, "syncResolvedSharedDeps").mockResolvedValue({
-      mode: "bos->catalog",
-      hostMode: "local",
-      bosConfigChanged: false,
-      catalogChanged: false,
-      generatedChanged: false,
-      resolved: { deps: {}, generatedDigest: "" },
-    } as never);
+    vi.spyOn(sharedDepsModule, "syncResolvedSharedDeps").mockReturnValue(
+      Effect.succeed({
+        mode: "bos->catalog",
+        hostMode: "local",
+        bosConfigChanged: false,
+        catalogChanged: false,
+        generatedChanged: false,
+        resolved: { deps: {}, generatedDigest: "" },
+      }) as never,
+    );
     vi.spyOn(initModule, "runPnpmInstallForUpgrade").mockResolvedValue();
     vi.spyOn(initModule, "runTypesGen").mockResolvedValue();
     vi.spyOn(syncModule, "syncTemplate").mockResolvedValue({
@@ -1245,8 +1266,8 @@ describe("#874 replay — a root republish must not move a pinned child's host b
     expect(registered).toBe(`${base}/${VERSION_DIR}/mf-manifest.json`);
 
     const [pinned, floating] = await Promise.all([
-      (await fetch(registered)).json(),
-      (await fetch(`${base}/mf-manifest.json`)).json(),
+      fetch(registered).then((response) => response.json()),
+      fetch(`${base}/mf-manifest.json`).then((response) => response.json()),
     ]);
     expect(pinned.metaData.pluginVersion).toBe("2.0.0-rc.43-old");
     expect(floating.metaData.pluginVersion).toBe("2.0.0-rc.99-new");

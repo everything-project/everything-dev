@@ -1,18 +1,20 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import process from "node:process";
+import { Effect, Result } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { run } from "../../utils/run";
 import { generateCodeArtifacts } from "../codegen/artifacts";
+import { NodeIoLayer } from "../platform/node-io";
 import { openResolution } from "../resolution/session";
 import { syncResolvedSharedDeps } from "./shared-deps";
 import { findWorkspaceRoot } from "./workspace";
 
-export interface InstallDriftEntry {
+interface InstallDriftEntry {
   surface: "authored-config" | "workspace-catalog";
   detail: string;
 }
 
-export interface InstallWorkspaceResult {
+interface InstallWorkspaceResult {
   deps: "rendered" | "clean";
   drift: InstallDriftEntry[];
   pnpmVersion?: string | null;
@@ -23,91 +25,122 @@ export interface InstallWorkspaceResult {
 
 const TRACKED_PACKAGE_SURFACES = ["pnpm-workspace.yaml", "package.json"] as const;
 
-const snapshotPackageSurfaces = (workspaceRoot: string): Map<string, string> => {
-  const snapshot = new Map<string, string>();
-  for (const name of TRACKED_PACKAGE_SURFACES) {
-    const path = join(workspaceRoot, name);
-    if (existsSync(path)) snapshot.set(path, readFileSync(path, "utf8"));
-  }
-  return snapshot;
-};
+const snapshotPackageSurfaces = (workspaceRoot: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const snapshot = new Map<string, string>();
+    for (const name of TRACKED_PACKAGE_SURFACES) {
+      const file = path.join(workspaceRoot, name);
+      if (yield* fs.exists(file)) {
+        snapshot.set(file, yield* fs.readFileString(file, "utf8"));
+      }
+    }
+    return snapshot;
+  });
 
-const restorePackageSurfaces = (snapshot: Map<string, string>): void => {
-  for (const [path, bytes] of snapshot) {
-    if (existsSync(path) && readFileSync(path, "utf8") !== bytes) writeFileSync(path, bytes);
-  }
-};
+const restorePackageSurfaces = (snapshot: Map<string, string>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    for (const [file, bytes] of snapshot) {
+      const current = yield* fs.readFileString(file, "utf8").pipe(Effect.orElseSucceed(() => null));
+      if (current !== null && current !== bytes) yield* fs.writeFileString(file, bytes);
+    }
+  });
 
-export async function installWorkspace(opts: {
+export const installWorkspace = (opts: {
   configDir: string;
   mode: "full" | "check";
-}): Promise<InstallWorkspaceResult> {
-  const workspaceRoot = findWorkspaceRoot(opts.configDir)?.dir ?? opts.configDir;
-  const snapshot = opts.mode === "check" ? snapshotPackageSurfaces(workspaceRoot) : null;
+}): Effect.Effect<InstallWorkspaceResult, unknown> =>
+  Effect.gen(function* () {
+    const workspaceRoot = findWorkspaceRoot(opts.configDir)?.dir ?? opts.configDir;
+    const snapshot =
+      opts.mode === "check"
+        ? yield* snapshotPackageSurfaces(workspaceRoot).pipe(Effect.provide(NodeIoLayer))
+        : null;
 
-  const sync = await syncResolvedSharedDeps({ configDir: opts.configDir, hostMode: "local" });
+    const sync = yield* syncResolvedSharedDeps({ configDir: opts.configDir, hostMode: "local" });
 
-  const drift: InstallDriftEntry[] = [];
-  if (sync.bosConfigChanged) {
-    drift.push({
-      surface: "authored-config",
-      detail: "shared dep versions re-stamped from the workspace catalog",
+    const drift: InstallDriftEntry[] = [];
+    if (sync.bosConfigChanged) {
+      drift.push({
+        surface: "authored-config",
+        detail: "shared dep versions re-stamped from the workspace catalog",
+      });
+    }
+    if (sync.catalogChanged) {
+      drift.push({
+        surface: "workspace-catalog",
+        detail: "catalog versions updated by the dependency render",
+      });
+    }
+    const deps: "rendered" | "clean" = drift.length > 0 ? "rendered" : "clean";
+
+    if (opts.mode === "check") {
+      if (snapshot) yield* restorePackageSurfaces(snapshot).pipe(Effect.provide(NodeIoLayer));
+      return { deps, drift };
+    }
+
+    yield* Effect.tryPromise({
+      try: () => run("pnpm", ["install"], { cwd: workspaceRoot }),
+      catch: (cause) => cause,
     });
-  }
-  if (sync.catalogChanged) {
-    drift.push({
-      surface: "workspace-catalog",
-      detail: "catalog versions updated by the dependency render",
+    const version = yield* Effect.tryPromise({
+      try: () => run("pnpm", ["--version"], { cwd: workspaceRoot, capture: true }),
+      catch: (cause) => cause,
     });
-  }
-  const deps: "rendered" | "clean" = drift.length > 0 ? "rendered" : "clean";
+    let prepare: "ran" | "skipped" = "skipped";
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const pkgPath = path.join(workspaceRoot, "package.json");
+    if (yield* fs.exists(pkgPath)) {
+      const raw = yield* fs.readFileString(pkgPath, "utf8");
+      const pkg = yield* Effect.try({
+        try: () => JSON.parse(raw) as { scripts?: Record<string, string> },
+        catch: (cause) => cause,
+      }).pipe(Effect.orElseSucceed((): { scripts?: Record<string, string> } => ({})));
+      if (pkg.scripts?.prepare) {
+        yield* Effect.tryPromise({
+          try: () => run("pnpm", ["run", "prepare"], { cwd: workspaceRoot }),
+          catch: (cause) => cause,
+        });
+        prepare = "ran";
+      }
+    }
 
-  if (opts.mode === "check") {
-    if (snapshot) restorePackageSurfaces(snapshot);
-    return { deps, drift };
-  }
+    let types: "ok" | "failed" = "ok";
+    let typesError: string | undefined;
+    const typegen = yield* Effect.result(
+      Effect.tryPromise({
+        try: async () => {
+          const env = process.env.NODE_ENV === "production" ? "production" : "development";
+          const resolution = await openResolution({ cwd: opts.configDir, env });
+          if (!resolution?.config || !resolution.runtime) {
+            throw new Error("Failed to load the authored config");
+          }
+          await generateCodeArtifacts(opts.configDir, resolution.config, {
+            env,
+            extendsChain: [...resolution.chain],
+            runtimeConfig: resolution.runtime,
+            forceRouteTree: true,
+            compositionMapStrict: true,
+          });
+        },
+        catch: (cause) => cause,
+      }),
+    );
+    if (Result.isFailure(typegen)) {
+      const cause = typegen.failure;
+      types = "failed";
+      typesError = cause instanceof Error ? cause.message : "Unknown error";
+    }
 
-  await run("pnpm", ["install"], { cwd: workspaceRoot });
-  const version = await run("pnpm", ["--version"], { cwd: workspaceRoot, capture: true });
-
-  let prepare: "ran" | "skipped" = "skipped";
-  const pkgPath = join(workspaceRoot, "package.json");
-  if (existsSync(pkgPath)) {
-    const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as {
-      scripts?: Record<string, string>;
+    return {
+      deps,
+      drift,
+      pnpmVersion: version?.stdout.trim() || null,
+      prepare,
+      types,
+      ...(typesError ? { typesError } : {}),
     };
-    if (pkg.scripts?.prepare) {
-      await run("pnpm", ["run", "prepare"], { cwd: workspaceRoot });
-      prepare = "ran";
-    }
-  }
-
-  let types: "ok" | "failed" = "ok";
-  let typesError: string | undefined;
-  try {
-    const env = process.env.NODE_ENV === "production" ? "production" : "development";
-    const refreshed = await openResolution({ cwd: opts.configDir, env });
-    if (!refreshed?.config || !refreshed.runtime) {
-      throw new Error("Failed to load the authored config");
-    }
-    await generateCodeArtifacts(opts.configDir, refreshed.config, {
-      env,
-      extendsChain: [...refreshed.chain],
-      runtimeConfig: refreshed.runtime,
-      forceRouteTree: true,
-      compositionMapStrict: true,
-    });
-  } catch (error) {
-    types = "failed";
-    typesError = error instanceof Error ? error.message : "Unknown error";
-  }
-
-  return {
-    deps,
-    drift,
-    pnpmVersion: version?.stdout.trim() || null,
-    prepare,
-    types,
-    ...(typesError ? { typesError } : {}),
-  };
-}
+  }).pipe(Effect.provide(NodeIoLayer));

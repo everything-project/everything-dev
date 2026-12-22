@@ -15,7 +15,7 @@ import type { DeployResult } from "../../contract";
 /** Derived from the wire contract's literal union — the single home. */
 export type ExecutionTier = NonNullable<DeployResult["tier"]>;
 
-export interface ExecutionTierInput {
+interface ExecutionTierInput {
   /** Effective Railway service: the `--service` override ?? the authored `ci.railway.service`. */
   railwayService?: string;
   /** `BOS_IMAGE` — naming a runtime image means this train owns host bytes. */

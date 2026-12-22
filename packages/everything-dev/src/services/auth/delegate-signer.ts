@@ -15,7 +15,7 @@ export interface RelayResult {
   txHash?: string;
 }
 
-export interface DelegateSubmitOptions {
+interface DelegateSubmitOptions {
   account: string;
   contract: string;
   network: NetworkId;
@@ -81,7 +81,7 @@ function assertPrivateKey(key: string): PrivateKey {
   return key as PrivateKey;
 }
 
-export interface EnsureDelegateKeyOptions {
+interface EnsureDelegateKeyOptions {
   configDir: string;
   account: string;
   contract: string;

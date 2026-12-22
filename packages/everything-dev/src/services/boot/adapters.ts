@@ -16,7 +16,7 @@ import {
  * lifecycle. The handle is the trivial one. */
 const probeEvents: Stream.Stream<UnitEvent> = Stream.empty;
 
-export interface SupervisorInputs {
+interface SupervisorInputs {
   readonly generatedEnv: Record<string, string>;
   readonly shellTier: Record<string, string>;
   readonly runtimeConfig: RuntimeConfig;
