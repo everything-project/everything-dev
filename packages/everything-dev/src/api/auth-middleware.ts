@@ -290,45 +290,7 @@ export function createAuthMiddleware<
           message: "Namespace required — pass the account and gateway the action targets",
         });
       }
-      if (context.apiKey) {
-        const scope = parseNamespaceScope(context.apiKey.metadata);
-        if (!scope) {
-          throw new ORPCError("FORBIDDEN", {
-            message: "API key is missing namespace scope metadata",
-            data: { namespace: `${account}/${gateway}` },
-          });
-        }
-        if (scope.account !== account || scope.gateway !== gateway) {
-          throw new ORPCError("FORBIDDEN", {
-            message: `API key is not scoped to this namespace (${account}/${gateway})`,
-            data: { namespace: `${account}/${gateway}`, keyScope: scope },
-          });
-        }
-        return next({ context });
-      }
-      const linked = options?.allowLinkedAccount
-        ? (context.near?.linkedAccounts ?? []).some((entry) => entry.accountId === account) ||
-          (context.near?.primaryAccountId !== undefined &&
-            context.near?.primaryAccountId === account) ||
-          (context.near?.custodyAccounts ?? []).includes(account)
-        : false;
-      if (linked) {
-        return next({ context });
-      }
-      const ownAccount = process.env.BOS_ACCOUNT;
-      const ownGateway = process.env.BOS_GATEWAY;
-      if (!ownAccount || !ownGateway) {
-        throw new ORPCError("FORBIDDEN", {
-          message:
-            "This runtime's own namespace is unknown (BOS_ACCOUNT/BOS_GATEWAY unset) — namespace-scoped actions are refused",
-        });
-      }
-      if (account !== ownAccount || gateway !== ownGateway) {
-        throw new ORPCError("FORBIDDEN", {
-          message: `This namespace is not yours — signed-in callers manage the runtime's own namespace (${ownAccount}/${ownGateway}) or the namespaces of their linked NEAR and custody accounts`,
-          data: { namespace: `${account}/${gateway}`, own: `${ownAccount}/${ownGateway}` },
-        });
-      }
+      assertNamespaceAccess(context, account, gateway, options);
       return next({ context });
     }) as DecoratedMiddleware<Ctx, Record<never, never>, any, any, any>;
 
@@ -362,6 +324,97 @@ function tryParseJson(value: string): unknown {
   } catch {
     return null;
   }
+}
+
+/**
+ * The namespace guard behind `requireNamespace`, callable from handlers whose
+ * target namespace is server-derived (a recorded row) rather than
+ * caller-supplied input — the same rules with the same refusals: an API key
+ * must carry matching `{ account, gateway }` scope metadata, a session manages
+ * the runtime's own namespace plus (with `allowLinkedAccount`) its linked NEAR,
+ * primary, and custody accounts.
+ */
+export function assertNamespaceAccess(
+  context: AuthContextShape,
+  account: string,
+  gateway: string,
+  options?: { allowLinkedAccount?: boolean },
+): void {
+  if (context.apiKey) {
+    const scope = parseNamespaceScope(context.apiKey.metadata);
+    if (!scope) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "API key is missing namespace scope metadata",
+        data: { namespace: `${account}/${gateway}` },
+      });
+    }
+    if (scope.account !== account || scope.gateway !== gateway) {
+      throw new ORPCError("FORBIDDEN", {
+        message: `API key is not scoped to this namespace (${account}/${gateway})`,
+        data: { namespace: `${account}/${gateway}`, keyScope: scope },
+      });
+    }
+    return;
+  }
+  const linked = options?.allowLinkedAccount
+    ? (context.near?.linkedAccounts ?? []).some((entry) => entry.accountId === account) ||
+      (context.near?.primaryAccountId !== undefined &&
+        context.near?.primaryAccountId === account) ||
+      (context.near?.custodyAccounts ?? []).includes(account)
+    : false;
+  if (linked) {
+    return;
+  }
+  const ownAccount = process.env.BOS_ACCOUNT;
+  const ownGateway = process.env.BOS_GATEWAY;
+  if (!ownAccount || !ownGateway) {
+    throw new ORPCError("FORBIDDEN", {
+      message:
+        "This runtime's own namespace is unknown (BOS_ACCOUNT/BOS_GATEWAY unset) — namespace-scoped actions are refused",
+    });
+  }
+  if (account !== ownAccount || gateway !== ownGateway) {
+    throw new ORPCError("FORBIDDEN", {
+      message: `This namespace is not yours — signed-in callers manage the runtime's own namespace (${ownAccount}/${ownGateway}) or the namespaces of their linked NEAR and custody accounts`,
+      data: { namespace: `${account}/${gateway}`, own: `${ownAccount}/${ownGateway}` },
+    });
+  }
+}
+
+/**
+ * The namespaces a caller may act on: an API key's scope (refused without
+ * scope metadata — the guard's "refused everywhere" rule), a session's own
+ * runtime namespace plus its linked NEAR, primary, and custody accounts.
+ * Account-level grants (no `gateway`) match any gateway for that account.
+ */
+export function callerNamespaceGrants(
+  context: AuthContextShape,
+): Array<{ account: string; gateway?: string }> {
+  if (context.apiKey) {
+    const scope = parseNamespaceScope(context.apiKey.metadata);
+    if (!scope) {
+      throw new ORPCError("FORBIDDEN", {
+        message: "API key is missing namespace scope metadata",
+      });
+    }
+    return [scope];
+  }
+  const grants: Array<{ account: string; gateway?: string }> = [];
+  const ownAccount = process.env.BOS_ACCOUNT;
+  const ownGateway = process.env.BOS_GATEWAY;
+  if (ownAccount && ownGateway) {
+    grants.push({ account: ownAccount, gateway: ownGateway });
+  }
+  if (context.near?.primaryAccountId) {
+    grants.push({ account: context.near.primaryAccountId });
+  }
+  for (const entry of context.near?.linkedAccounts ?? []) {
+    grants.push({ account: entry.accountId });
+  }
+  for (const account of context.near?.custodyAccounts ?? []) {
+    grants.push({ account });
+  }
+  return grants;
 }
 
 async function parseOrgMetadata<TSchema extends StandardSchemaV1 | undefined>(

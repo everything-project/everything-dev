@@ -62,6 +62,13 @@ describe.skipIf(!runnable)("hosting stage routes (docker substrate)", () => {
     expect(deployed.image).toBe(IMAGE);
     expect(deployed.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
 
+    const listed = await client.hosting.stages.list();
+    expect(listed.stages.find((row) => row.stage === STAGE)).toMatchObject({
+      account: NAMESPACE.account,
+      gateway: NAMESPACE.gateway,
+      image: IMAGE,
+    });
+
     const status = await client.hosting.stages.status({ stage: STAGE });
     expect(status.status).toBe("running");
     expect(status.image).toBe(IMAGE);
@@ -71,6 +78,13 @@ describe.skipIf(!runnable)("hosting stage routes (docker substrate)", () => {
 
     const after = await client.hosting.stages.status({ stage: STAGE });
     expect(after.status).toBe("stopped");
+
+    const owned = await client.hosting.stages.list();
+    expect(owned.stages.find((row) => row.stage === STAGE)).toMatchObject({
+      account: NAMESPACE.account,
+      gateway: NAMESPACE.gateway,
+      lastStatus: "destroyed",
+    });
   });
 
   it("refuses a deploy when the namespace has no image pin and none is passed", async () => {

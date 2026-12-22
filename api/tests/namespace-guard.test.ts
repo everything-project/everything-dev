@@ -1,10 +1,33 @@
+import { Context } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { getPluginClient } from "./setup";
+import { DatabaseTag } from "@/db/layer";
+import { stageDeployments } from "@/db/schema";
+import { authedContext, getPluginClient, getTestEffectContext } from "./setup";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
 
 const OWN = { account: "vault-test.near", gateway: "vault-test.dev" };
 const FOREIGN = { account: "someone-else.near", gateway: "someone-else.dev" };
+
+const dbFromContext = () => Context.get(getTestEffectContext() as never, DatabaseTag);
+
+const seedStage = async (
+  stage: string,
+  namespace: { account: string; gateway: string },
+  lastStatus = "deployed",
+) => {
+  const db = dbFromContext();
+  await db
+    .insert(stageDeployments)
+    .values({
+      stage,
+      account: namespace.account,
+      gateway: namespace.gateway,
+      lastStatus,
+      lastDeployedAt: new Date(),
+    })
+    .onConflictDoNothing();
+};
 
 const scopedKeyContext = (
   namespace: { account: string; gateway: string },
@@ -115,6 +138,9 @@ describe("linked-account self-service (ADR 0062)", () => {
 });
 
 describe("stages namespace ownership (#1120)", () => {
+  const FOREIGN_STAGE = `guard-foreign-${process.pid}`;
+  const OWN_STAGE = `guard-own-${process.pid}`;
+
   it("a second user's session cannot deploy or destroy another namespace's stages", async () => {
     const client = await getPluginClient({
       userId: "intruder-1",
@@ -133,6 +159,72 @@ describe("stages namespace ownership (#1120)", () => {
     await expect(client.hosting.stages.deploy({ stage: "hijack", ...FOREIGN })).rejects.toThrow(
       /not scoped to this namespace/i,
     );
+  });
+
+  it("a second user's session cannot destroy another namespace's recorded stage", async () => {
+    await seedStage(FOREIGN_STAGE, FOREIGN);
+    const client = await getPluginClient({
+      userId: "intruder-3",
+      user: { id: "intruder-3", email: "intruder@example.com", name: "Intruder" },
+    });
+    await expect(client.hosting.stages.destroy({ stage: FOREIGN_STAGE })).rejects.toThrow(
+      /not yours/i,
+    );
+    await expect(client.hosting.stages.status({ stage: FOREIGN_STAGE })).rejects.toThrow(
+      /not yours/i,
+    );
+  });
+
+  it("an API key not scoped to the namespace cannot destroy its recorded stage", async () => {
+    await seedStage(FOREIGN_STAGE, FOREIGN);
+    const client = await getPluginClient(scopedKeyContext(OWN));
+    await expect(client.hosting.stages.destroy({ stage: FOREIGN_STAGE })).rejects.toThrow(
+      /not scoped to this namespace/i,
+    );
+  });
+
+  it("a recorded stage in the runtime's own namespace is observable by any signed-in session", async () => {
+    await seedStage(OWN_STAGE, OWN);
+    const session = await getPluginClient(authedContext("operator-1"));
+    await expect(session.hosting.stages.status({ stage: OWN_STAGE })).resolves.toMatchObject({
+      stage: OWN_STAGE,
+    });
+    await expect(session.hosting.stages.destroy({ stage: OWN_STAGE })).resolves.toMatchObject({
+      stage: OWN_STAGE,
+    });
+  });
+
+  it("a stage with no owner record reports not-found without touching the substrate", async () => {
+    const client = await getPluginClient(authedContext("operator-1"));
+    const unrecorded = `guard-unrecorded-${process.pid}`;
+    await expect(client.hosting.stages.destroy({ stage: unrecorded })).resolves.toMatchObject({
+      status: "not-found",
+    });
+    await expect(client.hosting.stages.status({ stage: unrecorded })).resolves.toMatchObject({
+      status: "not-found",
+    });
+  });
+
+  it("the stages list is scoped to the caller's namespaces", async () => {
+    await seedStage(FOREIGN_STAGE, FOREIGN);
+    await seedStage(OWN_STAGE, OWN, "destroyed");
+    const intruder = await getPluginClient({
+      userId: "intruder-5",
+      user: { id: "intruder-5", email: "intruder@example.com", name: "Intruder" },
+    });
+    const listed = await intruder.hosting.stages.list();
+    const names = listed.stages.map((row) => row.stage);
+    expect(names).toContain(OWN_STAGE);
+    expect(names).not.toContain(FOREIGN_STAGE);
+  });
+
+  it("an API key without scope metadata cannot list stages", async () => {
+    const client = await getPluginClient({
+      userId: "scopeless-2",
+      user: null,
+      apiKey: { id: "k", name: "k", permissions: {}, metadata: null },
+    });
+    await expect(client.hosting.stages.list()).rejects.toThrow(/missing namespace scope metadata/i);
   });
 });
 
