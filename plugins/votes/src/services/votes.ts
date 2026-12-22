@@ -4,7 +4,7 @@ import { and, count, desc, eq, inArray, lt, or } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import type { z } from "zod";
 import type { VoteEventSchema } from "../contract";
-import { DatabaseTag } from "../db/layer";
+import { DatabaseTag } from "../db/database";
 import { upvotes } from "../db/schema";
 
 type VoteEventDetail = z.infer<typeof VoteEventSchema>;

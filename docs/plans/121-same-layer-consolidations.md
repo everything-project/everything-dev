@@ -117,7 +117,7 @@ home.
 - The source modules under test (`use-switch-organization.ts`,
   `workspace-synchronization.ts`, Markdown/Bulletin components) — extraction
   of renderer-free modules is plan 122's territory.
-- Regression specs (plan 118), host integration suites (they are the winners
+- Regression specs (plan 125), host integration suites (they are the winners
   here).
 
 ## Git workflow

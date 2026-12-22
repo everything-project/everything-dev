@@ -99,6 +99,6 @@ first-registration-wins. The context that changed:
   (`checkFederationCompat`), and the deploy flow refuses mismatched slots
   before load.
 - Authoring is unaffected: plugins keep importing `everything-dev/db` and,
-  under the plugin-contract v-next constructor (#1536, ADR 0078), the
+  under the plugin-contract v-next constructor (#1536, ADR 0084), the
   runtime-handed db layer closes over the identical process instance the
   host holds.

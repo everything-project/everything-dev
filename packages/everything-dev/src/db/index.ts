@@ -16,6 +16,8 @@
 export { pgliteDefaultUrlForSlug, resolveDatabaseUrl } from "./binding";
 export type { MigrationStorage } from "./core";
 export { getMigrationStorage, pluginMigrationSlug, suppressPgQueryQueueDeprecation } from "./core";
+export { type DefinedDatabase, defineDatabase } from "./define";
+// test kit
 export { createDatabaseDriver, pluginSchemaName } from "./driver";
 export { DatabaseError } from "./errors";
 export type { WorkspaceIdentity } from "./identity";

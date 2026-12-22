@@ -82,7 +82,8 @@ const lineAt = (starts, offset) => {
   return low + 1;
 };
 
-const readComments = (file, source = readFileSync(file, "utf8")) => {
+const readComments = (file, source = existsSync(file) ? readFileSync(file, "utf8") : null) => {
+  if (source === null) return { comments: [], missing: true };
   const parsed = parseSync(file, source);
   const fatal = (parsed.errors ?? []).filter((error) => error.severity === "Error");
   if (fatal.length > 0) return { error: fatal[0].message, comments: [] };

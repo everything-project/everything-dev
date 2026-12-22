@@ -5,9 +5,7 @@ export * from "./effect-helpers";
 export * from "./errors";
 export * from "./plugin";
 export * from "./runtime";
-
 export { getNormalizedRemoteName } from "./runtime/services/normalize";
-
 export type {
   AnyPlugin,
   EveryPlugin,
@@ -39,3 +37,5 @@ export type {
   SecretsConfig,
   UsePluginResult,
 } from "./types";
+export type { PluginConstructorOptions, UnitConfigOf, UnitExports } from "./unit";
+export { Plugin } from "./unit";

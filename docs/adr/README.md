@@ -96,6 +96,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0081](./0081-gateway-hostname-dev-mode.md) | Gateway-hostname dev mode — one port, service hostnames | Proposed (direction) |
 | [0082](./0082-comment-budget-counts-inline-prose.md) | The comment budget counts inline prose — JSDoc is documentation, not commentary | Accepted |
 | [0083](./0083-regression-specs-pin-mechanics.md) | Regression specs pin mechanics and journeys, never route inventories | Accepted |
+| [0084](./0084-plugin-contract-v-next.md) | The plugin contract v-next — the Effectful Constructor, requirements in R, oRPC stays | Proposed |
 
 ## Gaps and renumberings
 
@@ -114,7 +115,7 @@ One row per record; the status column restates the record's own `Status` line.
 ## Number assignment discipline
 
 - Take the next free number (`ls docs/adr | sort | grep -v README | tail -1`, then
-  +1 — next free is **0078**). Never reuse a number, even for a rejected ADR.
+  +1 — next free is **0079**). Never reuse a number, even for a rejected ADR.
 - Every record starts with a title line, a `Date:` line and a `Status:` line of its
   own (the docs reader parses it for the status badge): *Accepted*, *Proposed*,
   *Superseded* or *Deferred*.

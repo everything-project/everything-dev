@@ -105,7 +105,7 @@ copy survives in every case.
 - `packages/every-plugin/tests/integration/error-handling.test.ts` — the
   stronger twin (its internal consolidation is plan 123's maintainer-call
   territory).
-- Any spec under `tests/regression/` — plan 118's territory.
+- Any spec under `tests/regression/` — plan 125's territory.
 
 ## Git workflow
 

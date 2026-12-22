@@ -5,7 +5,7 @@ import { ORPCError } from "@orpc/server";
 import { Cause, Effect, Exit, Layer } from "effect";
 import type { DatabaseError } from "everything-dev/db";
 import { afterEach, describe, expect, it } from "vitest";
-import { DatabaseLive } from "@/db/layer";
+import { database } from "@/db/database";
 import { ThingsService } from "@/services/things";
 
 let activeDir: string | null = null;
@@ -22,8 +22,8 @@ function freshLayer() {
   activeDir = dir;
   return ThingsService.Live.pipe(
     Layer.provide(
-      DatabaseLive({
-        pluginId: "template",
+      database.live({
+        id: "template",
         secrets: { TEMPLATE_DATABASE_URL: `pglite:${dir}` },
       }),
     ),

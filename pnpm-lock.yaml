@@ -1154,6 +1154,9 @@ importers:
       '@orpc/contract':
         specifier: 'catalog:'
         version: 2.0.0-beta.45
+      '@orpc/experimental-effect':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.45(effect@4.1.4)
       '@orpc/openapi':
         specifier: 'catalog:'
         version: 2.0.0-beta.45
@@ -1230,6 +1233,9 @@ importers:
       '@orpc/contract':
         specifier: 'catalog:'
         version: 2.0.0-beta.45
+      '@orpc/experimental-effect':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.45(effect@4.1.4)
       '@orpc/openapi':
         specifier: 'catalog:'
         version: 2.0.0-beta.45
@@ -1987,6 +1993,9 @@ importers:
       '@orpc/contract':
         specifier: 'catalog:'
         version: 2.0.0-beta.45
+      '@orpc/experimental-effect':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.45(effect@4.1.4)
       '@orpc/openapi':
         specifier: 'catalog:'
         version: 2.0.0-beta.45

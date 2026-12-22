@@ -48,6 +48,19 @@
       "import": "./dist/logging.mjs",
       "require": "./dist/logging.cjs"
     },
+    "./program": {
+      "bun": {
+        "types": "./src/program.ts",
+        "import": "./src/program.ts"
+      },
+      "development": {
+        "types": "./src/program.ts",
+        "import": "./src/program.ts"
+      },
+      "types": "./dist/program.d.mts",
+      "import": "./dist/program.mjs",
+      "require": "./dist/program.cjs"
+    },
     "./identity": {
       "bun": {
         "types": "./src/identity.ts",

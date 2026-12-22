@@ -2,7 +2,7 @@
 name: plugin-development
 description: Build, register, and deploy plugins within everything.dev. Covers the _template scaffold, contract/service/index pattern, database setup with Drizzle, authored-config registration, plugin UI/sidebar, and CLI workflow. Use when creating new plugins, adding database-backed routes, or deploying plugins to production.
 metadata:
-  sources: "plugins/_template/src/index.ts,plugins/_template/src/contract.ts,plugins/_template/src/service.ts,packages/every-plugin/src/build/rspack,plugins/_template/bos.dev.ts,plugins/_template/src/db/schema.ts,plugins/_template/src/db/layer.ts,api/src/db/layer.ts,packages/everything-dev/src/db/layer.ts,packages/everything-dev/src/db/run-migrations.ts,packages/everything-dev/src/db/driver.ts,packages/every-plugin/src/plugin.ts,packages/everything-dev/src/cli.ts"
+  sources: "plugins/_template/src/index.ts,plugins/_template/src/contract.ts,plugins/_template/src/service.ts,packages/every-plugin/src/build/rspack,plugins/_template/bos.dev.ts,plugins/_template/src/db/schema.ts,plugins/_template/src/db/database.ts,api/src/db/layer.ts,packages/everything-dev/src/db/layer.ts,packages/everything-dev/src/db/run-migrations.ts,packages/everything-dev/src/db/driver.ts,packages/every-plugin/src/unit.ts,packages/every-plugin/src/plugin.ts,packages/everything-dev/src/cli.ts"
 ---
 
 > **Config form:** the authored config is `bos.app.ts` (canonical, preferred when both exist). A legacy `bos.config.json` is still supported for older children. Where this doc says `bos.config.json` for the *local authored file*, read "the authored config". The published artifact on FastKV keeps the key name `bos.config.json`.
@@ -16,11 +16,10 @@ plugins/your-plugin/
 ├── src/
 │   ├── contract.ts          # oRPC route definitions + Zod schemas
 │   ├── service.ts           # Business logic (class or plain functions)
-│   ├── index.ts             # createPlugin() wiring
-│   ├── db/                  # Optional: database schema + migrations
+│   ├── index.ts             # Plugin() constructor wiring
+│   ├── db/                  # Optional: schema + migrations + the database declaration
 │   │   ├── schema.ts
-│   │   ├── layer.ts
-│   │   ├── migrator.ts
+│   │   ├── database.ts      # defineDatabase({ schema, migrations })
 │   │   └── migrations/
 │   ├── plugins-client.gen.ts  # Generated — in-process plugin client types
 │   └── __tests__/            # Tests
@@ -115,10 +114,7 @@ export class TemplateService {
 
   getById(id: string): Effect.Effect<{ id: string; title: string; createdAt: string }, Cause.UnknownError> {
     return Effect.tryPromise(async () => {
-      const res = await fetch(`${this.baseUrl}/items/${id}`, {
-        headers: { Authorization: `Bearer ${this.apiKey}` },
-        signal: AbortSignal.timeout(this.timeout),
-      });
+      const res = await fetch(`${this.baseUrl}/items/${id}`, { headers: { Authorization: `Bearer ${this.apiKey}` } });
       if (!res.ok) throw new Error("Item not found");
       return res.json();
     });
@@ -126,18 +122,23 @@ export class TemplateService {
 }
 ```
 
-Use `Effect.runPromise(service.method())` to bridge Effect and async handlers in `createRouter`.
+## Step 4: Wire with the `Plugin` constructor (`src/index.ts`)
 
-## Step 4: Wire with `createPlugin` (`src/index.ts`)
+> **ADR 0084** (plan 125): units are authored with the Effectful Constructor —
+> the program receives the resolved config and the runtime-constructed
+> contract-typed oRPC builder (plugin code never writes `implement` /
+> `$context` / `WithEffectContext`), builds services with `Layer.build` on
+> the plugin's scope, closes over them in handlers, and returns what the
+> unit exposes. `createPlugin` stays as the shim (Key Patterns below);
+> `_template` is the migrated reference.
 
 ```ts
 import { MemoryPublisher } from "@orpc/publisher/memory";
 import { ORPCError } from "@orpc/server";
 import { Context, Effect, Layer, type Cause } from "effect";
-import { createPlugin } from "every-plugin";
+import { Plugin } from "every-plugin";
 import { z } from "zod";
 import { contract } from "./contract";
-import type { PluginsClient } from "./plugins-client.gen";
 import { TemplateService } from "./service";
 
 type Item = { id: string; title: string; createdAt: string };
@@ -154,9 +155,7 @@ type TemplateEvents = {
   "item-updates": { id: string; timestamp: number };
 };
 
-class TemplatePublisherTag extends Context.Service<TemplatePublisherTag, MemoryPublisher<TemplateEvents>>()("template/TemplatePublisher") {}
-
-export default createPlugin.withPlugins<PluginsClient>()({
+export default Plugin("template", {
   variables: z.object({
     baseUrl: z.url().default("https://api.example.com"),
     timeout: z.number().min(1000).max(60000).default(10000),
@@ -177,63 +176,37 @@ export default createPlugin.withPlugins<PluginsClient>()({
   }),
 
   contract,
+}, (config, builder) =>
+  Effect.gen(function* () {
+    // services built against the plugin's scope — handlers close over them
+    const service: TemplateServiceApi = new TemplateService(config.variables.baseUrl, config.secrets.apiKey, config.variables.timeout);
+    yield* service.ping(); // health check on startup
 
-  initialize: (config) =>
-    Effect.gen(function* () {
-      const service: TemplateServiceApi = new TemplateService(config.variables.baseUrl, config.secrets.apiKey, config.variables.timeout);
-      yield* service.ping(); // health check on startup
+    const publisher = new MemoryPublisher<TemplateEvents>({ resume: { enabled: true, ttl: 120_000 } });
 
-      const publisher = new MemoryPublisher<TemplateEvents>({ resume: { enabled: true, ttl: 120_000 } });
-
-      return Layer.mergeAll(
-        Layer.succeed(TemplateServiceTag, service),
-        Layer.succeed(TemplatePublisherTag, publisher),
-      );
-    }),
-
-  createRouter: (builder) => {
     return {
-      getById: builder.getById.effect(function* ({ input, context, errors }) {
-        if (!context.userId) return yield* Effect.fail(errors.UNAUTHORIZED({ message: "User ID required" }));
-        const service = yield* TemplateServiceTag;
-        const item = yield* service.getById(input.id).pipe(
-          Effect.mapError((error) => new ORPCError("INTERNAL_SERVER_ERROR", { message: error.message })),
-        );
-        return { item, userId: context.userId };
-      }),
+      rpc: {
+        getById: builder.getById.effect(function* ({ input, context, errors }) {
+          if (!context.userId) return yield* Effect.fail(errors.UNAUTHORIZED({ message: "User ID required" }));
+          const item = yield* service.getById(input.id).pipe(
+            Effect.mapError((error) => new ORPCError("INTERNAL_SERVER_ERROR", { message: error.message })),
+          );
+          return { item, userId: context.userId };
+        }),
 
-      ping: builder.ping.effect(function* () {
-        const service = yield* TemplateServiceTag;
-        return yield* service.ping();
-      }),
-
-      search: builder.search.handler(async function* ({ input, context }) {
-        const service = Context.get(context["effect/context"], TemplateServiceTag);
-        const generator = service.search(input.query, input.limit);
-        for await (const result of generator) yield result;
-      }),
+        search: builder.search.handler(async function* ({ input }) {
+          const generator = service.search(input.query, input.limit);
+          for await (const result of generator) yield result;
+        }),
+      },
     };
-  },
-});
+  }),
+);
 ```
 
 ### Thing Provider Pattern
 
-When the API owns the registry but the plugin owns the payload, add a small provider surface to your contract:
-
-```ts no-check
-createThing: oc
-  .route({ method: "POST", path: "/things" })
-  .input(z.object({ thingId: z.string(), payload: z.unknown() }))
-  .output(z.object({ type: z.string(), payload: z.unknown(), action: z.string().optional() })),
-
-getThing: oc
-  .route({ method: "GET", path: "/things/{thingId}" })
-  .input(z.object({ thingId: z.string() }))
-  .output(z.object({ type: z.string(), payload: z.unknown() })),
-```
-
-In `service.ts`, keep the plugin-specific type derivation close to the data source:
+When the API owns the registry but the plugin owns the payload, add a small provider surface to your contract (`createThing`/`getThing` with `thingId`, `payload`, and a plugin-derived `type`). In `service.ts`, keep the plugin-specific type derivation close to the data source:
 
 ```ts no-check
 createThing(thingId: string, payload: unknown) {
@@ -246,18 +219,18 @@ createThing(thingId: string, payload: unknown) {
 ```
 
 Good practice:
-- Let the API store only `thingId`, `pluginId`, and timestamps.
-- Let the plugin decide the public `type` string and payload shape.
-- Use `pluginId` as the API routing key, not as a UI concern.
-- Keep `plugins-client.gen.ts` local to the plugin scaffold so `createPlugin.withPlugins<PluginsClient>()` stays typed.
+- The API stores only `thingId`, `pluginId`, and timestamps; the plugin owns the public `type` string and payload shape.
+- `pluginId` is the API routing key, not a UI concern.
+- Keep `plugins-client.gen.ts` local to the plugin scaffold so sibling access stays typed.
 
 ### Key Patterns
 
 **`variables`** — Public config exposed in the authored config (typed, with defaults).  
 **`secrets`** — Private values from `process.env` (typed, dev defaults).  
 **`context`** — Per-request context injected by the host. See "Request Context Reference" below for all available fields.  
-**`initialize`** — Effect-based startup. Return an Effect `Layer`; the runtime builds it against the plugin's lifecycle scope. Use `buildScoped(tag, layer)` (or `buildScopedContext(layer)` for multi-service layers) from `"every-plugin"` to build scoped resources (DB pools, caches, repositories) that live for the plugin's lifetime.  
-**`createRouter`** — Maps contract procedures to handlers. Receives the value returned by `initialize` plus a pre-configured `builder`.
+**`initialize`** *(shim)* — Effect-based startup. Return an Effect `Layer`; the runtime builds it against the plugin's lifecycle scope. Use `buildScoped(tag, layer)` (or `buildScopedContext(layer)` for multi-service layers) from `"every-plugin"` to build scoped resources (DB pools, caches, repositories) that live for the plugin's lifetime.  
+**`createRouter`** *(shim)* — Maps contract procedures to handlers; receives a pre-configured `builder`. The shim is the options-record form (`createPlugin({ variables, secrets, context, contract, initialize, createRouter })`) — the migration path off it, one rc window.  
+**`Plugin(id, options, program)`** *(v-next, ADR 0084)* — the constructor form from Step 4; `database` takes `defineDatabase({ schema, migrations })` and the runtime provides a schema-typed `Database`.
 
 ## Request Context
 
@@ -289,13 +262,9 @@ Add a plugin entry:
 }
 ```
 
-There is no `routes` list and no hand-declared `shared` map: mounts derive from the UI route files' `_`-prefixed segments (see [Plugin UI](#plugin-ui)), and shared singletons are wired by the build stack from the workspace catalog (`bos mf check` verifies them).
+There is no `routes` list and no hand-declared `shared` map: mounts derive from the UI route files' `_`-prefixed segments (see [Plugin UI](#plugin-ui)), and shared singletons are wired by the build stack from the workspace catalog (`bos mf check` verifies them). The CLI updates `bos.app.ts` automatically on `bos plugin add` / `bos plugin remove`.
 
-The CLI updates the authored config (`bos.app.ts`) automatically when you run `bos plugin add` / `bos plugin remove`.
-
-**Remote-only plugins:** The `development` key is optional. A plugin can be remote-only (just a `production` URL) — the host/API consume it via `pluginsClient` and HTTP, and types resolve from the deployed manifest. Plugin source does not need to live in the consuming repo. This is how plugins maintained in other repos are mounted.
-
-A plugin entry can also ship a `ui` remote — see [Plugin UI](#plugin-ui) below.
+**Remote-only plugins:** the `development` key is optional — a plugin can ship just a `production` URL; the host/API consume it via `pluginsClient` and HTTP, and types resolve from the deployed manifest. This is how plugins maintained in other repos are mounted. A plugin entry can also ship a `ui` remote — see [Plugin UI](#plugin-ui) below.
 
 ### Adding plugins from sources (`bos plugin add`)
 
@@ -364,22 +333,42 @@ export const items = pgTable("items", {
 }));
 ```
 
-### The database seam (`src/db/layer.ts`)
+### The database seam (`src/db/database.ts`)
 
-One ~15-line file, scaffolded once and owned by the plugin (ADR 0033): the plugin-owned `DatabaseTag` (id `"<pluginId>/Database"`), the typed `Database` alias, and `DatabaseLive` calling `databaseLayer` from `everything-dev/db`:
+One declaration, scaffolded once and owned by the plugin (ADR 0033): the
+schema, the migrations, and `defineDatabase` — which creates the unit's typed
+`Database` tag and the runtime-provided layer. The program yields
+`database.Database`; the runtime resolves the URL, opens the pool, and runs
+migrate-on-boot against the plugin's scope.
+
+```ts
+import { defineDatabase } from "everything-dev/db";
+import type { DatabaseError, LoadedMigrations } from "everything-dev/db";
+import { loadMigrations as loadSharedMigrations } from "everything-dev/db";
+import type { Effect } from "effect";
+import * as schema from "./schema";
+
+const loadMigrations: Effect.Effect<LoadedMigrations, DatabaseError> = loadSharedMigrations({
+  fromDir: import.meta.dirname,
+  virtual: () => import("virtual:drizzle-migrations.sql"),
+});
+
+export const database = defineDatabase({ schema, migrations: loadMigrations });
+export const DatabaseTag = database.Database;
+```
+
+Then pass `database` in the `Plugin` options and yield `database.Database` in the program (see Step 4's shape — handlers close over the typed `db`).
 
 ```ts
 // everything-dev/db's databaseLayer supports:
 //   "pglite:.bos/db/<slug>"             — persistent PGlite data dir, per workspace (local default, ADR 0044)
 //   "pglite::memory:"                   — in-memory PGlite (tests, throwaway)
 //   "<postgres connection string>"      — real PostgreSQL (prod)
-// namespace: true (default) scopes into plugin_<slug>; false keeps the
-// public schema (api shell) or the dedicated database (auth)
+// The URL comes from the `<UNIT>_DATABASE_URL` secret by convention; the
+// per-unit PGlite dir is the fallback. namespace: true (default) scopes into
+// plugin_<slug>; false keeps the public schema (api shell) or the dedicated
+// database (auth)
 ```
-
-### Layer Pattern
-
-`DatabaseLive(config)` is a Layer built by `databaseLayer`: it creates the driver with `acquireRelease`, runs migrations on boot (journal-scoped advisory lock — the pool stays open for migration queries), detects drift, and returns the typed `db` on the tag. The driver closes when the layer's scope closes.
 
 ### Migration Generation
 
@@ -387,7 +376,7 @@ One ~15-line file, scaffolded once and owned by the plugin (ADR 0033): the plugi
 2. Run `drizzle-kit generate` to produce SQL migration files
 3. Store migrations in `src/db/migrations/` with an explicit `storage` resolved from the workspace (the no-arg fallback reads `npm_package_name`, unreliable under rspack/Module Federation bundling)
 
-Migrations run inside `DatabaseLive`'s scoped layer. The critical rule is to **build the DB-backed service via `buildScoped`** so the scope (and the pool) lives for the plugin's lifetime. Do NOT call `DatabaseLive` directly in `initialize` and extract the driver — that creates a transient scope that releases the pool immediately. See [database](references/database.md) for correct/wrong examples. To swap the storage situation, provide any other `Layer` for `DatabaseTag` — the tag is the seam.
+Migrations run inside `database.live(...)`'s scoped build — the pool lives for the plugin's lifetime (built with `Layer.build` in the program). To swap the storage situation, provide any other layer for the database tag — the tag is the seam. See [database](references/database.md) for correct/wrong examples.
 
 ### Per-Plugin Isolation
 
@@ -443,20 +432,7 @@ Declare the UI remote on the plugin's authored-config entry:
 
 ### Mounts and route ownership (ADR 0008)
 
-The host owns the route graph. Plugin routes compose under a **mount** — a host-owned, pathless layout position named by the `_`-prefixed segment (`_authenticated` → the `authenticated` mount). The mount registry implements `public` (unguarded), `authenticated`, and `admin` (guarded); `org`/`team` are declared vocabulary but rejected at construction until they land. Guards attach host-side at construction, so a plugin route cannot escape its mount's gate.
-
-### Navigation
-
-Routes opt into the sidebar with `staticData.nav` — the nav manifest derives at construction from the composed routes:
-
-```ts
-export const Route = createFileRoute("/_authenticated/chat")({
-  staticData: {
-    nav: { label: "AI Chat", icon: "sparkles", order: 100 },
-  },
-  component: ChatPage,
-});
-```
+The host owns the route graph. Plugin routes compose under a **mount** — a host-owned, pathless layout position named by the `_`-prefixed segment (`_authenticated` → the `authenticated` mount). The mount registry implements `public` (unguarded), `authenticated`, and `admin` (guarded); `org`/`team` are declared vocabulary but rejected at construction until they land. Guards attach host-side at construction, so a plugin route cannot escape its mount's gate. Routes opt into the sidebar with `staticData.nav` (`{ label, icon, order }`), and the nav manifest derives at construction from the composed routes.
 
 ### Component exposure
 

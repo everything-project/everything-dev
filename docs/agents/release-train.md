@@ -45,7 +45,7 @@ pnpm run changeset
   drifted, after the regression is green) → image (pushed before anything is
   published) → `bos deploy --smoke` → post-train invariant → skill-drift dispatch. The
   stage-by-stage account is "The single train" in `.github/workflows/README.md`.
-  Recovery is re-dispatch from `HEAD`; each leg converges its own store (ADR 0078).
+  Recovery is re-dispatch from `HEAD`; each leg converges its own store (ADR 0084).
 - **Prerelease mode never consumes changesets.** While `.changeset/pre.json` is active,
   pending changesets roll into each rc (hundreds may sit in `.changeset/` — expected);
   they are consumed only when the stable release exits pre mode. Between version-PR
@@ -56,7 +56,7 @@ pnpm run changeset
   held during prereleases (so `:latest` keeps serving the last stable image) and `:rc`
   tracks the prerelease train; non-release deploys push the `sha-<short>` tag alone, so
   version tags stay append-only.
-- **Registry metadata propagates eventually (ADR 0078).** Deploy's preflight npm gate
+- **Registry metadata propagates eventually (ADR 0084).** Deploy's preflight npm gate
   waits a bounded 15 minutes, then refuses; the publish leg cuts the canonical tag
   first and retries lock generation; the invariant checks the release record.
 - **Smoke before promote:** `bos deploy --smoke` boots the pinned image identity-driven

@@ -7,7 +7,7 @@ Depends on: the testing doctrine (`docs/agents/testing.md` — layers, naming, a
 "Assume covered" split), the composition map's parity guarantee
 ([ADR 0068](./0068-formal-verification-program.md) ledger; `packages/everything-dev/tests/unit/composition-map.test.ts`),
 and the regression stack contract ([ADR 0009](./0009-regression-prod-mode-fixture.md)).
-Refines the browser-suite half of plan 118 (`docs/plans/118-framework-only-regression-scope.md`);
+Refines the browser-suite half of plan 125 (`docs/plans/118-framework-only-regression-scope.md`);
 its playwright-config projection and workflow halves remain open.
 
 ## Context
