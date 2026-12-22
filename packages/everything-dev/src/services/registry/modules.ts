@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Data, Effect } from "effect";
 import { type ModuleRecord, type RegistryPort, RegistryUnavailable } from "every-plugin/standalone";
 import { fetchRaw } from "../../utils/http-client";
@@ -104,14 +105,74 @@ export async function fetchModulesManifest(
   };
 }
 
-export async function fetchModulesRecord(
-  coordinate: ModuleCoordinate,
-  version: string,
-  opts?: ModulesReadOptions,
-): Promise<ModuleRecord | null> {
-  const bytes = await fetchModulesRecordBytes(coordinate, version, opts);
-  if (bytes === null) return null;
-  return JSON.parse(bytes) as ModuleRecord;
+const sha256 = (bytes: string): string => createHash("sha256").update(bytes).digest("hex");
+
+export interface ModuleRecordDraft {
+  readonly account: string;
+  readonly name: string;
+  readonly version: string;
+  readonly dir: string;
+  readonly description: string;
+  readonly provides: readonly string[];
+  readonly contractJson: string;
+  readonly contractHash: string;
+  readonly dts: string;
+  readonly dtsSri: string;
+  readonly publishedAt: string;
+}
+
+export interface ModuleRegistryEntries {
+  readonly manifestKey: string;
+  readonly manifestValue: string;
+  readonly versionKey: string;
+  readonly versionValue: string;
+  readonly indexKey: string;
+  readonly indexValue: string;
+  readonly contractHash: string;
+}
+
+export function assembleModuleRegistryEntries(draft: ModuleRecordDraft): ModuleRegistryEntries {
+  const dtsHashPin = new RegExp(`contractHash:\\s*"${draft.contractHash}"`);
+  if (!dtsHashPin.test(draft.dts)) {
+    throw new ModulesKeyInvalid({
+      key: `modules/${draft.account}/${draft.name}`,
+      reason:
+        "the emitted index.d.ts does not carry this contract.json's hash — the build and the record disagree; refusing to publish",
+    });
+  }
+  const record = {
+    schemaVersion: 1,
+    version: draft.version,
+    description: draft.description,
+    contractHash: draft.contractHash,
+    provides: { tagIds: draft.provides },
+    requires: [],
+    compat: { effect: "^4.1.0", orpc: "^2.0.0-beta" },
+    placement: {},
+    dir: draft.dir,
+    dts: draft.dtsSri,
+  };
+  const versionValue = JSON.stringify(record, null, 2);
+  const recordDigest = sha256(versionValue);
+  return {
+    manifestKey: modulesManifestKeyPath(draft.account, draft.name),
+    manifestValue: JSON.stringify({
+      schemaVersion: 1,
+      latest: draft.version,
+      records: { [draft.version]: recordDigest },
+    }),
+    versionKey: modulesVersionKeyPath(draft.account, draft.name, draft.version),
+    versionValue,
+    indexKey: modulesIndexKeyPath(draft.account, draft.name),
+    indexValue: JSON.stringify({
+      account: draft.account,
+      name: draft.name,
+      version: draft.version,
+      publishedAt: draft.publishedAt,
+      recordDigest,
+    }),
+    contractHash: draft.contractHash,
+  };
 }
 
 export async function fetchModulesRecordBytes(

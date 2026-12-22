@@ -45,8 +45,8 @@ export function UI(input: UiInput): UiRef {
 export function Plugin<K extends string>(
   name: K,
 ): {
-  path: (dir: string, extra?: Omit<AttachmentInput, "path">) => PluginAttachmentRef;
-  extends: (ref: string, extra?: Omit<AttachmentInput, "extends">) => PluginAttachmentRef;
+  path: (dir: string, extra?: Omit<PluginAttachmentRef, "path">) => PluginAttachmentRef;
+  extends: (ref: string, extra?: Omit<PluginAttachmentRef, "extends">) => PluginAttachmentRef;
 } {
   return {
     path: (dir, extra) =>

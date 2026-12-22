@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { compose } from "every-plugin/standalone";
 import { describe, expect, it } from "vitest";
 import {
+  assembleModuleRegistryEntries,
   fetchModulesManifest,
   listModulesIndex,
   modulesRegistryPort,
@@ -49,6 +50,63 @@ describe("the modules key family", () => {
   });
 });
 
+describe("the train-leg record assembly (ADR 0085)", () => {
+  it("writes the three keys — ledger thin tag, immutable record, index entry — with the dts hash verified", () => {
+    const draft = {
+      account: "acme.near",
+      name: "fixture",
+      version: "1.0.0",
+      dir: "versions/abc123",
+      description: "demo",
+      provides: ["acme/fixture/Fixture"],
+      contractJson: JSON.stringify({ procedures: { ping: {} } }),
+      contractHash: "abc123",
+      dts: 'export declare const contractHash: "abc123";',
+      dtsSri: "sha384-abc",
+      publishedAt: "2026-12-21T00:00:00Z",
+    };
+    const entries = assembleModuleRegistryEntries(draft);
+    const manifest = JSON.parse(entries.manifestValue);
+    expect(manifest).toEqual({
+      schemaVersion: 1,
+      latest: "1.0.0",
+      records: { "1.0.0": expect.any(String) },
+    });
+    expect(entries.manifestKey).toBe("modules/acme.near/fixture/manifest.json");
+    expect(entries.versionKey).toBe("modules/acme.near/fixture/versions/1.0.0.json");
+    expect(entries.indexKey).toBe("index/acme.near/modules/fixture.json");
+    const record = JSON.parse(entries.versionValue);
+    expect(record.contractHash).toBe("abc123");
+    expect(record.dir).toBe("versions/abc123");
+    expect(record.dts).toBe("sha384-abc");
+    const index = JSON.parse(entries.indexValue);
+    expect(index.recordDigest).toBe(sha256(entries.versionValue));
+  });
+
+  it("refuses to publish when the emitted dts does not carry the contract hash", () => {
+    const draft = {
+      account: "acme.near",
+      name: "fixture",
+      version: "1.0.0",
+      dir: "versions/abc123",
+      description: "demo",
+      provides: [],
+      contractJson: "{}",
+      contractHash: "abc123",
+      dts: 'export declare const contractHash: "other-hash";',
+      dtsSri: "sha384-x",
+      publishedAt: "2026-12-21T00:00:00Z",
+    };
+    try {
+      assembleModuleRegistryEntries(draft);
+      throw new Error("expected the assembly to refuse");
+    } catch (error) {
+      const tagged = error as { reason?: string };
+      expect(tagged.reason).toContain("the build and the record disagree");
+    }
+  });
+});
+
 describe("the module reader", () => {
   const record = {
     schemaVersion: 1,
@@ -63,7 +121,7 @@ describe("the module reader", () => {
   const recordBytes = JSON.stringify(record, null, 2);
   const coordinate = { account: "acme.near", name: "fixture" };
 
-  const registryFixture = (overrides: { manifestBytes?: string; recordBytes?: string }) => {
+  const _registryFixture = (overrides: { manifestBytes?: string; recordBytes?: string }) => {
     const manifest =
       overrides.manifestBytes ??
       JSON.stringify({

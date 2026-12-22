@@ -543,6 +543,13 @@ export const BosConfigInputSchema = Schema.Struct({
   account: nullOr(Schema.String),
   domain: nullOr(DomainSchema),
   repository: nullOr(Schema.String),
+  /** The plugin unit publishes as a registry module (plan 126, ADR 0085). */
+  module: nullOr(
+    Schema.Struct({
+      description: Schema.String,
+      provides: Schema.optional(Schema.Array(Schema.String)),
+    }),
+  ),
   status: nullOr(Schema.Literals(["active", "suspended", "pending_deletion"])),
   testnet: nullOr(Schema.String),
   staging: nullOr(stagingSchema),
@@ -605,6 +612,14 @@ export interface ParentStarterConfig {
   exclude?: string[];
 }
 
+/** The plugin unit publishes as a registry module (plan 126, ADR 0085) —
+ * the train writes the modules/ + index/ keys from the emitted dist/module
+ * artifacts. */
+export interface ModulePublish {
+  description: string;
+  provides?: string[];
+}
+
 export interface BosConfigInput {
   extends?: string | ExtendsConfig;
   account?: string;
@@ -632,6 +647,8 @@ export interface BosConfigInput {
   routes?: string[];
   app?: Record<string, BosConfigInputAppEntry>;
   plugins?: Record<string, string | BosConfigInput>;
+  /** The plugin unit publishes as a registry module (plan 126) — the train writes the modules/ + index/ keys from dist/module. */
+  module?: ModulePublish;
   publish?: PublishConfig;
   /** The child's authored release — one field, everything derived (ADR 0034). */
   release?: string;

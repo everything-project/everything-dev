@@ -297,6 +297,11 @@ export type WorkspaceBundleUpload =
   | {
       kind: "ok";
       pin: VersionManifestPin;
+      /** the immutable #826 version directory the coordinates live in */
+      dir: string;
+      /** the module-package artifacts (plan 126) — undefined when the build emitted none */
+      moduleDtsIntegrity?: string;
+      moduleContractIntegrity?: string;
       /** the serving backend of the diff upload — memory aborts the publish pipeline */
       storage?: "s3" | "memory";
       /** entry SRI keyed by the build report's hashed name */
@@ -425,6 +430,9 @@ export async function uploadWorkspaceBundle(
     return {
       kind: "ok",
       pin,
+      dir: dirPath,
+      moduleDtsIntegrity: outcome.fileIntegrity["module/index.d.ts"],
+      moduleContractIntegrity: outcome.fileIntegrity["module/contract.json"],
       storage: outcome.result.storage,
       entryIntegrity,
       ssrEntryIntegrity,
