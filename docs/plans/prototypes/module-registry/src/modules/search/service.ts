@@ -22,7 +22,7 @@ export class SearchIndex extends Context.Service<
 const CORPUS: Doc[] = [
   { id: "invoice-2024-001", title: "Invoice: platform subscription", score: 0.98 },
   { id: "invoice-2024-002", title: "Invoice: hosting overage", score: 0.91 },
-  { id: "doc-adr-0078", title: "ADR 0078 — the plugin contract v-next", score: 0.87 },
+  { id: "doc-adr-0078", title: "ADR 0084 — the plugin contract v-next", score: 0.87 },
   { id: "doc-plan-118", title: "Plan 118 — managed effect units", score: 0.83 },
   { id: "doc-registry-wire", title: "ADR 0040 — the registry wire cutover", score: 0.79 },
 ];

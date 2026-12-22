@@ -1,7 +1,7 @@
 import { Context, Effect, Layer } from "effect";
 
 /**
- * `defineDatabase` — the ADR 0078 seam in miniature. The module *declares*
+ * `defineDatabase` — the ADR 0084 seam in miniature. The module *declares*
  * its data ownership; whoever runs the module *provides* the database. The
  `live` layer resolves the URL by convention and runs migrations against the
  * unit's scope at boot.

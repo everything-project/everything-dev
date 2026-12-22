@@ -4,9 +4,9 @@ Date: 2026-12-21
 
 Status: Proposed (plan [126](../plans/126-module-registry.md)'s phase 1; review artifact on PR #1824, stacked on [#1536](https://github.com/everything-project/everything-dev/pull/1526))
 
-Numbering note: 0084 is reserved for [ADR 0078](./0078-plugin-contract-v-next.md)'s renumber when #1536 lands; this ADR takes 0085.
+Numbering note: [ADR 0084](./0084-plugin-contract-v-next.md) renumbered from 0078 when this branch merged main; this ADR takes 0085.
 
-Depends on: [ADR 0001](./0001-fastkv-registry-namespace-signer.md) (namespace=signer), [ADR 0040](./0040-registry-wire-cutover.md) (typed keys, thin tag + immutable records), [ADR 0046](./0046-verification-spine.md) (the integrity spine), [ADR 0066](./0066-registry-discovery-index.md) (the index family), [ADR 0072](./0072-building-blocks-three-packages.md) (the key-split rule: parser → every-remote, fetcher → everything-dev), [ADR 0078](./0078-plugin-contract-v-next.md) (the unit shape this wire publishes).
+Depends on: [ADR 0001](./0001-fastkv-registry-namespace-signer.md) (namespace=signer), [ADR 0040](./0040-registry-wire-cutover.md) (typed keys, thin tag + immutable records), [ADR 0046](./0046-verification-spine.md) (the integrity spine), [ADR 0066](./0066-registry-discovery-index.md) (the index family), [ADR 0072](./0072-building-blocks-three-packages.md) (the key-split rule: parser → every-remote, fetcher → everything-dev), [ADR 0084](./0084-plugin-contract-v-next.md) (the unit shape this wire publishes).
 
 ## Context
 

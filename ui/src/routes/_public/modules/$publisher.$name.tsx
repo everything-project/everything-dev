@@ -24,8 +24,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { copyText } from "@/lib/clipboard";
 import { registryModuleDetailQueryOptions } from "@/lib/queries/modules";
-import { shareOrCopy } from "@/lib/share";
 
 export const Route = createFileRoute("/_public/modules/$publisher/$name")({
   loader: async ({ params, context }) => {
@@ -76,15 +76,11 @@ function ModuleDetailPage() {
   const moduleDetail = data.data;
 
   const copySnippet = async () => {
-    try {
-      const result = await shareOrCopy(moduleDetail.composeSnippet);
-      if (result === "cancelled") return;
-      setCopied(true);
-      if (result === "copied") toast.success("Snippet copied");
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error("Couldn't copy. Select the text and copy it instead.");
-    }
+    const copied = await copyText(moduleDetail.composeSnippet);
+    setCopied(copied);
+    if (copied) toast.success("Snippet copied");
+    else toast.error("Couldn't copy. Select the text and copy it instead.");
+    setTimeout(() => setCopied(false), 2000);
   };
 
   return (

@@ -1,7 +1,7 @@
 # 126 — The module registry: publish once, compose anywhere — remote Effect services for host-free backends
 
 > **Executor instructions**: This is the registry plan stacked on the plugin
-> contract v-next line ([ADR 0078](../adr/0078-plugin-contract-v-next.md), PR
+> contract v-next line ([ADR 0084](../adr/0084-plugin-contract-v-next.md), PR
 > #1536). The operator direction (2026-12-20/21 session) governs scope and is
 > recorded as Decisions below — read those first. The deliverables are: (1) the
 > registry artifact model + consumer SDK design (this document), (2) a running
@@ -12,8 +12,7 @@
 > economy line stays out (Decision 3). When done, update this plan's status row
 > in `docs/plans/README.md`.
 >
-> **Numbering note**: 125 is reserved for plan 118's renumber when PR #1536
-> lands; this plan takes 126.
+> **Numbering note**: plan 118 renumbered to 125 when PR #1536's main merge landed; this plan takes 126.
 
 ## Status
 
@@ -22,8 +21,8 @@
 - **Risk**: M (new registry wire family + a new consumer class; both ride
   existing infrastructure — the FastKV physics, the SRI spine, the oRPC
   contract layer — no new transport, no new identity plane)
-- **Depends on**: [ADR 0078](../adr/0078-plugin-contract-v-next.md) (the
-  Effectful Constructor — the unit shape this registry publishes), plan 118
+- **Depends on**: [ADR 0084](../adr/0084-plugin-contract-v-next.md) (the
+  Effectful Constructor — the unit shape this registry publishes), plan 125
   (the bridge + carriers, prototype-validated), [ADR 0072](../adr/0072-building-blocks-three-packages.md)
   / plan 110 (the `every-remote` seam — the standalone runtime is its customer),
   [ADR 0040](../adr/0040-registry-wire-cutover.md) (the typed key model this
@@ -54,7 +53,7 @@
    amendment-2026-12-18 precedent):
    - `every-plugin/standalone` (pre-split home; moves to `every-remote` at L1):
      the compose engine — carrier factories, the generic contract lift (which
-     ADR 0078 already sequences into every-plugin), requirements resolution
+     ADR 0084 already sequences into every-plugin), requirements resolution
      over the module record, the program-carrier spawn. Depends on nothing
      platform.
    - `everything-dev/registry` (existing subpath, extended): the module key
@@ -79,7 +78,7 @@
    does not create hosting infrastructure). Abuse control reuses what exists:
    a module's RPC mount may require the consumer's API key. But the
    **attribution protocol ships now** — the `x-feature` header plus usage
-   records per (consumer, module, procedure), the plan 118 mechanism that
+   records per (consumer, module, procedure), the plan 125 mechanism that
    already crosses a wire in one line. Measure the seams before billing them;
    when paid modules become real, the NEAR rails (agent-connect accounts, gas
    keys, cross-app claims) are the already-recorded settlement seam. Plan 118's
@@ -94,7 +93,7 @@
    ADR 0040 exists for. If one ever happens it must delegate the same library
    functions; that is a deliberate second front-end, not v1.
 6. **Compat is a hard gate at compose/boot.** The `effect` version is *the*
-   gate — this repo pins it deliberately (ADR 0078 records the lockstep
+   gate — this repo pins it deliberately (ADR 0084 records the lockstep
    policy), and the shared-singleton skew class (ADR 0037) is the cautionary
    tale. Compose refuses effect-major skew loudly. Type systems cannot express
    version ranges; this gate is runtime, and it is allowed to be.
@@ -105,7 +104,7 @@
 
 ## Why this matters
 
-After ADR 0078, the unit chain is consumer-agnostic:
+After ADR 0084, the unit chain is consumer-agnostic:
 
 ```
 contract (oRPC/Zod) → typed client → Layer → Context.Service tag → yield*
@@ -162,7 +161,7 @@ The version record:
 ```
 
 Publish flow (phase 1's CLI verbs land against the demo registry; the FastKV
-family lands with the train leg): author the unit with the ADR 0078
+family lands with the train leg): author the unit with the ADR 0084
 constructor → `every-plugin build` emits both entries + record → `bos publish`
 writes the family in the atomic batch.
 
@@ -227,7 +226,7 @@ sourced from the registry instead of `bos types gen`.
 
 ## The database story
 
-Author side is ADR 0078 unchanged — the module declares, nobody hand-wires
+Author side is ADR 0084 unchanged — the module declares, nobody hand-wires
 (`defineDatabase({ schema, migrations })`; URL by convention; PGlite fallback).
 Consumer side, **the database follows the carrier** — storage is
 module-private, the service is public, the published `.d.ts` contains no
@@ -240,7 +239,7 @@ drizzle types:
 | in-process | the consumer's process | `.inProcess({ database: { url } })` — the module's `database.live()` builds against the consumer's scope; migrations run at boot |
 
 And the inverse — **the consumer provides the database to a module** — is the
-`bind:` resource seam ADR 0078 already records ("the URL's origin moves to
+`bind:` resource seam ADR 0084 already records ("the URL's origin moves to
 composition, the program never changes"):
 
 ```ts
@@ -260,9 +259,9 @@ it at runtime:
 |---|---|---|
 | Payloads (input/output) | contract Zod → generated `.d.ts` | the module's own handlers, as today |
 | Service tag & shape | `tagFor<SearchService>(tagId)` | tag identifier equality — namespaced (Decision 7) |
-| Errors | contract-declared error schemas | the lift maps `ORPCError` codes to tagged errors — `Effect.catchTag` works over the wire (plan 118's "mapped once" pattern, made generic) |
+| Errors | contract-declared error schemas | the lift maps `ORPCError` codes to tagged errors — `Effect.catchTag` works over the wire (plan 125's "mapped once" pattern, made generic) |
 | Module config (variables/secrets supplied) | record's schemas → generated config types | compose validates before boot — fails loud, not at first call |
-| `requires` | the record's requires list | compose resolves at boot; unsatisfiable = typed `PluginRuntimeError` naming the tag (ADR 0078's `unit.ts` behavior) |
+| `requires` | the record's requires list | compose resolves at boot; unsatisfiable = typed `PluginRuntimeError` naming the tag (ADR 0084's `unit.ts` behavior) |
 | Compiled-against = serving-you | the record's `contractHash` | the client verifies the served contract hash at connect — ADR 0046's spine reaching the edge |
 | effect/oRPC compat | record's ranges | compose/boot — **not** compile time (Decision 6) |
 
@@ -277,7 +276,7 @@ Two contract-surface consequences, both work items:
   hash. The strongest claim available across a wire, and the same claim the
   deploy train already makes for children.
 
-**Failure surfaces** — plan 118's three, now across a registry: yield a tag
+**Failure surfaces** — plan 125's three, now across a registry: yield a tag
 nothing provides → compile error; a module's `requires` unsatisfiable → typed
 boot failure, degraded entry; wire failure mid-flight → typed error union at
 the call site, restart semantics per carrier.
@@ -336,7 +335,7 @@ the call site, restart semantics per carrier.
    train leg, not the prototype.
 
 **Phase 2 — program + in-process tiers.** Rides every-remote's program-section
-follow-up (plan 118's sequenced item 3): dual-entry build, program spawn +
+follow-up (plan 125's sequenced item 3): dual-entry build, program spawn +
 health + bounded restart in the SDK, the in-process ESM entry, the bind seam
 consumer-side.
 
@@ -444,7 +443,7 @@ its README). Everything below is measured against that run.
   `Layer.build` carries `Scope` in R (`Effect.scoped` at the boot edge);
   `Layer.mergeAll` is tuple-typed (spread needs a cast); `RPCLink` takes
   `origin` + a path-typed `url`, and the `/rpc` mount strip is load-bearing —
-  plan 118's frictions 3/4 reconfirmed from the consumer side.
+  plan 125's frictions 3/4 reconfirmed from the consumer side.
 - **The program tier needs no framework machinery**: spawn
   `node --import tsx <entry>` with `MODULE_PORT`/`MODULE_DATABASE_URL`, health
   poll, SIGTERM. The module's own `main` provides its declared database and

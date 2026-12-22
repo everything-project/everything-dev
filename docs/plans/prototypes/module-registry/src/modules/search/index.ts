@@ -5,7 +5,7 @@ import { contract } from "./contract";
 import { SearchIndex, SearchIndexLive } from "./service";
 
 /**
- * The module's unit — the ADR 0078 shape in miniature: the export is a
+ * The module's unit — the ADR 0084 shape in miniature: the export is a
  * program; the program builds the unit's services and returns the wire
  * surface. No host, no locator, no optional sibling.
  */

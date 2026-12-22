@@ -283,7 +283,6 @@ export declare const registryModuleSummarySchema: import("effect/StandardSchema"
         readonly orpc: string;
     };
     readonly hostedUrl: string | null;
-    readonly selfHost: boolean;
     readonly demo: boolean;
 }, {
     readonly publisher: string;
@@ -297,7 +296,6 @@ export declare const registryModuleSummarySchema: import("effect/StandardSchema"
         readonly orpc: string;
     };
     readonly hostedUrl: string | null;
-    readonly selfHost: boolean;
     readonly demo: boolean;
 }> & import("effect/StandardSchema").StandardSchemaV1<{
     readonly publisher: string;
@@ -311,7 +309,6 @@ export declare const registryModuleSummarySchema: import("effect/StandardSchema"
         readonly orpc: string;
     };
     readonly hostedUrl: string | null;
-    readonly selfHost: boolean;
     readonly demo: boolean;
 }, {
     readonly publisher: string;
@@ -325,7 +322,6 @@ export declare const registryModuleSummarySchema: import("effect/StandardSchema"
         readonly orpc: string;
     };
     readonly hostedUrl: string | null;
-    readonly selfHost: boolean;
     readonly demo: boolean;
 }> & Schema.Struct<{
     publisher: Schema.String;
@@ -339,7 +335,6 @@ export declare const registryModuleSummarySchema: import("effect/StandardSchema"
         readonly orpc: Schema.String;
     }>;
     hostedUrl: Schema.NullOr<Schema.String>;
-    selfHost: Schema.Boolean;
     demo: Schema.Boolean;
 }>;
 export type RegistryModuleSummary = (typeof registryModuleSummarySchema)["Type"];
@@ -355,7 +350,6 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
         readonly orpc: string;
     };
     readonly hostedUrl: string | null;
-    readonly selfHost: boolean;
     readonly demo: boolean;
     readonly contractHash: string;
     readonly versions: readonly {
@@ -370,10 +364,7 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
         readonly summary: string | null;
         readonly errors: readonly string[];
     }[];
-    readonly requires: readonly {
-        readonly as: string;
-        readonly tagId: string;
-    }[];
+    readonly requires: readonly string[];
     readonly composeSnippet: string;
 }, {
     readonly publisher: string;
@@ -387,7 +378,6 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
         readonly orpc: string;
     };
     readonly hostedUrl: string | null;
-    readonly selfHost: boolean;
     readonly demo: boolean;
     readonly contractHash: string;
     readonly versions: readonly {
@@ -402,10 +392,7 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
         readonly summary: string | null;
         readonly errors: readonly string[];
     }[];
-    readonly requires: readonly {
-        readonly as: string;
-        readonly tagId: string;
-    }[];
+    readonly requires: readonly string[];
     readonly composeSnippet: string;
 }> & import("effect/StandardSchema").StandardSchemaV1<{
     readonly publisher: string;
@@ -419,7 +406,6 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
         readonly orpc: string;
     };
     readonly hostedUrl: string | null;
-    readonly selfHost: boolean;
     readonly demo: boolean;
     readonly contractHash: string;
     readonly versions: readonly {
@@ -434,10 +420,7 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
         readonly summary: string | null;
         readonly errors: readonly string[];
     }[];
-    readonly requires: readonly {
-        readonly as: string;
-        readonly tagId: string;
-    }[];
+    readonly requires: readonly string[];
     readonly composeSnippet: string;
 }, {
     readonly publisher: string;
@@ -451,7 +434,6 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
         readonly orpc: string;
     };
     readonly hostedUrl: string | null;
-    readonly selfHost: boolean;
     readonly demo: boolean;
     readonly contractHash: string;
     readonly versions: readonly {
@@ -466,10 +448,7 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
         readonly summary: string | null;
         readonly errors: readonly string[];
     }[];
-    readonly requires: readonly {
-        readonly as: string;
-        readonly tagId: string;
-    }[];
+    readonly requires: readonly string[];
     readonly composeSnippet: string;
 }> & Schema.Struct<{
     readonly publisher: Schema.String;
@@ -483,7 +462,6 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
         readonly orpc: Schema.String;
     }>;
     readonly hostedUrl: Schema.NullOr<Schema.String>;
-    readonly selfHost: Schema.Boolean;
     readonly demo: Schema.Boolean;
     readonly contractHash: Schema.String;
     readonly versions: Schema.$Array<Schema.Struct<{
@@ -498,10 +476,7 @@ export declare const registryModuleDetailSchema: import("effect/StandardSchema")
         readonly summary: Schema.NullOr<Schema.String>;
         readonly errors: Schema.$Array<Schema.String>;
     }>>;
-    readonly requires: Schema.$Array<Schema.Struct<{
-        readonly as: Schema.String;
-        readonly tagId: Schema.String;
-    }>>;
+    readonly requires: Schema.$Array<Schema.String>;
     readonly composeSnippet: Schema.String;
 }>;
 export type RegistryModuleDetail = (typeof registryModuleDetailSchema)["Type"];
@@ -2161,7 +2136,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
         }[];
     }, {
@@ -2177,7 +2151,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
         }[];
     }> & import("effect/StandardSchema").StandardSchemaV1<{
@@ -2193,7 +2166,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
         }[];
     }, {
@@ -2209,7 +2181,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
         }[];
     }> & Schema.Struct<{
@@ -2225,7 +2196,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
         }, {
             readonly publisher: string;
@@ -2239,7 +2209,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
         }> & import("effect/StandardSchema").StandardSchemaV1<{
             readonly publisher: string;
@@ -2253,7 +2222,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
         }, {
             readonly publisher: string;
@@ -2267,7 +2235,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
         }> & Schema.Struct<{
             publisher: Schema.String;
@@ -2281,7 +2248,6 @@ export declare const contract: {
                 readonly orpc: Schema.String;
             }>;
             hostedUrl: Schema.NullOr<Schema.String>;
-            selfHost: Schema.Boolean;
             demo: Schema.Boolean;
         }>>;
     }>, Record<never, never>>;
@@ -2313,7 +2279,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
             readonly contractHash: string;
             readonly versions: readonly {
@@ -2328,10 +2293,7 @@ export declare const contract: {
                 readonly summary: string | null;
                 readonly errors: readonly string[];
             }[];
-            readonly requires: readonly {
-                readonly as: string;
-                readonly tagId: string;
-            }[];
+            readonly requires: readonly string[];
             readonly composeSnippet: string;
         };
     }, {
@@ -2347,7 +2309,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
             readonly contractHash: string;
             readonly versions: readonly {
@@ -2362,10 +2323,7 @@ export declare const contract: {
                 readonly summary: string | null;
                 readonly errors: readonly string[];
             }[];
-            readonly requires: readonly {
-                readonly as: string;
-                readonly tagId: string;
-            }[];
+            readonly requires: readonly string[];
             readonly composeSnippet: string;
         };
     }> & import("effect/StandardSchema").StandardSchemaV1<{
@@ -2381,7 +2339,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
             readonly contractHash: string;
             readonly versions: readonly {
@@ -2396,10 +2353,7 @@ export declare const contract: {
                 readonly summary: string | null;
                 readonly errors: readonly string[];
             }[];
-            readonly requires: readonly {
-                readonly as: string;
-                readonly tagId: string;
-            }[];
+            readonly requires: readonly string[];
             readonly composeSnippet: string;
         };
     }, {
@@ -2415,7 +2369,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
             readonly contractHash: string;
             readonly versions: readonly {
@@ -2430,10 +2383,7 @@ export declare const contract: {
                 readonly summary: string | null;
                 readonly errors: readonly string[];
             }[];
-            readonly requires: readonly {
-                readonly as: string;
-                readonly tagId: string;
-            }[];
+            readonly requires: readonly string[];
             readonly composeSnippet: string;
         };
     }> & Schema.Struct<{
@@ -2449,7 +2399,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
             readonly contractHash: string;
             readonly versions: readonly {
@@ -2464,10 +2413,7 @@ export declare const contract: {
                 readonly summary: string | null;
                 readonly errors: readonly string[];
             }[];
-            readonly requires: readonly {
-                readonly as: string;
-                readonly tagId: string;
-            }[];
+            readonly requires: readonly string[];
             readonly composeSnippet: string;
         }, {
             readonly publisher: string;
@@ -2481,7 +2427,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
             readonly contractHash: string;
             readonly versions: readonly {
@@ -2496,10 +2441,7 @@ export declare const contract: {
                 readonly summary: string | null;
                 readonly errors: readonly string[];
             }[];
-            readonly requires: readonly {
-                readonly as: string;
-                readonly tagId: string;
-            }[];
+            readonly requires: readonly string[];
             readonly composeSnippet: string;
         }> & import("effect/StandardSchema").StandardSchemaV1<{
             readonly publisher: string;
@@ -2513,7 +2455,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
             readonly contractHash: string;
             readonly versions: readonly {
@@ -2528,10 +2469,7 @@ export declare const contract: {
                 readonly summary: string | null;
                 readonly errors: readonly string[];
             }[];
-            readonly requires: readonly {
-                readonly as: string;
-                readonly tagId: string;
-            }[];
+            readonly requires: readonly string[];
             readonly composeSnippet: string;
         }, {
             readonly publisher: string;
@@ -2545,7 +2483,6 @@ export declare const contract: {
                 readonly orpc: string;
             };
             readonly hostedUrl: string | null;
-            readonly selfHost: boolean;
             readonly demo: boolean;
             readonly contractHash: string;
             readonly versions: readonly {
@@ -2560,10 +2497,7 @@ export declare const contract: {
                 readonly summary: string | null;
                 readonly errors: readonly string[];
             }[];
-            readonly requires: readonly {
-                readonly as: string;
-                readonly tagId: string;
-            }[];
+            readonly requires: readonly string[];
             readonly composeSnippet: string;
         }> & Schema.Struct<{
             readonly publisher: Schema.String;
@@ -2577,7 +2511,6 @@ export declare const contract: {
                 readonly orpc: Schema.String;
             }>;
             readonly hostedUrl: Schema.NullOr<Schema.String>;
-            readonly selfHost: Schema.Boolean;
             readonly demo: Schema.Boolean;
             readonly contractHash: Schema.String;
             readonly versions: Schema.$Array<Schema.Struct<{
@@ -2592,10 +2525,7 @@ export declare const contract: {
                 readonly summary: Schema.NullOr<Schema.String>;
                 readonly errors: Schema.$Array<Schema.String>;
             }>>;
-            readonly requires: Schema.$Array<Schema.Struct<{
-                readonly as: Schema.String;
-                readonly tagId: Schema.String;
-            }>>;
+            readonly requires: Schema.$Array<Schema.String>;
             readonly composeSnippet: Schema.String;
         }>;
     }>, {

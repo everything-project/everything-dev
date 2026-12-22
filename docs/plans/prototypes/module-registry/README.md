@@ -17,7 +17,7 @@ pnpm typecheck
 |---|---|---|
 | The demo registry | `src/registry/` | the FastKV `modules/` key family (ADR 0040 physics, ADR 0066 index) |
 | The standalone SDK | `src/sdk/` (workspace pkg `@every/standalone`) | `every-plugin/standalone` → `every-remote` at L1 |
-| The published modules | `src/modules/search`, `src/modules/vault` | authored with the ADR 0078 constructor |
+| The published modules | `src/modules/search`, `src/modules/vault` | authored with the ADR 0084 constructor |
 | The generated packages | `src/generated/alice__*` | what `bos modules add` writes into `node_modules/@registry/*` |
 | The consumer | `src/consumer/app.ts` | any Effect backend |
 
@@ -41,7 +41,7 @@ PGlite/Postgres.
    placement is handed a URL by the runner (default convention vs
    `consumer-pool://vault_schema`). The same module code, the same tag
    coordinate, two isolated stores — the URL origin moved to composition,
-   exactly the `bind:` seam ADR 0078 records.
+   exactly the `bind:` seam ADR 0084 records.
 4. **The trust chain** — tampered served bytes fail the manifest's digest pin;
    a host serving a different contract fails the record's `contractHash`
    check. Both refuse before any parse or call.
@@ -71,7 +71,7 @@ PGlite/Postgres.
   The declared union still comes from the generated `.d.ts` — declared, not
   proven: a host that throws an undeclared code surfaces as the lifted tag
   anyway; the record's `contractHash` check is what keeps the host honest.
-- **`RPCLink` takes `origin` + a path-typed `url`** (friction 3 in plan 118 —
+- **`RPCLink` takes `origin` + a path-typed `url`** (friction 3 in plan 125 —
   reconfirmed), and the `/rpc` mount strip is load-bearing (friction 4).
 - **Program-tier spawn needs no framework**: `node --import tsx <entry>` with
   `MODULE_PORT`/`MODULE_DATABASE_URL` in env; the module's own `main` provides
@@ -81,5 +81,5 @@ PGlite/Postgres.
 ## Out of scope here
 
 `requires` resolution across modules (the constructor in PR #1536 covers the
-in-framework half), `x-feature` metering (plan 118's prototype proved the
+in-framework half), `x-feature` metering (plan 125's prototype proved the
 wire), streaming (`eventIterator`), restart-with-backoff, real PGlite.
