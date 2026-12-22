@@ -1,15 +1,12 @@
 #!/usr/bin/env node
+// Ratchet: exported symbols in everything-dev/src with zero word-hits outside
+// their declaring file are surface nobody reads. Down-only via baseline JSON;
+// entry-file surface is additionally pinned by the public-surface snapshot.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const BASELINE = "scripts/export-surface-guard.baseline.json";
 const PKG = "packages/everything-dev";
-
-// -- The measurement: exported symbols in `everything-dev/src` whose name has
-// zero word-hits outside their declaring file, across every tracked text file
-// (plus generated `*.gen.*`). Any such export is surface nobody reads — the
-// accretion this ratchet holds down. Entry-file surface is additionally
-// pinned by the public-surface snapshot; both counts live in one baseline.
 
 const SKIP_DIRS = /(^|\/)(fixtures|__snapshots__|node_modules|dist)(\/|$)/;
 const TEXT_RE = /\.(ts|tsx|mts|mjs|js|jsx|md|mdx|json|css|html)$/;
