@@ -1,8 +1,10 @@
 import { ORPCError } from "@orpc/server";
-import { Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
 import { createPlugin } from "every-plugin";
-import { RegistryClient } from "everything-dev/registry";
+import { resolveRecord } from "every-plugin/standalone";
+import { listModulesIndex, modulesRegistryPort, RegistryClient } from "everything-dev/registry";
 import { z } from "zod";
+import type { RegistryModuleDetail } from "./contract";
 import { contract } from "./contract";
 import type { AuthPluginContext as AuthContext } from "./lib/auth-types.gen";
 import { ContextSchema } from "./lib/context";
@@ -289,8 +291,78 @@ export default createPlugin.withPlugins<PluginsClient>()({
 
       listModules: builder.listModules.effect(function* ({ input, context }) {
         const catalog = Context.get(context["effect/context"], ModuleCatalog);
-        const modules = yield* catalog.list;
         const q = input.q?.toLowerCase();
+        const _matches = (candidate: {
+          name: string;
+          publisher: string;
+          provides?: readonly string[];
+        }): boolean =>
+          q === undefined ||
+          q.length === 0 ||
+          candidate.name.toLowerCase().includes(q) ||
+          candidate.publisher.toLowerCase().includes(q) ||
+          (candidate.provides ?? []).some((tagId) => tagId.toLowerCase().includes(q));
+
+        // Index-first (ADR 0066's pattern): live records win; the labeled
+        // demo catalog serves only while the live index is empty.
+        const live = yield* Effect.tryPromise({
+          try: async () => {
+            const indexEntries = await listModulesIndex({ limit: 200 });
+            // catalog detail fan-out — capped like the ADR 0066 preview
+            const detailed = [];
+            for (const entry of indexEntries.slice(0, 8)) {
+              const record = await Effect.runPromise(
+                resolveRecord(
+                  modulesRegistryPort({}),
+                  {
+                    account: entry.account,
+                    name: entry.name,
+                  },
+                  entry.version,
+                ).pipe(Effect.option),
+              );
+              if (Option.isNone(record)) continue;
+              detailed.push({
+                account: entry.account,
+                publisher: entry.account,
+                name: entry.name,
+                latestVersion: entry.version,
+                description: record.value.description ?? null,
+                provides: record.value.provides.tagIds,
+                requiresCount: record.value.requires.length,
+                compat: record.value.compat,
+                hostedUrl: record.value.placement.hostedUrl ?? null,
+                demo: false,
+              });
+            }
+            return detailed;
+          },
+          catch: () =>
+            [] as Array<{
+              account: string;
+              name: string;
+              latestVersion: string;
+              description: null;
+              provides: string[];
+              requiresCount: number;
+              compat: { effect: string; orpc: string };
+              hostedUrl: null;
+              demo: boolean;
+            }>,
+        });
+
+        if (live.length > 0) {
+          const filtered = q
+            ? live.filter(
+                (moduleSummary) =>
+                  moduleSummary.name.toLowerCase().includes(q) ||
+                  moduleSummary.account.toLowerCase().includes(q),
+              )
+            : live;
+          return { data: [...filtered] };
+        }
+
+        const modules = yield* catalog.list;
         const filtered = q
           ? modules.filter(
               (moduleSummary) =>
@@ -303,6 +375,45 @@ export default createPlugin.withPlugins<PluginsClient>()({
       }),
 
       getModule: builder.getModule.effect(function* ({ input, context, errors }) {
+        const live = yield* Effect.option(
+          Effect.gen(function* () {
+            const port = modulesRegistryPort({});
+            const record = yield* Effect.tryPromise({
+              try: () =>
+                Effect.runPromise(
+                  resolveRecord(port, { account: input.publisher, name: input.name }),
+                ),
+              catch: () => null,
+            });
+            if (record === null) {
+              return yield* Effect.fail("absent");
+            }
+            return record;
+          }),
+        );
+        if (Option.isSome(live)) {
+          const parsed = live.value;
+          const detail: RegistryModuleDetail = {
+            publisher: input.publisher,
+            name: input.name,
+            latestVersion: parsed.version ?? "unknown",
+            description: parsed.description ?? null,
+            provides: parsed.provides?.tagIds ?? [],
+            requiresCount: (parsed.requires ?? []).length,
+            compat: {
+              effect: parsed.compat?.effect ?? "—",
+              orpc: parsed.compat?.orpc ?? "—",
+            },
+            hostedUrl: parsed.placement?.hostedUrl ?? null,
+            demo: false,
+            contractHash: parsed.contractHash ?? "",
+            versions: [],
+            procedures: [],
+            requires: [...(parsed.requires ?? [])],
+            composeSnippet: "",
+          };
+          return { data: detail };
+        }
         const catalog = Context.get(context["effect/context"], ModuleCatalog);
         const result = yield* catalog.detail(input.publisher, input.name).pipe(
           Effect.catchTag("ModuleNotFound", () =>

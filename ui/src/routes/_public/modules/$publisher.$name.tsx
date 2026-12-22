@@ -151,111 +151,117 @@ function ModuleDetailPage() {
         </p>
       </section>
 
-      <section className="flex flex-col gap-3" data-testid="module-contract">
-        <h2 className="text-lg font-semibold text-foreground">Contract</h2>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-20">Method</TableHead>
-              <TableHead>Procedure</TableHead>
-              <TableHead className="hidden sm:table-cell">Summary</TableHead>
-              <TableHead>Errors</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {moduleDetail.procedures.map((procedure) => (
-              <TableRow key={procedure.id}>
-                <TableCell>
-                  <span className="font-mono text-xs">{procedure.method}</span>
-                </TableCell>
-                <TableCell>
-                  <span className="font-mono text-xs">{procedure.path}</span>
-                </TableCell>
-                <TableCell className="hidden sm:table-cell">
-                  <span className="text-muted-foreground">{procedure.summary}</span>
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-wrap gap-1">
-                    {procedure.errors.length === 0 ? (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    ) : (
-                      procedure.errors.map((errorCode) => (
-                        <Badge key={errorCode} variant="outline">
-                          {errorCode}
-                        </Badge>
-                      ))
-                    )}
-                  </div>
-                </TableCell>
+      {moduleDetail.procedures.length > 0 && (
+        <section className="flex flex-col gap-3" data-testid="module-contract">
+          <h2 className="text-lg font-semibold text-foreground">Contract</h2>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-20">Method</TableHead>
+                <TableHead>Procedure</TableHead>
+                <TableHead className="hidden sm:table-cell">Summary</TableHead>
+                <TableHead>Errors</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        <p className="max-w-2xl text-sm text-muted-foreground">
-          Declared errors are recovered typed at the call site — <code>Effect.catchTag</code> over
-          the wire, no stringly channels.
-        </p>
-      </section>
+            </TableHeader>
+            <TableBody>
+              {moduleDetail.procedures.map((procedure) => (
+                <TableRow key={procedure.id}>
+                  <TableCell>
+                    <span className="font-mono text-xs">{procedure.method}</span>
+                  </TableCell>
+                  <TableCell>
+                    <span className="font-mono text-xs">{procedure.path}</span>
+                  </TableCell>
+                  <TableCell className="hidden sm:table-cell">
+                    <span className="text-muted-foreground">{procedure.summary}</span>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      {procedure.errors.length === 0 ? (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      ) : (
+                        procedure.errors.map((errorCode) => (
+                          <Badge key={errorCode} variant="outline">
+                            {errorCode}
+                          </Badge>
+                        ))
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Declared errors are recovered typed at the call site — <code>Effect.catchTag</code> over
+            the wire, no stringly channels.
+          </p>
+        </section>
+      )}
 
-      <section className="flex flex-col gap-3" data-testid="module-versions">
-        <h2 className="text-lg font-semibold text-foreground">Versions</h2>
-        <ul className="flex flex-col gap-2">
-          {moduleDetail.versions.map((version) => (
-            <li
-              key={version.version}
-              className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3"
-            >
-              <Badge
-                variant={version.version === moduleDetail.latestVersion ? "default" : "secondary"}
+      {moduleDetail.versions.length > 0 && (
+        <section className="flex flex-col gap-3" data-testid="module-versions">
+          <h2 className="text-lg font-semibold text-foreground">Versions</h2>
+          <ul className="flex flex-col gap-2">
+            {moduleDetail.versions.map((version) => (
+              <li
+                key={version.version}
+                className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3"
               >
-                v{version.version}
-              </Badge>
-              <span className="font-mono text-xs text-muted-foreground">
-                {version.contractHash}
-              </span>
-              {version.publishedAt && (
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {new Date(version.publishedAt).toLocaleDateString()}
+                <Badge
+                  variant={version.version === moduleDetail.latestVersion ? "default" : "secondary"}
+                >
+                  v{version.version}
+                </Badge>
+                <span className="font-mono text-xs text-muted-foreground">
+                  {version.contractHash}
                 </span>
-              )}
-            </li>
-          ))}
-        </ul>
-        <p className="max-w-2xl text-sm text-muted-foreground">
-          Version records are immutable — a pin never moves, and a record nobody can serve anymore
-          fails loud instead of skewing at boot.
-        </p>
-      </section>
+                {version.publishedAt && (
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {new Date(version.publishedAt).toLocaleDateString()}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Version records are immutable — a pin never moves, and a record nobody can serve anymore
+            fails loud instead of skewing at boot.
+          </p>
+        </section>
+      )}
 
-      <section className="flex flex-col gap-3" data-testid="module-compose">
-        <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
-          <DatabaseIcon className="size-4 text-muted-foreground" />
-          Compose it
-        </h2>
-        <div className="relative">
-          <pre
-            className="overflow-x-auto rounded-lg border border-border bg-card p-4 pr-14 font-mono text-sm whitespace-pre-wrap text-foreground"
-            data-testid="module-compose-snippet"
-          >
-            {moduleDetail.composeSnippet}
-          </pre>
-          <Button
-            variant="outline"
-            size="icon"
-            className="absolute top-2 right-2"
-            onClick={() => void copySnippet()}
-            aria-label="Copy compose snippet"
-            data-testid="module-compose-copy"
-          >
-            {copied ? <CheckIcon /> : <CopyIcon />}
-          </Button>
-        </div>
-        <p className="max-w-2xl text-sm text-muted-foreground">
-          The database follows the carrier: hosted placements keep their own store; program
-          placements take a URL from your compose config; a <code>bind</code> entry redirects a
-          module onto your own pool. Module code never changes.
-        </p>
-      </section>
+      {moduleDetail.composeSnippet.length > 0 && (
+        <section className="flex flex-col gap-3" data-testid="module-compose">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+            <DatabaseIcon className="size-4 text-muted-foreground" />
+            Compose it
+          </h2>
+          <div className="relative">
+            <pre
+              className="overflow-x-auto rounded-lg border border-border bg-card p-4 pr-14 font-mono text-sm whitespace-pre-wrap text-foreground"
+              data-testid="module-compose-snippet"
+            >
+              {moduleDetail.composeSnippet}
+            </pre>
+            <Button
+              variant="outline"
+              size="icon"
+              className="absolute top-2 right-2"
+              onClick={() => void copySnippet()}
+              aria-label="Copy compose snippet"
+              data-testid="module-compose-copy"
+            >
+              {copied ? <CheckIcon /> : <CopyIcon />}
+            </Button>
+          </div>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            The database follows the carrier: hosted placements keep their own store; program
+            placements take a URL from your compose config; a <code>bind</code> entry redirects a
+            module onto your own pool. Module code never changes.
+          </p>
+        </section>
+      )}
     </PageContainer>
   );
 }

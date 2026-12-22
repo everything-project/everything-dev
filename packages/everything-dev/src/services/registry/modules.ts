@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { Data, Effect } from "effect";
-import { type ModuleRecord, type RegistryPort, RegistryUnavailable } from "every-plugin/standalone";
+import { type RegistryPort, RegistryUnavailable } from "every-plugin/standalone";
+
+export type { ModuleCoordinate, ModuleRecord, RegistryPort } from "every-plugin/standalone";
+
 import { fetchRaw } from "../../utils/http-client";
 import {
   networkIdForAccount,

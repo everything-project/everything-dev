@@ -78,6 +78,18 @@ export {
   RegistryRefError,
   versionsPrefixOf,
 } from "./keys";
+export {
+  fetchModulesManifest,
+  fetchModulesRecordBytes,
+  listModulesIndex,
+  type ModuleCoordinate,
+  type ModuleRecord,
+  type ModulesIndexEntry,
+  type ModulesManifest,
+  type ModulesReadOptions,
+  modulesRegistryPort,
+  type RegistryPort as ModulesRegistryPort,
+} from "./modules";
 export { resolveRegistryKey } from "./registry-key";
 export { fetchRemoteKeys, remoteKeyEntries } from "./remote-keys";
 export type {
