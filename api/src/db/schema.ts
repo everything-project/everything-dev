@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   boolean,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -73,3 +74,23 @@ export const stageDeployments = pgTable("stage_deployments", {
     .notNull()
     .default(sql`now()`),
 });
+
+/**
+ * Alchemy state records for hosting stages (Plan 125 Phase 1): one row per
+ * resource FQN — or the `__stack_output__` bookkeeping key — under a
+ * (stack, stage) pair, encrypted-at-rest by the state encryption layer when
+ * `ALCHEMY_STATE_PASSPHRASE` is set. Shared between the api server and CI
+ * deploys so both read and write one truth for what is deployed;
+ * `stage_deployments` stays the human-readable ledger beside it.
+ */
+export const alchemyState = pgTable(
+  "alchemy_state",
+  {
+    stack: text("stack").notNull(),
+    stage: text("stage").notNull(),
+    key: text("key").notNull(),
+    value: text("value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().default(sql`now()`),
+  },
+  (t) => [primaryKey({ columns: [t.stack, t.stage, t.key] })],
+);
