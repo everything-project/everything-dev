@@ -87,7 +87,7 @@ const runBootstrap = (deps: BootstrapDeps) => {
 
 describe("devBootstrap config guard", () => {
   beforeEach(() => {
-    mocks.syncResolvedSharedDeps.mockResolvedValue({ catalogChanged: false });
+    mocks.syncResolvedSharedDeps.mockReturnValue(Effect.succeed({ catalogChanged: false }));
   });
 
   it("fails with the tagged DevConfigMissing error before any install/build phase when the session is null", async () => {
@@ -104,7 +104,7 @@ describe("devBootstrap config guard", () => {
 
 describe("devBootstrap adopt-if-found re-load", () => {
   beforeEach(() => {
-    mocks.syncResolvedSharedDeps.mockResolvedValue({ catalogChanged: false });
+    mocks.syncResolvedSharedDeps.mockReturnValue(Effect.succeed({ catalogChanged: false }));
   });
 
   it("keeps the previous session when the fresh openResolution finds nothing", async () => {

@@ -5,6 +5,7 @@ import { Effect, Layer } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { planInfra } from "../../src/infra/planner";
 import { PortAllocatorLive } from "../../src/infra/ports";
+import { NodeIoLayer } from "../../src/services/platform/node-io";
 import { stripLocalDevelopmentTargets } from "../../src/services/resolution/merge";
 import { buildRuntimeConfigEffect } from "../../src/services/resolution/runtime";
 import { detectLocalPackages } from "../../src/services/workspace/linked-packages";
@@ -69,7 +70,9 @@ describe("inherited local: dev targets across an extends boundary (#584)", () =>
     );
 
     // the dev harness derivation: auth is not a local package — no spawn
-    const localPackages = detectLocalPackages(childResolvedConfig, runtime, tempDir);
+    const localPackages = await Effect.runPromise(
+      Effect.provide(detectLocalPackages(childResolvedConfig, runtime, tempDir), NodeIoLayer),
+    );
     expect(localPackages.map((entry) => entry.name)).toEqual(["ui", "api"]);
   });
 

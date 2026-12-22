@@ -71,14 +71,16 @@ beforeEach(() => {
   vi.spyOn(sessionModule, "openResolution").mockResolvedValue({
     config: { account: "test.near", domain: "test.dev" },
   } as never);
-  vi.spyOn(sharedDepsModule, "syncResolvedSharedDeps").mockResolvedValue({
-    mode: "bos->catalog",
-    hostMode: "local",
-    bosConfigChanged: false,
-    catalogChanged: false,
-    generatedChanged: false,
-    resolved: { deps: {}, generatedDigest: "" },
-  } as never);
+  vi.spyOn(sharedDepsModule, "syncResolvedSharedDeps").mockReturnValue(
+    Effect.succeed({
+      mode: "bos->catalog",
+      hostMode: "local",
+      bosConfigChanged: false,
+      catalogChanged: false,
+      generatedChanged: false,
+      resolved: { deps: {}, generatedDigest: "" },
+    }) as never,
+  );
   vi.spyOn(initModule, "runPnpmInstallForUpgrade").mockResolvedValue();
   vi.spyOn(initModule, "runTypesGen").mockResolvedValue();
   const spawnSyncMock = vi.mocked(spawnSync);

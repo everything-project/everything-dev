@@ -13,6 +13,7 @@ import { timePhase } from "../dev/progress";
 import { freezeCompositionLock } from "../lockfile/freeze";
 import type { ResolvedPlatformManifest } from "../platform/manifest";
 import { resolvePlatformManifest } from "../platform/manifest";
+import { NodeIoLayer } from "../platform/node-io";
 import { parseCompositionRef } from "../registry/keys";
 import type { ResolutionSeams } from "../registry/resolution";
 import { recommendableRelease } from "../release/recommendable";
@@ -579,13 +580,18 @@ export class InitFlowService extends Context.Service<
               }
 
               await timePhase(timings, "sync shared deps", () =>
-                syncResolvedSharedDeps({
-                  configDir: targetDir,
-                  hostMode: "local",
-                  bosConfig: childBosConfig
-                    ? (childBosConfig as unknown as Record<string, unknown>)
-                    : undefined,
-                }),
+                Effect.runPromise(
+                  Effect.provide(
+                    syncResolvedSharedDeps({
+                      configDir: targetDir,
+                      hostMode: "local",
+                      bosConfig: childBosConfig
+                        ? (childBosConfig as unknown as Record<string, unknown>)
+                        : undefined,
+                    }),
+                    NodeIoLayer,
+                  ),
+                ),
               );
 
               // A stray lockfile (copied or left from a previous run) would pin
