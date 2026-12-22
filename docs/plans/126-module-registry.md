@@ -323,8 +323,17 @@ the call site, restart semantics per carrier.
    template emission in `every-plugin build`, per ADR 0085's install
    contract), the FastKV family write in the publish train's atomic batch
    (three keys: manifest, record, index entry), and wiring
-   `contractJsonOf` into the build/serve legs (the derivation primitive is
-   landed; the emission points are not).
+   `contractJsonOf` into the build/serve legs. **Build emission landed
+   (2026-12-21)**: `every-plugin build` emits `dist/module/` (contract.json
+   via contractJsonOf + the prebuilt typed index.d.ts with per-code error
+   unions and the embedded contractHash); remaining emission points are the
+   serve legs (`every-plugin/program` + the host mount serving
+   /contract.json). **The train leg itself is implemented (2026-12-21)** —
+   the authored descriptor marker (below) flows through the publish
+   pipeline into the three atomic-batch keys. Remaining in phase 1:
+   `bos modules add` (the install verb), record signatures (ride key
+   distribution), and the UI graduation to live records once real
+   publishes exist.
    **The authoring-surface decision (2026-12-21, aligned with #1536's ADR
    0084): `Everything.Service` is the module constructor** — the
    constructor names the runtime (ADR 0084's vocabulary rule), and the
