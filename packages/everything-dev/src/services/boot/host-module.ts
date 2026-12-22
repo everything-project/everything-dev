@@ -3,7 +3,7 @@ import { MANIFEST_DOCUMENT_PATTERN, MF_MANIFEST_FILENAME } from "every-plugin/ui
 import type { RuntimeConfig } from "../../types";
 import { fetchWithRetryEff } from "../../utils/http-client";
 import { pinnedManifestDocumentUrl, resolveRemoteVersion } from "../deploy/version-manifest";
-import { loadRemoteModule, registerRemote } from "../federation/service";
+import type { ProcessFederation } from "../federation/process-federation";
 import { readInImagePlatformManifest } from "../platform/manifest";
 import type { ProcessCallbacks, ProcessHandle } from "./units";
 import { OrchestratorError } from "./units";
@@ -187,6 +187,7 @@ const SHARED_DEP_DRIFT_MARKER = "Could not resolve shared dependency";
 export const spawnRemoteHost = (
   input: { readonly key: string; readonly url: string; readonly runtimeConfig: RuntimeConfig },
   callbacks: ProcessCallbacks,
+  processFederation: ProcessFederation["Service"],
 ) =>
   Effect.gen(function* () {
     const runtimeConfig = input.runtimeConfig;
@@ -328,35 +329,36 @@ export const spawnRemoteHost = (
       ),
     );
 
-    yield* Effect.promise(() => registerRemote({ name: "host", entry: entryUrl }));
+    yield* processFederation.registerRemote({ name: "host", entry: entryUrl });
     callbacks.onLog(input.key, `Loading host from ${entryUrl}...`);
 
-    const hostModule = yield* Effect.tryPromise({
-      try: () =>
-        loadRemoteModule<{
-          runServer: (input: ServerInput) => ServerHandle;
-        }>("host/Server"),
-      catch: (cause) =>
-        new OrchestratorError({
-          operation: "load host module",
-          detail:
-            `${cause instanceof Error ? cause.message : String(cause)}` +
-            hostSkewRemediation(cause, imageManifest, runtimeConfig.host.digest, remoteUrl),
-          cause,
-        }),
-    }).pipe(
-      Effect.timeoutOrElse({
-        duration: LOAD_REMOTE_DEADLINE,
-        orElse: () =>
-          Effect.fail(
+    const hostModule = yield* processFederation
+      .loadRemote<{
+        runServer: (input: ServerInput) => ServerHandle;
+      }>("host/Server")
+      .pipe(
+        Effect.mapError(
+          (cause) =>
             new OrchestratorError({
               operation: "load host module",
-              detail: `timed out after ${LOAD_REMOTE_DEADLINE} — the module (or its shared dependencies) did not finish loading from ${entryUrl}`,
+              detail:
+                `${cause instanceof Error ? cause.message : String(cause)}` +
+                hostSkewRemediation(cause, imageManifest, runtimeConfig.host.digest, remoteUrl),
+              cause,
             }),
-          ),
-      }),
-      Effect.retry({ schedule: BOOT_RETRY_SCHEDULE, while: isTransientBootFailure }),
-    );
+        ),
+        Effect.timeoutOrElse({
+          duration: LOAD_REMOTE_DEADLINE,
+          orElse: () =>
+            Effect.fail(
+              new OrchestratorError({
+                operation: "load host module",
+                detail: `timed out after ${LOAD_REMOTE_DEADLINE} — the module (or its shared dependencies) did not finish loading from ${entryUrl}`,
+              }),
+            ),
+        }),
+        Effect.retry({ schedule: BOOT_RETRY_SCHEDULE, while: isTransientBootFailure }),
+      );
 
     if (!hostModule?.runServer) {
       return yield* new HostModuleInvalid();

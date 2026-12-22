@@ -86,6 +86,10 @@ export class CompositionRuntime extends Context.Service<
     /** The verified-fetch spine this runtime's generation instances install —
      * the loader's pin+warm path shares it (one ledger, one cache). */
     readonly spine: IntegritySpine["Service"];
+    /** `name → version` of the provisioned UI shared map, frozen at layer
+     * build (stamped in served bundles, resolved in dev) — the
+     * container-vs-process comparator's process truth. */
+    readonly providedVersions: Readonly<Record<string, string>>;
   }
 >()("host/services/federation/CompositionRuntime") {
   static readonly layer = Layer.effect(
@@ -217,6 +221,9 @@ export class CompositionRuntime extends Context.Service<
         bypassModuleCache: (session, remoteName) =>
           bypassInstanceModuleCache(session.mf, remoteName),
         spine,
+        providedVersions: Object.fromEntries(
+          Object.entries(uiShared).map(([name, entry]) => [name, entry.version]),
+        ),
       });
     }),
   ).pipe(Layer.provide(SharedProvision.layer));

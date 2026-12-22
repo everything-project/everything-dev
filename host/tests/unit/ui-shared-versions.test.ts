@@ -1,24 +1,49 @@
+import { Effect, Layer } from "effect";
+import { IntegritySpine } from "every-plugin/remote-runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CompositionRuntime } from "../../src/services/federation/instance";
+import { makeSsrSpine } from "../../src/services/federation/shared";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
 });
 
-const loadInstalled = async (): Promise<Record<string, string>> => {
-  const mod = await import("../../src/services/federation/shared");
-  return mod.installedUiSharedVersions();
-};
+const build = async (): Promise<InstanceType<typeof CompositionRuntime>> =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* CompositionRuntime;
+    }).pipe(
+      Effect.provide(CompositionRuntime.layer),
+      Effect.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
+    ),
+  ) as never;
 
-describe("installedUiSharedVersions — the comparator's process truth", () => {
+const UI_NAMES = [
+  "react",
+  "react-dom",
+  "@orpc/client",
+  "@orpc/contract",
+  "@tanstack/react-query",
+  "@tanstack/react-router",
+  "@lingui/core",
+  "@lingui/react",
+];
+
+describe("CompositionRuntime.providedVersions — the comparator's process truth", () => {
   it("prefers the host build's stamped record — a served bundle cannot resolve from its own location", async () => {
-    vi.stubGlobal("__BOS_UI_SHARED_VERSIONS__", { react: "19.9.9-stamp" });
-    const versions = await loadInstalled();
-    expect(versions.react).toBe("19.9.9-stamp");
+    vi.stubGlobal(
+      "__BOS_UI_SHARED_VERSIONS__",
+      Object.fromEntries(UI_NAMES.map((name) => [name, "19.9.9-stamp"])),
+    );
+    const runtime = await build();
+    expect(runtime.providedVersions.react).toBe("19.9.9-stamp");
+    expect(runtime.providedVersions["@lingui/core"]).toBe("19.9.9-stamp");
   });
 
-  it("falls back to process resolution when no stamp exists (dev from source)", async () => {
-    const versions = await loadInstalled();
-    expect(versions.react).toMatch(/^\d+\.\d+/);
+  it("dev from source: the provision record is the process's own resolved copies", async () => {
+    const runtime = await build();
+    expect(runtime.providedVersions.react).toMatch(/^\d+\.\d+/);
+    expect(Object.keys(runtime.providedVersions).sort()).toEqual([...UI_NAMES].sort());
   });
 });

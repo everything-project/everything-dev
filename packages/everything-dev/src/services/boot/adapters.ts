@@ -1,5 +1,6 @@
 import { Effect, Layer, Queue, Stream } from "effect";
 import type { RuntimeConfig } from "../../types";
+import { ProcessFederation, ProcessFederationLive } from "../federation/process-federation";
 import { spawnRemoteHost } from "./host-module";
 import { encodeRuntimeConfig, spawnDevProcess } from "./process";
 import {
@@ -34,6 +35,7 @@ export const SupervisorLive = (inputs: SupervisorInputs): Layer.Layer<Supervisor
   Layer.effect(
     Supervisor,
     Effect.gen(function* () {
+      const processFederation = yield* ProcessFederation;
       // A composition that can't serialize is a defect — the bootstrap
       // already serialized it once; the boot only re-encodes for child env.
       const runtimeConfigEnv = yield* encodeRuntimeConfig(inputs.runtimeConfig).pipe(
@@ -89,6 +91,7 @@ export const SupervisorLive = (inputs: SupervisorInputs): Layer.Layer<Supervisor
                     },
                     onStatus: () => {},
                   },
+                  processFederation,
                 ).pipe(Effect.mapError((cause) => fail(unit, cause)));
                 return {
                   pid: handle.pid,
@@ -106,4 +109,4 @@ export const SupervisorLive = (inputs: SupervisorInputs): Layer.Layer<Supervisor
         },
       });
     }),
-  );
+  ).pipe(Layer.provide(ProcessFederationLive));

@@ -84,6 +84,10 @@ export class FederationLoader extends Context.Service<
     readonly loadRouterModule: (
       params: RouterLoadParams & { session: CompositionSession },
     ) => Effect.Effect<RouterModule, FederationError>;
+    /** The compose plane's provisioned `name → version` record, frozen at
+     * build — the container-vs-process comparator's process truth (plan 124:
+     * compares read the provision, never a resolution walker). */
+    readonly providedVersions: Readonly<Record<string, string>>;
   }
 >()("host/services/federation/FederationLoader") {
   static readonly layer = Layer.effect(
@@ -217,6 +221,7 @@ export class FederationLoader extends Context.Service<
         verifyIntegrity,
         loadExpose,
         loadRouterModule,
+        providedVersions: runtime.providedVersions,
       });
     }),
   ).pipe(Layer.provide(CompositionRuntime.layer));
