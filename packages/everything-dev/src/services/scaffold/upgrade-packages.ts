@@ -5,12 +5,12 @@ import { readAuthoredConfigInput } from "../../config";
 import { getExtendsRef } from "../../utils/bos-ref";
 import { readJsonFile } from "../../utils/json-file";
 import { satisfiesConstraint } from "../../utils/semver";
+import { CHILD_FRAMEWORK_PACKAGE_NAMES } from "../framework-packages";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { readWorkspaceCatalog, writeWorkspaceCatalog } from "../workspace/catalog";
 import { findWorkspaceRoot, workspaceDirOf } from "../workspace/workspace";
 import { buildChildRootScripts, getParentOnlyScriptKeys } from "./init";
 
-export const FRAMEWORK_PACKAGES = ["everything-dev", "every-plugin"];
 const AUTH_CORE_PACKAGE = "@better-auth/core";
 const AUTH_CORE_TRIGGER_PACKAGES = [
   "better-auth",
@@ -43,7 +43,7 @@ export function diffCatalogEntries(
 ): Array<{ name: string; from: string | undefined; to: string }> {
   const updates: Array<{ name: string; from: string | undefined; to: string }> = [];
   for (const [name, targetVersion] of Object.entries(sourceRootCatalog)) {
-    if (FRAMEWORK_PACKAGES.includes(name)) continue;
+    if ((CHILD_FRAMEWORK_PACKAGE_NAMES as readonly string[]).includes(name)) continue;
     const currentVersion = currentCatalogEntries[name];
     if (currentVersion === targetVersion) continue;
     updates.push({ name, from: currentVersion, to: targetVersion });
@@ -250,7 +250,7 @@ export function installDriftError(
   installed: Record<string, string | undefined>,
   targets: Record<string, string | undefined>,
 ): string | undefined {
-  const drifted = FRAMEWORK_PACKAGES.flatMap((name) => {
+  const drifted = CHILD_FRAMEWORK_PACKAGE_NAMES.flatMap((name) => {
     const version = installed[name];
     const target = targets[name];
     if (!version || !target || satisfiesConstraint(version, target)) return [];

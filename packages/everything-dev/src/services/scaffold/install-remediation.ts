@@ -1,18 +1,16 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { Effect } from "effect";
+import { FRAMEWORK_PACKAGE_NAMES } from "../framework-packages";
 import { NodeIoLayer } from "../platform/node-io";
-import {
-  FRAMEWORK_EXCLUDE_PACKAGES,
-  reconcileWorkspaceYamlFile,
-} from "../workspace/catalog-overrides";
+import { reconcileWorkspaceYamlFile } from "../workspace/catalog-overrides";
 
 interface ReleaseAgeOffender {
   name: string;
   version: string;
 }
 
-const FRAMEWORK_OFFENDER_NAMES: readonly string[] = FRAMEWORK_EXCLUDE_PACKAGES;
+const FRAMEWORK_OFFENDER_NAMES: readonly string[] = FRAMEWORK_PACKAGE_NAMES;
 
 /**
  * Parse pnpm's `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` output for the

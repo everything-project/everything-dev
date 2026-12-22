@@ -3,6 +3,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { parse, stringify } from "yaml";
 import { compareSemver } from "../../utils/semver";
+import { FRAMEWORK_PACKAGE_NAMES } from "../framework-packages";
 
 /** The pnpm pin stamped into every generated and migrated child workspace.
  * Drift-guarded against the parent's own `packageManager` pin by
@@ -34,13 +35,10 @@ export const CATALOG_PINNED_OVERRIDE_KEYS = [
  * so each current version is excluded by exact `name@version` — derived from
  * the catalog on every write, never frozen. `minimumReleaseAgeExcludePrune`
  * makes pnpm drop entries the lockfile no longer resolves, so the list
- * replaces instead of accumulating (#659's append trap).
+ * replaces instead of accumulating (#659's append trap). The excluded set is
+ * the full release train (`FRAMEWORK_PACKAGE_NAMES`), not just the pair
+ * children install directly — better-near-auth ships on the same train.
  */
-export const FRAMEWORK_EXCLUDE_PACKAGES = [
-  "better-near-auth",
-  "every-plugin",
-  "everything-dev",
-] as const;
 
 export interface WorkspaceYamlDoc {
   catalog?: Record<string, string>;
@@ -68,7 +66,7 @@ function exactReleaseAgeExclude(name: string, specifier: string): string | undef
 }
 
 export function frameworkReleaseAgeExcludes(catalog: Record<string, string>): string[] {
-  return FRAMEWORK_EXCLUDE_PACKAGES.flatMap((name) => {
+  return FRAMEWORK_PACKAGE_NAMES.flatMap((name) => {
     const specifier = catalog[name];
     if (!specifier) return [];
     const entry = exactReleaseAgeExclude(name, specifier);
@@ -139,7 +137,7 @@ export function reconcileWorkspacePosture(doc: WorkspaceYamlDoc): boolean {
   const excludes = frameworkReleaseAgeExcludes(catalog);
   if (excludes.length > 0) {
     const retained = (doc.minimumReleaseAgeExclude ?? []).filter(
-      (entry) => !FRAMEWORK_EXCLUDE_PACKAGES.some((name) => entry.startsWith(`${name}@`)),
+      (entry) => !FRAMEWORK_PACKAGE_NAMES.some((name) => entry.startsWith(`${name}@`)),
     );
     const merged = [...new Set([...retained, ...excludes])].sort();
     if (JSON.stringify(merged) !== JSON.stringify(doc.minimumReleaseAgeExclude ?? [])) {
