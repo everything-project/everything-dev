@@ -19,7 +19,7 @@ everything else under **Advanced** — is `bos --help`.
 | `bos init` | spawn — scaffold a project that extends a published runtime |
 | `bos plugin add <key>` | compose — a plugin joins; types regenerate, the delta prints |
 | `bos dev` | run — the app serves locally |
-| `bos check` | gate — install drift, lock, manifest, federation; one exit code |
+| `bos check` | gate — install drift, lock, manifest, federation, routes; one exit code |
 | `bos deploy` | ship — build, publish, and deploy |
 
 `bos check` is what a harness-owned agent loop runs after every change.

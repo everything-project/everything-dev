@@ -538,7 +538,6 @@ export function buildCanvasIndexRoute(): string {
 import { useState } from "react";
 import { getAppName } from "@/app";
 import { Button } from "@/components";
-import { PublicShell } from "@/components/layout/public-shell";
 
 export const Route = createFileRoute("/_public/")({
   component: CanvasHome,
@@ -560,43 +559,41 @@ function CanvasHome() {
   };
 
   return (
-    <PublicShell>
-      <section className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-16 sm:px-8">
-        <h1 className="text-4xl font-semibold text-foreground sm:text-5xl">{appTitle}</h1>
-        <p className="text-lg text-muted-foreground">
-          {HEADLINE} — the composition lives in your{" "}
-          <code className="font-mono text-foreground">bos.app.ts</code>. Build what you want here.
-        </p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button
-            onClick={() => void checkApi()}
-            className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-            data-testid="canvas.ping"
-          >
-            Check the API
-          </Button>
-          {ping && (
-            <span className="text-sm text-muted-foreground" data-testid="canvas.ping-result">
-              {ping}
-            </span>
-          )}
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Hand this app to your agent: it reads{" "}
-          <a
-            href="/skill.md"
-            className="text-foreground underline underline-offset-2 hover:no-underline"
-          >
-            skill.md
-          </a>
-          , and the workflow skills in{" "}
-          <code className="font-mono text-foreground">.agents/skills/</code> of the repository
-          (start with <code className="font-mono text-foreground">everything-dev-app</code>). See{" "}
-          <code className="font-mono text-foreground">KEEP-OR-CUT.md</code> for what this scaffold
-          ships and what you can delete.
-        </p>
-      </section>
-    </PublicShell>
+    <section className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-16 sm:px-8">
+      <h1 className="text-4xl font-semibold text-foreground sm:text-5xl">{appTitle}</h1>
+      <p className="text-lg text-muted-foreground">
+        {HEADLINE} — the composition lives in your{" "}
+        <code className="font-mono text-foreground">bos.app.ts</code>. Build what you want here.
+      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button
+          onClick={() => void checkApi()}
+          className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          data-testid="canvas.ping"
+        >
+          Check the API
+        </Button>
+        {ping && (
+          <span className="text-sm text-muted-foreground" data-testid="canvas.ping-result">
+            {ping}
+          </span>
+        )}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Hand this app to your agent: it reads{" "}
+        <a
+          href="/skill.md"
+          className="text-foreground underline underline-offset-2 hover:no-underline"
+        >
+          skill.md
+        </a>
+        , and the workflow skills in{" "}
+        <code className="font-mono text-foreground">.agents/skills/</code> of the repository
+        (start with <code className="font-mono text-foreground">everything-dev-app</code>). See{" "}
+        <code className="font-mono text-foreground">KEEP-OR-CUT.md</code> for what this scaffold
+        ships and what you can delete.
+      </p>
+    </section>
   );
 }
 `;

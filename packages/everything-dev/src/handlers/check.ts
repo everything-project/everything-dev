@@ -1,6 +1,9 @@
 import { Effect } from "effect";
 import { MISSING_CONFIG_MESSAGE, readAuthoredConfigInput } from "../config";
 import type { CheckGateResult, CheckResult } from "../contract";
+import { compositionArtifacts } from "../services/diagnostics/artifacts";
+import { declinedRouteGroups } from "../services/diagnostics/declined-routes";
+import { artifactDrift } from "../services/diagnostics/doctor";
 import {
   checkConsumerUiCapabilities,
   checkFederationCompat,
@@ -178,6 +181,28 @@ export function registerCheck(builder: BosBuilder) {
             }),
           ),
         );
+
+        const artifacts = compositionArtifacts(root);
+        if (artifacts.map) {
+          const groups = declinedRouteGroups(artifacts.map);
+          const stale = artifactDrift(root, artifacts).map((finding) => finding.detail);
+          results.push({
+            gate: "routes",
+            status: stale.length > 0 || groups.some((group) => group.local) ? "red" : "ok",
+            ...(stale.length > 0 || groups.length > 0
+              ? {
+                  detail: [
+                    ...stale,
+                    ...groups.map((group) =>
+                      group.local
+                        ? `${group.owner}: ${group.count} route(s) under mount "${group.mount}", which no source declares — they serve 404; declare the mount (a pathless layout route) or move the routes`
+                        : `${group.owner} (inherited, remote): ${group.count} route(s) wait on mount "${group.mount}", which this app does not declare`,
+                    ),
+                  ],
+                }
+              : {}),
+          });
+        }
 
         return results;
       });

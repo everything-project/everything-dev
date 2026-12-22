@@ -18,9 +18,15 @@ export interface CompositionMapRoute {
   readonly mount: string;
 }
 
+export interface CompositionMapSource {
+  readonly key: string;
+  readonly source: "local" | "remote";
+}
+
 export interface CompositionMap {
   readonly routes: readonly CompositionMapRoute[];
   readonly declined: readonly { owner: string; id: string; cause: string; detail: string }[];
+  readonly sources: readonly CompositionMapSource[];
 }
 
 export interface CompositionArtifacts {
@@ -40,6 +46,15 @@ export function compositionArtifacts(projectDir: string): CompositionArtifacts {
       map = {
         routes: Array.isArray(parsed.routes) ? parsed.routes : [],
         declined: Array.isArray(parsed.declined) ? parsed.declined : [],
+        sources: Array.isArray(parsed.sources)
+          ? parsed.sources
+              .filter(
+                (source): source is CompositionMapSource =>
+                  typeof source?.key === "string" &&
+                  (source.source === "local" || source.source === "remote"),
+              )
+              .map((source) => ({ key: source.key, source: source.source }))
+          : [],
       };
     } catch {
       map = null;

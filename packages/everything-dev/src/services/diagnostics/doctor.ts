@@ -101,7 +101,7 @@ export async function doctorReport(opts: DoctorReportOptions): Promise<DoctorRep
  * composition map carries. Counts, not path equality — mounted routes'
  * tree paths differ from the map's pre-mount paths.
  */
-function artifactDrift(
+export function artifactDrift(
   projectDir: string,
   artifacts: CompositionArtifacts,
 ): readonly DriftFinding[] {
