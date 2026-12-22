@@ -228,7 +228,7 @@ function sleepSync(ms: number): void {
   }
 }
 
-const REGISTRY_LOCK_SPIN_MS = 250;
+const REGISTRY_LOCK_SPIN_MS = Number(process.env.BO_PID_REGISTRY_LOCK_SPIN_MS ?? 250);
 
 function withRegistryLock<T>(fn: () => T): T {
   const lockApi = loadRegistryLockApi();

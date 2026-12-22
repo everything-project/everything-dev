@@ -545,9 +545,14 @@ describe("runDevSession process-death contract (real children)", () => {
     recordAll(childPids);
 
     const unitPid = childPids[0];
-    const groupMembers = await groupMembersOf(unitPid);
-    const grandchild = groupMembers.find((pid) => pid !== unitPid);
-    expect(grandchild, "the fixture unit should have a watcher grandchild").toBeDefined();
+    const grandchild = await vi.waitFor(
+      async () => {
+        const grandchild = (await groupMembersOf(unitPid)).find((pid) => pid !== unitPid);
+        expect(grandchild, "the fixture unit should have a watcher grandchild").toBeDefined();
+        return grandchild;
+      },
+      { timeout: 5000, interval: 100 },
+    );
     recordAll([grandchild]);
 
     process.kill(unitPid, "SIGKILL");
