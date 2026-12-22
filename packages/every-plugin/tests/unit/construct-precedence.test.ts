@@ -334,7 +334,7 @@ describe("constructTree core-over-plugin precedence (ADR 0010 decision #1)", () 
 
     // the whole tree still composes; the referrals route (and nothing else) is absent
     expect(tree.mountCounts.public).toBe(1);
-    expect(tree.mountCounts.authenticated).toBe(2); // settings + security
+    expect(tree.mountCounts.authenticated).toBe(2);
     expect(tree.nav.items.map((item) => item.id).sort()).toEqual([
       "auth:_authenticated/settings",
       "auth:_authenticated/settings/security",

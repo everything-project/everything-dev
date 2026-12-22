@@ -165,7 +165,7 @@ The `_resolved` metadata is stripped before use.
 |---------|------------------------|-----|
 | `bos dev` | No | Uses resolved config |
 | `bos build` | No | Uses resolved config |
-| `bos publish --deploy` | Yes | Snapshot moment — pins production URLs + versions |
+| `bos deploy` | Yes | Snapshot moment — pins production URLs + versions |
 | `bos plugin publish` | Yes | Records production URL + integrity |
 | `bos plugin add/remove` | Yes | Changes project's own plugin list |
 | `bos upgrade` | Yes | Stamps/moves the release pin (`release:`, ADR 0034) |

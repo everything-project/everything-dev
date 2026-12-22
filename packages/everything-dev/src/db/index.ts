@@ -13,9 +13,8 @@
  */
 
 // workspace configs
-export { PGLITE_DEFAULT_URL, pgliteDefaultUrlForSlug, resolveDatabaseUrl } from "./binding";
+export { pgliteDefaultUrlForSlug, resolveDatabaseUrl } from "./binding";
 export type { MigrationStorage } from "./core";
-// host
 export { getMigrationStorage, pluginMigrationSlug, suppressPgQueryQueueDeprecation } from "./core";
 export { type DefinedDatabase, defineDatabase } from "./define";
 // test kit
@@ -26,7 +25,6 @@ export {
   workspaceIdentityFromModuleUrl,
   workspaceIdentityFromWorkspaceDir,
 } from "./identity";
-// layer seam (ADR 0033)
 export { databaseLayer } from "./layer";
 export type {
   DriftReport,

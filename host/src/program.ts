@@ -6,6 +6,7 @@ import {
   Clock,
   Config,
   ConfigProvider,
+  Duration,
   Effect,
   Exit,
   Fiber,
@@ -15,7 +16,10 @@ import {
   Option,
   References,
 } from "effect";
+import { OtlpExporter } from "effect/observability";
+import { watchParentPipe } from "every-plugin/dev/watch";
 import { Logging } from "every-plugin/logging";
+import { IntegritySpine } from "every-plugin/remote-runtime";
 import { convergenceVerdict } from "everything-dev/convergence";
 import { suppressPgQueryQueueDeprecation } from "everything-dev/db";
 import { pointerDigest, remoteDigests } from "everything-dev/digest";
@@ -37,8 +41,9 @@ import { HostServerError } from "./services/errors";
 import { FederationContainers } from "./services/federation/containers";
 import { FederationLifecycle } from "./services/federation/lifecycle";
 import { FederationLoader } from "./services/federation/loader";
+import { makeSsrSpine } from "./services/federation/shared";
 import { InstanceReplacement } from "./services/instance-replacement";
-import { buildMcpDescriptor, closeMcpServer } from "./services/mcp";
+import { buildAgentCard, buildMcpDescriptor, closeMcpServer } from "./services/mcp";
 import { PluginsService } from "./services/plugins";
 import { deploymentDigest, RuntimeSnapshot } from "./services/runtime-snapshot";
 import { SnapshotCoordinator } from "./services/snapshot-coordinator";
@@ -49,6 +54,7 @@ import {
   SnapshotWatch,
   watchIntervalMs,
 } from "./services/snapshot-watch";
+import { telemetryConfig, telemetryLayer } from "./services/telemetry";
 import { composeUi, isSsrAvailable, type UiComposeCacheState } from "./services/ui-compose";
 import { minimumLogLevel } from "./utils/effect-run";
 import { extractErrorDetails } from "./utils/errors";
@@ -412,6 +418,12 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
       return c.json(descriptor);
     });
 
+    app.get("/.well-known/agent-card.json", (c: Context<HonoEnv>) => {
+      const card = buildAgentCard(new URL(c.req.url).origin);
+      if (!card) return c.notFound();
+      return c.json(card);
+    });
+
     app.on(["GET", "HEAD"], "*", createStaticAssetProxyHandler(config, getBaseConfig));
 
     const sessionMiddleware = createSessionMiddleware(plugins);
@@ -577,27 +589,40 @@ export const runServer = (input: ServerInput): ServerHandle => {
   const SnapshotLive = RuntimeSnapshot.layer(
     input.composeCache ? { composeState: input.composeCache } : undefined,
   ).pipe(Layer.provide(ConfigLive));
-  const CoordinatorLive = SnapshotCoordinator.layer.pipe(Layer.provide(SnapshotLive));
+  const SpineLive = Layer.succeed(IntegritySpine, makeSsrSpine());
+  const CoordinatorLive = SnapshotCoordinator.layer.pipe(
+    Layer.provide(SnapshotLive),
+    Layer.provide(SpineLive),
+  );
   const WatchLive = SnapshotWatch.layer(watchIntervalMs()).pipe(
     Layer.provide(CoordinatorLive),
     Layer.provide(SnapshotLive),
     Layer.provide(ConfigLive),
     Layer.provide(InstanceReplacement.layer),
+    Layer.provide(SpineLive),
   );
   const ReconcilerLive = SnapshotReconciler.layer(watchIntervalMs()).pipe(
     Layer.provide(CoordinatorLive),
     Layer.provide(ConfigLive),
     Layer.provide(InstanceReplacement.layer),
+    Layer.provide(SpineLive),
   );
+  const telemetry = telemetryConfig(process.env);
   const ServerLive = Layer.mergeAll(
     Layer.provideMerge(SecurityMiddleware.Live, AppLive),
-    FederationLifecycle.layer,
+    FederationLifecycle.layer.pipe(Layer.provide(SpineLive)),
     Layer.provideMerge(CoordinatorLive, SnapshotLive),
     WatchLive,
     ReconcilerLive,
+    ...(telemetry ? [telemetryLayer(telemetry)] : []),
     Logging.layer({ source: "host" }),
     Layer.succeed(References.MinimumLogLevel, minimumLogLevel()),
   );
+  if (telemetry) {
+    logger.info(`[Telemetry] OTLP → ${telemetry.baseUrl} (${telemetry.resource.serviceName})`);
+  } else {
+    logger.info("[Telemetry] off — OTEL_EXPORTER_OTLP_ENDPOINT unset");
+  }
 
   // Each runtime reads the env as of its own make: the default ConfigProvider
   // is a Context.Reference whose fromEnv() default snapshots process.env once
@@ -646,6 +671,17 @@ export const runServer = (input: ServerInput): ServerHandle => {
       );
     }
 
+    if (telemetry) {
+      await runtime
+        .runPromise(
+          Effect.gen(function* () {
+            const flusher = yield* OtlpExporter.Flusher;
+            yield* flusher.flush;
+          }).pipe(Effect.timeoutOption(Duration.seconds(3)), Effect.ignore),
+        )
+        .catch(() => undefined);
+    }
+
     await runtime.dispose();
     logger.info("[Server] Shutdown complete");
   };
@@ -685,6 +721,8 @@ export const runServerBlocking = async (input: ServerInput) => {
 
   process.on("SIGINT", gracefulShutdown);
   process.on("SIGTERM", gracefulShutdown);
+
+  watchParentPipe(gracefulShutdown);
 
   try {
     await handle.ready;

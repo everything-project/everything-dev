@@ -1,7 +1,7 @@
 # ADR 0003: `every-plugin` CLI is the plugin package contract — scripts derive from framework defaults
 
 Date: 2026-09-18
-Status: Accepted (amended 2026-09-26 — the contract-declaration mechanism changed: `tsc -p tsconfig.contract.json` / `build:types` are gone. `EmitPluginManifest` inside `every-plugin build`/`deploy`/`dev` regenerates `types/contract.d.ts` whenever `src/contract.ts` is newer (patched TS 7 binary, explicit flags). There is no `tsconfig.contract.json` anywhere and `bos sync` no longer ships one. The decision itself — manifest ordering is the CLI's job, not package scripts — is unchanged; see ADR 0005 phase 2.)
+Status: Accepted (amended 2026-09-26 — the contract-declaration mechanism changed: `tsc -p tsconfig.contract.json` / `build:types` are gone. `EmitPluginManifest` inside `every-plugin build`/`deploy`/`dev` regenerates `types/contract.d.ts` whenever `src/contract.ts` is newer (patched TS 7 binary, explicit flags). There is no `tsconfig.contract.json` anywhere and `bos sync` no longer ships one. The decision itself — manifest ordering is the CLI's job, not package scripts — is unchanged; see ADR 0005 phase 2. 2026-12-18 — the publish orchestrator is `bos deploy` (#1735): `bos publish` is config-only and the old publish-with-build flag is retired. The decision itself — publish orchestration stays in `everything-dev`, scripts stay CLI-shaped — is unchanged.)
 
 ## Context
 
@@ -26,7 +26,7 @@ The `build:types → tsc → rspack` ordering existed only because `EmitPluginMa
   - **config-less is now the default** — with no `rspack.config.js`, the CLI synthesizes `.every-plugin/rspack.config.generated.mjs`: `createPluginBaseConfig` (ADR 0002) merged with an optional `build.config.ts` partial override, wrapped by `withPluginDeploy` (from `everything-dev/deploy/integrity`) when `bos.config.json` is reachable by walking up from the workspace. Deploy without a reachable `bos.config.json` refuses with instructions, since integrity reporting would silently vanish.
 - **Ownership boundary:**
   - `every-plugin` owns the plugin lifecycle: contract types, rspack composition, dev serve, verbs.
-  - `everything-dev` owns production concerns across workspaces: zephyr wrapping, integrity/SRI writes, `bos.config.json` reporting, publish orchestration (`bos publish --deploy` shells `scripts.deploy`, so the contract holds either way).
+  - `everything-dev` owns production concerns across workspaces: zephyr wrapping, integrity/SRI writes, `bos.config.json` reporting, publish orchestration (`bos deploy` shells `scripts.deploy` semantics — since #1735 the train builds and ships from one command and `bos publish` is config-only, so the contract holds either way).
 - **Plugin package.json scripts shrink to**: `"build": "every-plugin build"`, `"deploy": "every-plugin deploy"`, `"dev": "every-plugin dev"` plus test/typecheck/db verbs. `build:types` is no longer a public script; `tsconfig.contract.json` ships in the workspace only because the CLI's `types` step pointed at it by convention — moving it inside the framework is phase 2 (ADR 0005).
 - The `bos` service-descriptor/build pipeline is unchanged — it already keys off `scripts.dev` / `scripts.{build,deploy}`, now pointing at the CLI.
 

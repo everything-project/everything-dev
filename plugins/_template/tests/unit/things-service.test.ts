@@ -59,7 +59,7 @@ async function squashServiceError(
   return Cause.squash(exit.cause) as ThingsError | DatabaseError;
 }
 
-describe("ThingsService", () => {
+describe("ThingsService — the unit layer pins service semantics; the integration tier owns error shapes", () => {
   it("creates and fetches a thing with a derived type and action", async () => {
     const layer = freshLayer();
     const created = await runService(layer, (svc) =>

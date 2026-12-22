@@ -14,8 +14,8 @@ import { getAppName } from "@/app";
 import { Button } from "@/components";
 import { PageContainer, PageHeader } from "@/components/app-components";
 import { agentConnectorPrompt } from "@/lib/agent-handoff";
+import { copyText } from "@/lib/clipboard";
 import { pageTitle } from "@/lib/page-title";
-import { shareOrCopy } from "@/lib/share";
 import { useRuntimeOrigin } from "@/lib/use-runtime-origin";
 
 const INTENT_REGISTRY_URL = "https://tanstack.com/intent/registry/everything-dev";
@@ -24,7 +24,7 @@ const TASKS = [
   {
     id: "explore",
     title: "Explore this app",
-    description: "Read and write through MCP, REST, or RPC — no clone required.",
+    description: "Read and write through MCP, REST, or RPC, with no clone required.",
     pkg: "everything-dev",
     skill: "talk-to-the-app",
   },
@@ -104,13 +104,12 @@ function SkillPage() {
   const [copied, setCopied] = useState<string | null>(null);
 
   const copy = async (id: string, text: string) => {
-    try {
-      const result = await shareOrCopy(text);
-      if (result === "cancelled") return;
+    const copied = await copyText(text);
+    if (copied) {
       setCopied(id);
-      if (result === "copied") toast.success("Copied");
+      toast.success("Copied");
       setTimeout(() => setCopied(null), 2000);
-    } catch {
+    } else {
       toast.error("Couldn't copy. Select the text and copy it instead.");
     }
   };
@@ -162,7 +161,7 @@ function SkillPage() {
       />
 
       <p className="text-sm text-muted-foreground">
-        Load ONE skill for the task in front of you — each covers its common case and points to
+        Load one skill for the task in front of you; each covers its common case and points to
         references for the rest.
       </p>
 

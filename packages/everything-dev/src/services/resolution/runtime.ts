@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { Effect } from "effect";
+import { Logging } from "every-plugin/logging";
 import {
   containerNameFromKey,
   MANIFEST_FILENAME,
@@ -45,7 +46,12 @@ import {
 } from "./published-config";
 
 const warnOutsideEffect = (...args: unknown[]): void => {
-  console.warn(...args);
+  Logging.emit({
+    source: "bos",
+    level: "warn",
+    line: args.map(String).join(" "),
+    timestamp: Date.now(),
+  });
 };
 
 interface RuntimeTarget {
@@ -471,10 +477,11 @@ async function deriveVersionManifestFields(
       resolved = await resolveRemoteVersion({ base: remote.remoteUrl ?? remote.url, digest });
     } catch (cause) {
       if (isDev) {
+        const message = `Version-manifest digest for "${label}" (${digest.manifest}) failed to resolve — continuing unpinned in development`;
         warnOutsideEffect(
-          `[Config] Version-manifest digest for "${label}" (${digest.manifest}) failed to resolve, ` +
-            `continuing unpinned (development): ${cause instanceof Error ? cause.message : String(cause)}`,
+          `[Config] ${message}: ${cause instanceof Error ? cause.message : String(cause)}`,
         );
+        emitConfigWarning(message);
         return;
       }
       throw cause;
@@ -926,7 +933,12 @@ export function resolveUiRuntimeName(
         return sanitizeContainerName(pkg.name);
       }
     } catch (e) {
-      console.warn(`[Config] Could not read package.json at ${pkgPath}: ${String(e)}`);
+      Logging.emit({
+        source: "bos",
+        level: "warn",
+        line: `[Config] Could not read package.json at ${pkgPath}: ${String(e)}`,
+        timestamp: Date.now(),
+      });
     }
   }
   return typeof uiConfig?.name === "string" ? uiConfig.name : containerNameFromKey(key);

@@ -102,6 +102,17 @@ function runtimeConfigWith(options: {
   } as unknown as RuntimeConfig;
 }
 
+describe("buildServiceDescriptorMap kind/owner", () => {
+  it("base and ui-companion units state serve + their owner directly — no derivation", async () => {
+    const uiPath = await makeWorkspaceFormUi();
+    const map = buildServiceDescriptorMap(runtimeConfigWith({ authUiLocalPath: uiPath }));
+    for (const key of ["host", "ui", "api", "auth"]) {
+      expect(map.get(key)).toMatchObject({ kind: "serve", owner: key });
+    }
+    expect(map.get("plugin-ui:auth")).toMatchObject({ kind: "serve", owner: "auth" });
+  });
+});
+
 describe("buildServiceDescriptorMap folder-form ui", () => {
   it("rides BOS_UI_PORT on the auth slot for a folder-form auth mirror and spawns no separate ui service", async () => {
     const uiPath = await makeFolderFormUi();

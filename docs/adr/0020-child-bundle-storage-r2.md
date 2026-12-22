@@ -5,7 +5,10 @@ Status: Accepted (amended 2026-12-03 — the self-contained `BOS_BUNDLE_DIR`
 tier was removed end-to-end: the resolver's staged namespace, the
 staged-manifest boot preference, and the regression fixture's staging. Boot is
 registry-tier only — pin-verified CDN fetch, with the bundle cache surviving
-as the federation loader's SRI last-known-good)
+as the federation loader's SRI last-known-good. 2026-12-18 — the deploy train
+is spelled `bos deploy` (#1735): the train's execution tier (hosted vs
+self-deploy) derives from the authored config, and the publish-with-build
+spelling is retired)
 Amends: [ADR 0011](0011-image-native-artifacts.md) (image-native stays for the root's *boot*, not its *distribution*)
 Un-supersedes: the child-storage half of [ADR 0015](0015-platform-bundle-storage-orpc-file-transport.md) (the oRPC storage route design returns, with an object-store backend replacing the deleted Postgres flow)
 
@@ -40,7 +43,7 @@ domain (`cdn.everything.dev`); the root's image keeps only the boot role.**
    root's namespace (`BOS_BUNDLE_DIR`) as the **boot** source — the outbound
    fetch interceptor (`bundle-fs-resolve.ts`) matches own-namespace URLs by
    *path*, not origin, so local-first cold boot is preserved even with CDN
-   URLs. The same deploy train (`bos publish --deploy`) uploads the root's
+   URLs. The same deploy train (`bos deploy`) uploads the root's
    dists to R2 and rebuilds the image, so the two homes never skew.
 3. **Children never ship images.** A child publish builds locally, uploads
    each workspace's `dist/` to the base's storage, writes URLs at the CDN

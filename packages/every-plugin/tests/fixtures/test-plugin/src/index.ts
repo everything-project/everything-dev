@@ -18,7 +18,6 @@ class TestPluginError extends Data.TaggedError("TestPluginError")<{
   }
 }
 
-// Define publisher event types
 type BackgroundEvents = {
   "background-updates": {
     id: string;
@@ -36,7 +35,6 @@ class TestServices extends Context.Service<
   }
 >()("test-plugin/TestServices") {}
 
-// Create the test plugin
 export const TestPlugin = createPlugin({
   variables: z.object({
     baseUrl: z.string(),
@@ -60,12 +58,10 @@ export const TestPlugin = createPlugin({
   contract: testContract,
   initialize: (config) =>
     Effect.gen(function* () {
-      // Business logic validation - config structure is guaranteed by schema
       if (config.secrets.apiKey === "invalid-key") {
         return yield* new TestPluginError({ detail: "Invalid API key format" });
       }
 
-      // Initialize client
       const client = new TestClient(config.variables.baseUrl, config.secrets.apiKey);
 
       // Test connection (can throw for testing)
@@ -82,12 +78,10 @@ export const TestPlugin = createPlugin({
           }),
       });
 
-      // Create publisher for background events with resume support for serverless
       const publisher = new MemoryPublisher<BackgroundEvents>({
-        resume: { enabled: true, ttl: 60 * 2 * 1000 }, // Retain events for 2 minutes to support resume
+        resume: { enabled: true, ttl: 60 * 2 * 1000 },
       });
 
-      // Start background producer if enabled (forked into the plugin scope)
       if (config.variables.backgroundEnabled) {
         const maxItems = config.variables.backgroundMaxItems;
 
@@ -130,7 +124,6 @@ export const TestPlugin = createPlugin({
       });
     }),
   createRouter: (builder) => {
-    // Middleware for authentication
     const requireAuth = builder.middleware(async ({ context, next }) => {
       if (!context.userId) {
         throw new ORPCError("UNAUTHORIZED", { message: "User ID required" });
@@ -158,9 +151,7 @@ export const TestPlugin = createPlugin({
 
       // biome-ignore lint/correctness/useYield: intentionally empty AsyncIterable test case
       emptyStream: builder.emptyStream.handler(async function* ({ input }) {
-        // Log why it's empty, do any setup/cleanup, but don't yield
         console.log(`Empty stream: ${input.reason}`);
-        // Generator ends without yielding - creates empty AsyncIterable
         return;
       }),
 

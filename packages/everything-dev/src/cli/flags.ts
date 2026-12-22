@@ -86,6 +86,7 @@ const shapeOf = (ast: SchemaAST.AST): FieldShape => {
 type FieldPlan = {
   name: string;
   positional: boolean;
+  alias?: string;
   description: string | undefined;
   defaultValue: unknown;
   shape: FieldShape;
@@ -94,11 +95,15 @@ type FieldPlan = {
 const fieldPlanOf = (key: string, fieldName: string, field: unknown): FieldPlan => {
   const ast = valueAstOf(field);
   const meta = (
-    cliCommandMeta as Record<string, { fields?: Record<string, { positional?: boolean }> }>
+    cliCommandMeta as Record<
+      string,
+      { fields?: Record<string, { positional?: boolean; alias?: string }> }
+    >
   )[key]?.fields?.[fieldName];
   return {
     name: kebabFlagName(fieldName),
     positional: meta?.positional === true,
+    alias: meta?.alias,
     description: SchemaAST.resolveDescription(ast),
     defaultValue: flagDefaultOf(field),
     shape: shapeOf(ast),
@@ -118,7 +123,9 @@ const flagOf = (plan: FieldPlan): Flag.Flag<unknown> => {
       flag = Flag.Finite(plan.name);
       break;
     case "literals":
-      flag = Flag.Literals(plan.name, plan.shape.choices);
+      flag = plan.shape.repeated
+        ? Flag.Literals(plan.name, plan.shape.choices).pipe(Flag.atLeast(0))
+        : Flag.Literals(plan.name, plan.shape.choices);
       break;
     case "numbers":
       flag = Flag.Finite(plan.name).pipe(Flag.atLeast(0));
@@ -141,6 +148,7 @@ const flagOf = (plan: FieldPlan): Flag.Flag<unknown> => {
       break;
   }
   if (plan.description) flag = flag.pipe(Flag.withDescription(plan.description));
+  if (plan.alias) flag = flag.pipe(Flag.withAlias(plan.alias));
   if (hasDefault(plan)) return flag.pipe(Flag.withDefault(plan.defaultValue as never));
   return flag.pipe(Flag.optional) as Flag.Flag<unknown>;
 };

@@ -1,7 +1,7 @@
 # ADR 0036: The three pin planes — cross-plane verification as the security model
 
 Date: 2026-10-21
-Status: Accepted (accepted 2026-11-28 — a codification of shipped behaviour, as the Context states)
+Status: Accepted (accepted 2026-11-28 — a codification of shipped behaviour, as the Context states; amended 2026-12-08 — glibc base; 2026-12-18 — the node plane's singleton bytes come from the image via host-provided shares)
 
 Depends on: ADR 0001 (FastKV registry — namespace=signer, action-indexed writes), ADR 0020 (child bundle storage — CDN distribution), ADR 0021 (universal runtime image), ADR 0026 (pnpm/node toolchain — catalog pinning), ADR 0034 (platform release manifest — one pin, everything derived). Shares the hosting plane with ADR 0035 (the deploy console — thin hosting adapter, substrate-independent state, landing via branch `deploy-console/01-adr-adapter-seam`).
 
@@ -60,3 +60,35 @@ pattern had hidden behind a warning. The mirror workflow gained the glibc tag
 alongside the alpine one; the digest-pinning, mirror-preservation, and
 smoke-boot verification semantics this ADR records apply to the new base
 verbatim.
+
+## Amendment (2026-12-18): the node plane's singleton bytes come from the image, via host-provided shares
+
+Plan 124 sharpens the bundle-plane row above. On the **browser plane** the
+recorded model stands verbatim: singleton bytes ship inside SRI-pinned
+bundles and negotiate in the browser. On the **node plane** (SSR) the
+singleton bytes no longer ship in any bundle — SSR containers consume the
+host process's own copies, provisioned into the MF share scope at instance
+creation (invariant in [ADR 0049](./0049-generation-scoped-ssr-composition.md),
+amended), and the host process's copies come from the digest-pinned image's
+node_modules. A swap of react inside an SSR container's bundle therefore
+cannot reach the node plane's module graph at all: the container eats the
+process's copy or fails loud. The consequence for the CVE-class mapping:
+the shared-singleton supply-chain blast radius on the node plane is exactly
+the image plane's — patch velocity there covers SSR singletons too.
+
+Enforcement is three independent layers, and the row's mechanism names
+update with it:
+
+- **runtime strictVersion** — the share negotiation refuses a container
+  built against a different critical singleton version than the provider
+  registered (`getRegisteredShare` throws, naming both versions);
+- **audit-as-gate** — the container-vs-process comparator from the release
+  composition audit runs at compose time (`sharedProcessSkew`, the boot
+  half) and `bos mf check` folds the ui-compat gate into its exit status
+  (the CI/smoke half), so a skew is named before any container loads;
+- **fetch-hook integrity** — entries and chunks still verify against the
+  config plane's SRI pins, now through the declared MF fetch hook served by
+  the verification spine ([ADR 0046](./0046-verification-spine.md), amended).
+  The `verifySriForUrl` / `installIntegrityFetchHook` names this ADR's
+  bundle-plane row originally recorded are retired; the pipeline they
+  described is the spine's, and there is no out-of-band verify side-channel.

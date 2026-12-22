@@ -22,6 +22,11 @@ export {
 export { Checkbox } from "./ui/checkbox";
 export { Chip } from "./ui/chip";
 export {
+  DataTable,
+  type DataTableColumnDef,
+  type DataTableFeatures,
+} from "./ui/data-table";
+export {
   Dialog,
   DialogClose,
   DialogContent,

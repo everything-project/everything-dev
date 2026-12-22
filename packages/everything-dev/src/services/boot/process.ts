@@ -1,7 +1,10 @@
-import { spawn } from "node:child_process";
+import path from "node:path";
 import { Readable } from "node:stream";
 import { Effect, Queue, Schema, Stream } from "effect";
+import { spawnSupervised } from "../../dev/supervise";
+import { binDirsFor } from "../dev/dev-entry";
 import { stripAnsi } from "../dev/logs";
+import { descendantGroupIds } from "../processes/kill";
 import { OrchestratorError, type ProcessHandle, type UnitEvent } from "./units";
 
 const omitUndefined = (value: unknown): unknown => {
@@ -115,6 +118,13 @@ export const spawnDevProcess = (input: {
 
     envVars.BOS_RUNTIME_CONFIG = input.runtimeConfigEnv;
 
+    const binDirs = binDirsFor(fullCwd);
+    if (binDirs.length > 0) {
+      envVars.PATH = [...binDirs, envVars.PATH ?? process.env.PATH ?? ""]
+        .filter((part) => part.length > 0)
+        .join(path.delimiter);
+    }
+
     const logQueue = yield* Queue.unbounded<UnitEvent>();
     let exited = false;
     let resolveExit: (() => void) | undefined;
@@ -122,7 +132,9 @@ export const spawnDevProcess = (input: {
       resolveExit = resolve;
     });
 
-    const cmd = spawn(command, args, {
+    const cmd = spawnSupervised({
+      command,
+      args,
       cwd: fullCwd,
       env: envVars,
       stdio: ["ignore", "pipe", "pipe"],
@@ -142,7 +154,9 @@ export const spawnDevProcess = (input: {
       resolveExit?.();
     };
 
-    cmd.once("exit", (code, signal) => markExited(code ?? (signal ? 1 : 0), signal ?? undefined));
+    cmd.once("exit", (code, signal) => {
+      markExited(code ?? (signal ? 1 : 0), signal ?? undefined);
+    });
     cmd.once("error", (err) => {
       offer({ type: "log", line: `Spawn failed: ${err.message}`, stderr: true });
       markExited(1);
@@ -183,21 +197,33 @@ export const spawnDevProcess = (input: {
 
     const terminate = (mode: "graceful" | "force") =>
       Effect.gen(function* () {
-        const groupSignal = (signal: NodeJS.Signals) =>
-          Effect.try(() => {
-            if (pid !== undefined) process.kill(-pid, signal);
-          }).pipe(Effect.ignore);
+        const treeGroups =
+          pid !== undefined
+            ? yield* Effect.try(() => descendantGroupIds(pid)).pipe(
+                Effect.orElseSucceed(() => [pid] as number[]),
+              )
+            : [];
+        const sweep = (signal: NodeJS.Signals) =>
+          Effect.forEach(
+            treeGroups,
+            (group) =>
+              Effect.try(() => process.kill(-group, signal)).pipe(
+                Effect.catch(() => Effect.try(() => process.kill(group, signal))),
+                Effect.ignore,
+              ),
+            { concurrency: "unbounded" },
+          );
         if (mode === "force") {
-          yield* groupSignal("SIGKILL");
+          yield* sweep("SIGKILL");
           yield* Effect.sleep("250 millis");
           return;
         }
-        yield* groupSignal("SIGTERM");
+        yield* sweep("SIGTERM");
         yield* Effect.promise(() =>
           Promise.race([exitPromise, new Promise((r) => setTimeout(r, 3000))]),
         );
         if (!exited) {
-          yield* groupSignal("SIGKILL");
+          yield* sweep("SIGKILL");
           yield* Effect.sleep("250 millis");
         }
       }).pipe(Effect.ignore);

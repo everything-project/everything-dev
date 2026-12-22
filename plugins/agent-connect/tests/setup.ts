@@ -60,7 +60,6 @@ export async function getPluginClient(context?: {
         // Initialize empty context for each request to prevent closure capture
         let requestContext = {};
 
-        // Allow overriding context via headers for flexibility
         if (req.headers["x-test-user"]) {
           requestContext = {
             ...requestContext,

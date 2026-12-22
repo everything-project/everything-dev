@@ -135,6 +135,46 @@ describe("contentHashStalenessOracle", () => {
     expect(await oracle.isStale(member)).toBe(false);
   });
 
+  it("is fresh when judged under vitest's NODE_ENV=test after the train recorded unset", async () => {
+    const root = mkTmp(join(tmpdir(), "bos-hash-root-"));
+    const dir = makePackageDir();
+    const member = makeMember(dir, "a");
+    const previous = process.env.NODE_ENV;
+    delete process.env.NODE_ENV;
+    let judged: boolean;
+    try {
+      const trainOracle = contentHashStalenessOracle(root, [member]);
+      await trainOracle.recordBuilt?.(member);
+      process.env.NODE_ENV = "test";
+      judged = await contentHashStalenessOracle(root, [member]).isStale(member);
+    } finally {
+      if (previous === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previous;
+    }
+
+    expect(judged).toBe(false);
+  });
+
+  it("still keys a production record apart from a development reader", async () => {
+    const root = mkTmp(join(tmpdir(), "bos-hash-root-"));
+    const dir = makePackageDir();
+    const member = makeMember(dir, "a");
+    const previous = process.env.NODE_ENV;
+    let judged: boolean;
+    process.env.NODE_ENV = "production";
+    try {
+      const deployOracle = contentHashStalenessOracle(root, [member]);
+      await deployOracle.recordBuilt?.(member);
+      process.env.NODE_ENV = "development";
+      judged = await contentHashStalenessOracle(root, [member]).isStale(member);
+    } finally {
+      if (previous === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previous;
+    }
+
+    expect(judged).toBe(true);
+  });
+
   it("is stale when a source file's content changes", async () => {
     const root = mkTmp(join(tmpdir(), "bos-hash-root-"));
     const dir = makePackageDir();

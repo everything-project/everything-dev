@@ -102,7 +102,7 @@ describe("codegen artifact generation under concurrent boots", () => {
     projectDir = mkdtempSync(join(tmpdir(), "bos-codegen-race-"));
     writeFileSync(join(projectDir, "bos.config.json"), JSON.stringify(CONFIG));
     const apiDir = join(projectDir, "api");
-    writeContractSource(apiDir, "apiBase"); // api/src/contract.ts
+    writeContractSource(apiDir, "apiBase");
     for (const key of PLUGIN_KEYS) {
       const pluginDir = join(projectDir, "plugins", key);
       cpSync(apiDir, pluginDir, { recursive: true });

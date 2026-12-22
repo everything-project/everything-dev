@@ -34,11 +34,17 @@ interface PollCounter {
 
 const nextDigestOf = (digest: string) => `${digest}-published-next`;
 
+/**
+ * Only the banner's watch poll carries the marker; the host surface's
+ * inspector reads `/.well-known/version` on its own 30s interval unmarked,
+ * and counting those made "a poll landed" fire without a watch poll ever
+ * happening — the single-shot variants then waited on a banner whose trigger
+ * (a visibility flip) never came. The pinned ui has carried the marker since
+ * #1301 (rc.51+), so the old backcompat bypass that counted every fetch is
+ * gone: under every plane, only real watch polls land here (#1810).
+ */
 function isVersionWatchPoll(route: Route): boolean {
-  return (
-    process.env.REGRESSION_MODE === "backcompat" ||
-    route.request().headers()["x-everything-version-watch"] === "1"
-  );
+  return route.request().headers()["x-everything-version-watch"] === "1";
 }
 
 async function servingDigest(page: Page): Promise<string> {

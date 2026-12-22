@@ -2,11 +2,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { buildChildLlmsTxt } from "../../src/services/scaffold/child-agent-surfaces";
 import {
   buildCanvasIndexRoute,
   buildChildAgentsMd,
-  buildChildLlmsTxt,
   buildKeepOrCutDoc,
+  buildNeutralAppSidebar,
+  buildNeutralAppsGrid,
+  buildNeutralNextSteps,
   buildNeutralPublicHeader,
   buildNeutralPublicShell,
   buildStarterRouteExclusions,
@@ -115,6 +118,54 @@ describe("generateStarterCanvas", () => {
     expect(readFileSync(join(routesDir, "index.tsx"), "utf-8")).toBe("// mine\n");
   });
 
+  it("the neutral chrome declares no dead props or imports (#1717)", () => {
+    const header = buildNeutralPublicHeader();
+    expect(header).not.toContain("focused");
+    expect(header).toContain("Link");
+    const shell = buildNeutralPublicShell();
+    expect(shell).not.toContain("focused");
+    expect(shell).not.toContain('@tanstack/react-router"');
+  });
+
+  it("a simple starter (auth area excluded) gets the signed-in menu without parent product links (#1717)", () => {
+    const dir = scratch();
+    const excluded = new Set([
+      "ui/src/routes/_public/index.tsx",
+      "ui/src/routes/_authenticated.tsx",
+      "ui/src/routes/_authenticated/**",
+    ]);
+    const generated = generateStarterCanvas(dir, excluded, "my-app");
+    expect(generated).toContain("ui/src/components/layout/user-nav-menu.tsx");
+
+    const menu = readFileSync(join(dir, "ui/src/components/layout/user-nav-menu.tsx"), "utf-8");
+    expect(menu).not.toContain('to="/dashboard"');
+    expect(menu).not.toContain('to="/settings"');
+    expect(menu).not.toContain("GearIcon");
+    expect(menu).not.toContain("HouseIcon");
+    expect(menu).not.toContain("@tanstack/react-router");
+    expect(menu).toContain("account.signout-menuitem");
+    expect(menu).toContain("UserNavMenuContent");
+  });
+
+  it("an advanced starter (auth area kept) keeps the template menu", () => {
+    const dir = scratch();
+    const generated = generateStarterCanvas(
+      dir,
+      new Set(["ui/src/routes/_public/index.tsx"]),
+      "my-app",
+    );
+    expect(generated).not.toContain("ui/src/components/layout/user-nav-menu.tsx");
+    expect(existsSync(join(dir, "ui/src/components/layout/user-nav-menu.tsx"))).toBe(false);
+  });
+
+  it("the keep-or-cut doc carries the branding checklist (#1722)", () => {
+    const doc = buildKeepOrCutDoc("my-app");
+    expect(doc).toContain("## Branding");
+    expect(doc).toContain("favicon.ico");
+    expect(doc).toContain("metadata.png");
+    expect(doc).toContain("site.webmanifest");
+  });
+
   it("a reclaimed index skips canvas generation for that route", () => {
     const dir = scratch();
     const generated = generateStarterCanvas(
@@ -138,6 +189,83 @@ describe("generateStarterCanvas", () => {
     expect(buildKeepOrCutDoc("x")).toContain("born-healthy");
     expect(buildNeutralPublicHeader()).toContain('data-testid="public-header"');
     expect(buildNeutralPublicShell()).toContain('data-testid="public-shell"');
+  });
+
+  it("an advanced starter gets the neutral dashboard pieces for the excluded parent surfaces (#1757)", () => {
+    const dir = scratch();
+    const excluded = new Set([
+      "ui/src/routes/_public/index.tsx",
+      "ui/src/routes/_authenticated/_dashboard/things/**",
+      "ui/src/routes/_authenticated/_dashboard/deploys.tsx",
+    ]);
+    const generated = generateStarterCanvas(dir, excluded, "my-app");
+    expect(generated).toContain("ui/src/components/layout/app-sidebar.tsx");
+    expect(generated).toContain("ui/src/routes/_authenticated/_dashboard/dashboard/-next-steps.ts");
+    expect(generated).toContain(
+      "ui/src/routes/_authenticated/_dashboard/dashboard/-next-steps.test.ts",
+    );
+    expect(generated).toContain("ui/src/routes/_authenticated/_dashboard/dashboard/-apps-grid.tsx");
+    expect(generated).toContain(
+      "ui/src/routes/_authenticated/_dashboard/dashboard/-apps-grid.test.tsx",
+    );
+
+    const sidebar = readFileSync(join(dir, "ui/src/components/layout/app-sidebar.tsx"), "utf-8");
+    expect(sidebar).not.toContain('to="/about"');
+    expect(sidebar).not.toContain('to="/docs"');
+    expect(sidebar).toContain('to="/settings"');
+    expect(sidebar).toContain("SidebarOrgSwitcher");
+
+    const steps = readFileSync(
+      join(dir, "ui/src/routes/_authenticated/_dashboard/dashboard/-next-steps.ts"),
+      "utf-8",
+    );
+    expect(steps).not.toContain("open-things");
+    expect(steps).not.toContain('"/things"');
+    expect(steps).toContain('id: "open-home"');
+    expect(steps).toContain('to: "/"');
+
+    const grid = readFileSync(
+      join(dir, "ui/src/routes/_authenticated/_dashboard/dashboard/-apps-grid.tsx"),
+      "utf-8",
+    );
+    expect(grid).toContain("export function AppsGrid");
+    expect(grid).not.toContain("deploys-queries");
+    expect(grid).not.toContain("queries/registry");
+    expect(grid).not.toContain('to="/dashboard/deploys"');
+    expect(grid).not.toContain('to="/start"');
+  });
+
+  it("no dashboard canvas when the auth area is excluded (simple) or the surface stays included", () => {
+    const dir = scratch();
+    const simpleExcluded = new Set([
+      "ui/src/routes/_authenticated.tsx",
+      "ui/src/routes/_authenticated/**",
+      "ui/src/routes/_authenticated/_dashboard/things/**",
+      "ui/src/routes/_authenticated/_dashboard/deploys.tsx",
+    ]);
+    expect(
+      generateStarterCanvas(dir, simpleExcluded, "my-app").filter((entry) =>
+        entry.includes("dashboard/"),
+      ),
+    ).toEqual([]);
+
+    const remoteApiExcluded = new Set(["ui/src/routes/_authenticated/_dashboard/things/**"]);
+    const generated = generateStarterCanvas(dir, remoteApiExcluded, "my-app");
+    expect(generated).toContain("ui/src/routes/_authenticated/_dashboard/dashboard/-next-steps.ts");
+    expect(generated).not.toContain(
+      "ui/src/routes/_authenticated/_dashboard/dashboard/-apps-grid.tsx",
+    );
+  });
+
+  it("the neutral next-steps data carries to and icon so the copied list compiles unchanged", () => {
+    const steps = buildNeutralNextSteps();
+    expect(steps).toContain("to: NextStepTo");
+    expect(steps).toContain("icon: Icon");
+    expect(steps).toMatch(/export type NextStepTo =/);
+    expect(steps).not.toContain("/things");
+    expect(steps).not.toContain("/docs");
+    expect(buildNeutralAppsGrid()).not.toContain("@tanstack/react-router");
+    expect(buildNeutralAppSidebar()).not.toContain("/about");
   });
 });
 

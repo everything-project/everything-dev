@@ -1,5 +1,88 @@
 # every-plugin
 
+## 3.0.0-rc.24
+
+### Minor Changes
+
+- 2592307: Plan 124 — MF-native dependency loading: the host provides the SSR shares, one verified fetch feeds the loader, and every plane owns its instance.
+
+  **Host-provided SSR shares (closes #1590).** The SSR compose instance is constructed with the full share map — the host process's own UI singletons (react, react-dom, @orpc/client+contract, TanStack, lingui) provisioned at creation from `host/src/services/federation/shared.ts`, merged with app-shared names. Containers receive the populated share scope by object identity at init; the `initializeSharing` cascade is retired from the composition path (ADR 0049 invariant 7: provision at creation precedes every container init — `initializeSharing` survives only as a deliberate-prewarm tool, never reflexive). The compose plane's session registers pins and warms every entry in parallel BEFORE the session returns; per-load verification remains the loud gate.
+
+  **One verified fetch (closes #1553).** The `every-plugin/remote-runtime` seam ships the IntegritySpine — `makeIntegritySpine({ verifiedFetch, cache, ledger })` over plain service values, with `makeStandaloneSpine()` as the one default composition — whose declared MF fetch hook serves verified bytes: pin → one network fetch → SRI compare → bundle cache → `Response`, last-known-good serving only from bytes that satisfy the same pin, `IntegrityMismatch`/`ProvenanceUnknown` (now with actionable messages) as the only failure exits. The fetch carries the bounded-download cap (content-length checked AND stream-enforced — ADR 0036's decompression-stage mitigation moves into the seam's `liveVerifiedFetch`). The loader slims to load-cache policy; the out-of-band verify cache, `installIntegrityFetchHook`, `verifySriForUrl`, and `purgeRemoteEntryCache` are deleted — the last verified dead by the #5006 repro (`mf-entry-eviction.test.ts`: a rejected entry fetch never lingers in the global slot on MF 2.9.7), and the registry survives only as the pin ledger's backend (ADR 0046 amended: the spine feeds the loader, never a side-channel).
+
+  **Instance ownership by construction.** `everything-dev/db` demotes from share to a db-scoped process external (ADR 0070 amended — the db specifier only; other `everything-dev/*` imports stay bundled): the require cache is the singleton mechanism, the undeclared every-plugin→everything-dev edge dissolves, and the tsdown `neverBundle` + resolveId workarounds are deleted. Every plane keys its instance on its own module state — the boot plane's `getFederationInstance` never adopts MF's last-instance pointer (the compose plane's `createInstance` calls pollute it), the runtime plane creates its own instance with shared + hook at creation and never adopts-or-augments (the create-or-augment dance is gone), and the boot wrapper installs its spine's fetch hook on the boot instance at construction — restoring the boot plane's entry/chunk integrity that previously depended on adoption order. MF's global registry is claimed by exactly one file platform-wide (guard-tested). The shared-identity gate moves from load time to registration time: a remote built against different core singleton versions refuses to join the instance at all. Retire purges run through MF's public `registerRemotes(…, { force: true })`.
+
+  **Gates.** `bos mf check` folds the ui-compat gate into its exit status (a skewed ui singleton fails the command, so CI drift gates and the deploy smoke cannot pass it); the container-vs-process comparator runs at compose time (`sharedProcessSkew` — a container built against a singleton version the process does not run is named before any container loads, with the process truth resolved by the spec's one version walker); the two-sided build probe runs in every SSR build (no `dist/ssr` chunk embeds a UI singleton; every externalized `everything-dev/*` name — derived from the contract — resolves from a cwd-anchored require); the runtime image's prune derives its keep-set from the shared-dependency contract and asserts every declared name resolves from the pruned tree.
+
+  **Split-readiness.** The `remote-runtime` seam directory is the future `every-remote` surface (ADR 0072 amended): direction-guarded (imports, dynamic specifiers, one global claimant platform-wide, contract-derived names), service-value constructors, one MF spawn site — the L1 extraction becomes a parameter, not a project.
+
+### Patch Changes
+
+- 6a2dec2: Fix the production SSR boot failure where the CDN-served host bundle resolved UI shared-dependency versions against its build-machine path: rspack compiles the shared-deps spec's `import.meta.url` anchor into a build-time literal, so the served bundle probed `require.resolve("react")` against a `/home/runner/...` directory that does not exist in the runtime image (the 2026-12-19 smoke failure — dev and the regression fixture never hit it because they boot bundles on the machine that built them). The host build now stamps the resolved UI shared versions into the bundle (`source.define` → `__BOS_UI_SHARED_VERSIONS__`), the provision (`uiShareEntries`) and the container-vs-process comparator's process truth read the stamp and fail loud on a stamp/spec disagreement, and unbundled contexts keep the live resolution walker. The rollback republish retries transient registry failures (HTTP 429/5xx) with backoff so a red smoke's automatic rollback actually restores the previous pointer instead of leaving an unverified config live for the pointer audit to catch; the deploy failure table documents the pointer-audit row and its recovery path.
+
+## 3.0.0-rc.23
+
+### Patch Changes
+
+- 5d2b3bb: Dev session unit lifecycle contracts (#1734): unit kills sweep the whole
+  descendant process-group closure instead of the single group at the handle
+  pid (pnpm re-leaders groups for its script shells, so the serving rsbuild
+  lived in a group teardown never signaled); crash-restarts can no longer
+  spawn into the teardown window (the pump's backoff respawn used to fire
+  after "[Dev] Shutting down...", leaking a tree the finalizer snapshot
+  missed); the session and dev-server parent-death watchers fire on parent
+  liveness (kill(pid, 0)) instead of any ppid change, which supervisor spawn
+  chains trip without any death; and a dev ui that exhausts its restart budget
+  degrades to static serving (one-shot `dev:built` build on the same port)
+  instead of going dark.
+- 42b012c: The session's parent watch no longer self-terminates container boots. The
+  `pid <= 1 → dead` guard (#1769) inverted a kill-path shape into a liveness
+  predicate: a runtime boot's parent is the pid-1 entrypoint, so every boot
+  armed the orphan watchdog against a live init and force-exited ~200 ms in —
+  the 2026-12-18 deploy train failed at the smoke boot gate (production stayed
+  on the rolled-back pointer). The watch is now layered: the supervisor death
+  pipe arms wherever a launcher provisioned it — the container entrypoint now
+  spawns `bos start` through the new shared `spawnSupervised`
+  (`everything-dev/dev/supervise`, the one home for the launcher side of the
+  protocol, also used by the unit spawner) — while the liveness poll arms only
+  where a watchable parent exists (`ppid > 1`); no pipe and `ppid ≤ 1` arms
+  nothing. The pipe's env marker moves behind `supervisorPipeEnv()`
+  (`every-plugin/dev/watch`) so the launcher and the watcher cannot drift, a
+  crashed watcher logs loudly instead of leaving the session silently
+  unsupervised, and the container entrypoint exits promptly when its host
+  child dies instead of idling to the health deadline. The same inversion is
+  cleaned out of the pid registry: `isEntryLive`/`pruneDeadEffect`/
+  `processStartTime` drop records at `pid <= 0`, not `pid <= 1` — a
+  containerized session recording itself as pid 1 is alive, not garbage. The
+  session's backend adopt loop moves from a hand-rolled poll to the schedule
+  idiom.
+- 1c4529c: The unit parent-death edge becomes the supervisor death pipe (#1771):
+  `spawnDevProcess` passes each unit an extra stdio fd, writes a one-byte
+  handshake, and holds the write end; `every-plugin dev` (serve and core-ui
+  paths) and the dev host arm a watcher on the handshake and shut themselves
+  down on EOF — milliseconds after the supervisor dies, `kill -9 bos dev`
+  included, with no 200ms poll and no pid bookkeeping. Arming requires the
+  supervisor's marker env, a pipe-like fd 3, and the handshake byte, so an
+  unrelated inherited fd 3 can never read as "parent died". The orchestrator's
+  own edge (the user's shell) keeps liveness polling — no pipe exists there.
+  The ppid-change watcher is deleted; `watchParentDeath` is replaced by
+  `watchParentPipe` (exported as `every-plugin/dev-watch-kill` for the host).
+
+## 3.0.0-rc.22
+
+### Minor Changes
+
+- d895139: New `every-plugin/logging` subpath: a shared Effect `Logger` route (`Logging.layer` plus the capture/flush/attach state it reads) that hands `Effect.log*` to an embedding process's log pipeline, or prints it level-prefixed. The plugin runtime root now installs it, so handler-side `Effect.log*` can join the host process's wire instead of bypassing it.
+- 660fde8: `Logging.emit` — a non-Effect funnel into the logging system. Resolution and host middleware code that lives outside Effect's runtime (config fallbacks, auth session-resolution failures) now flows through the same sink/capture/console path as `Effect.log*` calls, so attached dev-session sinks receive them as structured events instead of raw `console.warn` output. The no-sink fallback keeps the console behaviour (warn-level lines print prefixed).
+
+### Patch Changes
+
+- c4a4cbd: Fix the dev boot failure that made `bos dev` unreachable, and make every waiting failure name what it was waiting for.
+
+  The host loaded every plugin's node container from `<url>/remoteEntry.js` — a name only a dev _browser_ build serves. A node container's dev build emits `remoteEntry.<hash>.js` plus `mf-manifest.json`, and dev slot configs carry the manifest as a relative `/mf-manifest.json` path while the port pass rewrites only the url, so every plugin's readiness poll ran out its full 120s budget and `:3000` never listened. Plugins now load and probe through the stamped `entryUrl` (pinned releases, unchanged) or the container manifest (everything else, relative entries joined against the remote url), which is the artifact every slot actually serves; the port pass re-derives each local slot's `entry` alongside its `url`; and plugin-UI builder units are stamped as dev children (`BOS_DEV_SERVER=1`) so they emit the fixed dev entry names the SSR compose polls — a cold boot no longer burns a 120s SSR-recovery wait per plugin UI (host ready 2m7s → 7.6s).
+
+  Diagnostics: a readiness deadline names the probe URL and the last answer it saw (HTTP status, connection refused, timeout) instead of only "Readiness deadline exceeded"; the plugin poll's in-flight line names the URL too; and the local host unit's deadline (150s) sits above the plugin readiness budget (120s) so the host's own plugin error prints instead of being replaced by the generic "gave up". `pnpm run typecheck` and `pnpm run lint:effect` verify the Effect toolchain patch first and fail with the `pnpm install && pnpm run prepare` remedy, instead of surfacing phantom type errors or `Unknown plugin: 'effecttsgo'`.
+
 ## 3.0.0-rc.21
 
 ### Minor Changes

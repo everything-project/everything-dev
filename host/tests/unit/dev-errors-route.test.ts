@@ -54,6 +54,23 @@ describe("the dev-errors ingest route", () => {
     expect(event?.devError).toMatchObject({ url: validPayload.url, source: "error" });
   });
 
+  it("with the flag, a console.warn report records as the warn source kind", async () => {
+    const res = await appWithFlag("1").request("/__bos/dev-errors", {
+      method: "POST",
+      body: JSON.stringify({
+        url: "http://localhost:3000/counter",
+        message: "deprecation: the old prop is gone",
+        source: "warn",
+      }),
+      headers: { "content-type": "application/json" },
+    });
+    expect(res.status).toBe(200);
+    expect(recentCompositionEvents().at(-1)?.devError).toMatchObject({
+      url: "http://localhost:3000/counter",
+      source: "warn",
+    });
+  });
+
   it("rejects invalid JSON and payloads outside the schema", async () => {
     const app = appWithFlag("1");
     const notJson = await app.request("/__bos/dev-errors", {

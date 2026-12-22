@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -85,6 +85,37 @@ describe("dev-logs per-session filenames", () => {
     expect(events.map((event) => event.line)).toContain("newest session line");
     expect(events.map((event) => event.line)).not.toContain("older session line");
   });
+
+  it("dev-latest.log is a stable alias pointing at the newest session's wire (#1716)", async () => {
+    tempDir = mkdtempSync(join(tmpdir(), "dev-logs-"));
+
+    await withPid(11111, async () => {
+      const first = await createDevLogger(tempDir, "first");
+      await first.write({
+        source: "host",
+        line: "older session line",
+        isError: false,
+        timestamp: Date.now(),
+      });
+    });
+    await withPid(22222, async () => {
+      const second = await createDevLogger(tempDir, "second");
+      await second.write({
+        source: "host",
+        line: "newest session line",
+        isError: false,
+        timestamp: Date.now(),
+      });
+    });
+
+    // The documented path exists and carries the newest session's content —
+    // agents grep the documented name and lose no step (#1716).
+    const { readFileSync } = await import("node:fs");
+    const aliasPath = join(tempDir, ".bos", "logs", "dev-latest.log");
+    expect(existsSync(aliasPath)).toBe(true);
+    expect(readFileSync(aliasPath, "utf8")).toContain("newest session line");
+    expect(readFileSync(aliasPath, "utf8")).not.toContain("older session line");
+  });
 });
 
 describe("dated log pruning (#596)", () => {
@@ -114,8 +145,6 @@ describe("dated log pruning (#596)", () => {
     const staleLatest = join(logsDir, "dev-latest-99999.log");
     writeFileSync(staleLatest, "#stale\n");
     utimesSync(staleLatest, oldDate(30), oldDate(30));
-    // protected: a live session's dated log (recent mtime), the canonical
-    // dev-latest.log, and the regression stacks' non-dated logs
     const live = join(logsDir, datedName(80));
     writeFileSync(live, "#live\n");
     writeFileSync(join(logsDir, "dev-latest.log"), "#canonical\n");

@@ -1,8 +1,11 @@
-# T0 local gates (docs/agents/testing.md) — hooks keep the tree style-clean at
-# commit time and the fast correctness plane green at push time, so a push
-# never waits minutes for CI to report a failure a local check would have
-# caught. CI (T1) remains the gate that matters; these hooks only front-load
-# the feedback.
+# T0 local gates (docs/agents/testing.md) — hooks keep the tree style-clean and
+# inside the budget ratchets at commit time, and the fast correctness plane
+# green at push time, so a push never waits minutes for CI to report a failure
+# a local check would have caught. The budget ratchets (comments, handlers,
+# agent context) commit here rather than at push: they run in well under a
+# second, an edit trips them far more often than typecheck, and a skipped or
+# failing pre-push must not hide them. CI (T1) remains the gate that matters;
+# these hooks only front-load the feedback.
 #
 # Escape hatch: LEFTHOOK=0 git push — deliberate bypasses only; CI still
 # validates the PR.
@@ -10,19 +13,27 @@ pre-commit:
   commands:
     biome:
       glob: "*.{js,jsx,ts,tsx,mjs,cjs,json,jsonc,css}"
-      run: pnpm exec biome check --no-errors-on-unmatched {staged_files}
+      # {staged_files} lists deleted paths too, and biome cannot read them —
+      # keep only the staged files that still exist on disk.
+      run: pnpm exec biome check --no-errors-on-unmatched $(for f in {staged_files}; do [ -f "$f" ] && echo "$f"; done)
+    comment-budget:
+      run: pnpm run lint:comments
+    handler-guard:
+      run: pnpm run lint:handlers
+    handler-prints:
+      run: pnpm run lint:handler-prints
+    context-budget:
+      run: pnpm run lint:context
 
 pre-push:
   commands:
     catalog-mirror:
       run: node --import tsx scripts/check-catalog-mirror.ts
+    setup-state:
+      run: >
+        test "$(cat .bos/locks/setup-install 2>/dev/null)" = "$(shasum -a 256 pnpm-lock.yaml | cut -d' ' -f1)" ||
+        { echo "dependencies are not installed for this lockfile — run `pnpm run setup`, then push again (LEFTHOOK=0 would also skip the budget ratchets)"; exit 1; }
     typecheck:
       run: node scripts/ensure-effect-toolchain.mjs --repair-local && pnpm run typecheck
     effect-lint:
       run: node scripts/ensure-effect-toolchain.mjs --repair-local && pnpm run lint:effect
-    comment-budget:
-      run: pnpm run lint:comments
-    handler-guard:
-      run: pnpm run lint:handlers
-    context-budget:
-      run: pnpm run lint:context

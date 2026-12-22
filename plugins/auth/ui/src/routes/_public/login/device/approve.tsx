@@ -5,9 +5,11 @@ import { sessionQueryOptions, useAuthClient } from "everything-dev/ui/auth";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AuthPanel } from "@/components/auth-panel";
+import { DegradedApprovalPanel } from "@/components/degraded-approval-panel";
 import { ErrorDetail } from "@/components/error-detail";
 import { InfoPopover } from "@/components/info-popover";
 import { LoginI18nProvider, useLoginTranslation } from "@/i18n/runtime";
+import type { RelayerFacts } from "@/lib/near";
 import { siteErrorMessage } from "@/lib/site-error";
 import { Button, Spinner } from "@/ui";
 import {
@@ -21,6 +23,12 @@ export const Route = createFileRoute("/_public/login/device/approve")({
   validateSearch: validateDevicePairingSearch,
   component: DeviceApprovePage,
 });
+
+/** Marks guard rejections the page skipped deliberately (no wallet connected /
+ * wrong account) so the recorded outcome distinguishes them from relay failures. */
+function skipped(message: string): Error {
+  return Object.assign(new Error(message), { skipped: true });
+}
 
 function DeviceApprovePage() {
   return (
@@ -38,6 +46,14 @@ function DeviceApproveContent() {
   const { user_code, pubKey, contract, account, network, custody, source } = Route.useSearch();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; detail: string | null } | null>(null);
+  /** The delegate-key leg failed but the grant still approved (#1736) — the
+   * outcome rides to the CLI through the claim, and this panel explains why
+   * gasless publish stays unavailable. */
+  const [delegateFailure, setDelegateFailure] = useState<{
+    message: string;
+    detail: string | null;
+    relayer: RelayerFacts | null;
+  } | null>(null);
   const [approved, setApproved] = useState(false);
   const [custodyWallet, setCustodyWallet] = useState<{
     walletId: string;
@@ -82,8 +98,12 @@ function DeviceApproveContent() {
   const addDelegateKey = useMutation({
     mutationFn: async () => {
       if (!pubKey || !contract) throw new Error("Missing delegate-key parameters");
-      if (!signedInAccountId) return false;
-      if (account && signedInAccountId !== account) return false;
+      if (!signedInAccountId)
+        throw skipped(
+          `no NEAR wallet was connected on this session (needed to add a key to ${account})`,
+        );
+      if (account && signedInAccountId !== account)
+        throw skipped(`signed in as ${signedInAccountId}, but the terminal asked for ${account}`);
       const client = auth.near.getNearClient();
       await client
         .transaction(signedInAccountId)
@@ -95,9 +115,6 @@ function DeviceApproveContent() {
         })
         .send();
       return true;
-    },
-    onError: (mutationError: Error) => {
-      setError(siteErrorMessage(mutationError, t("auth.device.delegate.toastFailed")));
     },
   });
 
@@ -111,10 +128,55 @@ function DeviceApproveContent() {
 
   const isDelegateMode = !!pubKey && !!contract;
 
+  /** Best-effort relayer facts for the degraded panel (#1737) — the relayer's
+   * account ID is otherwise log-only in ephemeral mode. */
+  const fetchRelayerFacts = async (): Promise<RelayerFacts | null> => {
+    try {
+      const { data, error: infoError } = await auth.near.getRelayerInfo();
+      if (infoError || !data?.enabled || !data.accountId) return null;
+      return {
+        accountId: data.accountId,
+        mode: data.mode ?? "unknown",
+        balance: data.balance ?? "0",
+        network: data.network ?? custodyNetwork,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  /** Records the failed (or skipped) leg so the CLI's claim surfaces the
+   * reason — the degraded completion is the whole point (#1736): without it
+   * the grant never approves and `bos login` polls forever. */
+  const recordDelegateFailure = async (
+    message: string,
+    detail: string | null,
+    status: "failed" | "skipped",
+  ): Promise<RelayerFacts | null> => {
+    const relayer = await fetchRelayerFacts();
+    try {
+      await auth.$fetch("/device/approval-outcome", {
+        method: "POST",
+        body: {
+          userCode: user_code,
+          status,
+          reason: message,
+          detail,
+        },
+      });
+    } catch {
+      // KEEP: an unrecorded outcome only costs the CLI its remediation
+      // message, never the login itself.
+    }
+    return relayer;
+  };
+
   const handleApprove = async () => {
     if (!user_code) return;
     setPending(true);
     setError(null);
+    let failed: { message: string; detail: string | null; relayer: RelayerFacts | null } | null =
+      null;
     if (isCustody && !custodyWallet) {
       try {
         await registerCustodyWallet.mutateAsync();
@@ -126,9 +188,16 @@ function DeviceApproveContent() {
     if (isDelegateMode) {
       try {
         await addDelegateKey.mutateAsync();
-      } catch {
-        setPending(false);
-        return;
+      } catch (mutationError) {
+        const skippedLeg = (mutationError as { skipped?: boolean }).skipped === true;
+        const fields = siteErrorMessage(mutationError, t("auth.device.delegate.toastFailed"));
+        const relayer = await recordDelegateFailure(
+          fields.message,
+          fields.detail,
+          skippedLeg ? "skipped" : "failed",
+        );
+        failed = { message: fields.message, detail: fields.detail, relayer };
+        setDelegateFailure(failed);
       }
     }
     let approveFailure: { message: string; detail: string | null } | null = null;
@@ -146,7 +215,11 @@ function DeviceApproveContent() {
     }
     if (isDelegateMode || source === "cli") {
       setApproved(true);
-      toast.success(t("auth.device.approved.cli"));
+      if (failed) {
+        toast.warning(t("auth.device.delegate.degradedToast"));
+      } else {
+        toast.success(t("auth.device.approved.cli"));
+      }
       return;
     }
     toast.success(t("auth.device.approved.device"));
@@ -174,6 +247,9 @@ function DeviceApproveContent() {
   };
 
   if (approved) {
+    if (delegateFailure) {
+      return <DegradedApprovalPanel failure={delegateFailure} />;
+    }
     return (
       <AuthPanel
         icon={<CheckCircleIcon />}

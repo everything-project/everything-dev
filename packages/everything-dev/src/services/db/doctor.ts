@@ -155,7 +155,6 @@ async function diagnoseWith(
     if (localMigrations.length === 0) {
       diagnosis = "no-local-migrations";
     } else if (appliedHashCount === 0 && missingTables.length === 0 && localHashes.length > 0) {
-      // Journal is empty but all expected tables exist.
       diagnosis = "untracked-existing-schema";
     } else if (appliedHashCount === 0 && localHashes.length > 0) {
       diagnosis = "unapplied";

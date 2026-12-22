@@ -6,7 +6,10 @@ import {
   createDevRenderer,
   type DevProcessState,
   displayWidth,
+  getDisplayName,
+  mergePluginUiRows,
   renderDevState,
+  renderProcessRow,
 } from "../../src/cli/render/dev-render";
 
 import { stripAnsi } from "../../src/services/dev/logs";
@@ -16,7 +19,14 @@ const proc = (
   status: DevProcessState["status"],
   port = 0,
   source?: string,
-): DevProcessState => ({ name, status, port, source });
+): DevProcessState => ({
+  name,
+  status,
+  port,
+  source,
+  kind: "serve",
+  owner: name.replace(/^(?:(?:plugin-ui|plugin|builder-ui|builder|ui-static):)+/, ""),
+});
 
 const baseState = {
   description: "dev session",
@@ -37,18 +47,22 @@ describe("renderDevState", () => {
     expect(out).toContain("DEV SESSION");
   });
 
-  it("groups plugins under PLUGINS and core services under SERVICES", () => {
+  it("groups core services under SERVICES and plugins under PLUGINS", () => {
     const out = stripAnsi(renderDevState(baseState));
     const pluginsIdx = out.indexOf("PLUGINS");
     const servicesIdx = out.indexOf("SERVICES");
     expect(pluginsIdx).toBeGreaterThanOrEqual(0);
-    expect(servicesIdx).toBeGreaterThan(pluginsIdx);
-    expect(out).toContain("APPS");
-    expect(out).toContain("HOST");
+    expect(servicesIdx).toBeGreaterThanOrEqual(0);
     const appsPos = out.indexOf("APPS");
     const hostPos = out.indexOf("HOST");
     expect(appsPos).toBeGreaterThan(pluginsIdx);
     expect(hostPos).toBeGreaterThan(servicesIdx);
+    expect(hostPos).toBeLessThan(pluginsIdx);
+  });
+
+  it("SERVICES sits above PLUGINS — the named units come first (#1586)", () => {
+    const out = stripAnsi(renderDevState(baseState));
+    expect(out.indexOf("SERVICES")).toBeLessThan(out.indexOf("PLUGINS"));
   });
 
   it("shows APP READY with the host port only when every process is ready", () => {
@@ -161,9 +175,8 @@ describe("renderDevState", () => {
     expect(out).toContain("ui :3011");
     const authIdx = out.indexOf("AUTH");
     const pluginsIdx = out.indexOf("PLUGINS");
-    const servicesIdx = out.indexOf("SERVICES");
     expect(authIdx).toBeGreaterThan(pluginsIdx);
-    expect(authIdx).toBeLessThan(servicesIdx);
+    expect(out).toContain("ui :3011");
   });
 
   it("annotates folder-form ui ports (uiPort, no companion service) on the plugin row", () => {
@@ -199,7 +212,7 @@ describe("renderDevState", () => {
       }),
     );
     const servicesIdx = out.indexOf("SERVICES");
-    const tail = out.slice(servicesIdx);
+    const tail = out.slice(servicesIdx, out.indexOf("PLUGINS"));
     expect(tail).toContain("HOST");
     expect(tail).toContain("API");
     expect(tail).toContain("UI");
@@ -236,6 +249,192 @@ describe("renderDevState", () => {
       }),
     );
     expect(out).toContain("failed");
+  });
+});
+
+describe("builder rows show the derived build state (#1584)", () => {
+  const builderRow = (
+    buildState: DevProcessState["buildState"],
+    kind: "watch" | "oneshot" = "watch",
+  ): DevProcessState => ({
+    ...proc("builder:plugin:apps", "ready", 0),
+    kind,
+    buildState,
+  });
+
+  it("a watch row renders building/ok/failed in place of running", () => {
+    const row = (buildState: NonNullable<DevProcessState["buildState"]>) =>
+      stripAnsi(renderProcessRow(builderRow(buildState), 24, 10));
+    expect(row("building")).toContain("building");
+    expect(row("ok")).toContain("ok");
+    expect(row("failed")).toContain("failed");
+  });
+
+  it("a failed build state paints the row with the error color", () => {
+    const prevLevel = chalk.level;
+    chalk.level = 3;
+    try {
+      const out = renderProcessRow(builderRow("failed"), 24, 10);
+      expect(out).toContain("\x1b[38;2;255;51;102m");
+    } finally {
+      chalk.level = prevLevel;
+    }
+  });
+
+  it("serve and oneshot rows keep their running label; only the watch row switches", () => {
+    expect(stripAnsi(renderProcessRow(proc("host", "ready", 3000), 10, 4))).toContain("running");
+    expect(stripAnsi(renderProcessRow(builderRow(undefined, "oneshot"), 24, 10))).toContain(
+      "running",
+    );
+    expect(stripAnsi(renderProcessRow(builderRow("ok"), 24, 10))).not.toContain("running");
+  });
+
+  it("an orphan watch row keeps its own row and renders its state beside unaffected serve rows", () => {
+    const out = stripAnsi(
+      renderDevState({
+        description: "dev session",
+        processes: [proc("host", "ready", 3000), builderRow("failed")],
+        logs: [],
+      }),
+    );
+    expect(out).toContain("APPS");
+    expect(out).toContain("watch");
+    expect(out).toContain("failed");
+    expect(out).toContain("running");
+  });
+});
+
+describe("getDisplayName reads owner, never key prefixes (#1579, #1586)", () => {
+  it("every row reads as the unit the operator named, structural prefixes stripped", () => {
+    expect(getDisplayName(proc("plugin:registry", "ready"))).toBe("REGISTRY");
+    expect(getDisplayName(proc("host", "ready"))).toBe("HOST");
+    expect(getDisplayName(proc("auth", "ready"))).toBe("AUTH");
+    expect(getDisplayName({ ...proc("builder:plugin:registry", "ready"), kind: "watch" })).toBe(
+      "REGISTRY",
+    );
+    expect(getDisplayName({ ...proc("builder-ui:registry", "ready"), kind: "oneshot" })).toBe(
+      "REGISTRY",
+    );
+    expect(getDisplayName(proc("ui-static:registry", "ready"))).toBe("REGISTRY");
+  });
+});
+
+describe("builders fold into the row that owns them (#1586)", () => {
+  const watch = (buildState?: DevProcessState["buildState"]): DevProcessState => ({
+    ...proc("builder:plugin:registry", "ready", 0),
+    kind: "watch",
+    buildState,
+  });
+
+  it("one row per named unit — the watcher is an annotation, not a row", () => {
+    const out = stripAnsi(
+      renderDevState({
+        description: "dev session",
+        processes: [
+          proc("host", "ready", 3000),
+          watch("building"),
+          proc("plugin:registry", "ready", 3010, "local"),
+          { ...proc("builder-ui:plugin:registry", "ready", 0), kind: "oneshot" },
+          proc("ui-static:plugin:registry", "ready", 3011, "local"),
+        ],
+        logs: [],
+      }),
+    );
+    expect(out.match(/REGISTRY/g)?.length).toBe(1);
+    expect(out).not.toContain("BUILDER");
+    expect(out).toContain("REGISTRY");
+    expect(out).toContain("building");
+    expect(out).toContain("watch");
+    expect(out).toContain("ui :3011");
+  });
+
+  it("a failed build fails the owner's row", () => {
+    const out = stripAnsi(
+      renderDevState({
+        description: "dev session",
+        processes: [proc("plugin:registry", "ready", 3010, "local"), watch("failed")],
+        logs: [],
+      }),
+    );
+    expect(out).toContain("failed");
+  });
+
+  it("a watcher that is still starting keeps the owner's row out of the ready count", () => {
+    const out = stripAnsi(
+      renderDevState({
+        description: "dev session",
+        processes: [
+          proc("plugin:registry", "ready", 3010, "local"),
+          { ...watch(), status: "starting" },
+        ],
+        logs: [],
+      }),
+    );
+    expect(out).not.toContain("APP READY");
+  });
+
+  it("mergePluginUiRows carries the folded builders and their build state", () => {
+    const merged = mergePluginUiRows([
+      proc("plugin:registry", "ready", 3010, "local"),
+      watch("ok"),
+      proc("ui-static:plugin:registry", "ready", 3011, "local"),
+    ]);
+    expect(merged.map((row) => row.name)).toEqual(["plugin:registry"]);
+    expect(merged[0]?.builders?.map((builder) => builder.name)).toEqual([
+      "builder:plugin:registry",
+    ]);
+    expect(merged[0]?.buildState).toBe("ok");
+    expect(merged[0]?.ui?.port).toBe(3011);
+  });
+
+  it("two builders on one owner — the worst build state wins", () => {
+    const merged = mergePluginUiRows([
+      proc("plugin:registry", "ready", 3010, "local"),
+      { ...proc("builder:plugin:registry", "ready", 0), kind: "watch", buildState: "ok" },
+      { ...proc("builder-ui:plugin:registry", "ready", 0), kind: "watch", buildState: "failed" },
+    ]);
+    expect(merged[0]?.buildState).toBe("failed");
+    expect(merged[0]?.builders).toHaveLength(2);
+  });
+
+  it("a sibling whose owner has no row stays on its own, and says which role it is", () => {
+    const out = stripAnsi(
+      renderDevState({
+        description: "dev session",
+        processes: [
+          proc("host", "ready", 3000),
+          proc("plugin-ui:registry", "ready", 3011, "local"),
+          proc("ui-static:plugin:registry", "ready", 3012, "local"),
+        ],
+        logs: [],
+      }),
+    );
+    const registryRows = out.split("\n").filter((line) => line.includes("REGISTRY"));
+    expect(registryRows.map((line) => line.replace(/.*?(· (?:static ui|ui))$/, "$1"))).toEqual([
+      "· ui",
+      "· static ui",
+    ]);
+  });
+
+  it("a merged sibling whose owner has no row stays on its own", () => {
+    const merged = mergePluginUiRows([proc("host", "ready", 3000), watch("ok")]);
+    expect(merged.map((row) => row.name)).toEqual(["host", "builder:plugin:registry"]);
+  });
+});
+
+describe("mergePluginUiRows reads owner for the companion lookup (#1579)", () => {
+  it("merges the ui companion found via owner, not via a prefix-stripped name", () => {
+    const merged = mergePluginUiRows([
+      proc("plugin:apps", "ready", 3010, "local"),
+      proc("plugin-ui:apps", "ready", 3011, "local"),
+      proc("auth", "ready", 3002, "local"),
+      proc("plugin-ui:auth", "starting", 3012, "local"),
+    ]);
+    expect(merged.map((row) => row.name)).toEqual(["plugin:apps", "auth"]);
+    expect(merged[0]?.ui?.port).toBe(3011);
+    expect(merged[1]?.ui?.port).toBe(3012);
+    expect(merged[0]?.status).toBe("ready");
+    expect(merged[1]?.status).toBe("starting");
   });
 });
 
@@ -292,6 +491,53 @@ describe("createDevRenderer (non-TTY incremental)", () => {
       renderer.updateProcess(p.name, "ready");
     }
     expect(text().match(/APP READY/g)?.length).toBe(1);
+  });
+
+  it("prints the row again when the build state flips, and stays quiet on repeats", () => {
+    const chunks: string[] = [];
+    const output = { write: (s: string) => chunks.push(s) };
+    const builder = {
+      ...proc("builder:plugin:apps", "ready", 0),
+      kind: "watch" as const,
+      buildState: "building" as const,
+    };
+    const renderer = createDevRenderer(
+      [proc("host", "ready", 3000), builder],
+      "dev session",
+      {},
+      undefined,
+      undefined,
+      { output, interactive: false },
+    );
+    const afterHeader = chunks.join("").length;
+    renderer.updateBuildState?.("builder:plugin:apps", "failed");
+    expect(chunks.join("").length).toBeGreaterThan(afterHeader);
+    expect(stripAnsi(chunks.join(""))).toContain("failed");
+    const afterFlip = chunks.join("").length;
+    renderer.updateBuildState?.("builder:plugin:apps", "failed");
+    expect(chunks.join("").length).toBe(afterFlip);
+  });
+
+  it("a folded watcher's build-state flip reprints the owner's row, not a builder row (#1586)", () => {
+    const chunks: string[] = [];
+    const output = { write: (s: string) => chunks.push(s) };
+    const renderer = createDevRenderer(
+      [
+        proc("plugin:apps", "ready", 3010, "local"),
+        { ...proc("builder:plugin:apps", "ready", 0), kind: "watch", buildState: "building" },
+      ],
+      "dev session",
+      {},
+      undefined,
+      undefined,
+      { output, interactive: false },
+    );
+    const afterHeader = chunks.join("").length;
+    renderer.updateBuildState?.("builder:plugin:apps", "ok");
+    const printed = stripAnsi(chunks.join("")).slice(afterHeader);
+    expect(printed).toContain("APPS");
+    expect(printed).toContain("watch");
+    expect(printed).not.toContain("BUILDER");
   });
 
   it("unmount is a no-op without output changes", () => {
@@ -537,10 +783,10 @@ describe("clipLine", () => {
   });
 
   it("clips at the exact column boundary", () => {
-    const exactly20 = "12345678901234567890"; // exactly 20 chars
+    const exactly20 = "12345678901234567890";
     expect(clipLine(exactly20, 20)).toBe(exactly20);
 
-    const over20 = "123456789012345678901"; // 21 chars
+    const over20 = "123456789012345678901";
     const clipped = clipLine(over20, 20);
     expect(clipped.endsWith("…")).toBe(true);
   });

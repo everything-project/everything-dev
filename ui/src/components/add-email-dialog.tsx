@@ -55,9 +55,9 @@ export function AddEmailDialog({ open, onOpenChange }: AddEmailDialogProps) {
     onSuccess: async (data) => {
       await refreshSessionCache(auth, queryClient);
       if (data?.verificationRequired) {
-        toast.success("Verification email sent — open the link we emailed you to finish.");
+        toast.success("Verification email sent; open the link we emailed you to finish.");
       } else if (data?.emailVerified === false) {
-        toast.info("Email saved — unverified until email verification is set up.");
+        toast.info("Email saved; unverified until email verification is set up.");
       } else {
         toast.success("Email saved");
       }

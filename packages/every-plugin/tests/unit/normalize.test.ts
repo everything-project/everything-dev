@@ -22,7 +22,6 @@ describe("getNormalizedRemoteName", () => {
   });
 
   it("should match rspack config normalization", () => {
-    // These test cases ensure parity with the rspack config usage
     const testCases = [
       "@scope/masa-source",
       "@scope/telegram",
@@ -34,7 +33,6 @@ describe("getNormalizedRemoteName", () => {
     testCases.forEach((pluginName) => {
       const normalized = getNormalizedRemoteName(pluginName);
 
-      // Verify it follows the expected pattern
       expect(normalized).toMatch(/^[a-z0-9_-]*$/);
       expect(normalized).not.toMatch(/^@/);
       expect(normalized).not.toMatch(/\//);

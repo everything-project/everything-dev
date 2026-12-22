@@ -8,6 +8,7 @@ import {
 import { resolveEntryUrl } from "everything-dev/deploy/integrity";
 import { type ResolutionIo, walkExtendsChain } from "everything-dev/resolution/session";
 import type { BosConfig, BosConfigInput } from "everything-dev/types";
+import { BOS_ACCOUNT_QUERY_PARAM } from "everything-dev/ui/tenant";
 import { asDigest, fetchVerified } from "everything-dev/verify";
 import type { RuntimePlugin } from "../types";
 import { logger } from "../utils/logger";
@@ -417,60 +418,26 @@ function hasSsrPin(ui: RuntimeConfig["ui"]): boolean {
   return Boolean((ui.ssrEntryUrl || ui.ssrUrl) && ui.ssrIntegrity);
 }
 
-export async function resolveRequestRuntime(
+const QUERY_OVERRIDE_PERMISSIONS: TenantPermissions = {
+  allowUiOverrides: true,
+  allowBackendOverrides: false,
+  allowSsr: false,
+};
+
+interface TenantPermissions {
+  allowUiOverrides: boolean;
+  allowBackendOverrides: boolean;
+  allowSsr: boolean;
+}
+
+async function resolveTenantRuntime(
   baseConfig: RuntimeConfig,
-  request: Request,
+  tenantAccountId: string,
+  gatewayId: string,
+  permissions: TenantPermissions,
   options?: ResolveRequestRuntimeOptions,
 ): Promise<RequestRuntimeResolution> {
   const verificationMode = options?.verification ?? "blocking";
-  const url = new URL(request.url);
-  const gatewayId = resolveDomain(baseConfig.domain, baseConfig.host.url);
-  const bindingResolver = options?.bindingResolver ?? createBindingResolver(baseConfig);
-  const binding = await bindingResolver.resolve(url.hostname);
-  if (!binding) {
-    return {
-      config: baseConfig,
-      tenantAccountId: null,
-      gatewayId,
-      ssrAllowed: Boolean(baseConfig.ui.ssrUrl),
-    };
-  }
-
-  if (binding.tenancy === "dedicated") {
-    return {
-      config: baseConfig,
-      tenantAccountId: binding.accountId,
-      gatewayId,
-      ssrAllowed: false,
-      stageRouting: stageDirectiveFromBinding(binding),
-    };
-  }
-
-  const tenantAccountId = binding.accountId;
-  if (binding.status === "pending") {
-    return {
-      config: baseConfig,
-      tenantAccountId: null,
-      gatewayId,
-      ssrAllowed: Boolean(baseConfig.ui.ssrUrl),
-    };
-  }
-  if (binding.status === "suspended") {
-    throw new TenantRuntimeError("Tenant is suspended", 503);
-  }
-  if (binding.status === "pending_deletion") {
-    throw new TenantRuntimeError("Tenant has been deleted", 410);
-  }
-  if (binding.status !== "active") {
-    // KEEP: CORS and TLS-ask honor only `active` — pending serves the base runtime (#1121).
-    return {
-      config: baseConfig,
-      tenantAccountId: null,
-      gatewayId,
-      ssrAllowed: Boolean(baseConfig.ui.ssrUrl),
-    };
-  }
-
   const bosUrl = `bos://${tenantAccountId}/${gatewayId}`;
   const remoteConfig = await getRemoteConfigCached(bosUrl, options?.io);
   const baseBosUrl = `bos://${baseConfig.account}/${gatewayId}`;
@@ -501,8 +468,8 @@ export async function resolveRequestRuntime(
     baseConfig,
     tenantRuntimeConfig,
     tenantAccountId,
-    binding.allowUiOverrides,
-    binding.allowBackendOverrides,
+    permissions.allowUiOverrides,
+    permissions.allowBackendOverrides,
   );
 
   if (effectiveConfig.ui.url !== baseConfig.ui.url) {
@@ -520,7 +487,7 @@ export async function resolveRequestRuntime(
     }
   }
 
-  const ssrAllowed = hasSsrPin(effectiveConfig.ui) && binding.allowSsr;
+  const ssrAllowed = hasSsrPin(effectiveConfig.ui) && permissions.allowSsr;
 
   return {
     config: ssrAllowed
@@ -538,4 +505,86 @@ export async function resolveRequestRuntime(
     gatewayId,
     ssrAllowed,
   };
+}
+
+export async function resolveRequestRuntime(
+  baseConfig: RuntimeConfig,
+  request: Request,
+  options?: ResolveRequestRuntimeOptions,
+): Promise<RequestRuntimeResolution> {
+  const url = new URL(request.url);
+  const gatewayId = resolveDomain(baseConfig.domain, baseConfig.host.url);
+
+  const requestedAccount = url.searchParams.get(BOS_ACCOUNT_QUERY_PARAM)?.trim().toLowerCase();
+  if (requestedAccount && requestedAccount !== baseConfig.account.toLowerCase()) {
+    const override = await resolveTenantRuntime(
+      baseConfig,
+      requestedAccount,
+      gatewayId,
+      QUERY_OVERRIDE_PERMISSIONS,
+      options,
+    ).catch(() => null);
+    if (override) {
+      logger.info(`[Tenant Runtime] Query override serving ${requestedAccount} on ${gatewayId}`);
+      return override;
+    }
+  }
+
+  const bindingResolver = options?.bindingResolver ?? createBindingResolver(baseConfig);
+  const binding = await bindingResolver.resolve(url.hostname);
+  if (!binding) {
+    return {
+      config: baseConfig,
+      tenantAccountId: null,
+      gatewayId,
+      ssrAllowed: hasSsrPin(baseConfig.ui),
+    };
+  }
+
+  if (binding.tenancy === "dedicated") {
+    return {
+      config: baseConfig,
+      tenantAccountId: binding.accountId,
+      gatewayId,
+      ssrAllowed: false,
+      stageRouting: stageDirectiveFromBinding(binding),
+    };
+  }
+
+  const tenantAccountId = binding.accountId;
+  if (binding.status === "pending") {
+    return {
+      config: baseConfig,
+      tenantAccountId: null,
+      gatewayId,
+      ssrAllowed: hasSsrPin(baseConfig.ui),
+    };
+  }
+  if (binding.status === "suspended") {
+    throw new TenantRuntimeError("Tenant is suspended", 503);
+  }
+  if (binding.status === "pending_deletion") {
+    throw new TenantRuntimeError("Tenant has been deleted", 410);
+  }
+  if (binding.status !== "active") {
+    // KEEP: CORS and TLS-ask honor only `active` — pending serves the base runtime (#1121).
+    return {
+      config: baseConfig,
+      tenantAccountId: null,
+      gatewayId,
+      ssrAllowed: hasSsrPin(baseConfig.ui),
+    };
+  }
+
+  return resolveTenantRuntime(
+    baseConfig,
+    tenantAccountId,
+    gatewayId,
+    {
+      allowUiOverrides: binding.allowUiOverrides,
+      allowBackendOverrides: binding.allowBackendOverrides,
+      allowSsr: binding.allowSsr,
+    },
+    options,
+  );
 }

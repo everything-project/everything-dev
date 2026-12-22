@@ -2,7 +2,6 @@ import "@orpc/openapi/extensions/route";
 import { eventIterator, oc } from "@orpc/contract";
 import { z } from "zod";
 
-// Define specific errors thrown by this plugin.
 // HTTP statuses are resolved centrally via PLUGIN_ERROR_STATUS_MAP.
 const Errors = {
   UNAUTHORIZED: {
@@ -31,20 +30,17 @@ const ErrorTestKindSchema = z.enum([
   "internal",
 ]);
 
-// Schema for the data items this plugin provides
 export const ItemSchema = z.object({
   id: z.string().describe("Unique identifier for the item"),
   title: z.string().describe("Title or name of the item"),
   createdAt: z.string().datetime().describe("ISO 8601 timestamp when the item was created"),
 });
 
-// Schema for search results
 export const SearchResultSchema = z.object({
   item: ItemSchema,
   score: z.number().min(0).max(1).describe("Relevance score between 0 and 1"),
 });
 
-// Schema for background broadcast events (MemoryPublisher)
 export const BackgroundEventSchema = z.object({
   id: z.string().describe("Unique identifier for the background event"),
   index: z.number().describe("Sequential index of the event"),
@@ -79,9 +75,7 @@ export const ListThingsSchema = z.object({
   }),
 });
 
-// oRPC Contract definition
 export const contract = oc.router({
-  // Single item lookup by ID
   getById: oc
     .route({
       method: "GET",
@@ -104,7 +98,6 @@ export const contract = oc.router({
     )
     .errors(Errors),
 
-  // Search with server-side streaming
   search: oc
     .route({
       method: "GET",
@@ -125,9 +118,8 @@ export const contract = oc.router({
           .describe("Maximum number of results to return"),
       }),
     )
-    .output(eventIterator(SearchResultSchema)), // Notice "eventIterator", this enables streaming
+    .output(eventIterator(SearchResultSchema)),
 
-  // Health check procedure
   ping: oc
     .route({
       method: "GET",
@@ -146,7 +138,6 @@ export const contract = oc.router({
       }),
     ),
 
-  // Background streaming with resume support (MemoryPublisher)
   listenBackground: oc
     .route({
       method: "GET",
@@ -172,7 +163,6 @@ export const contract = oc.router({
     )
     .output(eventIterator(BackgroundEventSchema)),
 
-  // Manual background event publishing
   enqueueBackground: oc
     .route({
       method: "POST",

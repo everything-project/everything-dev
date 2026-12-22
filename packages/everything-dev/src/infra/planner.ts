@@ -7,6 +7,7 @@ import {
   buildDescription,
   isAuthMirrorPluginEntry,
   isFolderFormUiSource,
+  uiCompanionKey,
 } from "../services/dev/service-descriptor";
 import { loadPortState, savePortState } from "../services/infra";
 import type { RuntimeConfig } from "../types";
@@ -253,6 +254,7 @@ export function buildServiceDescriptors(
     const isLocal = runtimeConfig.host.source === "local";
     descriptors.push({
       key: "host",
+      owner: "host",
       source: runtimeConfig.host.source,
       url: isLocal ? `http://localhost:${resolvedPorts.host}` : runtimeConfig.host.url,
       port: isLocal ? resolvedPorts.host : undefined,
@@ -264,6 +266,7 @@ export function buildServiceDescriptors(
     const isLocal = runtimeConfig.api.source === "local";
     descriptors.push({
       key: "api",
+      owner: "api",
       source: runtimeConfig.api.source,
       url: slotUrl("api", isLocal, resolvedPorts.api, runtimeConfig.api.url),
       port: isLocal ? resolvedPorts.api : undefined,
@@ -275,6 +278,7 @@ export function buildServiceDescriptors(
     const isLocal = runtimeConfig.auth.source === "local";
     descriptors.push({
       key: "auth",
+      owner: "auth",
       source: runtimeConfig.auth.source,
       url: slotUrl("auth", isLocal, resolvedPorts.auth, runtimeConfig.auth.url),
       port: isLocal ? resolvedPorts.auth : undefined,
@@ -286,6 +290,7 @@ export function buildServiceDescriptors(
     const isLocal = runtimeConfig.ui.source === "local";
     descriptors.push({
       key: "ui",
+      owner: "ui",
       source: runtimeConfig.ui.source,
       url: isLocal ? `http://localhost:${resolvedPorts.ui}` : runtimeConfig.ui.url,
       port: isLocal ? resolvedPorts.ui : undefined,
@@ -301,6 +306,7 @@ export function buildServiceDescriptors(
       if (pluginIsLocal && p?.api && !isAuthMirror) {
         descriptors.push({
           key: `plugin:${pluginId}`,
+          owner: pluginId,
           source: "local",
           url: slotUrl(`plugin:${pluginId}`, true, p.api, ""),
           port: p.api,
@@ -310,6 +316,7 @@ export function buildServiceDescriptors(
       if (!pluginIsLocal && pluginCfg.url && !isAuthMirror) {
         descriptors.push({
           key: `plugin:${pluginId}`,
+          owner: pluginId,
           source: "remote",
           url: pluginCfg.url,
           port: undefined,
@@ -322,7 +329,8 @@ export function buildServiceDescriptors(
         !isFolderFormUiSource(pluginCfg.ui.localPath)
       ) {
         descriptors.push({
-          key: `plugin-ui:${pluginId}`,
+          key: uiCompanionKey(pluginId),
+          owner: pluginId,
           source: "local",
           url: `http://localhost:${p.ui}`,
           port: p.ui,

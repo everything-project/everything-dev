@@ -1,3 +1,4 @@
+import "./isolated-registry";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";

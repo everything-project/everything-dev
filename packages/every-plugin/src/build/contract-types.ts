@@ -143,9 +143,7 @@ export function resolveTscBinary(cwd: string): string {
       const req = createRequire(path.resolve(from));
       const pkgJsonPath = req.resolve("typescript/package.json");
       return path.join(path.dirname(pkgJsonPath), "bin", "tsc");
-    } catch {
-      // try the next resolution root
-    }
+    } catch {}
   }
   return "tsc";
 }

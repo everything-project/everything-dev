@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { Logging } from "every-plugin/logging";
 import type { BosConfig } from "../../types";
 import { LEGACY_JSON_CONFIG_MESSAGE, readLocalAuthoredConfigInput } from "./load";
 import { type BosEnv, isPlainObject, type ResolvedConfigMeta, rebuildOrderedConfig } from "./merge";
@@ -52,9 +53,7 @@ export function writeResolvedConfig(
   const content = `${JSON.stringify(output, null, 2)}\n`;
   try {
     if (readFileSync(resolvedPath, "utf-8") === content) return;
-  } catch {
-    // file doesn't exist yet
-  }
+  } catch {}
   // Atomic rename, not a plain write: concurrent dev sessions in one config
   // dir are a supported flow, and a plain write can hand the other session a
   // half-written file (torn read) — a missing plugins.localPath then flips
@@ -80,9 +79,12 @@ export async function readBosConfigForBuild(configDir: string): Promise<Record<s
         return configData as Record<string, unknown>;
       }
     } catch (e) {
-      console.warn(
-        `[Config] Failed to parse _resolved.json, falling back to the authored config: ${String(e)}`,
-      );
+      Logging.emit({
+        source: "bos",
+        level: "warn",
+        line: `[Config] Failed to parse _resolved.json, falling back to the authored config: ${String(e)}`,
+        timestamp: Date.now(),
+      });
     }
   }
   // Form-aware fallback: the authored `bos.app.ts` descriptor is canonical —

@@ -383,7 +383,7 @@ spine); "mocks" = own-`src` `vi.mock`/`vi.spyOn` targets only.
 
 | File | Mocks | Verdict | Reason |
 |---|---|---|---|
-| seed-config | — | CONFIRM | **byte-identical duplicate** of seed-phase.test.ts's "seed config surface" block — strongest candidate in the mutation queue |
+| seed-config | — | CONFIRM | **byte-identical duplicate** of seed-phase.test.ts's "seed config surface" block — strongest candidate in the mutation queue — EXECUTED 2026-12-16 via plan 119 |
 | merge | — | CONFIRM | hand-enumerated merge examples heavily overlapped by merge-properties laws + extends-chain; no spec yet (class (b) pending a lineage model) |
 | env-sync | — | KEEP | pure fs logic at the owning layer |
 | workspace | — | KEEP | real tmp workspaces; staleness/cycle semantics unique |

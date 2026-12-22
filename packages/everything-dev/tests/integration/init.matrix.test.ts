@@ -15,6 +15,7 @@ import {
   attempt,
   COMPOSITIONS,
   type Composition,
+  catalogUnresolvedSummary,
   ensureFrameworkDists,
   findKnownDefect,
   GateError,
@@ -280,7 +281,7 @@ describe.each(LEVELS)("init %s — structure matrix", (level: Level) => {
       // vitest and dies with `CACError: Unknown option --ifPresent`.
       for (const script of [pkg.scripts?.["test:api"], pkg.scripts?.test]) {
         if (script !== undefined) {
-          expect(script).toMatch(/--if-present run /);
+          expect(script).toMatch(/--if-present run |^pnpm -r\b.* run /);
           expect(script.includes("run test --if-present")).toBe(false);
         }
       }
@@ -568,20 +569,46 @@ describe.each(INSTALL_CELLS)("init $level@$composition — born healthy (install
     );
   }, 1_200_000);
 
-  it.each(INSTALL_GATES)("gate %s", (gate: string) => {
-    const report = reports.find((entry) => entry.gate === gate);
-    expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
-    const defect = findKnownDefect(level, gate);
-    if (defect) {
+  const installClassification = () =>
+    reports.find((entry) => entry.gate === "install")?.classification;
+
+  for (const gate of INSTALL_GATES) {
+    it(`gate ${gate}`, (ctx) => {
+      const report = reports.find((entry) => entry.gate === gate);
+      expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
+      // The classified install red is the sentinel; downstream gates never ran (#1604).
+      if (gate !== "install" && installClassification()?.kind === "catalog-unresolved") {
+        ctx.skip();
+        return;
+      }
+      const defect = findKnownDefect(level, gate, composition);
+      if (defect) {
+        expect(
+          report?.ok,
+          `${gate} unexpectedly passed — the defect is fixed, delete the KNOWN_DEFECTS row: ${defect.reason}`,
+        ).toBe(false);
+        if (defect.detailMatches && report?.detail && !report.detail.startsWith("blocked by")) {
+          expect(report.detail).toMatch(defect.detailMatches);
+        }
+        return;
+      }
+      const classification = report?.classification;
       expect(
         report?.ok,
-        `${gate} unexpectedly passed — the defect is fixed, delete the KNOWN_DEFECTS row: ${defect.reason}`,
-      ).toBe(false);
-      if (defect.detailMatches && report?.detail && !report.detail.startsWith("blocked by")) {
-        expect(report.detail).toMatch(defect.detailMatches);
-      }
-      return;
-    }
-    expect(report?.ok, report?.detail ?? `gate ${gate} failed`).toBe(true);
+        classification
+          ? catalogUnresolvedSummary(classification)
+          : (report?.detail ?? `gate ${gate} failed`),
+      ).toBe(true);
+    });
+  }
+
+  it("the catalog-ahead-of-npm install failure names the missing range", (ctx) => {
+    const classification = installClassification();
+    if (classification?.kind !== "catalog-unresolved") ctx.skip();
+    expect(classification?.missing).toMatch(/^[^@\s]+@[^\s]+$/);
+    const blocked = reports.filter((entry) =>
+      entry.detail?.startsWith("blocked by install (catalog-unresolved"),
+    );
+    expect(blocked.length, "downstream gates carry the classification").toBeGreaterThan(0);
   });
 });

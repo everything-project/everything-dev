@@ -1,29 +1,32 @@
 # Root-only full-regression matrix -- never synced to children (same class
 # as release.yml). The T2 tier of docs/agents/testing.md: consumed by the
-# release gate (release.yml: every npm publish is preceded by a green run)
-# and the nightly main-tip check (backcompat-nightly.yml). Per-PR CI does
-# not call this -- the tiering contract keeps PRs on the vital plane and
-# pays the matrix exactly where a release is decided.
+# release gate (release.yml's train: every npm publish is preceded by a green
+# run) and the nightly main-tip check (backcompat-nightly.yml); ci.yml pulls
+# its init lane onto pull requests. Per-PR CI does not pay the stack planes
+# -- the tiering contract keeps PRs on the vital plane and pays the matrix
+# exactly where a release is decided.
 #
-# Two tiers of the same matrix, selected by the 'tier' input, run as
+# Three tiers of the same matrix, selected by the 'tier' input, run as
 # PARALLEL planes (wall = the slowest plane, not their sum):
 #
-#   nightly -- the full matrix: unit + dev + start + backcompat + framework.
-#   release -- the publish gate: unit + start only. The dev
-#     dev and framework planes pin the 'bos dev' machinery (source-mode
-#     dev server, process death), and backcompat consumes the registry (the
-#     published chain) -- a registry-side outage must not gate a publish.
-#     The gate proves the production artifact (start); the
-#     published-chain contract (backcompat); the nightly canaries the dev
-#     plane. ci.yml keeps workflow_dispatch triage jobs for every plane.
+#   init    -- the init lane alone, on pull requests whose diff touches what
+#     `bos init` copies (scripts/detect-changes.mjs: init-lane).
+#   release -- the publish gate: init lane + unit + start. The dev and
+#     framework planes pin the 'bos dev' machinery (source-mode dev server,
+#     process death), and backcompat consumes the registry (the published
+#     chain) -- a registry-side outage must not gate a publish. The gate
+#     proves the production artifact (start); the nightly canaries the dev
+#     plane and the published-chain contract (backcompat). ci.yml keeps
+#     workflow_dispatch triage jobs for every plane.
+#   nightly -- the main-tip canary: unit + backcompat + dev + start +
+#     framework. The init lane rides PRs and the release gate instead.
 #
 # Planes share one setup shape (install -> build template -> playwright)
 # and differ in what they additionally pay: 'start' builds the docker
 # fixture in-job (no prebuilt image on called runs -- the regression-image
 # job is a ci.yml dispatch-run optimization), 'framework' pays neither
 # playwright nor the template build (its stacks resolve every-plugin from
-# TS source, ADR 0018). Skipped planes (release tier) never fail the
-# called workflow.
+# TS source, ADR 0018). Skipped planes never fail the called workflow.
 
 name: Full regression
 
@@ -31,7 +34,7 @@ on:
   workflow_call:
     inputs:
       tier:
-        description: "release = unit + start / nightly = full matrix incl. dev + backcompat + framework"
+        description: "init = init lane (PRs) / release = init lane + unit + start / nightly = unit + backcompat + dev + start + framework"
         required: false
         type: string
         default: "nightly"
@@ -48,6 +51,7 @@ permissions:
 jobs:
   start:
     name: Start plane (http + browser, full suite)
+    if: inputs.tier != 'init'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -130,11 +134,19 @@ jobs:
     # is model-checked (formal/specs/InitBoot.tla) + conformed
     # (formal/traces/init-boot.jsonl); what stays here is the artifact
     # reality — a real scaffold installs, a real build compiles, a real
-    # boot serves. Decision lanes only: per-PR CI carries the model +
-    # conformance instead (the 40+45-minute budgets were the
-    # load-sensitivity #1215 recorded). Runs for both tiers — the
-    # born-healthy gates are release decisions too.
-    needs: [unit-backcompat]
+    # boot serves. The lane steps take 1-2.5 minutes each, so it rides PRs
+    # (`tier: init`) as well as the release gate; per-PR CI carries the
+    # model + conformance beside it. The nightly leaves it out — every merge
+    # paid it on its PR, and the release gate pays it again before publish.
+    #
+    # Parallel with the planes — no `needs`. The old `needs: [unit-backcompat]`
+    # was a cost gate (skip the expensive scaffold when the cheap plane went
+    # red), but it masked this lane's own gates: the browser-mount gate (#1764)
+    # stayed unexercised through a red-unit nightly stretch and broke the next
+    # release train. A red plane elsewhere is independent signal; this lane
+    # always runs. The one definition serves the PR job and the release
+    # gate — two copies drifted apart in #1764 (one lacked the browser).
+    if: inputs.tier != 'nightly'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -167,14 +179,24 @@ jobs:
       - name: Build framework dists
         run: pnpm run build template
 
+      - name: Install Playwright chromium
+        # The browser-mount gate drives a headless chromium (`bos smoke --url`)
+        # and fails loud on a missing browser instead of green-skipping, so the
+        # lane pays the same install as the browser planes (#1491, #1764).
+        run: pnpm run test:regression:browser:install
+
       - name: Init scaffold matrix (structure + install lanes)
         run: pnpm --filter everything-dev exec vitest run tests/integration/init.matrix.test.ts
 
       - name: Init boot gates (build + dev boot, per level)
         run: pnpm --filter everything-dev exec vitest run tests/integration/init.boot.test.ts
 
+      - name: Provider replacement (born-healthy swap lane)
+        run: pnpm --filter everything-dev exec vitest run tests/integration/provider-replacement.test.ts
+
   unit-backcompat:
     name: Unit plane (+ backcompat on nightly)
+    if: inputs.tier != 'init'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

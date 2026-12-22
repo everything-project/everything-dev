@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { appendFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { appendFile, mkdir, readFile, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const ESC = "\x1b";
@@ -8,6 +8,11 @@ const ANSI_RE = new RegExp(`${ESC}\\[[0-?]*[ -/]*[@-~]|${ESC}\\][^${BEL}]*${BEL}
 
 export const stripAnsi = (input: string): string => input.replace(ANSI_RE, "");
 
+const SPINNER_FRAMES = "◒◐◓◑⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏⣾⣽⣻⢿⡿⣟⣯⣷";
+const SPINNER_LEADING_RE = new RegExp(`^\\s*[${SPINNER_FRAMES}]\\s*`);
+
+export const stripSpinnerFrames = (line: string): string => line.replace(SPINNER_LEADING_RE, "");
+
 export type LogLevel = "error" | "warn" | "info" | "debug";
 
 type LogCategory = "banner" | "build" | "db" | "mf" | "lifecycle" | "shutdown" | "other";
@@ -15,16 +20,18 @@ type LogCategory = "banner" | "build" | "db" | "mf" | "lifecycle" | "shutdown" |
 /** The plane that authored the event. */
 export type LogKind = "unit" | "bos" | "host" | "browser";
 
-export interface RawLogLine {
+export interface LogMeta {
   source: string;
-  line: string;
   isError?: boolean;
-  timestamp?: number;
-  /** Explicit level override for session-authored lines. */
   level?: LogLevel;
+  timestamp?: number;
   kind?: LogKind;
-  stack?: string;
   url?: string;
+}
+
+export interface RawLogLine extends LogMeta {
+  line: string;
+  stack?: string;
 }
 
 export interface LogEvent {
@@ -96,17 +103,10 @@ const countBraces = (line: string): number => {
   return count;
 };
 
-interface PendingMeta {
-  source: string;
-  isError?: boolean;
-  level?: LogLevel;
-  timestamp?: number;
-}
-
 interface NormalizerState {
   pending: string[];
   openBraces: number;
-  meta?: PendingMeta;
+  meta?: LogMeta;
 }
 
 const makeNormalizerState = (): NormalizerState => ({ pending: [], openBraces: 0 });
@@ -123,14 +123,10 @@ const resetState = (state: NormalizerState) => {
 
 interface CompletedEvent {
   text: string;
-  meta: PendingMeta;
+  meta: LogMeta;
 }
 
-const feedLine = (
-  state: NormalizerState,
-  line: string,
-  meta: PendingMeta,
-): CompletedEvent | null => {
+const feedLine = (state: NormalizerState, line: string, meta: LogMeta): CompletedEvent | null => {
   if (state.pending.length === 0) {
     state.meta = meta;
     pushLine(state, line);
@@ -171,6 +167,9 @@ const DEBUG_RE = /(?:^|\s)DEBUG\b|\[DEBUG\]/i;
 // message and the real diagnostics to stdout; promote those lines to error.
 const BUILD_DIAGNOSTIC_RE = /^(?:File: |\s*[×✖]\s)/;
 
+const BUILD_COMPILED_RE = /compiled (?:success|with|in)/i;
+const BUILD_BUILT_OK_RE = /built in \d+/i;
+
 const EXIT_LINE_RE =
   /^Process exited (?:after|before) ready \((?:exit code: (\d+)|signal: ([A-Z]+))\)/;
 
@@ -206,8 +205,8 @@ const CATEGORY_PATTERNS: Array<{ category: LogCategory; patterns: RegExp[] }> = 
     patterns: [
       /rspack\.config\.js not found/,
       /rspack|rsbuild/i,
-      /compiled (?:success|with|in)/i,
-      /built in \d+/i,
+      BUILD_COMPILED_RE,
+      BUILD_BUILT_OK_RE,
       /webpack/i,
       /\bHMR\b/,
       /building for production/i,
@@ -273,27 +272,71 @@ export function classifyEvent(raw: RawLogLine): LogEvent {
   };
 }
 
+/** KEEP: display-only, never boot-blocking (ADR 0048 §4) — watch rows (#1584). */
+export type BuildState = "building" | "ok" | "failed";
+
+export function deriveBuildState(line: string): BuildState | null {
+  const text = stripAnsi(line);
+  if (BUILD_DIAGNOSTIC_RE.test(text)) return "failed";
+  if (BUILD_COMPILED_RE.test(text) || BUILD_BUILT_OK_RE.test(text)) return "ok";
+  if (classifyCategory(text) === "build") return "building";
+  return null;
+}
+
 function passesLevel(event: LogEvent, level: LogLevel): boolean {
   return LEVEL_RANK[event.level] <= LEVEL_RANK[level];
 }
 
-interface CollapsedDbEvent extends LogEvent {
-  collapsed: boolean;
+/** How long one source's identical lines keep folding into a run. */
+const REPEAT_WINDOW_MS = 2_000;
+
+interface RepeatRun {
+  event: LogEvent;
+  count: number;
 }
 
-class DbCollapser {
-  private runs = new Set<string>();
+/**
+ * Folds a source's identical consecutive lines into one run: the first copy
+ * passes through, the rest are counted, and when the run ends — a different
+ * line from that source, the window elapsing, or a flush — the tally leaves
+ * as one `line (xN)` event. Errors never fold: a failure flip must reach the
+ * tail on the line it happened.
+ */
+class RepeatCollapser {
+  private readonly runs = new Map<string, RepeatRun>();
 
-  feed(event: LogEvent): CollapsedDbEvent | null {
-    if (event.category === "db" && event.level !== "error") {
-      if (!this.runs.has(event.source)) {
-        this.runs.add(event.source);
-        return { ...event, line: "db ready", isError: false, level: "info", collapsed: true };
-      }
+  constructor(
+    private readonly windowMs: number,
+    private readonly release: (event: LogEvent) => void,
+  ) {}
+
+  feed(event: LogEvent): LogEvent | null {
+    if (event.level === "error") {
+      this.settle(event.source);
+      return event;
+    }
+    const run = this.runs.get(event.source);
+    if (run && run.event.line === event.line && run.event.level === event.level) {
+      run.count += 1;
       return null;
     }
-    this.runs.delete(event.source);
-    return { ...event, collapsed: false };
+    this.settle(event.source);
+    this.runs.set(event.source, { event, count: 1 });
+    if (this.windowMs > 0) {
+      setTimeout(() => this.settle(event.source), this.windowMs).unref?.();
+    }
+    return event;
+  }
+
+  settleAll(): void {
+    for (const source of this.runs.keys()) this.settle(source);
+  }
+
+  private settle(source: string): void {
+    const run = this.runs.get(source);
+    if (!run) return;
+    this.runs.delete(source);
+    if (run.count > 1) this.release({ ...run.event, line: `${run.event.line} (x${run.count})` });
   }
 }
 
@@ -301,6 +344,13 @@ interface LogPipelineSinks {
   display: (event: LogEvent) => void;
   file: (event: LogEvent) => void;
   export: (event: LogEvent) => void;
+}
+
+/** The lowest level each sink receives — stated here, never implied. */
+export interface LogPipelineThresholds {
+  file: LogLevel;
+  display: LogLevel;
+  export: LogLevel;
 }
 
 export interface LogPipeline {
@@ -312,13 +362,19 @@ export interface LogPipeline {
 }
 
 export function createLogPipeline(options: {
-  level?: LogLevel;
+  thresholds: LogPipelineThresholds;
   sinks: LogPipelineSinks;
+  collapseWindowMs?: number;
 }): LogPipeline {
-  const level = options.level ?? resolveLogLevel();
+  const thresholds = options.thresholds;
   const sinks = options.sinks;
   const normalizers = new Map<string, NormalizerState>();
-  const collapser = new DbCollapser();
+
+  const shown = (event: LogEvent) => {
+    if (passesLevel(event, thresholds.export)) sinks.export(event);
+    if (passesLevel(event, thresholds.display)) sinks.display(event);
+  };
+  const collapser = new RepeatCollapser(options.collapseWindowMs ?? REPEAT_WINDOW_MS, shown);
 
   const stateFor = (source: string): NormalizerState => {
     let state = normalizers.get(source);
@@ -329,33 +385,19 @@ export function createLogPipeline(options: {
     return state;
   };
 
-  const emit = (meta: PendingMeta, text: string) => {
-    const event = classifyEvent({
-      source: meta.source,
-      line: text,
-      isError: meta.isError,
-      level: meta.level,
-      timestamp: meta.timestamp,
-    });
-    sinks.file(event);
-    if (!passesLevel(event, level)) return;
+  const emit = (meta: LogMeta, text: string) => {
+    const event = classifyEvent({ ...meta, line: text });
+    if (passesLevel(event, thresholds.file)) sinks.file(event);
     const collapsed = collapser.feed(event);
-    if (!collapsed) return;
-    sinks.export(collapsed);
-    sinks.display(collapsed);
+    if (collapsed) shown(collapsed);
   };
 
   return {
     ingest: (raw) => {
-      const clean = stripAnsi(raw.line);
+      const clean = stripSpinnerFrames(stripAnsi(raw.line));
       if (!clean.trim()) return;
       const state = stateFor(raw.source);
-      const completed = feedLine(state, clean, {
-        source: raw.source,
-        isError: raw.isError,
-        level: raw.level,
-        timestamp: raw.timestamp,
-      });
+      const completed = feedLine(state, clean, raw);
       if (completed !== null) emit(completed.meta, completed.text);
     },
     flushSource: (source) => {
@@ -369,6 +411,7 @@ export function createLogPipeline(options: {
         const completed = drainState(state);
         if (completed !== null) emit(completed.meta, completed.text);
       }
+      collapser.settleAll();
     },
   };
 }
@@ -462,6 +505,10 @@ export async function createDevLogger(configDir: string, description: string): P
   // Overwrite each run so dev-latest.log is always actionable.
   await writeFile(logFile, header, "utf8");
   await writeFile(latestFile, header, "utf8");
+
+  const alias = join(dir, "dev-latest.log");
+  await unlink(alias).catch(() => {});
+  await symlink(`dev-latest-${process.pid}.log`, alias).catch(() => {});
 
   let chain = Promise.resolve();
   const enqueue = (fn: () => Promise<void>) => {
@@ -569,7 +616,14 @@ export function parseLogFileText(text: string): LogEvent[] {
 export function resolveDevLatestFile(configDir: string): string {
   const dir = getLogsDir(configDir);
   const latestFile = join(dir, "dev-latest.log");
-  if (existsSync(latestFile)) return latestFile;
+  if (!existsSync(dir)) return latestFile;
+  if (existsSync(latestFile)) {
+    try {
+      return realpathSync(latestFile);
+    } catch {
+      return latestFile;
+    }
+  }
   const STARTED_RE = /^# Started: (.+)$/m;
   const startedMsOf = (name: string): number => {
     const header = readFileSync(join(dir, name), "utf8").slice(0, 256);

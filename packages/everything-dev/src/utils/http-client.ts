@@ -1,7 +1,5 @@
 import { Context, Data, Duration, Effect, Layer, Schedule } from "effect";
 
-// --- Tagged errors ---
-
 export class FetchNetworkError extends Data.TaggedError("FetchNetworkError")<{
   url: string;
   cause: unknown;
@@ -19,8 +17,6 @@ export class FetchHttpError extends Data.TaggedError("FetchHttpError")<{
 
 export type FetchError = FetchNetworkError | FetchTimeoutError | FetchHttpError;
 
-// --- Options ---
-
 type FetchInit = NonNullable<Parameters<typeof globalThis.fetch>[1]>;
 
 export interface FetchOptions {
@@ -35,8 +31,6 @@ export interface FetchWithRetryOptions extends FetchOptions {
   retries?: number;
 }
 
-// --- Defaults ---
-
 const DEFAULT_TIMEOUT = "10 seconds";
 const DEFAULT_RETRIES = 3;
 
@@ -44,8 +38,6 @@ const EXPONENTIAL_BASE = Duration.seconds(1);
 const EXPONENTIAL_CAP = Duration.seconds(15);
 
 type FetchImpl = typeof globalThis.fetch;
-
-// --- Helpers ---
 
 const isRetryable = (error: FetchError): boolean => {
   if (error instanceof FetchNetworkError) {
@@ -151,8 +143,6 @@ export class HttpFetch extends Context.Service<HttpFetch, HttpFetchShape>()(
 
   static readonly layer: Layer.Layer<HttpFetch> = Layer.succeed(HttpFetch, defaultHttpFetch);
 }
-
-// --- In-memory GET cache (per-process, prevents duplicate round trips) ---
 
 const getCache = new Map<string, { data: unknown; expiresAt: number }>();
 const GET_CACHE_TTL_MS = 30_000;

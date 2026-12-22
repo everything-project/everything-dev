@@ -41,7 +41,7 @@ declare global {
 const mark = (message: string) => {
   const progress = window.__CLIENT_PROGRESS__ ?? [];
   window.__CLIENT_PROGRESS__ = [...progress, message];
-  if (import.meta.env.DEV) console.log(`[Hydrate] ${message}`);
+  if (process.env.NODE_ENV !== "production") console.log(`[Hydrate] ${message}`);
 };
 
 function isAbsoluteHttpUrl(value: string | undefined): value is string {
@@ -301,6 +301,12 @@ function isServerRendered(): boolean {
   return window.$_TSR !== undefined;
 }
 
+function removeHostDevErrorReporter(): void {
+  document.querySelectorAll("script[data-bos-dev-error-reporter]").forEach((node) => {
+    node.remove();
+  });
+}
+
 function watchHydrationConsumed() {
   const bootstrapWatch = setInterval(() => {
     if (window.$_TSR === undefined) {
@@ -308,6 +314,28 @@ function watchHydrationConsumed() {
       mark("hydration consumed ($_TSR deleted — h() ran)");
     }
   }, 50);
+}
+
+function isConcurrentRecoveryNoise(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const message = error.message;
+  return (
+    message.includes("react.dev/errors/520") ||
+    message.includes("There was an error during concurrent rendering")
+  );
+}
+
+function reportRecoverableError(error: unknown): void {
+  if (isConcurrentRecoveryNoise(error)) {
+    const cause = error instanceof Error ? error.cause : undefined;
+    console.warn("[Hydrate] React recovered a concurrent render:", error, cause);
+    return;
+  }
+  if (typeof reportError === "function") {
+    reportError(error);
+  } else {
+    console.error(error);
+  }
 }
 
 export async function hydrate(options: CoreHydrateOptions) {
@@ -352,6 +380,8 @@ export async function hydrate(options: CoreHydrateOptions) {
 
     const composed = await composeFromPayload(runtimeConfig, coreRouteConfig, coreManifest);
 
+    removeHostDevErrorReporter();
+
     const { router, queryClient: builtClient } = routerFactory({
       routeTree: composed?.routeTree,
       context: {
@@ -386,6 +416,7 @@ export async function hydrate(options: CoreHydrateOptions) {
         <QueryClientProvider client={providerClient}>
           <RouterClient router={router} />
         </QueryClientProvider>,
+        { onRecoverableError: reportRecoverableError },
       );
       watchHydrationConsumed();
     } else {

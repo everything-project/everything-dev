@@ -5,17 +5,16 @@ import { Cause, Context, Effect, Exit, Fiber, Layer, Option, Semaphore } from "e
 import { hasFolderFormUi } from "every-plugin/build/ui";
 import type { ManifestSignature } from "every-plugin/version-manifest";
 import { findConfigPath, isAppDescriptorPath, resolveUiRuntimeName } from "../../../config";
-import type { WorkspaceDeployResult } from "../../../contract";
 import { MISSING_MANIFEST } from "../../../contract-strings";
 import { openResolution } from "../../../services/resolution/session";
-import type { BosConfig, BosConfigInput, RuntimeConfig } from "../../../types";
+import type { BosConfig, BosConfigInput } from "../../../types";
 import { domainOf } from "../../../types";
 import { run } from "../../../utils/run";
 import { padRight } from "../../../utils/string";
 import { colors, icons } from "../../../utils/theme";
 import { signManifestPayloadCustody } from "../../auth/custody-signer";
 import { classifyTransactionOutcome, resolveSigningKey } from "../../auth/near-signer";
-import { SignerService, type SignerServiceShape } from "../../auth/signer";
+import { SignerService } from "../../auth/signer";
 import { generateCodeArtifacts } from "../../codegen/artifacts";
 import {
   digestOfLockfile,
@@ -37,10 +36,7 @@ import {
   readManifestTag,
   readVersionRecord,
 } from "../../registry/pointer";
-import {
-  collectRegistryKeyEntries,
-  type RegistryKeyEntriesInput,
-} from "../../registry/remote-keys";
+import { collectRegistryKeyEntries } from "../../registry/remote-keys";
 import { formatBootIssues, verifyPublishedBoot } from "../../resolution/boot-check";
 import {
   mergeAuthoredOverPublished,
@@ -52,7 +48,6 @@ import {
   BuildService,
   type BuildTargetsDeps,
   type BuildTargetsInput,
-  type BuildTargetsResult,
   buildWorkspaceTargets,
   resolveWorkspaceTarget,
 } from "../../workspace/build";
@@ -62,13 +57,8 @@ import {
   runCompositionGate,
   stampRemotesFromRelease,
 } from "../composition";
-import {
-  type ContentDeps,
-  realContentDeps,
-  runContentSources,
-  wireContentSources,
-} from "../content";
-import { BundleStorage, PreflightService, RegistryStore, type RegistryStoreShape } from "../deps";
+import { realContentDeps, runContentSources, wireContentSources } from "../content";
+import { BundleStorage, PreflightService, RegistryStore } from "../deps";
 import {
   digestsFromPublishedConfig,
   type PreviousPin,
@@ -86,7 +76,6 @@ import { readFrameworkVersion } from "../image";
 import { applyDeployResults, type DeployResultEntry } from "../integrity";
 import { assertSigningIdentityMatches, signManifestPayload } from "../manifest-signature";
 import { nearblocksUrl } from "../output";
-import { computeOwedWork } from "../owed";
 import { platformUrlDeployEntries, pluginUiUrlDeployEntries } from "../platform";
 import {
   compatWindowViolations,
@@ -94,20 +83,11 @@ import {
   type PlatformManifestPublishEntry,
   platformTruthViolations,
 } from "../platform-manifest";
-import {
-  type PreflightDeps,
-  type PublishPreflightPlan,
-  type PublishSigning,
-  preflightPublish,
-} from "../preflight";
-import { type DeployRender, DeployRenderService } from "../render";
+import { type PublishPreflightPlan, preflightPublish } from "../preflight";
+import { computeReleaseDelta } from "../release-delta";
+import { DeployRenderService } from "../render";
 import { formatPinFailures, verifyRollbackSnapshot } from "../rollback";
-import {
-  type StorageDeps,
-  sourceLegDirs,
-  uploadWorkspaceBundle,
-  type WorkspaceBundleUpload,
-} from "../upload";
+import { sourceLegDirs, uploadWorkspaceBundle, type WorkspaceBundleUpload } from "../upload";
 import type { PublishContext, PublishDeps, PublishInput } from "./context";
 
 /** Best-effort repo HEAD for the version manifest (`gitSha`): non-git
@@ -795,7 +775,6 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     ref: compositionRefOf({ accountId: account, gatewayId: gateway }),
   });
   const publishedAt = new Date().toISOString();
-  // version identity printed + returned for every deploy
   const publishPointerDigest = pointerDigest(ctx.publishPayload as never);
   const publishRemoteDigests = remoteDigests(ctx.publishPayload as never);
   // The published-config diff (#826 follow-up): what changed vs the live
@@ -859,7 +838,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   // keys: the immutable `versions/<version>.json` record plus the
   // `manifest.json` thin-tag flip. Non-release deploys write no manifest
   // keys at all. The preflight npm gate guarantees npm is published before
-  // the build (npmOwed is impossible in-pipeline until #575 moves the npm step
+  // the build (npmDrift is impossible in-pipeline until #575 moves the npm step
   // in), so the release classifier is the tag alone — and its read MUST
   // succeed: an unknown state must never silently classify a release as
   // non-release (the skip path is deleted, #573). Satellites keep
@@ -883,21 +862,21 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
           `the compat floor must never be guessed: ${error instanceof Error ? error.message : String(error)}`,
       });
     }
-    const owed = computeOwedWork({
+    const delta = computeReleaseDelta({
       pointer: pointerVersion
         ? { state: "present", frameworkVersion: pointerVersion }
         : { state: "absent" },
       localFrameworkVersion: readFrameworkVersion(configDir),
     });
-    const isRelease = owed.release;
+    const isRelease = delta.release;
     render?.phase(
       "Release",
       isRelease
         ? `the platform release manifest moves ${
-            owed.detail.pointerFrameworkVersion ?? "unset"
-          } → ${owed.detail.localFrameworkVersion}`
-        : `no release work owed — the platform manifest stays at ${
-            owed.detail.pointerFrameworkVersion ?? "unset"
+            delta.detail.pointerFrameworkVersion ?? "unset"
+          } → ${delta.detail.localFrameworkVersion}`
+        : `no release drift — the platform manifest stays at ${
+            delta.detail.pointerFrameworkVersion ?? "unset"
           }`,
     );
 

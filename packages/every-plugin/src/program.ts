@@ -68,7 +68,7 @@ export const run = async (
   const label = input.pluginId;
   const startedAt = Date.now();
   const emit = (line: string, level: LoggingEvent["level"] = "info"): void =>
-    Logging.print(event(label, line, level));
+    Logging.emit(event(label, line, level));
 
   const runtime = ManagedRuntime.make(Logging.layer({ source: label }));
 

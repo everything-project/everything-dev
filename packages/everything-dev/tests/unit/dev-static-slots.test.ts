@@ -140,6 +140,16 @@ describe("static slots are the default (plan 069 phase 1 step 3)", () => {
     ]);
   });
 
+  it("builderSiblings stamps kind and owner — the only derivation site (#1579)", () => {
+    const map = buildMapWithPlan(tmpRoot);
+    expect(map.get("builder:api")).toMatchObject({ kind: "watch", owner: "api" });
+    expect(map.get("builder:plugin:widget")).toMatchObject({ kind: "watch", owner: "widget" });
+    expect(map.get("builder-ui:plugin:widget")).toMatchObject({ kind: "watch", owner: "widget" });
+    for (const key of ["host", "ui", "api", "auth", "plugin:votes", "plugin:widget"]) {
+      expect(map.get(key)).toMatchObject({ kind: "serve", owner: key.replace(/^plugin:/, "") });
+    }
+  });
+
   it('authored dev: { mode: "full" } opts a slot back to the full dev serve', () => {
     const map = buildMapWithPlan(tmpRoot);
     const legacy = map.get("plugin:legacy")!;
@@ -166,20 +176,17 @@ describe("static slots are the default (plan 069 phase 1 step 3)", () => {
     expect(planStaticSlots(config, staticSlotEnvOf()).slots).toEqual([]);
   });
 
-  it("the BOS_DEV_STATIC gate still parses — but authored full outranks it", () => {
-    process.env.BOS_DEV_STATIC = "plugin:legacy";
+  it("authored full outranks the static default — no env key can opt a slot back in (#1585)", () => {
     const map = buildMapWithPlan(tmpRoot);
     expect(map.get("plugin:legacy")!.command).toBe("pnpm");
     expect(map.has("builder:plugin:legacy")).toBe(false);
   });
 
-  it("a key matching only a derived builder unit is reported — it enables no slot", () => {
+  it("a parent-side BOS_DEV_STATIC key list no longer reaches the plan — the reader is retired (#1585)", () => {
     process.env.BOS_DEV_STATIC = "api,builder:api";
-    const { descriptors: map, unmatchedKeys } = buildApply(tmpRoot);
-    expect(map.get("api")!.command).toBe(process.execPath);
-    expect(map.has("builder:api")).toBe(true);
-    expect(unmatchedKeys).toEqual(["builder:api"]);
-    expect(unmatchedKeys.includes("api")).toBe(false);
+    const without = planStaticSlots(runtimeConfig(tmpRoot), { noWatch: false });
+    const withEnv = planStaticSlots(runtimeConfig(tmpRoot), staticSlotEnvOf());
+    expect(withEnv).toEqual(without);
   });
 });
 
@@ -196,13 +203,17 @@ describe("no-watch static slots (regression/CI shape)", () => {
     process.env.BOS_NO_WATCH = "1";
     const map = buildMapWithPlan(tmpRoot);
     expect(map.get("builder:api")!.args).toEqual(["exec", "rspack", "build"]);
-    expect(map.get("builder:api")!.oneshot).toBe(true);
+    expect(map.get("builder:api")!.kind).toBe("oneshot");
+    expect(map.get("builder:api")!.owner).toBe("api");
 
     const uiBuilder = map.get("builder-ui:plugin:widget")!;
-    expect(uiBuilder.oneshot).toBe(true);
+    expect(uiBuilder.kind).toBe("oneshot");
+    expect(uiBuilder.owner).toBe("widget");
     expect(uiBuilder.args).toEqual(["exec", "rsbuild", "build", "--config", expect.any(String)]);
 
     const uiStatic = map.get("ui-static:plugin:widget")!;
+    expect(uiStatic.kind).toBe("serve");
+    expect(uiStatic.owner).toBe("widget");
     expect(uiStatic.command).toBe(process.execPath);
     expect(staticServerArgs(uiStatic)[3]).toBe("--port");
     expect(uiStatic.port).toBe(3012);
@@ -246,17 +257,13 @@ describe("no-watch static slots (regression/CI shape)", () => {
 
 describe("the static-slot plan is the single source for both consumers", () => {
   it("the plan reads its gate from the injected env, not the process", () => {
-    const plan = planStaticSlots(runtimeConfig(tmpRoot), {
-      devStatic: "plugin:legacy",
-      noWatch: false,
-    });
+    const plan = planStaticSlots(runtimeConfig(tmpRoot), { noWatch: false });
     expect(plan.slots.map((slot) => slot.slotKey)).toEqual([
       "api",
       "auth",
       "plugin:votes",
       "plugin:widget",
     ]);
-    expect(plan.requestedKeys).toEqual(["plugin:legacy"]);
   });
 
   it("the application leaves the built map untouched", () => {

@@ -111,22 +111,50 @@ describe("descriptor intent wiring", () => {
 });
 
 describe("remoteUiCsrNotice (plan 078 phase 3 — the remote-ui CSR startup notice)", () => {
-  it("remote ui announces the CSR shell — production parity and the --no-ssr opt-out in one line", () => {
-    const notice = remoteUiCsrNotice("remote");
+  it("an unpinned remote ui announces the CSR shell — production parity and the --no-ssr opt-out in one line", () => {
+    const notice = remoteUiCsrNotice({ source: "remote" });
     expect(notice).toContain("client-side");
     expect(notice).toContain("unpinned remotes");
     expect(notice).toContain("--no-ssr");
     expect(notice?.split("\n")).toHaveLength(1);
   });
 
+  it("a pinned remote ui announces nothing — the pin's published ssr build serves the document", () => {
+    expect(
+      remoteUiCsrNotice({
+        source: "remote",
+        ssrEntryUrl: "https://cdn/ui/ssr/remoteEntry.server.abc.js",
+        ssrIntegrity: "sha384-entry-pin",
+      }),
+    ).toBeNull();
+    expect(remoteUiCsrNotice({ source: "remote", ssrUrl: "https://cdn/ui/ssr/" })).toBeNull();
+  });
+
   it("a ui-local session announces nothing — SSR is the default and needs no notice", () => {
-    expect(remoteUiCsrNotice("local")).toBeNull();
+    expect(remoteUiCsrNotice({ source: "local" })).toBeNull();
   });
 });
 
 describe("sessionSsrEnabled (plan 095 — per-source intent, no orphan waits)", () => {
   it("a parent SSR pin intends SSR even with a remote core ui — the #1345 child shape", () => {
     expect(sessionSsrEnabled("remote", undefined, { ssrUrl: "https://cdn/ui/ssr/" })).toBe(true);
+  });
+
+  it("a pin-derived ssrEntryUrl with integrity intends SSR — the forced-remote pin shape (backcompat plane)", () => {
+    expect(
+      sessionSsrEnabled("remote", undefined, {
+        ssrEntryUrl: "https://cdn/ui/ssr/remoteEntry.server.abc.js",
+        ssrIntegrity: "sha384-entry-pin",
+      }),
+    ).toBe(true);
+  });
+
+  it("an ssrEntryUrl without integrity is not a pin — the host refuses unverified SSR entries", () => {
+    expect(
+      sessionSsrEnabled("remote", undefined, {
+        ssrEntryUrl: "https://cdn/ui/ssr/remoteEntry.server.abc.js",
+      }),
+    ).toBe(false);
   });
 
   it("remote core ui without a pin and without the flag stays CSR", () => {
@@ -137,6 +165,12 @@ describe("sessionSsrEnabled (plan 095 — per-source intent, no orphan waits)", 
   it("--no-ssr is the hard opt-out for every source — a pin present does not override it", () => {
     expect(sessionSsrEnabled("local", false, undefined)).toBe(false);
     expect(sessionSsrEnabled("remote", false, { ssrUrl: "https://cdn/ui/ssr/" })).toBe(false);
+    expect(
+      sessionSsrEnabled("remote", false, {
+        ssrEntryUrl: "https://cdn/ui/ssr/remoteEntry.server.abc.js",
+        ssrIntegrity: "sha384-entry-pin",
+      }),
+    ).toBe(false);
   });
 
   it("ui-local sessions are unchanged from plan 078 — SSR by default, --ssr a no-op", () => {

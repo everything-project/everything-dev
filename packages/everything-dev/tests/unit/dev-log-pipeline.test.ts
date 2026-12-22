@@ -1,15 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   classifyEvent,
   createLogPipeline,
+  deriveBuildState,
+  type LogEvent,
+  type LogLevel,
   type RawLogLine,
   resolveLogLevel,
   stripAnsi,
+  stripSpinnerFrames,
 } from "../../src/services/dev/logs";
 
 const normalizeLines = (lines: string[], source = "test"): string[] => {
   const file: string[] = [];
   const pipeline = createLogPipeline({
+    thresholds: { file: "debug", display: "warn", export: "warn" },
     sinks: {
       display: () => {},
       file: (event) => file.push(event.line),
@@ -79,6 +84,25 @@ describe("stripAnsi", () => {
     expect(stripAnsi("➜ Local:   http://localhost:3003/")).toBe(
       "➜ Local:   http://localhost:3003/",
     );
+  });
+});
+
+describe("stripSpinnerFrames — the wire never carries animation (#1716)", () => {
+  it("strips a leading spinner frame from content lines", () => {
+    expect(stripSpinnerFrames("◒ building ui...")).toBe("building ui...");
+    expect(stripSpinnerFrames("◐  Installing dependencies... (3s)")).toBe(
+      "Installing dependencies... (3s)",
+    );
+  });
+
+  it("reduces animation ticks to nothing", () => {
+    expect(stripSpinnerFrames("◒").trim()).toBe("");
+    expect(stripSpinnerFrames(stripAnsi("⠹ \x1b[2mresolving\x1b[0m"))).toBe("resolving");
+  });
+
+  it("leaves ordinary lines untouched", () => {
+    expect(stripSpinnerFrames("ready in 412ms")).toBe("ready in 412ms");
+    expect(stripSpinnerFrames("the answer is ◒ of them")).toBe("the answer is ◒ of them");
   });
 });
 
@@ -241,6 +265,7 @@ describe("classifyEvent", () => {
     const display: string[] = [];
     const file: string[] = [];
     const pipeline = createLogPipeline({
+      thresholds: { file: "debug", display: "warn", export: "warn" },
       sinks: {
         display: (event) => display.push(event.line),
         file: (event) => file.push(event.line),
@@ -261,6 +286,36 @@ describe("classifyEvent", () => {
     expect(file).toHaveLength(3);
     expect(display).toHaveLength(3);
     expect(display.join("\n")).toContain("Package subpath");
+  });
+});
+
+describe("deriveBuildState (#1584)", () => {
+  it("fails on the diagnostics the pipeline promotes to error", () => {
+    expect(
+      deriveBuildState("File: data-uri virtual module (import%20%7B%20init%20%7D%20fr...)"),
+    ).toBe("failed");
+    expect(
+      deriveBuildState(
+        "  × Package subpath './dist/client/hmr.js' is not defined by \"exports\" in …/package.json",
+      ),
+    ).toBe("failed");
+  });
+
+  it("succeeds on the compiled lifecycle lines, ANSI stripped", () => {
+    expect(deriveBuildState("Rspack compiled successfully in 2314 ms")).toBe("ok");
+    expect(deriveBuildState("built in 0.24 s")).toBe("ok");
+    expect(deriveBuildState("\x1b[32mRspack compiled successfully in 2314 ms\x1b[0m")).toBe("ok");
+  });
+
+  it("reads compile-start build chatter as building", () => {
+    expect(deriveBuildState("Building for production...")).toBe("building");
+    expect(deriveBuildState("rsbuild v1.5.3 is starting the dev server...")).toBe("building");
+  });
+
+  it("leaves non-build lines alone so a failed state survives unrelated chatter", () => {
+    expect(deriveBuildState("[Database] Initializing connection pool")).toBe(null);
+    expect(deriveBuildState("Listening on http://localhost:3001")).toBe(null);
+    expect(deriveBuildState("ready in 412 ms")).toBe(null);
   });
 });
 
@@ -289,12 +344,13 @@ describe("resolveLogLevel", () => {
 });
 
 describe("createLogPipeline broadcast", () => {
-  const makePipeline = (level?: Parameters<typeof createLogPipeline>[0]["level"]) => {
+  const makePipeline = (level?: LogLevel, collapseWindowMs?: number) => {
     const display: Array<{ source: string; line: string; isError: boolean }> = [];
     const file: string[] = [];
     const exported: string[] = [];
     const pipeline = createLogPipeline({
-      level,
+      thresholds: { file: "debug", display: level ?? "warn", export: level ?? "warn" },
+      collapseWindowMs,
       sinks: {
         display: (event) =>
           display.push({
@@ -329,38 +385,98 @@ describe("createLogPipeline broadcast", () => {
     expect(display.map((d) => d.line)).toEqual(exported);
   });
 
-  it("collapsed [Database] startup reduces to a single db ready event per plugin at info", () => {
-    const { pipeline, display } = makePipeline("info");
-    for (const raw of toRaw(DB_STARTUP, "api")) pipeline.ingest(raw);
+  it("identical consecutive lines from one source fold into one run, tallied (xN)", () => {
+    const { pipeline, display, file } = makePipeline("info");
+    for (const raw of toRaw(
+      ["watch rebuild done", "watch rebuild done", "watch rebuild done"],
+      "host",
+    ))
+      pipeline.ingest(raw);
+    for (const raw of toRaw(["listening on 3000"], "host")) pipeline.ingest(raw);
     pipeline.flush();
 
-    expect(display).toEqual([{ source: "api", line: "db ready", isError: false }]);
+    expect(display.map((d) => d.line)).toEqual([
+      "watch rebuild done",
+      "watch rebuild done (x3)",
+      "listening on 3000",
+    ]);
+    expect(file).toHaveLength(4);
   });
 
-  it("db collapse is per plugin", () => {
+  it("a run is per source — the same line from two units never folds", () => {
     const { pipeline, display } = makePipeline("info");
-    for (const raw of [...toRaw(DB_STARTUP, "api"), ...toRaw(DB_STARTUP, "auth")])
+    for (const raw of [...toRaw(["ready"], "api"), ...toRaw(["ready"], "auth")])
       pipeline.ingest(raw);
     pipeline.flush();
 
     expect(display.map((d) => d.source)).toEqual(["api", "auth"]);
+    expect(display.map((d) => d.line)).toEqual(["ready", "ready"]);
   });
 
-  it("a db error inside a startup run still surfaces", () => {
+  it("the window ends a run: a later repeat starts a fresh one", async () => {
+    const { pipeline, display } = makePipeline("info", 20);
+    for (const raw of toRaw(["tick", "tick"], "host")) pipeline.ingest(raw);
+    pipeline.flush();
+    await vi.waitFor(() => expect(display.map((d) => d.line)).toEqual(["tick", "tick (x2)"]));
+    for (const raw of toRaw(["tick", "tick"], "host")) pipeline.ingest(raw);
+    pipeline.flush();
+
+    expect(display.map((d) => d.line)).toEqual(["tick", "tick (x2)", "tick", "tick (x2)"]);
+  });
+
+  it("errors never fold, and settle the run before them", () => {
     const { pipeline, display } = makePipeline("info");
     for (const raw of [
-      ...toRaw([DB_STARTUP[0]], "api"),
-      ...toRaw(["[Database] Connection refused"], "api", true),
-      ...toRaw([DB_STARTUP[2]], "api"),
+      ...toRaw(["reconnecting", "reconnecting"], "api"),
+      ...toRaw(["ECONNREFUSED"], "api", true),
+      ...toRaw(["ECONNREFUSED"], "api", true),
     ])
       pipeline.ingest(raw);
     pipeline.flush();
 
     expect(display.map((d) => d.line)).toEqual([
-      "db ready",
-      "[Database] Connection refused",
-      "db ready",
+      "reconnecting",
+      "reconnecting (x2)",
+      "ECONNREFUSED",
+      "ECONNREFUSED",
     ]);
+    expect(display.map((d) => d.isError)).toEqual([false, false, true, true]);
+  });
+
+  it("a stated severity survives: a captured warn line is warn, not info, and shows at the default level", () => {
+    const { pipeline, display, exported } = makePipeline();
+    pipeline.ingest({
+      source: "host",
+      line: "renderer deprecation ahead",
+      isError: false,
+      level: "warn",
+    });
+    pipeline.ingest({ source: "host", line: "plain log" });
+    pipeline.flush();
+
+    expect(display.map((d) => d.line)).toEqual(["renderer deprecation ahead"]);
+    expect(exported).toEqual(["renderer deprecation ahead"]);
+  });
+
+  it("each sink follows its own threshold", () => {
+    const display: string[] = [];
+    const file: string[] = [];
+    const exported: string[] = [];
+    const pipeline = createLogPipeline({
+      thresholds: { file: "debug", display: "error", export: "info" },
+      sinks: {
+        display: (event) => display.push(event.line),
+        file: (event) => file.push(event.line),
+        export: (event) => exported.push(event.line),
+      },
+    });
+    for (const line of ["[DEBUG] probe", "listening", "boom"])
+      pipeline.ingest({ source: "ui", line, isError: line === "boom" });
+    pipeline.flush();
+
+    expect(file).toEqual(["[DEBUG] probe", "listening", "boom"]);
+    expect(exported).toEqual(["listening", "boom"]);
+    expect(display).toEqual(["boom"]);
   });
 
   it("--log-level info restores lifecycle chatter on the display tail", () => {
@@ -447,5 +563,64 @@ describe("createLogPipeline broadcast", () => {
     expect(file[1]).toContain("Failed to start");
     expect(display.map((d) => d.line)).toEqual(["Failed to start: load host module — origin down"]);
     expect(exported).toEqual(["Failed to start: load host module — origin down"]);
+  });
+
+  it("browser events carry kind and url through the normalizer to the sinks", () => {
+    const events: LogEvent[] = [];
+    const pipeline = createLogPipeline({
+      thresholds: { file: "debug", display: "warn", export: "warn" },
+      sinks: {
+        display: () => {},
+        file: (event) => events.push(event),
+        export: () => {},
+      },
+    });
+    pipeline.ingest({
+      source: "browser",
+      line: "/counter: TypeError: nope",
+      level: "error",
+      kind: "browser",
+      url: "http://localhost:3000/counter",
+    });
+    pipeline.flushSource("browser");
+
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      source: "browser",
+      kind: "browser",
+      url: "http://localhost:3000/counter",
+      level: "error",
+      line: "/counter: TypeError: nope",
+    });
+  });
+
+  it("kind and url survive the one-line delay across sources", () => {
+    const events: LogEvent[] = [];
+    const pipeline = createLogPipeline({
+      thresholds: { file: "debug", display: "warn", export: "warn" },
+      sinks: {
+        display: () => {},
+        file: (event) => events.push(event),
+        export: () => {},
+      },
+    });
+    pipeline.ingest({ source: "ui", line: "starting" });
+    pipeline.ingest({
+      source: "browser",
+      line: "/: boom",
+      level: "error",
+      kind: "browser",
+      url: "http://localhost:3000/",
+    });
+    pipeline.flushSource("browser");
+    pipeline.flushSource("ui");
+
+    expect(events).toHaveLength(2);
+    expect(events[0]).toMatchObject({
+      source: "browser",
+      kind: "browser",
+      url: "http://localhost:3000/",
+    });
+    expect(events[1]).toMatchObject({ source: "ui", kind: "unit", url: undefined });
   });
 });

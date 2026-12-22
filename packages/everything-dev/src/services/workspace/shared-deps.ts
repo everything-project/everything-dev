@@ -114,9 +114,7 @@ function writeFileIfChanged(filePath: string, nextContent: string): boolean {
   try {
     const current = readFileSync(filePath, "utf-8");
     if (current === nextContent) return false;
-  } catch {
-    // file does not exist yet
-  }
+  } catch {}
 
   writeFileSync(filePath, nextContent);
   return true;
@@ -320,9 +318,7 @@ export async function syncResolvedSharedDeps(opts: {
   try {
     const prev = JSON.parse(readFileSync(generatedPath, "utf-8"));
     prevGeneratedDigest = prev?.generatedDigest ?? null;
-  } catch {
-    // ignore
-  }
+  } catch {}
 
   mkdirSync(dirname(generatedPath), { recursive: true });
   writeFileIfChanged(generatedPath, `${JSON.stringify(nextGenerated, null, 2)}\n`);

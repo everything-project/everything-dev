@@ -1,4 +1,5 @@
 import { formatCapabilityLine } from "../../services/capability-recipes";
+import { tierLabel } from "../../services/deploy/tier";
 import { formatCompositionDelta } from "../../services/plugin-composition";
 import { colors, frames, gradients, icons } from "../../utils/theme";
 import { exitCodeFor } from "../exit-codes";
@@ -110,7 +111,6 @@ export const publishRenderers: Record<string, ResultRenderer> = {
       if (result.resolved) console.log(`  ${colors.dim("Resolved:")} ${result.resolved}`);
     }
     if (result.delta) console.log(colors.dim(formatCompositionDelta(result.delta)));
-    for (const notice of result.notices ?? []) console.log(`  ${colors.dim(notice)}`);
     console.log();
     return;
   },
@@ -200,29 +200,14 @@ export const publishRenderers: Record<string, ResultRenderer> = {
 
     if (result.status === "published") {
       console.log();
-      console.log(colors.green(`${icons.ok} Published successfully`));
+      console.log(colors.green(`${icons.ok} Published successfully (config-only)`));
       console.log(`  ${colors.dim("Registry URL:")} ${result.registryUrl}`);
       if (result.txUrl) {
         console.log(`  ${colors.dim("Transaction:")} ${result.txUrl}`);
       } else if (result.txHash) {
         console.log(`  ${colors.dim("Transaction:")} ${result.txHash}`);
       }
-      if (result.built && result.built.length > 0) {
-        console.log(`  ${colors.dim("Built:")} ${result.built.join(", ")}`);
-      }
-      if (result.skipped && result.skipped.length > 0) {
-        console.log(`  ${colors.dim("Skipped:")} ${result.skipped.join(", ")}`);
-      }
-      if (result.deployResults) {
-        const warnings = result.deployResults.flatMap((r: any) => r.warnings ?? []);
-        if (warnings.length > 0) {
-          console.log();
-          console.log(`  ${colors.yellow("⚠")} Build warnings:`);
-          for (const w of warnings) {
-            console.log(`    ${colors.dim(w)}`);
-          }
-        }
-      }
+      console.log(colors.dim("  bos deploy runs the full train (build → upload → host legs)"));
       console.log();
       return;
     }
@@ -325,6 +310,9 @@ export const publishRenderers: Record<string, ResultRenderer> = {
       console.log();
       console.log(colors.cyan(`${icons.ok} Dry run complete`));
       console.log(`  ${colors.dim("Registry URL:")} ${deployResult.registryUrl}`);
+      if (deployResult.tier) {
+        console.log(`  ${colors.dim("tier:")} ${tierLabel(deployResult.tier)}`);
+      }
       console.log();
       return;
     }
@@ -342,6 +330,9 @@ export const publishRenderers: Record<string, ResultRenderer> = {
         console.log(`  ${colors.dim("transaction:")} ${deployResult.txUrl}`);
       } else if (deployResult.txHash) {
         console.log(`  ${colors.dim("transaction:")} ${deployResult.txHash}`);
+      }
+      if (deployResult.tier) {
+        console.log(`  ${colors.dim("tier:")} ${tierLabel(deployResult.tier)}`);
       }
       if (deployResult.image) {
         console.log(`  ${colors.dim("image:")} ${deployResult.image}`);
@@ -378,6 +369,9 @@ export const publishRenderers: Record<string, ResultRenderer> = {
       console.log(`  ${colors.dim("Registry URL:")} ${deployResult.registryUrl}`);
       if (deployResult.txUrl ?? deployResult.txHash) {
         console.log(`  ${colors.dim("Transaction:")} ${deployResult.txUrl ?? deployResult.txHash}`);
+      }
+      if (deployResult.tier) {
+        console.log(`  ${colors.dim("tier:")} ${tierLabel(deployResult.tier)}`);
       }
       if (deployResult.error) {
         console.log(`  ${colors.dim("Error:")} ${deployResult.error}`);

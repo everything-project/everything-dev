@@ -1,8 +1,9 @@
 # Testing doctrine — when to test, where, and what the framework covers
 
 Companion to [`change-placement.md`](change-placement.md) and [`coding-standards.md`](coding-standards.md).
-The commands are the `test:*` scripts in the root `package.json` (`pnpm run test` runs `test:ui`, `test:api`,
-`test:e2e` and `test:framework`; `test:regression:*` drives the stack suites). This is the *judgement layer*:
+The commands are the `test:*` scripts in the root `package.json` (`pnpm run test` = the vital plane — ui, api, and the framework
+packages' unit slices, in parallel; `pnpm run test:all` adds the slow tail: `test:e2e`, `test:framework`; `test:regression:*`
+drives the stack suites). This is the *judgement layer*:
 which layer owns a test, what the framework already covers, and how to write a regression test that fits the setup.
 Write a test only for a seam **you own** that nothing else pins — the rest is *Unnecessary tests*.
 
@@ -17,7 +18,7 @@ the ledger row wins: a suite's row states the claim it evidences and its honest 
 |---|---|---|
 | **Unit** — no stack; PGlite where a database is needed | `packages/*/tests/unit`, colocated `ui/src/**/*.test.ts(x)` | pure logic, service behavior, reducers |
 | **Integration** — the real plugin router in-process, auth context injected by the harness (`api/tests/setup.ts`) | `api/tests`, `plugins/*/src/__tests__`, `packages/*/tests/integration`, `packages/everything-dev/tests/ui` | contract behavior: who may do what to which resource, error shapes, transactions |
-| **Regression** — the full composed `bos dev` stack, real browser, real remote auth UI | `tests/regression/browser/specs` | rendered journeys (sessions, SSR/CSR compose, navigation, admin flows) and anything jsdom cannot reproduce (cookie handling, hydration, loading states, module loading) |
+| **Regression** — the full composed `bos dev` stack, real browser, real remote auth UI | `tests/regression/browser/specs` | composition mechanics + journeys sampled from the map; anything jsdom cannot reproduce (ADR 0083) |
 
 Docker pulls go through `mirror.gcr.io`, never Docker Hub — anonymous pulls lock out shared runners.
 
@@ -29,16 +30,16 @@ The matrix runs exactly where a decision is made — never everywhere. T2 is thi
 
 | Tier | Where | What runs |
 |---|---|---|
-| **T0 local** | lefthook hooks (`lefthook.yml`, installed by `pnpm run prepare`) | pre-commit: Biome on staged files · pre-push: `typecheck` + `lint:effect` + `lint:comments` |
-| **T1 PR** | `.github/workflows/ci.yml` on pull requests | lint/typecheck, path-gated unit suites, ui-only app-load smoke; init scaffold matrix + boot gate (`ui-api` changes); slow stack suites skip |
-| **T2 gate** | the regression job of the deploy train (`.github/workflows/deploy.yml`), before its npm leg, on release legs only | unit + start regression (parallel planes — `tier: release`) |
-| **T2 nightly** | nightly on the main tip (`.github/workflows/backcompat-nightly.yml`) via `.github/workflows/regression-full.yml` (`tier: nightly`) | the full matrix: unit + dev + start + backcompat + framework, parallel planes. The backcompat plane was failing at boot in the Nov-08..12 nightlies (see the comment in `.github/workflows/regression-full.yml`); check a red nightly against that before treating it as a new regression |
+| **T0 local** | lefthook hooks (`lefthook.yml`, installed by `pnpm run prepare`) | pre-commit: Biome + the budget ratchets · pre-push: setup state, `typecheck` + `lint:effect` |
+| **T1 PR** | `.github/workflows/ci.yml` on pull requests | lint/typecheck, path-gated unit suites, ui-only app-load smoke, the init lane on `bos init`-input diffs; slow stack suites skip |
+| **T2 gate** | the regression job of the deploy train (`deploy.yml`), before its npm leg, on release legs only | init lane + unit + start (parallel planes — `tier: release`) |
+| **T2 nightly** | nightly on the main tip (`.github/workflows/backcompat-nightly.yml`) via `.github/workflows/regression-full.yml` (`tier: nightly`) | unit + backcompat + dev + start + framework, parallel planes. Red nightly: see [the triage list](troubleshooting.md#nightly-triage) first |
 | **T2 spawn loop** | weekly (`.github/workflows/spawn-loop.yml`) | the front door from a clean machine: published CLI → `bos init` → `bos plugin add` → `bos check` → `bos dev` time-to-URL (`scripts/spawn-loop.mjs`) — measurement, not a gate; failed legs file `spawn-loop friction:` issues |
 
-The gate proves the production artifact (start); the published-chain contract (backcompat) rides the nightly tier;
-the dev and framework planes pin the `bos dev` machinery, which app-code changes cannot break — so they canary
-nightly. The slow stack suites are `workflow_dispatch`-only triage jobs in `.github/workflows/ci.yml` and run for
-real only in T2 — a journey broken by a UI PR surfaces at the nightly or the release gate, not on the PR itself.
+The gate proves the production artifact (start); backcompat rides the nightly tier; the dev and framework
+planes pin the `bos dev` machinery, which app-code changes cannot break — so they canary nightly. The slow
+stack suites are `workflow_dispatch`-only triage jobs in `ci.yml` and run for real only in T2 — a journey
+broken by a UI PR surfaces in T2, not on the PR.
 
 ## Test shape — which layer asserts what
 
@@ -83,7 +84,8 @@ no tests (nothing under `node_modules`), and the suites run against the release 
 ### The born-healthy contract (init scaffold)
 
 Every gate that `bos init` claims for a newborn app lives in one ordered sequence; the scaffold matrix
-(`packages/everything-dev/tests/integration/init.matrix.test.ts`, `init.boot.test.ts`) is its only enforcer:
+(`packages/everything-dev/tests/integration/init.matrix.test.ts`, `init.boot.test.ts`) is its only enforcer.
+It runs on PRs touching what `bos init` copies (`init-lane` in `scripts/detect-changes.mjs` — the repo is the template) and at the release gate:
 
 1. `bos init` exits 0 — snapshot, `bos.app.ts`, `bos.dev.ts`, `.env` exist; no stray lockfiles
 2. `pnpm install` exits 0; nothing awaiting pnpm approval
@@ -147,3 +149,4 @@ init delivers something new, update the rows in the matrix, not a per-file copy.
    outcome, not that owner's internals.
 6. Run it once in isolation (`--grep`) and once in the batch; both green is the completion criterion — the serial
    runner is where shared-state surprises show up.
+7. Pin a mechanic or a journey, never a route inventory (ADR 0083).

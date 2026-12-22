@@ -6,6 +6,8 @@ import { createServer } from "node:http";
 // "watcher" grandchild (sleep) that inherits this process's process group —
 // the minimal real shape the process-death contract exercises: group-leader
 // child + grandchild, both of which must die on group-targeted teardown.
+// With --say, `GET /say/<text>` prints two lines (the text, then a closer)
+// so a caller can put a known line in the session's log pipeline on demand.
 const port = Number(process.argv[2] || process.env.PORT);
 if (!Number.isInteger(port) || port <= 0) {
   console.error("usage: node fake-service.mjs <port> [--ignore-term]");
@@ -34,8 +36,14 @@ const BIND_RETRY_MS = 50;
 const BIND_BUDGET_MS = 5000;
 const startedAt = Date.now();
 
+const says = process.argv.includes("--say");
 const bindServer = () => {
-  const server = createServer((_req, res) => {
+  const server = createServer((req, res) => {
+    const said = says ? /^\/say\/(.+)$/.exec(req.url ?? "") : null;
+    if (said) {
+      console.log(decodeURIComponent(said[1]));
+      console.log("said");
+    }
     res.statusCode = 200;
     res.end("ok");
   });

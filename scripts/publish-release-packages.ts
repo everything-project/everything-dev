@@ -24,6 +24,30 @@ function probe(command: string, args: string[]): boolean {
   return spawnSync(command, args, { stdio: "ignore", cwd: rootDir }).status === 0;
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const STARTER_LOCK_ATTEMPTS = Number(process.env.BOS_STARTER_LOCK_ATTEMPTS ?? 3);
+const STARTER_LOCK_RETRY_DELAYS = [60_000, 240_000];
+
+async function generateStarterLocks(): Promise<void> {
+  const locksDir = join(rootDir, ".bos", "starter-locks");
+  for (let attempt = 1; attempt <= STARTER_LOCK_ATTEMPTS; attempt += 1) {
+    try {
+      run("node", ["--import", "tsx", "scripts/generate-starter-locks.ts", "--out", locksDir]);
+      return;
+    } catch (error) {
+      const installFailuresOnly = (error as { status?: number }).status === 3;
+      if (attempt === STARTER_LOCK_ATTEMPTS || !installFailuresOnly) throw error;
+      const delay =
+        STARTER_LOCK_RETRY_DELAYS[Math.min(attempt - 1, STARTER_LOCK_RETRY_DELAYS.length - 1)]!;
+      console.log(
+        `[starter-locks] generation failed (attempt ${attempt}/${STARTER_LOCK_ATTEMPTS}) — most likely npm's metadata CDN is still propagating the versions published seconds ago; retrying in ${Math.round(delay / 1000)}s`,
+      );
+      await sleep(delay);
+    }
+  }
+}
+
 const publishablePackages = globSync("packages/*/package.json", { cwd: rootDir, nodir: true })
   .filter((filePath) => existsSync(join(rootDir, filePath)))
   .map((filePath) => {
@@ -213,13 +237,13 @@ for (const { dir } of releaseDirs) {
 // hard-failing on `ref not found (v<version>)` until this tag was pushed by
 // hand — the release train now owns it.
 if (frameworkVersion) {
-  const locksDir = join(rootDir, ".bos", "starter-locks");
-  run("node", ["--import", "tsx", "scripts/generate-starter-locks.ts", "--out", locksDir]);
   ensureRelease(
     `v${frameworkVersion}`,
     frameworkVersion,
     `Framework release ${frameworkVersion} — the platform release tag release-scoped sync and child workflow refs pin (ADR 0034).`,
   );
+  const locksDir = join(rootDir, ".bos", "starter-locks");
+  await generateStarterLocks();
   const lockFiles = STARTER_LOCK_KEYS.map((key) => join(locksDir, `${key}.pnpm-lock.yaml`));
   const missing = lockFiles.filter((file) => !existsSync(file));
   if (missing.length > 0) {

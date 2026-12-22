@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "catalog:",
+    "@effect/platform-node": "catalog:",
     "@hono/node-server": "^2.0.1",
     "@modelcontextprotocol/server": "catalog:",
     "@module-federation/enhanced": "catalog:",
@@ -28,6 +29,10 @@
     "@orpc/openapi": "catalog:",
     "@orpc/server": "catalog:",
     "@orpc/zod": "catalog:",
+    "@lingui/core": "catalog:",
+    "@lingui/react": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@tanstack/react-router": "catalog:",
     "dotenv": "^17.2.3",
     "effect": "catalog:",
     "every-plugin": "workspace:^",

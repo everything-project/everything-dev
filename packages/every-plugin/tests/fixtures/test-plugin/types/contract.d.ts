@@ -141,6 +141,16 @@ export declare const testContract: {
           z.core.$strip
         >;
       };
+      readonly CONFLICT: {
+        readonly status: 409;
+        readonly data: z.ZodObject<
+          {
+            resource: z.ZodOptional<z.ZodString>;
+            detail: z.ZodOptional<z.ZodString>;
+          },
+          z.core.$strip
+        >;
+      };
       readonly FORBIDDEN: {
         readonly status: 403;
         readonly data: z.ZodObject<
@@ -272,6 +282,16 @@ export declare const testContract: {
           {
             resource: z.ZodOptional<z.ZodString>;
             resourceId: z.ZodOptional<z.ZodString>;
+          },
+          z.core.$strip
+        >;
+      };
+      readonly CONFLICT: {
+        readonly status: 409;
+        readonly data: z.ZodObject<
+          {
+            resource: z.ZodOptional<z.ZodString>;
+            detail: z.ZodOptional<z.ZodString>;
           },
           z.core.$strip
         >;
@@ -435,6 +455,16 @@ export declare const testContract: {
           z.core.$strip
         >;
       };
+      readonly CONFLICT: {
+        readonly status: 409;
+        readonly data: z.ZodObject<
+          {
+            resource: z.ZodOptional<z.ZodString>;
+            detail: z.ZodOptional<z.ZodString>;
+          },
+          z.core.$strip
+        >;
+      };
       readonly FORBIDDEN: {
         readonly status: 403;
         readonly data: z.ZodObject<
@@ -593,6 +623,16 @@ export declare const testContract: {
           z.core.$strip
         >;
       };
+      readonly CONFLICT: {
+        readonly status: 409;
+        readonly data: z.ZodObject<
+          {
+            resource: z.ZodOptional<z.ZodString>;
+            detail: z.ZodOptional<z.ZodString>;
+          },
+          z.core.$strip
+        >;
+      };
       readonly FORBIDDEN: {
         readonly status: 403;
         readonly data: z.ZodObject<
@@ -725,6 +765,16 @@ export declare const testContract: {
           z.core.$strip
         >;
       };
+      readonly CONFLICT: {
+        readonly status: 409;
+        readonly data: z.ZodObject<
+          {
+            resource: z.ZodOptional<z.ZodString>;
+            detail: z.ZodOptional<z.ZodString>;
+          },
+          z.core.$strip
+        >;
+      };
       readonly FORBIDDEN: {
         readonly status: 403;
         readonly data: z.ZodObject<
@@ -849,6 +899,16 @@ export declare const testContract: {
           {
             resource: z.ZodOptional<z.ZodString>;
             resourceId: z.ZodOptional<z.ZodString>;
+          },
+          z.core.$strip
+        >;
+      };
+      readonly CONFLICT: {
+        readonly status: 409;
+        readonly data: z.ZodObject<
+          {
+            resource: z.ZodOptional<z.ZodString>;
+            detail: z.ZodOptional<z.ZodString>;
           },
           z.core.$strip
         >;
@@ -994,6 +1054,16 @@ export declare const testContract: {
           z.core.$strip
         >;
       };
+      readonly CONFLICT: {
+        readonly status: 409;
+        readonly data: z.ZodObject<
+          {
+            resource: z.ZodOptional<z.ZodString>;
+            detail: z.ZodOptional<z.ZodString>;
+          },
+          z.core.$strip
+        >;
+      };
       readonly FORBIDDEN: {
         readonly status: 403;
         readonly data: z.ZodObject<
@@ -1120,6 +1190,16 @@ export declare const testContract: {
           z.core.$strip
         >;
       };
+      readonly CONFLICT: {
+        readonly status: 409;
+        readonly data: z.ZodObject<
+          {
+            resource: z.ZodOptional<z.ZodString>;
+            detail: z.ZodOptional<z.ZodString>;
+          },
+          z.core.$strip
+        >;
+      };
       readonly FORBIDDEN: {
         readonly status: 403;
         readonly data: z.ZodObject<
@@ -1238,6 +1318,16 @@ export declare const testContract: {
           {
             resource: z.ZodOptional<z.ZodString>;
             resourceId: z.ZodOptional<z.ZodString>;
+          },
+          z.core.$strip
+        >;
+      };
+      readonly CONFLICT: {
+        readonly status: 409;
+        readonly data: z.ZodObject<
+          {
+            resource: z.ZodOptional<z.ZodString>;
+            detail: z.ZodOptional<z.ZodString>;
           },
           z.core.$strip
         >;
@@ -1367,6 +1457,16 @@ export declare const testContract: {
           {
             resource: z.ZodOptional<z.ZodString>;
             resourceId: z.ZodOptional<z.ZodString>;
+          },
+          z.core.$strip
+        >;
+      };
+      readonly CONFLICT: {
+        readonly status: 409;
+        readonly data: z.ZodObject<
+          {
+            resource: z.ZodOptional<z.ZodString>;
+            detail: z.ZodOptional<z.ZodString>;
           },
           z.core.$strip
         >;

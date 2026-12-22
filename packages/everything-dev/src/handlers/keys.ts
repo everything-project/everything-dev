@@ -14,15 +14,18 @@ import { mintPublishKey } from "../services/auth/publish-key";
 import type { DelegateKeyRecord, SessionCredential } from "../services/auth/session";
 import { SessionStore } from "../services/auth/session-store";
 import { SiteClient, type SiteClientShape } from "../services/auth/site-client";
+import { formatNearBalance, type RelayerHealth } from "../services/diagnostics/relayer";
 import {
   fetchBosConfigFromFastKv,
   getRegistryNamespaceForAccount,
 } from "../services/registry/fastkv";
 import type { ResolutionSession } from "../services/resolution/session";
 import { ResolutionSessionService } from "../services/resolution/session";
+import { DEFAULT_PARENT_GATEWAY } from "../services/scaffold/init-flow";
 import { parseBosRef } from "../utils/bos-ref";
 import { formatUnknownError } from "../utils/errors";
 import { getNetworkIdForAccount } from "../utils/network";
+import { saveBosConfig } from "../utils/save-config";
 import { colors } from "../utils/theme";
 import type { BosBuilder } from "./shared";
 
@@ -30,6 +33,11 @@ const isoAt = (ms: number): string => new Date(ms).toISOString();
 
 export function registerKeys(builder: BosBuilder) {
   return {
+    /**
+     * Prints the one-time code mid-flow on purpose: the operator must read it
+     * while this handler blocks on the browser approval, so it cannot ride
+     * the result the way notices do (the #1635 sanctioned carve-out).
+     */
     login: builder.login.effect(function* (_opts, input) {
       const session = yield* ResolutionSessionService;
       const deviceLogin = yield* DeviceLoginService;
@@ -54,9 +62,10 @@ export function registerKeys(builder: BosBuilder) {
         deployKey = { account, gateway };
       }
 
-      const siteUrl = yield* Effect.promise(() =>
+      const site = yield* Effect.promise(() =>
         resolveLoginSiteUrl(input.site, session, staging, input.registry),
       );
+      const siteUrl = site.url;
 
       // The gasless-publish delegate key is approved in the same browser trip:
       // the CLI generates the keypair, the approval page adds its public half
@@ -128,8 +137,10 @@ export function registerKeys(builder: BosBuilder) {
           const existingSession = sessions.read(configDir);
           let delegateKey: DelegateKeyRecord | null = reusableDelegate;
           let delegateNote: string | null = null;
+          let delegateRemediation: string[] | null = null;
           if (pendingKeyPair) {
-            if (approval.accountId === account) {
+            const outcome = approval.delegateKey;
+            if (approval.accountId === account && !outcome) {
               delegateKey = {
                 publicKey: pendingKeyPair.publicKey,
                 privateKey: pendingKeyPair.privateKey,
@@ -138,7 +149,16 @@ export function registerKeys(builder: BosBuilder) {
                 contract,
                 mintedAt: isoAt(startedMs),
               };
+            } else if (outcome?.status === "failed" && approval.accountId === account) {
+              const reason =
+                outcome.reason?.trim() ||
+                outcome.detail?.trim() ||
+                "the approval page could not add the key";
+              delegateNote = `Gasless publish key not installed: ${reason}.`;
+              delegateRemediation = gaslessKeyRemediation(reason, outcome.relayer ?? null, siteUrl);
             } else {
+              // KEEP: skipped legs (no wallet / wrong account) keep the
+              // pre-existing warning + exit 0 — only a reported failure is loud.
               delegateNote = approval.accountId
                 ? `Gasless publish key not installed: signed in as ${approval.accountId}, but the configured account is ${account}.`
                 : `Gasless publish key not installed: no NEAR wallet was connected on the approval page (needed to add a key to ${account}).`;
@@ -161,9 +181,21 @@ export function registerKeys(builder: BosBuilder) {
             custodyWallet: approval.custodyWallet ?? existingSession?.custodyWallet ?? null,
           });
 
-          let warning: string | null = null;
+          let boundAccount: string | null = null;
+          if (approval.accountId && !account && config) {
+            try {
+              await saveBosConfig(configDir, { ...config, account: approval.accountId });
+              boundAccount = approval.accountId;
+            } catch {
+              boundAccount = null;
+            }
+          }
+
+          let warning: string | null = site.note;
           if (approval.deployKeyWarning) {
-            warning = approval.deployKeyWarning;
+            warning = warning
+              ? `${warning} ${approval.deployKeyWarning}`
+              : approval.deployKeyWarning;
           }
           if (delegateNote) {
             warning = warning ? `${warning} ${delegateNote}` : delegateNote;
@@ -203,9 +235,12 @@ export function registerKeys(builder: BosBuilder) {
             status: "logged-in" as const,
             siteUrl,
             accountId: approval.accountId,
+            boundAccount,
             expiresAt,
             loginUrl: login.verificationUrl,
             publishKey,
+            remediation: delegateRemediation,
+            ...(delegateRemediation ? { code: 1 } : {}),
             deployKey:
               input.key && deployKey && approval.apiKey && !approval.deployKeyWarning
                 ? {
@@ -307,55 +342,62 @@ async function logoutBody(
  * resolution session's extends chain to its furthest on-chain ancestor and
  * reading that runtime's published `domain`; an explicit `--site` always
  * wins (that is how a local stack is targeted), and a derivation failure
- * falls back to the authored domain.
+ * falls back to the authored domain; with no config at all the platform root
+ * is the default (`--site` remains the override).
+ * A note about how the site was resolved — a derivation that failed and fell
+ * back — rides the result as a warning instead of being printed mid-flow
+ * (#1635).
  */
 async function resolveLoginSiteUrl(
   siteInput: string | undefined,
   session: ResolutionSession | null,
   staging: boolean,
   registry?: string,
-): Promise<string> {
+): Promise<{ url: string; note: string | null }> {
+  const plain = (url: string) => ({ url, note: null });
   if (siteInput) {
-    return siteInput.replace(/\/+$/, "");
+    return plain(siteInput.replace(/\/+$/, ""));
   }
   if (staging) {
     const stagingDomain = session?.config?.staging?.domain ?? session?.config?.domain;
-    return stagingDomain ? `https://${stagingDomain}` : "";
+    return plain(
+      stagingDomain ? `https://${stagingDomain}` : `https://dev.${DEFAULT_PARENT_GATEWAY}`,
+    );
   }
   const derived = await deriveExtendsRootSite(session, registry);
-  if (derived) {
-    return derived;
+  if (derived.url) {
+    return { url: derived.url, note: derived.note };
   }
   const domain = session?.config?.domain;
-  return domain ? `https://${domain}` : "";
+  return plain(domain ? `https://${domain}` : `https://${DEFAULT_PARENT_GATEWAY}`);
 }
 
 async function deriveExtendsRootSite(
   session: ResolutionSession | null,
   registry?: string,
-): Promise<string | null> {
+): Promise<{ url: string | null; note: string | null }> {
   const chain = session?.chain ?? [];
   const rootRef = [...chain].reverse().find((ref) => ref.startsWith("bos://"));
   if (!rootRef || !session) {
-    return null;
+    return { url: null, note: null };
   }
   const parsed = parseBosRef(rootRef);
   if (!parsed) {
-    return null;
+    return { url: null, note: null };
   }
   try {
     const parent = await fetchBosConfigFromFastKv<{ domain?: string }>(rootRef, registry);
     if (parent?.domain) {
-      return `https://${parent.domain}`;
+      return { url: `https://${parent.domain}`, note: null };
     }
-  } catch {
-    console.log(
-      colors.dim(
-        `  Note: could not derive the login site from ${rootRef} — falling back to the authored domain`,
-      ),
-    );
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return {
+      url: null,
+      note: `Could not derive the login site from ${rootRef} (${reason}) — falling back to the authored domain`,
+    };
   }
-  return null;
+  return { url: null, note: null };
 }
 
 /** `login --key`'s export: the shared mint, then the near-cli-rs keystore
@@ -388,6 +430,35 @@ async function exportPublishKey(
 
 function parseNearPrivateKey(privateKey: string): ReturnType<typeof parseKey> {
   return parseKey(privateKey);
+}
+
+/**
+ * The degraded-login remediation (#1736): the session completed but the
+ * gasless publish key is not on the account, so gasless publish stays
+ * unavailable until one of these steps lands. Names the relayer (#1737) when
+ * the site reported it — an unfunded relayer is the most common cause — and
+ * points at the relayer panel/endpoint for the rest.
+ */
+export function gaslessKeyRemediation(
+  reason: string,
+  relayer: RelayerHealth | null,
+  siteUrl: string,
+): string[] {
+  const steps = [`Reason: ${reason}.`];
+  if (relayer) {
+    steps.push(
+      `Relayer ${relayer.accountId} (${relayer.mode}, ${relayer.network}) holds ${formatNearBalance(relayer.balance)} — fund it to enable the gasless relay.`,
+    );
+  }
+  steps.push(
+    `Relayer panel: ${siteUrl}/settings/relayer (endpoint: POST ${siteUrl}/api/auth/near/relayer-info)`,
+    "Install the key later:",
+    "  bos login — retry the key (fixes a transient failure or a since-funded relayer)",
+    "  bos login --key — export a NEAR signing key to ~/.near-credentials instead",
+    "  or place a key for the account in ~/.near-credentials manually",
+    "Check the relayer anytime with: bos doctor",
+  );
+  return steps;
 }
 
 async function revokeApiKey(

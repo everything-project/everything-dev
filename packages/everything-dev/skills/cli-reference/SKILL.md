@@ -9,8 +9,8 @@ metadata:
 
 # CLI Command Reference
 
-The `bos` commands, front door first, organised by workflow category. The full
-list — five loop commands, everything else under **Advanced** — is `bos --help`.
+The `bos` commands, front door first. The full list — five loop commands,
+everything else under **Advanced** — is `bos --help`.
 
 ## The loop — five commands
 
@@ -40,9 +40,9 @@ bos dev --proxy           # local host proxies to remote API/UI
 bos dev --remote-plugins auth --remote-plugins registry  # force specific plugins remote (repeatable flag)
 ```
 
-A ui-local session renders through SSR without a flag (web + node build; +0.59s median per keystroke, measured — plan 078). `--no-ssr` opts out to a web-only build + CSR shell; `--ssr` is a compat no-op. Remote ui sessions keep the CSR shell — production renders unpinned remotes client-side too.
+A ui-local session renders through SSR without a flag (plan 078). `--no-ssr` opts out to a web-only build + CSR shell (`--ssr` is a compat no-op); remote ui sessions keep the CSR shell — production renders unpinned remotes client-side too.
 
-→ [`dev-workflow`](.) skill for port assignments, service-descriptor architecture, hot reload, and debugging.
+→ [`dev-workflow`](.) for ports, the service-descriptor architecture, hot reload, debugging.
 
 ### `bos start`
 
@@ -62,17 +62,16 @@ bos start --account myapp.near     # tenant override
 
 Build all workspace packages (or a subset) for production.
 
-**Flags:** `--packages <list|all|local>` `--force` `--deploy`
+**Flags:** `--packages <list|all|local>` `--force`
 
 ```bash
 bos build                       # build all workspaces
 bos build --packages ui,api     # build specific packages (csv)
 bos build --packages local      # build only workspaces whose development starts with local:
 bos build --force               # rebuild even if up-to-date
-bos build --deploy              # build + write deploy URLs
 ```
 
-`--packages` accepts a comma-separated key list, `all` (default), or `local`. `local` selects only entries whose `development` field starts with `local:`, so the build set auto-tracks whatever apps and plugins live in this repo. CI deploy now invokes `bos publish --deploy --packages local` instead of a hand-maintained CSV.
+`--packages` accepts a comma-separated key list, `all` (default), or `local`. `local` selects only entries whose `development` field starts with `local:`, so the build set auto-tracks whatever apps and plugins live in this repo. CI deploy invokes `bos deploy --packages local` instead of a hand-maintained CSV. (`--deploy` is retired on build — `bos deploy` runs the full train.)
 
 → [`publish-sync`](.) skill for full deploy+publish workflow.
 
@@ -114,16 +113,16 @@ Serving parity is `bos compose status`; served bytes are `bos verify`.
 
 Scaffold a new project from a deployed app or template. Interactive by default.
 
-**Flags:** `--extends <ref>` `--directory <dir>` `--account <id>` `--domain <d>` `--source <dir>` `--plugins <list>` `--compose <list>` `--overrides <sections>` `--level <simple|advanced>` `--no-interactive` `--no-install` `--json`
+**Flags:** `--extends <ref>` `--directory <dir>` `--account <id>` `--domain <d>` `--source <dir>` `--plugins <list>` `--compose <list>` `--overrides <sections>` `--level <simple|advanced>` `--yes`/`-y` `--no-interactive` `--no-install` `--json`
 
 ```bash
 bos init                                       # interactive wizard
-bos init mysite.everything.dev                 # quick scaffold (the positional is the domain)
+bos init mysite.everything.dev                 # quick scaffold (positional = domain)
 bos init --extends bos://account/gateway       # from a specific parent
 bos init --overrides ui --overrides api --overrides host --overrides plugins  # customise local sections
 bos init --source ./my-app --no-interactive    # from local source, skip prompts
 bos init --level simple --compose docs         # declare the composed plugin set (ADR 0057)
-bos init --directory ./my-app --no-interactive --json   # machine-readable result + phase timings
+bos init --directory ./my-app --json   # machine-readable result + timings
 ```
 
 The first positional is the **domain**, not a directory — directories go to
@@ -219,18 +218,18 @@ Resolution order: the in-image manifest first (the booted host self-describes fr
 
 ### `bos publish`
 
-Publish the resolved config to the FastKV on-chain registry. Optionally build and deploy workspaces first.
+Config-only republish of the resolved config to the FastKV on-chain registry — no build, no host legs (the hotfix/rollback path). The full train is `bos deploy`.
 
-**Flags:** `--deploy` `--dry-run` `--network <mainnet|testnet>` `--private-key <key>` `--env <production|staging>` `--packages <list|all|local>`
+**Flags:** `--dry-run` `--network <mainnet|testnet>` `--private-key <key>` `--env <production|staging>`
 
 ```bash
-bos publish                          # publish current config snapshot
-bos publish --deploy                 # build all + deploy + publish
-bos publish --deploy --packages local   # build/deploy only the workspaces owned by this repo (CI default)
+bos publish                          # republish the current authored config
 bos publish --dry-run                # preview what would be published
 bos publish --network testnet        # publish to testnet registry
 bos publish                          # after `bos login`: gasless relayed delegate write — no local key needed
 ```
+
+(`--deploy` and `--packages` are retired here — `bos deploy` runs the full train; its execution tier derives from the authored config.)
 
 → [`publish-sync`](.) skill for config sections, SRI integrity, rollback, and FastKV troubleshooting.
 
@@ -242,24 +241,26 @@ Verify Module Federation runtime compatibility across the published host + plugi
 bos mf check     # exits 0 if compatible, 1 with diagnostic output if not
 ```
 
-Use after redeploying any plugin to verify federation reachability before the next deploy. CI runs this on every push/PR; do not disable the gate. When it fails, redeploy the lagging plugin via `cd plugins/<key> && pnpm run deploy && bos publish --deploy`.
+Use after redeploying any plugin to verify federation reachability before the next deploy. CI runs this on every push/PR; do not disable the gate. When it fails, redeploy the lagging plugin via `cd plugins/<key> && pnpm run deploy && bos deploy --packages local`.
 
 → [`publish-sync`](.) skill for the federation-compat failure mode and the recovery workflow.
 
 ### `bos deploy`
 
-Publish config and trigger a Railway redeploy. Builds and deploys by default.
+The one deploy command: preflight → build → upload → publish config, plus the host legs the authored config asks for.
 
-**Flags:** `--env <production|staging>` `--no-build` `--dry-run` `--network <mainnet|testnet>` `--private-key <key>` `--service <name>` `--packages <list|all|local>`
+**Flags:** `--env <production|staging>` `--no-build` `--dry-run` `--network <mainnet|testnet>` `--private-key <key>` `--service <name>` `--packages <list|all|local>` `--smoke` `--require-smoke` `--image-digest <sha256:…>` `--force-railway` `--full-upload` `--force-build`
 
 ```bash
-bos deploy                              # build + publish + trigger deploy
-bos deploy --packages local             # build/deploy only this repo's local workspaces
-bos deploy --no-build                   # publish only, skip workspace build
-bos deploy --service my-railway         # override Railway service name
+bos deploy                              # the full train, tiered by the authored config
+bos deploy --packages local             # build/upload only this repo's local workspaces
+bos deploy --no-build                   # republish the current dists, skip the build train
+bos deploy --service my-railway         # override the Railway service (makes the deploy self-deploy)
 ```
 
-**Deploy legs** (image / smoke / railway) report per-leg outcomes (✓ ok / – skipped / ✗ failed) and are tier-aware (ADR 0020/0021): a runtime that owns its image (a Dockerfile at the config root or `BOS_IMAGE`) is "root" and must pin a digest before Railway; a runtime inheriting the universal image is "child" — its image ref derives from the platform release manifest (`release:` pin, ADR 0034): the Railway leg repoints the service source to the pinned ref and redeploys (`railway service source connect --image <ref:tag>`, then `redeploy --from-source`), float children without a resolved manifest redeploy without a digest, and `ci.image` in an authored config fails the deploy with a migration pointer. The deploy exits 0 whenever the config publishes and no leg failed; `RAILWAY_TOKEN` is optional. The platform release manifest (ADR 0034) rides the FastKV publish as a third `registryEntries` key — **release legs only** (a production build deploy whose framework version moved past the published pointer; config-only publishes, staging, and non-release deploys write no manifest keys), and the pointer read that classifies the leg is a hard fail that publishes nothing — never a skipped manifest leg.
+**Tiers (#1735):** with `ci.railway.service` (or an owned runtime image — a Dockerfile at the config root or `BOS_IMAGE`) the train is **self-deploy**: after the publish it runs the runtime-image leg, the optional smoke gate, and the Railway redeploy. Without one it is **hosted**: the train ends at the publish, the platform's shared host serves the config, and no `RAILWAY_TOKEN` is needed. `--service` names a service and opts into the self-deploy legs.
+
+**Image legs** (image / smoke / railway) report per-leg outcomes (✓ ok / – skipped / ✗ failed) and are tier-aware (ADR 0020/0021): a runtime that owns its image is "root" and must pin a digest before Railway; a runtime inheriting the universal image is "child" — its image ref derives from the platform release manifest (`release:` pin, ADR 0034): the Railway leg repoints the service source to the pinned ref and redeploys (`railway service source connect --image <ref:tag>`, then `redeploy --from-source`), float children without a resolved manifest redeploy without a digest, and `ci.image` in an authored config fails the deploy with a migration pointer. The deploy exits 0 whenever the config publishes and no leg failed. The platform release manifest (ADR 0034) rides the FastKV publish as a third `registryEntries` key — **release legs only** (a production build deploy whose framework version moved past the published pointer; config-only publishes, staging, and non-release deploys write no manifest keys), and the pointer read that classifies the leg is a hard fail that publishes nothing — never a skipped manifest leg.
 
 → [`publish-sync`](.) skill and [`super-app`](.) for tenant-aware deploy considerations.
 
@@ -276,7 +277,7 @@ bos login --custody # also register the OutLayer custody wallet (agent-owned pub
 bos logout         # revoke the API key (best-effort) + delete the handle and exported key
 ```
 
-Sessions/keys expire (90 days by default); re-login is non-destructive. → [`talk-to-the-app`](.) skill for the authentication model and MCP access.
+Sessions/keys expire (90 days by default); re-login is non-destructive; a failed key leg exits 1. → [`talk-to-the-app`](.) skill for the authentication model and MCP access.
 
 ### `bos secrets set` / `list` / `remove`
 
@@ -423,10 +424,12 @@ Requires the `DATABASE_URL` secret to be set on the target plugin. Uses the plug
 
 ## The tasks you will actually be given
 
-**"Regenerate the types."** `bos types gen` — or just `pnpm run typecheck`, which regenerates first and then checks. Never hand-edit `*.gen.ts` files.
+**"Regenerate the types."** `bos types gen` — or `pnpm run typecheck` (regenerates first). Never hand-edit `*.gen.ts` files.
 
-**"Which command deploys?"** `pnpm run deploy` (the full train: preflight → build → upload → publish → image). Config-only is `bos publish`; one plugin is `bos plugin publish <key>`.
+**"Which command deploys?"** `pnpm run deploy` (the full train, tiered by the authored config: preflight → build → upload → publish → host legs when `ci.railway.service` or an owned image says self-deploy). Config-only republish is `bos publish`; one plugin is `bos plugin publish <key>`.
 
 **"What release am I on?"** `bos manifest` — the resolved release manifest and its source; `--check` adds the compat gate. `bos upgrade --check` is the manual drift alarm against the latest release.
 
-**"What is running right now?"** `bos ps` for tracked dev processes, `bos status` for health and versions, `ls .bos/logs/` for per-service logs.
+**"What is running right now?"** `bos ps` (processes), `bos status` (health/versions), `.bos/logs/dev-latest.log` (logs).
+
+**"Something is red."** `bos doctor` — session, slots, serving verdict, recent errors. `bos compose status` targets the live session first.

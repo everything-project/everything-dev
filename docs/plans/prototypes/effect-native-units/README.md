@@ -1,6 +1,6 @@
 # Prototype: effect-native units — the managed unit model
 
-The running companion to [plan 118](../../118-managed-effect-units.md). Two units
+The running companion to [plan 125](../../125-managed-effect-units.md). Two units
 (`vault`, `orchestrator`) are authored in the Effect-native shape and booted by a
 supervisor on mixed carriers, with health probes, unified logs, crash recovery,
 and feature-attributed metering on a dashboard.
@@ -59,7 +59,7 @@ contract (oRPC/Zod) → typed client → Layer → Context.Service tag → yield
 | The managed surface | crash the vault program mid-response → orchestrator stays up, failure is typed (`VaultUnreachable` → `DEPLOY_BLOCKED`) → supervisor restarts with backoff → recovered in ~1.5s |
 | In-process recovery is atomic | in `--in-process` mode the runtime rebuild has no outage window — placement changes the failure-mode surface |
 
-## The outputs comparison (plan 118 RQ1)
+## The outputs comparison (plan 125 RQ1)
 
 The same "deploy needs a secret from the vault" feature, three ways:
 
@@ -112,7 +112,7 @@ test Layer for the sibling. The feature rides `CurrentFeature` through the
 requirement channel; usage is one line.
 
 **(c) The reviewed platform's shape** (service-locator factories, stringly
-context) is recorded in plan 118's evidence section — the pattern this spike's
+context) is recorded in plan 125's evidence section — the pattern this spike's
 bridge replaces with tags.
 
 **Summary judgment recorded in the run:** (b)'s seam cost collapsed in the

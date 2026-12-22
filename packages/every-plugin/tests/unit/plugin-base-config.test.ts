@@ -37,7 +37,11 @@ describe("createPluginBaseConfig", () => {
     const bare = createPluginBaseConfig();
     const withOtherOptions = createPluginBaseConfig({ externals: ["pg"] });
     expect(pluginNames(withOtherOptions)).toEqual(pluginNames(bare));
-    expect(withOtherOptions.externals).toEqual(["pg", "@electric-sql/pglite"]);
+    expect(withOtherOptions.externals).toEqual([
+      "pg",
+      "@electric-sql/pglite",
+      /^everything-dev\/db($|\/)/,
+    ]);
   });
 
   describe("dev generation marker", () => {

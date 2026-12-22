@@ -11,6 +11,8 @@ const HYDRATION_PATTERNS = [
   "Hydration failed because the server rendered",
   "Expected server HTML to contain a matching",
   "did not match server-rendered HTML",
+  "react.dev/errors/418",
+  "react.dev/errors/425",
 ];
 
 export function collectErrors(page: Page): PageErrors {
@@ -88,13 +90,13 @@ export async function waitForApp(page: Page): Promise<void> {
     // Hydration promise never surfaced (e.g. client-shell fallback path) — proceed.
   }
 
-  if (process.env.REGRESSION_MODE !== "backcompat") {
-    await page.waitForFunction(
-      () => document.documentElement.dataset.everythingHydrated === "true",
-      undefined,
-      { timeout: 15000 },
-    );
-  }
+  // The marker ships in the pinned rc.51+ ui too — the backcompat bypass
+  // predates that and let specs click pre-hydration (#1811).
+  await page.waitForFunction(
+    () => document.documentElement.dataset.everythingHydrated === "true",
+    undefined,
+    { timeout: 15000 },
+  );
 }
 
 /** Dismiss the host surface's once-per-origin intro — its backdrop intercepts header clicks. */

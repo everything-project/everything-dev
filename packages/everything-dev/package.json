@@ -1,6 +1,6 @@
 {
   "name": "everything-dev",
-  "version": "2.0.0-rc.49",
+  "version": "2.0.0-rc.52",
   "type": "module",
   "engines": {
     "node": ">=20.11"
@@ -36,6 +36,15 @@
       "types": "./dist/services/auth/custody-signer.d.mts",
       "import": "./dist/services/auth/custody-signer.mjs",
       "require": "./dist/services/auth/custody-signer.cjs"
+    },
+    "./dev/supervise": {
+      "development": {
+        "types": "./src/dev/supervise.ts",
+        "import": "./src/dev/supervise.ts"
+      },
+      "types": "./dist/dev/supervise.d.mts",
+      "import": "./dist/dev/supervise.mjs",
+      "require": "./dist/dev/supervise.cjs"
     },
     "./config": {
       "development": {
@@ -199,6 +208,15 @@
       "types": "./dist/services/registry/dag.d.mts",
       "import": "./dist/services/registry/dag.mjs",
       "require": "./dist/services/registry/dag.cjs"
+    },
+    "./registry/bundle-cache": {
+      "development": {
+        "types": "./src/services/registry/bundle-cache.ts",
+        "import": "./src/services/registry/bundle-cache.ts"
+      },
+      "types": "./dist/services/registry/bundle-cache.d.mts",
+      "import": "./dist/services/registry/bundle-cache.mjs",
+      "require": "./dist/services/registry/bundle-cache.cjs"
     },
     "./registry/fastkv": {
       "development": {
@@ -479,9 +497,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
-    "test:integration": "vitest run tests/integration",
+    "test:vital": "pnpm run test:unit",
+    "test:integration": "vitest run tests/integration --exclude '**/{init.boot,init.matrix,provider-replacement}.test.ts'",
+    "test:integration:boot-lanes": "vitest run tests/integration/init.boot.test.ts tests/integration/init.matrix.test.ts tests/integration/provider-replacement.test.ts",
     "test:watch": "vitest",
-    "test:structure": "vitest run tests/integration/init.structure.test.ts",
     "test:full": "CI=true vitest run tests/integration/init.full.test.ts --testTimeout=120000"
   },
   "dependencies": {

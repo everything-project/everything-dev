@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeConfig } from "../../src/services/config";
 
 const buildRuntimeConfigMock = vi.fn();
-const verifySriForUrlMock = vi.fn();
 const fetchVerifiedMock = vi.fn();
 const fetchBosConfigMock = vi.fn();
 
@@ -19,12 +18,6 @@ vi.mock("everything-dev/config", async (importOriginal) => {
   };
 });
 
-vi.mock("everything-dev/deploy/integrity", async () => {
-  const actual = await vi.importActual<typeof import("everything-dev/deploy/integrity")>(
-    "everything-dev/deploy/integrity",
-  );
-  return { ...actual, verifySriForUrl: verifySriForUrlMock };
-});
 vi.mock("everything-dev/verify", () => ({
   asDigest: (sri: string) => sri,
   fetchVerified: fetchVerifiedMock,
@@ -75,6 +68,17 @@ const ALICE_CONFIG = {
   app: {
     host: { development: "local:host", production: "https://host.example.com" },
     ui: { name: "ui", production: "https://cdn.example.com/alice-ui" },
+    api: { name: "api", production: "https://api.example.com" },
+  },
+};
+
+const BOB_CONFIG = {
+  extends: "bos://linktree.near/linktree.com",
+  account: "bob.linktree.near",
+  domain: domain,
+  app: {
+    host: { development: "local:host", production: "https://host.example.com" },
+    ui: { name: "ui", production: "https://cdn.example.com/bob-ui" },
     api: { name: "api", production: "https://api.example.com" },
   },
 };
@@ -998,5 +1002,154 @@ describe("resolveRequestRuntime", () => {
     });
     expect(result.tenantAccountId).toBe("acme.linktree.near");
     expect(fetchBosConfigMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveRequestRuntime query override", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearTenantRuntimeCaches();
+    fetchVerifiedMock.mockResolvedValue(new Uint8Array(0));
+    remoteConfigs = {};
+  });
+
+  function mockPerAccountRuntimeBuild() {
+    buildRuntimeConfigMock.mockImplementation(async (config: { account: string }) => ({
+      ...createBaseRuntimeConfig(),
+      account: config.account,
+      ui: {
+        ...createBaseRuntimeConfig().ui,
+        url: `https://cdn.example.com/${config.account}-ui`,
+        entry: `https://cdn.example.com/${config.account}-ui/mf-manifest.json`,
+        integrity: `sha384-${config.account}`,
+      },
+    }));
+  }
+
+  it("swaps the ui to a query-param account whose config extends the base", async () => {
+    setRemoteConfigs(ROOT_CONFIG, ALICE_CONFIG);
+    mockPerAccountRuntimeBuild();
+
+    const result = await resolveRequestRuntime(
+      createBaseRuntimeConfig(),
+      new Request("https://linktree.com/dashboard?bos=alice.linktree.near"),
+      {
+        bindingResolver: createMockBindingResolver(),
+        io: createInMemoryIo(),
+      },
+    );
+
+    expect(result.tenantAccountId).toBe("alice.linktree.near");
+    expect(result.config.account).toBe("alice.linktree.near");
+    expect(result.config.ui.url).toBe("https://cdn.example.com/alice.linktree.near-ui");
+    expect(result.ssrAllowed).toBe(false);
+    expect(result.config.ui.ssrUrl).toBeUndefined();
+  });
+
+  it("keeps backend plugins fixed under the query override", async () => {
+    setRemoteConfigs(ROOT_CONFIG, {
+      ...ALICE_CONFIG,
+      plugins: {
+        apps: {
+          name: "apps",
+          production: "https://plugins.alice.example.com/apps",
+          ui: {
+            name: "apps-ui",
+            production: "https://plugins.alice.example.com/apps-ui",
+          },
+        },
+      },
+    });
+    mockPerAccountRuntimeBuild();
+
+    const result = await resolveRequestRuntime(
+      createBaseRuntimeConfig(),
+      new Request("https://linktree.com/?bos=alice.linktree.near"),
+      {
+        bindingResolver: createMockBindingResolver(),
+        io: createInMemoryIo(),
+      },
+    );
+
+    expect(result.config.plugins?.apps?.ui?.url).toBe("https://plugins.example.com/apps-ui");
+  });
+
+  it("serves the base runtime when the query-param account has no published config", async () => {
+    setRemoteConfigs(ROOT_CONFIG);
+    const baseConfig = createBaseRuntimeConfig();
+
+    const result = await resolveRequestRuntime(
+      baseConfig,
+      new Request("https://linktree.com/?bos=nobody.near"),
+      {
+        bindingResolver: createMockBindingResolver(),
+        io: createInMemoryIo(),
+      },
+    );
+
+    expect(result.config).toBe(baseConfig);
+    expect(result.tenantAccountId).toBeNull();
+  });
+
+  it("serves the base runtime when the query-param account does not extend the base", async () => {
+    setRemoteConfigs(ROOT_CONFIG, {
+      account: "independent.near",
+      domain: domain,
+      app: {
+        host: { development: "local:host", production: "https://host.example.com" },
+        ui: { name: "ui", production: "https://cdn.example.com/independent-ui" },
+        api: { name: "api", production: "https://api.example.com" },
+      },
+    });
+    const baseConfig = createBaseRuntimeConfig();
+
+    const result = await resolveRequestRuntime(
+      baseConfig,
+      new Request("https://linktree.com/?bos=independent.near"),
+      {
+        bindingResolver: createMockBindingResolver(),
+        io: createInMemoryIo(),
+      },
+    );
+
+    expect(result.config).toBe(baseConfig);
+    expect(result.tenantAccountId).toBeNull();
+  });
+
+  it("ignores a query param naming the base account", async () => {
+    const baseConfig = createBaseRuntimeConfig();
+
+    const result = await resolveRequestRuntime(
+      baseConfig,
+      new Request("https://linktree.com/?bos=linktree.near"),
+      {
+        bindingResolver: createMockBindingResolver(),
+        io: createInMemoryIo(),
+      },
+    );
+
+    expect(result.config).toBe(baseConfig);
+    expect(result.tenantAccountId).toBeNull();
+    expect(fetchBosConfigMock).not.toHaveBeenCalled();
+  });
+
+  it("query override wins over a hostname binding", async () => {
+    setRemoteConfigs(ROOT_CONFIG, ALICE_CONFIG, BOB_CONFIG);
+    mockPerAccountRuntimeBuild();
+
+    const result = await resolveRequestRuntime(
+      createBaseRuntimeConfig(),
+      new Request("https://alice.linktree.com/?bos=bob.linktree.near"),
+      {
+        bindingResolver: createMockBindingResolver({
+          hostname: "alice.linktree.com",
+          allowUiOverrides: true,
+        }),
+        io: createInMemoryIo(),
+      },
+    );
+
+    expect(result.tenantAccountId).toBe("bob.linktree.near");
+    expect(fetchBosConfigMock).toHaveBeenCalledWith("bos://bob.linktree.near/linktree.com");
   });
 });

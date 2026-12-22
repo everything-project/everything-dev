@@ -67,7 +67,7 @@ export function OrgSwitcherMenuContent({
             disabled={isRetryPending}
           >
             <ArrowClockwiseIcon className="text-muted-foreground" />
-            <span>{isRetryPending ? "Retrying…" : "Couldn't load organizations — retry"}</span>
+            <span>{isRetryPending ? "Retrying…" : "Couldn't load organizations. Retry"}</span>
           </DropdownMenuItem>
         )}
         {organizations.length === 0 && !isError && (

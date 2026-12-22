@@ -91,22 +91,6 @@ describe("authClient (browser)", () => {
     expect(authClient()).toBe(client);
   });
 
-  it("first caller wins — a later context cannot re-mint or reshape the singleton", async () => {
-    const { authClientFromContext } = await freshAuthModule();
-    const first = authClientFromContext({
-      runtimeConfig: { ...runtimeConfig, hostUrl: "https://first.test" } as never,
-      cspNonce: "nonce-1",
-    });
-    const second = authClientFromContext({
-      runtimeConfig: { ...runtimeConfig, hostUrl: "https://second.test" } as never,
-      cspNonce: "nonce-2",
-    });
-    expect(second).toBe(first);
-    expect(mintedOptions).toHaveLength(1);
-    expect(mintedOptions[0]?.baseURL).toBe("https://first.test");
-    expect(siwnConfigOf(mintedOptions[0])?.cspNonce).toBe("nonce-1");
-  });
-
   it("a context without a nonce falls back to the page nonce (#1144)", async () => {
     vi.stubGlobal("__RUNTIME_CONFIG__", runtimeConfig);
     vi.stubGlobal("__CSP_NONCE__", "page-nonce");

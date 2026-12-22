@@ -41,7 +41,34 @@ import { colors } from "../utils/theme";
 import type { BosBuilder } from "./shared";
 
 const nodeEnvProduction = (): boolean => process.env.NODE_ENV === "production";
+
+/**
+ * The mf-check gate's summation — the one place deciding `bos mf check`'s
+ * exit status. Every side gate rides the conjunction: a red ui-compat report
+ * (#546) fails the command exactly like an incompatible plugin manifest,
+ * so CI drift gates and the deploy smoke cannot pass a skewed composition.
+ */
+export function mfCheckGateStatus(parts: {
+  reportOk: boolean;
+  uiOk: boolean;
+  manifestOk?: boolean;
+  capabilitiesOk?: boolean;
+  consumerCapabilitiesOk?: boolean;
+}): "ok" | "fail" {
+  return parts.reportOk &&
+    parts.uiOk &&
+    (parts.manifestOk ?? true) &&
+    (parts.capabilitiesOk ?? true) &&
+    (parts.consumerCapabilitiesOk ?? true)
+    ? "ok"
+    : "fail";
+}
+
 const envOf = (name: string): string | undefined => process.env[name];
+/**
+ * Progress printed mid-flow on purpose: each `Checking …` line precedes a
+ * blocking per-workspace typecheck, so it cannot ride the result (#1635).
+ */
 const stageLog = (message: string): void => {
   console.log(message);
 };
@@ -226,10 +253,6 @@ export function registerUpgrade(builder: BosBuilder) {
         );
       }
 
-      // The interactive plan (TTY only): show the version delta and the
-      // exact files, let the user toggle per file, offer the post-upgrade
-      // clean. `--force` and non-TTY runs keep the classic behavior.
-      // A declined plan reports cancelled — nothing was written.
       const decision = yield* Effect.tryPromise({
         try: () => planUpgradeInteraction(projectDir, input),
         catch: (cause) => new UpgradePhaseFailure({ phase: "prepare", cause }),
@@ -505,13 +528,13 @@ export function registerUpgrade(builder: BosBuilder) {
         }
 
         return {
-          status:
-            report.ok &&
-            (manifest?.ok ?? true) &&
-            (capabilities?.ok ?? true) &&
-            (consumerCapabilities?.ok ?? true)
-              ? ("ok" as const)
-              : ("fail" as const),
+          status: mfCheckGateStatus({
+            reportOk: report.ok,
+            uiOk: ui.ok,
+            manifestOk: manifest?.ok,
+            capabilitiesOk: capabilities?.ok,
+            consumerCapabilitiesOk: consumerCapabilities?.ok,
+          }),
           hostVersion: report.hostVersion,
           hostReachable: report.hostReachable,
           hostReason: report.hostReason,

@@ -1,7 +1,7 @@
 # Troubleshooting
 
-Extracted from `AGENTS.md` — the failure modes and their fixes. `bos status` is the
-first call for any of these.
+Extracted from `AGENTS.md` — the failure modes and their fixes. `bos doctor` is the
+first call for a broken dev session; `bos status` for release questions.
 
 **Process won't start:**
 
@@ -11,11 +11,8 @@ pnpm run setup  # Ensure dependencies and toolchain
 pnpm run dev    # Restart
 ```
 
-**Module Federation errors:**
-
-- Check the config URLs (authored config / FastKV) are accessible
-- Verify shared dependency versions match in package.json
-- Clear the browser cache
+**Module Federation errors:** config URLs (authored / FastKV) accessible, shared
+dependency versions match in package.json, browser cache cleared.
 
 **Browser regression tests fail on route behavior (a bounce to sign-in, a redirect, a
 404, "who owns this route?"):**
@@ -46,11 +43,10 @@ pnpm run db:push     # Push schema changes (needs a postgres:// URL)
 bos db studio        # Open Drizzle Studio
 ```
 
-**API not responding:** check `bos ps` to see if the API process is running; check
-`.bos/logs/api.log` for errors.
+**API not responding:** `bos doctor` (session, serving verdict, errors); `bos logs` for the wire.
 
-**UI not loading:** verify the host is running (`bos ps`), check the browser console for
-Module Federation errors, clear the browser cache and retry.
+**UI not loading:** `bos doctor --browser` (does route content mount, or only the CSR
+fallback?), then `bos ps`, the browser console, a cache clear.
 
 **Type errors:** run `pnpm run typecheck`. Effect-rule diagnostics (floating effects,
 tag Self mismatches, …) come from `pnpm run lint:effect` — run it when `tsc` is clean
@@ -74,7 +70,36 @@ route change triggered by a TanStack `<Link>` click.
 - Interactives: `data-testid="<area>-<purpose>"` (e.g., `settings-tab-api-keys`,
   `near.signin-button`, `account.signout-menuitem`, `sidebar-nav-my-node`).
 
-See `tests/regression/browser/specs/settings-api-keys.spec.ts` for examples.
+See `tests/regression/browser/specs/api-key-auth.spec.ts` for examples.
+
+## Nightly triage
+
+The T2 nightly planes fail independently and repeat the same few ways — check this list
+before treating a red run as a new regression, and update it when a mode is fixed:
+
+- **A green unit plane does not mean backcompat passed.** The leg runs only when the
+  inter-release window is aligned (`tests/regression/lib/backcompat-window.mjs`); a
+  skewed window exits 2 and CI converts that into a skip. The window closes each time a
+  `chore: version packages (rc)` PR publishes, so red nights return right after every
+  version-PR merge.
+- **Backcompat red on SSR-content assertions** (`TestBootSurface/root`,
+  `TestProfileMetadata`): by design, not a regression. Backcompat pins a remote ui, and
+  remote ui sessions serve the client shell (CSR) — the boot warn says so. The HTTP
+  suite's SSR-content assertions gate on `ssrMode()`; they must never assert SSR'd
+  markup in a mode that serves the shell.
+- **Start plane red at boot** (`stack never became healthy` → `host never became
+  healthy`): read the container log tail in the job output first — boot deaths print
+  their cause there. The Dec-18 cluster was the orphan guard treating container ppid 1
+  (the live entrypoint) as a dead parent; its fix PR carries the death-pipe + probe
+  design.
+- **Start plane red in Playwright** (`landing-see-prompt` click timeout): was the
+  landing intro animation racing the click — fixed by #1709, which dismisses the intro.
+- **Init lane red** (`root manifest and workspace yaml match the composition`):
+  born-green drift between the scaffold template and the resolved composition; the
+  Dec-17 cluster was fixed by the born-green series (#1759, #1777, #1778).
+
+Planes are chained (`needs:`): a skipped Init lane usually means the unit plane failed —
+check which planes ran before counting failures.
 
 ## Environment
 

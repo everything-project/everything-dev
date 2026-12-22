@@ -148,9 +148,7 @@ function describeTransferFailure(status: number, detail: string): string {
     if (parsed?.code === "INTERNAL_SERVER_ERROR" && parsed?.message === "Internal Server Error") {
       return `${trimmed} — the host hid the underlying error; check the host logs for the cause`;
     }
-  } catch {
-    // not a JSON error body
-  }
+  } catch {}
   return trimmed;
 }
 

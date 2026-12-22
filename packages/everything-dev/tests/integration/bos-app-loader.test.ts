@@ -20,7 +20,6 @@ describe("bos.app.ts materialization (loadAppDescriptorConfig)", () => {
     const input = await loadAppDescriptorConfig(join(fixtures, "materialize-child", "bos.app.ts"));
     expect(input.account).toBe("child.near");
     expect(input.domain).toBe("child.near");
-    // inherited from the inlined parent, untouched by the child
     expect(input.app?.api).toMatchObject({
       development: "local:api",
       variables: { platformAccount: "base.near" },
@@ -29,7 +28,6 @@ describe("bos.app.ts materialization (loadAppDescriptorConfig)", () => {
       development: "local:plugins/auth",
       name: "@everything-dev/auth-plugin",
     });
-    // the consumed extends key is dropped from the authoring output
     expect(input.extends).toBeUndefined();
   });
 
@@ -37,12 +35,10 @@ describe("bos.app.ts materialization (loadAppDescriptorConfig)", () => {
     const dir = join(tmpdir(), "bos-app-harden");
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
-    // no default export
     writeFileSync(join(dir, "no-default.app.ts"), 'export const app = { name: "x" };\n');
     await expect(loadAppDescriptorConfig(join(dir, "no-default.app.ts"))).rejects.toThrow(
       "must default-export an App() descriptor",
     );
-    // a named export that is not a descriptor must not enter the registry
     writeFileSync(
       join(dir, "mixed.app.ts"),
       'export const helper = { name: "not-an-app", note: "just a helper object" };\n' +
@@ -147,7 +143,6 @@ describe("TS config form scaffold (convertChildConfigToAppForm)", () => {
     expect(existsSync(join(dir, "bos.app.ts"))).toBe(true);
     expect(existsSync(join(dir, "bos.config.json"))).toBe(false);
 
-    // the authored form materializes back with the personalized values
     const input = await loadAppDescriptorConfig(join(dir, "bos.app.ts"));
     expect(input.account).toBe("child.near");
     expect(input.domain).toBe("child.near");

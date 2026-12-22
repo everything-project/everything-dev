@@ -50,7 +50,7 @@ vi.mock("../../src/services/federation/loader", async () => {
   );
   const mutable = actual.FederationLoader as unknown as { layer: Layer.Layer<never, never> };
   mutable.layer = Layer.succeed(actual.FederationLoader, {
-    ensureSession: () => ({ mf: {} as never, generation: 1 }),
+    ensureSession: () => Effect.succeed({ mf: {} as never, generation: 1 }),
     verifyIntegrity: () => Effect.void,
     loadExpose: () => Effect.die("unused"),
     loadRouterModule: () => Effect.die("unused"),
@@ -83,8 +83,6 @@ vi.mock("../../src/services/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-// ---- fake CDN: per-generation hashed entries + the shared manifest --------
-
 const entryBytes = (gen: number) => `console.log('web entry gen ${gen}');`;
 const ssrEntryBytes = (gen: number) => `console.log('ssr entry gen ${gen}');`;
 const sriOf = (bytes: string) => `sha384-${createHash("sha384").update(bytes).digest("base64")}`;
@@ -114,8 +112,6 @@ const fakeCdnFetch = async (input: string | URL | Request): Promise<Response> =>
   }
   return new Response("not found", { status: 404 });
 };
-
-// ---- generations -----------------------------------------------------------
 
 const assetBaseUrl = "http://cdn.invalid";
 
@@ -164,8 +160,6 @@ const publishedPointer = {
     },
   },
 } as unknown as BosConfig;
-
-// ---- composition engine: real composeUi, counted constructTree -------------
 
 const mockCompositionSucceeds = () => {
   loadUiComposeModuleMock.mockReturnValue(
@@ -216,8 +210,6 @@ const makeRouterModule = () => ({
   getRouteHead: vi.fn(),
   createRouter: vi.fn(),
 });
-
-// ---- gate for parking an in-flight request mid-render ----------------------
 
 let gate: Promise<void> | null = null;
 let releaseGate: () => void = () => {};

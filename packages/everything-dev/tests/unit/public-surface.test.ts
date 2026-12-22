@@ -30,7 +30,6 @@ function resolveEntries(): Entry[] {
 }
 
 const STAR_RE = /export\s+\*\s+from\s*["'][^"']+["']/g;
-const REEXPORT_LIST_RE = /export\s+(?:type\s+)?\{[^}]*\}\s*from\s*["'][^"']+["']/g;
 
 describe("public-surface guard", () => {
   const entries = resolveEntries();
@@ -39,30 +38,18 @@ describe("public-surface guard", () => {
     expect(entries.length).toBeGreaterThan(20);
   });
 
-  it("no entry is an export * barrel — re-export entries carry section comments", () => {
+  it("no entry is an export * barrel — entries re-export explicit named lists", () => {
     const barrels: string[] = [];
-    const unsectioned: string[] = [];
     for (const e of entries) {
       const stars = [...e.text.matchAll(STAR_RE)];
       if (stars.length > 0) {
         barrels.push(`${e.sub} (${relative(PKG_DIR, e.source)}): ${stars.length} export *`);
-        continue;
-      }
-      const hasReexportLists = REEXPORT_LIST_RE.test(e.text);
-      REEXPORT_LIST_RE.lastIndex = 0;
-      const hasSectionComment = /^\s*\/\/\s+\S/m.test(e.text);
-      if (hasReexportLists && !hasSectionComment) {
-        unsectioned.push(relative(PKG_DIR, e.source));
       }
     }
     expect(
       barrels,
       "export * barrels make every accretion public API; replace with an explicit " +
-        "named-export list with section comments (see src/db/index.ts for the shape)",
-    ).toEqual([]);
-    expect(
-      unsectioned,
-      "re-export entries must group their lists with // section comments (see src/db/index.ts)",
+        "named-export list (see src/db/index.ts for the shape)",
     ).toEqual([]);
   });
 

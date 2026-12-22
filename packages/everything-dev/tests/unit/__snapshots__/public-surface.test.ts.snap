@@ -430,10 +430,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "reexport",
-    "name": "PGLITE_DEFAULT_URL",
-  },
-  {
-    "kind": "reexport",
     "name": "pgliteDefaultUrlForSlug",
   },
   {
@@ -486,10 +482,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "computeSriHash",
   },
   {
-    "kind": "function",
-    "name": "computeSriHashForUrl",
-  },
-  {
     "kind": "interface",
     "name": "DeployResultEntry",
   },
@@ -504,10 +496,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "function",
     "name": "verifyConfigAgainstChain",
-  },
-  {
-    "kind": "function",
-    "name": "verifySriForUrl",
   },
 ]
 `;
@@ -779,6 +767,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./dev/logs 1`] = `
 [
   {
+    "kind": "type",
+    "name": "BuildState",
+  },
+  {
     "kind": "function",
     "name": "classifyEvent",
   },
@@ -789,6 +781,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "function",
     "name": "createLogPipeline",
+  },
+  {
+    "kind": "function",
+    "name": "deriveBuildState",
   },
   {
     "kind": "type",
@@ -820,7 +816,15 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "interface",
+    "name": "LogMeta",
+  },
+  {
+    "kind": "interface",
     "name": "LogPipeline",
+  },
+  {
+    "kind": "interface",
+    "name": "LogPipelineThresholds",
   },
   {
     "kind": "function",
@@ -851,8 +855,25 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "stripAnsi",
   },
   {
+    "kind": "const",
+    "name": "stripSpinnerFrames",
+  },
+  {
     "kind": "function",
     "name": "toEffectLogLevel",
+  },
+]
+`;
+
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./dev/supervise 1`] = `
+[
+  {
+    "kind": "const",
+    "name": "spawnSupervised",
+  },
+  {
+    "kind": "interface",
+    "name": "SupervisedSpawnInput",
   },
 ]
 `;
@@ -918,15 +939,7 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "function",
-    "name": "installIntegrityFetchHook",
-  },
-  {
-    "kind": "function",
     "name": "loadRemoteModule",
-  },
-  {
-    "kind": "function",
-    "name": "patchManifestFetchForSsrPublicPath",
   },
   {
     "kind": "function",
@@ -1352,6 +1365,31 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport-type",
     "name": "WriteManifestCacheOptions",
+  },
+]
+`;
+
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./registry/bundle-cache 1`] = `
+[
+  {
+    "kind": "function",
+    "name": "bundleCachePath",
+  },
+  {
+    "kind": "function",
+    "name": "bundleCacheRoot",
+  },
+  {
+    "kind": "const",
+    "name": "bundleCacheService",
+  },
+  {
+    "kind": "function",
+    "name": "readBundleCache",
+  },
+  {
+    "kind": "function",
+    "name": "writeBundleCache",
   },
 ]
 `;
@@ -2604,8 +2642,20 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./ui/tenant 1`] = `
 [
   {
+    "kind": "const",
+    "name": "BOS_ACCOUNT_QUERY_PARAM",
+  },
+  {
     "kind": "function",
     "name": "buildDraftFromResolvedConfig",
+  },
+  {
+    "kind": "function",
+    "name": "buildGatewayUrl",
+  },
+  {
+    "kind": "interface",
+    "name": "BuildGatewayUrlOptions",
   },
   {
     "kind": "function",

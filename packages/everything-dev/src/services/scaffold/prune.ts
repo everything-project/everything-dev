@@ -262,7 +262,6 @@ export function pruneUnusedUiFiles(
     removed.push(relative(targetDir, file));
   }
 
-  // Excise barrel exports pointing at pruned files, by statement span.
   if (existsSync(barrelPath) && removed.length > 0) {
     const content = readFileSync(barrelPath, "utf-8");
     const spans: Array<[number, number]> = [];
@@ -285,12 +284,18 @@ export function pruneUnusedUiFiles(
         cursor = end;
       }
       next += content.slice(cursor);
-      next = next.replace(/\n{3,}/g, "\n\n");
+      // Each excision leaves the newline that separated the removed statement
+      // from its neighbor — strip the resulting leading/trailing blank lines
+      // and collapse runs so the barrel stays at the template's spacing (the
+      // child's biome format check runs on this file verbatim, #1717).
+      next = next
+        .replace(/^\n+/, "")
+        .replace(/\n{3,}/g, "\n\n")
+        .replace(/\n+$/, "\n");
       writeFileSync(barrelPath, next);
     }
   }
 
-  // Remove directories the prune emptied.
   for (const candidate of ["components", "lib", "hooks", "providers", "integrations"]) {
     const dir = join(srcDir, candidate);
     removeIfEmpty(dir);

@@ -1,6 +1,8 @@
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
+import { IntegritySpine } from "every-plugin/remote-runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompositionRuntime } from "../../src/services/federation/instance";
+import { makeSsrSpine } from "../../src/services/federation/shared";
 
 interface FakeRemote {
   name: string;
@@ -21,7 +23,12 @@ class FakeInstance {
     this.name = name;
     this.options = { remotes: [...remotes] };
   }
-  registerRemotes(remotes: FakeRemote[]): void {
+  registerRemotes(remotes: FakeRemote[], forceOptions?: { force?: boolean }): void {
+    if (forceOptions?.force) {
+      for (const remote of remotes) {
+        this.remoteHandler.removeRemote(remote);
+      }
+    }
     this.options.remotes.push(...remotes);
   }
 }
@@ -42,7 +49,10 @@ const build = (): Promise<{
   Effect.runPromise(
     Effect.gen(function* () {
       return yield* CompositionRuntime;
-    }).pipe(Effect.provide(CompositionRuntime.layer)),
+    }).pipe(
+      Effect.provide(CompositionRuntime.layer),
+      Effect.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
+    ),
   ) as never;
 
 const namesOf = (instance: FakeInstance): string[] => instance.options.remotes.map((r) => r.name);

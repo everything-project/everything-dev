@@ -173,11 +173,29 @@ export default createPlugin.withPlugins<PluginsClient>()({
                     .min(1)
                     .optional()
                     .describe("Explicit image — overrides the platform-manifest pin in force"),
+                  ring: z
+                    .number()
+                    .int()
+                    .min(0)
+                    .max(1000)
+                    .optional()
+                    .describe(
+                      "Deployment ring (ring 0 = canary): this ring promotes only after the previous ring soaks healthy for ringSoakMs",
+                    ),
                 }),
               )
               .default([])
               .describe(
                 "Platform-hosted namespaces to converge. Never include the runtime this api shell runs in.",
+              ),
+            ringSoakMs: z
+              .number()
+              .int()
+              .min(0)
+              .max(86400000)
+              .optional()
+              .describe(
+                "Ring soak window (ms): the previous ring must stay healthy this long before the next ring promotes. Unset or 0 — no gating",
               ),
             pollIntervalMs: z
               .number()
@@ -283,7 +301,11 @@ export default createPlugin.withPlugins<PluginsClient>()({
         watch.length === 0
           ? ReconcilerDisabled
           : ReconcilerLive(
-              { watch, pollIntervalMs: reconciler?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS },
+              {
+                watch,
+                pollIntervalMs: reconciler?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
+                ringSoakMs: reconciler?.ringSoakMs,
+              },
               config.secrets.API_DATABASE_URL,
             );
       return reconcilerLayer.pipe(

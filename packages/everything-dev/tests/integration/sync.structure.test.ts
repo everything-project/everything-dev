@@ -37,7 +37,6 @@ describe("bos sync — framework-owned files", () => {
     expect(isFrameworkOwnedSyncFile("ui/src/providers/index.tsx")).toBe(false);
     expect(isFrameworkOwnedSyncFile("ui/src/hooks/index.ts")).toBe(false);
     expect(isFrameworkOwnedSyncFile("ui/src/components/root-error.tsx")).toBe(false);
-    // config-level ui files stay framework-owned
     expect(isFrameworkOwnedSyncFile("ui/tsconfig.json")).toBe(true);
     expect(isFrameworkOwnedSyncFile("ui/package.json")).toBe(true);
   });

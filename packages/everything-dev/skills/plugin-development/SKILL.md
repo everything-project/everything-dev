@@ -124,7 +124,7 @@ export class TemplateService {
 
 ## Step 4: Wire with the `Plugin` constructor (`src/index.ts`)
 
-> **ADR 0078** (plan 118): units are authored with the Effectful Constructor —
+> **ADR 0084** (plan 125): units are authored with the Effectful Constructor —
 > the program receives the resolved config and the runtime-constructed
 > contract-typed oRPC builder (plugin code never writes `implement` /
 > `$context` / `WithEffectContext`), builds services with `Layer.build` on
@@ -230,7 +230,7 @@ Good practice:
 **`context`** — Per-request context injected by the host. See "Request Context Reference" below for all available fields.  
 **`initialize`** *(shim)* — Effect-based startup. Return an Effect `Layer`; the runtime builds it against the plugin's lifecycle scope. Use `buildScoped(tag, layer)` (or `buildScopedContext(layer)` for multi-service layers) from `"every-plugin"` to build scoped resources (DB pools, caches, repositories) that live for the plugin's lifetime.  
 **`createRouter`** *(shim)* — Maps contract procedures to handlers; receives a pre-configured `builder`. The shim is the options-record form (`createPlugin({ variables, secrets, context, contract, initialize, createRouter })`) — the migration path off it, one rc window.  
-**`Plugin(id, options, program)`** *(v-next, ADR 0078)* — the constructor form from Step 4; `database` takes `defineDatabase({ schema, migrations })` and the runtime provides a schema-typed `Database`.
+**`Plugin(id, options, program)`** *(v-next, ADR 0084)* — the constructor form from Step 4; `database` takes `defineDatabase({ schema, migrations })` and the runtime provides a schema-typed `Database`.
 
 ## Request Context
 
@@ -442,7 +442,7 @@ The host owns the route graph. Plugin routes compose under a **mount** — a hos
 
 ```bash
 bos plugin publish          # Build and publish just this plugin
-bos publish --deploy        # Build ALL packages + deploy + publish config
+bos deploy                  # Build ALL packages + ship the full train
 ```
 
 Builds the plugin, pins the deterministic image-native production URL into the published config (`https://<domain>/bundles/<account>/<gateway>/<key>/`), and publishes to FastKV registry. Restart the host after publishing.

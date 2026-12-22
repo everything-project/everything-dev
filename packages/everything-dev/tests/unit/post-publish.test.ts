@@ -11,6 +11,13 @@ import {
   runPostPublish,
 } from "../../src/services/deploy/post-publish";
 import { PROMOTE_PROBE_CONFIRM_BUDGET_MS } from "../../src/services/deploy/promote-probe";
+import type { DeployRender } from "../../src/services/deploy/render";
+import {
+  HOSTED_IMAGE_SKIP,
+  HOSTED_RAILWAY_SKIP,
+  HOSTED_SMOKE_SKIP,
+  resolveExecutionTier,
+} from "../../src/services/deploy/tier";
 import { digestOfManifest } from "../../src/services/platform/manifest-schema";
 
 const { readManifestTagMock } = vi.hoisted(() => ({
@@ -52,6 +59,27 @@ describe("resolveRuntimeTier", () => {
   it("is child when the train cannot produce an image (ADR 0020/0021)", () => {
     expect(resolveRuntimeTier({ hasDockerfile: false })).toBe("child");
     expect(resolveRuntimeTier({ imageEnv: "", hasDockerfile: false })).toBe("child");
+  });
+});
+
+describe("resolveExecutionTier (#1735)", () => {
+  it("is hosted when the config names no Railway service and owns no image", () => {
+    expect(resolveExecutionTier({ hasDockerfile: false })).toBe("hosted");
+    expect(resolveExecutionTier({ railwayService: "", hasDockerfile: false })).toBe("hosted");
+    expect(resolveExecutionTier({ imageEnv: "", hasDockerfile: false })).toBe("hosted");
+  });
+
+  it("is self-deploy when ci.railway.service is configured", () => {
+    expect(resolveExecutionTier({ railwayService: "app", hasDockerfile: false })).toBe(
+      "self-deploy",
+    );
+  });
+
+  it("is self-deploy when the train owns a runtime image (the root runtime)", () => {
+    expect(resolveExecutionTier({ imageEnv: "ghcr.io/acme/runtime", hasDockerfile: false })).toBe(
+      "self-deploy",
+    );
+    expect(resolveExecutionTier({ hasDockerfile: true })).toBe("self-deploy");
   });
 });
 
@@ -545,9 +573,9 @@ describe("runPostPublish", () => {
         samples: 1,
         neverReachable: false,
       }),
-      detectOwedWork: vi.fn().mockResolvedValue({
-        npmOwed: false,
-        manifestOwed: false,
+      detectReleaseDelta: vi.fn().mockResolvedValue({
+        npmDrift: false,
+        pointerDrift: false,
         release: false,
         detail: { unpublished: [], pointerExists: false },
       }),
@@ -964,6 +992,8 @@ describe("runPostPublish", () => {
         smoke: true,
         imageDigestInput: digest64,
         railwayService: "app",
+        executionTier: "self-deploy",
+        hasDockerfile: true,
         runtimeConfig: null,
         account: "acct",
         domain: "gw",
@@ -972,6 +1002,7 @@ describe("runPostPublish", () => {
       deps,
     );
 
+    expect(outcome.tier).toBe("self-deploy");
     expect(deps.resolveChildImagePin).not.toHaveBeenCalled();
     expect(deps.repointServiceSource).not.toHaveBeenCalled();
     expect(outcome.legs.image?.status).toBe("ok");
@@ -997,6 +1028,8 @@ describe("runPostPublish", () => {
         smoke: true,
         imageDigestInput: digest64,
         railwayService: "app",
+        executionTier: "self-deploy",
+        hasDockerfile: true,
         runtimeConfig: null,
         account: "acct",
         domain: "gw",
@@ -1297,6 +1330,92 @@ describe("runPostPublish", () => {
     expect(outcome.legs.registryVisibility?.status).toBe("skipped");
     expect(deps.runSmoke).toHaveBeenCalled();
     expect(outcome.legs.railway?.status).toBe("ok");
+  });
+
+  describe("the hosted tier (#1735)", () => {
+    let hostedRoot: string | undefined;
+
+    afterEach(() => {
+      if (hostedRoot) rmSync(hostedRoot, { recursive: true, force: true });
+      vi.clearAllMocks();
+    });
+
+    it("ends at the publish: no pin fetch, no image/smoke/railway legs, adoption skips as a tenant convergence", async () => {
+      hostedRoot = mkdtempSync(join(tmpdir(), "bos-legs-hosted-"));
+      vi.stubEnv("BOS_IMAGE", "");
+      vi.stubEnv("RAILWAY_TOKEN", "stray-project-token");
+      const deps = {
+        ...baseDeps(),
+        resolveChildImagePin: vi.fn().mockResolvedValue(pin),
+      };
+
+      const outcome = await runPostPublish(
+        {
+          sessionRoot: hostedRoot,
+          env: "production",
+          smoke: true,
+          executionTier: "hosted",
+          hasDockerfile: false,
+          runtimeConfig: null,
+          account: "acct",
+          domain: "gw",
+          localConfig: { extends: "bos://acct/gateway" },
+          publishedPointerDigest: "ptr-digest-hosted",
+          probeBaseUrl: "https://gw.example.test",
+        },
+        deps,
+      );
+
+      expect(outcome.tier).toBe("hosted");
+      expect(outcome.failure).toBeUndefined();
+      expect(deps.resolveChildImagePin).not.toHaveBeenCalled();
+      expect(deps.buildAndPushImage).not.toHaveBeenCalled();
+      expect(deps.runSmoke).not.toHaveBeenCalled();
+      expect(deps.deployImageToRailway).not.toHaveBeenCalled();
+      expect(deps.waitForAdoption).not.toHaveBeenCalled();
+      expect(outcome.legs.image).toEqual({ status: "skipped", detail: HOSTED_IMAGE_SKIP });
+      expect(outcome.legs.smoke).toEqual({ status: "skipped", detail: HOSTED_SMOKE_SKIP });
+      expect(outcome.legs.railway).toEqual({ status: "skipped", detail: HOSTED_RAILWAY_SKIP });
+      expect(outcome.legs.adoption).toEqual({
+        status: "skipped",
+        detail:
+          "no ci.railway.service configured — a tenant publish converges per-request through the shared host; per-instance adoption does not apply",
+      });
+    });
+
+    it("a stray --image-digest is disclosed as unpinned instead of silently dropped", async () => {
+      hostedRoot = mkdtempSync(join(tmpdir(), "bos-legs-hosted-digest-"));
+      vi.stubEnv("BOS_IMAGE", "");
+      const render: DeployRender = {
+        phase: vi.fn(),
+        stepOk: vi.fn(),
+        stepFail: vi.fn(),
+        running: vi.fn(),
+        line: vi.fn(),
+        blank: vi.fn(),
+        errorLine: vi.fn(),
+      };
+      const deps = { ...baseDeps(), resolveChildImagePin: vi.fn().mockResolvedValue(pin) };
+
+      const outcome = await runPostPublish(
+        {
+          render,
+          sessionRoot: hostedRoot,
+          env: "production",
+          smoke: false,
+          imageDigestInput: digest64,
+          executionTier: "hosted",
+          hasDockerfile: false,
+          runtimeConfig: null,
+        },
+        deps,
+      );
+
+      expect(outcome.failure).toBeUndefined();
+      const lines = render.line.mock.calls.map((call) => call.join(" "));
+      expect(lines.some((line) => line.includes("hosted tier runs no image legs"))).toBe(true);
+      expect(deps.resolveChildImagePin).not.toHaveBeenCalled();
+    });
   });
 });
 

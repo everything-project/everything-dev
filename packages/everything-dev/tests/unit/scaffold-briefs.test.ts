@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bosContract } from "../../src/contract";
-import {
-  buildChildAgentsMd,
-  buildChildRootScripts,
-  buildChildSkillMd,
-} from "../../src/services/scaffold/init";
+import { buildChildSkillMd } from "../../src/services/scaffold/child-agent-surfaces";
+import { buildChildAgentsMd, buildChildRootScripts } from "../../src/services/scaffold/init";
 
 const agentsMd = buildChildAgentsMd("");
 const skillMd = buildChildSkillMd("test app", "https://github.com/test/repo");
@@ -61,8 +58,21 @@ describe("the generated child AGENTS.md quick commands resolve (drift guard)", (
 });
 
 describe("no shipped brief teaches a retired command", () => {
-  it('"bos sync" appears in no skill, template, or generated brief', async () => {
-    const { readdirSync, readFileSync } = await import("node:fs");
+  const retiredCommands = [
+    { command: "bos sync", reason: '"bos sync" is retired (#541)' },
+    {
+      command: "bos publish --deploy",
+      reason:
+        '"bos publish --deploy" is retired (#1735) — bos publish is config-only, bos deploy runs the full train',
+    },
+    {
+      command: "bos build --deploy",
+      reason: '"bos build --deploy" is retired (#1735) — bos deploy runs the full train',
+    },
+  ];
+
+  const collectSkillSurfaces = async (): Promise<string[]> => {
+    const { existsSync, readdirSync } = await import("node:fs");
     const { join } = await import("node:path");
     const repoRoot = join(import.meta.dirname, "..", "..", "..", "..");
     const surfaces: string[] = [];
@@ -78,16 +88,31 @@ describe("no shipped brief teaches a retired command", () => {
         }
       }
     };
-    for (const dir of [".agents/skills", "packages/everything-dev/skills"]) {
+    const packageSkillTrees = readdirSync(join(repoRoot, "packages"), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => join("packages", entry.name, "skills"))
+      .filter((dir) => existsSync(join(repoRoot, dir)));
+    for (const dir of [".agents/skills", ...packageSkillTrees]) {
       walk(join(repoRoot, dir), 0);
     }
     expect(surfaces.length).toBeGreaterThan(0);
-    const offenders = surfaces.filter((path) => readFileSync(path, "utf8").includes("bos sync"));
-    expect(offenders, `"bos sync" is retired (#541) — taught in: ${offenders.join(", ")}`).toEqual(
-      [],
-    );
-    expect(agentsMd.includes("bos sync")).toBe(false);
-    expect(skillMd.includes("bos sync")).toBe(false);
+    return surfaces;
+  };
+
+  it.each(
+    retiredCommands.map((r) => [r.command, r.reason] as const),
+  )("%s appears in no skill, template, or generated brief", async (command, reason) => {
+    const { readFileSync } = await import("node:fs");
+    const surfaces = await collectSkillSurfaces();
+    const offenders = surfaces.filter((path) => readFileSync(path, "utf8").includes(command));
+    expect(offenders, `${reason} — taught in: ${offenders.join(", ")}`).toEqual([]);
+  });
+
+  it("the generated briefs carry no retired command", () => {
+    for (const { command } of retiredCommands) {
+      expect(agentsMd.includes(command)).toBe(false);
+      expect(skillMd.includes(command)).toBe(false);
+    }
   });
 });
 

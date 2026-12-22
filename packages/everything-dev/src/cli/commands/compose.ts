@@ -21,7 +21,8 @@ export const composeRenderers: Record<string, ResultRenderer> = {
       result.status === "ok"
         ? colors.green(`${icons.ok} parity`)
         : colors.error(`${icons.err} drift`);
-    console.log(`${verdict}  ${colors.dim("target:")} ${result.target}`);
+    const sourceMark = result.source ? colors.dim(` (${result.source})`) : "";
+    console.log(`${verdict}  ${colors.dim("target:")} ${result.target}${sourceMark}`);
     console.log(
       `${colors.dim("  frozen pointer:")} ${short(result.lockPointerDigest)}  ${colors.dim("serving pointer:")} ${short(result.pointerDigest)}`,
     );
@@ -32,6 +33,11 @@ export const composeRenderers: Record<string, ResultRenderer> = {
     }
     if (result.slots.length === 0) {
       console.log(colors.dim("  no slots — neither the lockfile nor the pointer carries remotes"));
+    }
+    if (result.routes && result.routes.length > 0) {
+      console.log(
+        colors.dim(`  ${result.routes.length} composed route(s) — bos doctor for the full map`),
+      );
     }
     console.log();
   },

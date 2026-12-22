@@ -122,12 +122,13 @@ func envInt(name string, fallback int) int {
 }
 
 // ssrMode reports whether the raw regression mode runs the SSR pipeline:
-// dev:ssr and start:ssr pass --ssr; backcompat and default unset modes boot
-// the no-SSR stack (start-stack.mjs / start-container.mjs).
+// dev:ssr and start:ssr pass --ssr; backcompat pins a remote ui with a
+// published ssr build, so its session composes SSR off the pin (the host
+// gate accepts the pin-derived ssrEntryUrl + integrity).
 func ssrMode() bool {
 	raw := os.Getenv("REGRESSION_MODE")
 	switch raw {
-	case "dev", "dev:ssr", "start:ssr":
+	case "dev", "dev:ssr", "start:ssr", "backcompat":
 		return true
 	}
 	return false

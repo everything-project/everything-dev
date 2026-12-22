@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Effect } from "effect";
+import { BundleCacheError, type BundleCacheService } from "every-plugin/remote-runtime";
 
 /**
  * Bundle disk cache — last-known-good bytes (ADR 0011): when origin bytes
@@ -48,20 +50,37 @@ export async function readBundleCache(url: string): Promise<Uint8Array | null> {
   if (!filePath) return null;
   try {
     return new Uint8Array(await readFile(filePath));
-  } catch {
-    return null;
+  } catch (cause) {
+    // ENOENT is a miss; any other failure is a defect the adapter reports.
+    if ((cause as NodeJS.ErrnoException)?.code === "ENOENT") return null;
+    throw cause;
   }
 }
 
 export async function writeBundleCache(url: string, bytes: Uint8Array): Promise<void> {
   const filePath = bundleCachePath(url);
   if (!filePath) return;
-  try {
-    await mkdir(path.dirname(filePath), { recursive: true });
-    const tmp = `${filePath}.${process.pid}.${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}.tmp`;
-    await writeFile(tmp, bytes);
-    await rename(tmp, filePath);
-  } catch {
-    // cache writes are best-effort — never fail the serving path
-  }
+  await mkdir(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}.tmp`;
+  await writeFile(tmp, bytes);
+  await rename(tmp, filePath);
 }
+
+/** The bundle cache as the seam's `BundleCacheService` — failures are
+ * REPORTED (`BundleCacheError`), never swallowed here: the spine owns the
+ * best-effort policy (reads log-and-miss, writes are ignored), so the
+ * decision is visible at the consumer. One adapter for both planes that hold
+ * a disk cache (everything-dev's boot spine, the host's SSR spine); the seam
+ * stays ignorant of the storage layout. */
+export const bundleCacheService: BundleCacheService = {
+  read: (url) =>
+    Effect.tryPromise({
+      try: () => readBundleCache(url),
+      catch: (cause) => new BundleCacheError({ op: "read", url, cause }),
+    }),
+  write: (url, bytes) =>
+    Effect.tryPromise({
+      try: () => writeBundleCache(url, bytes),
+      catch: (cause) => new BundleCacheError({ op: "write", url, cause }),
+    }),
+};

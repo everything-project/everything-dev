@@ -11,6 +11,7 @@
     "build:ssr": "every-plugin build --environment node",
     "preview": "every-plugin preview",
     "test": "vitest run",
+    "test:vital": "pnpm run test",
     "typecheck": "tsc --noEmit",
     "build:types": "tsc --declaration --emitDeclarationOnly --outDir dist/types"
   },

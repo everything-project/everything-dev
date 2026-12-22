@@ -27,7 +27,6 @@ deploy pipeline is content-addressed end to end.
 
 ```bash
 pnpm run changeset
-# Follow prompts to select packages and describe changes
 ```
 
 ## Release flow — one train owns `main` (#575)
@@ -41,12 +40,12 @@ pnpm run changeset
   token's push events, and the release silently strands until an unrelated merge fires
   the workflow (the Nov-03 stranding). Parking a release = leaving the version PR
   unmerged.
-- `deploy.yml` is the train: gate → owed-work (the release decision, read from the npm
-  registry and the FastKV pointer) → regression (release legs only) → npm (only when
-  owed, only after the regression is green) → image (pushed before anything is
+- `deploy.yml` is the train: gate → release delta (npm, the FastKV pointer, the
+  release's tag + assets) → regression (release legs only) → publish (only what has
+  drifted, after the regression is green) → image (pushed before anything is
   published) → `bos deploy --smoke` → post-train invariant → skill-drift dispatch. The
   stage-by-stage account is "The single train" in `.github/workflows/README.md`.
-  Recovery is re-dispatch from `HEAD`; every leg is idempotent.
+  Recovery is re-dispatch from `HEAD`; each leg converges its own store (ADR 0084).
 - **Prerelease mode never consumes changesets.** While `.changeset/pre.json` is active,
   pending changesets roll into each rc (hundreds may sit in `.changeset/` — expected);
   they are consumed only when the stable release exits pre mode. Between version-PR
@@ -57,9 +56,9 @@ pnpm run changeset
   held during prereleases (so `:latest` keeps serving the last stable image) and `:rc`
   tracks the prerelease train; non-release deploys push the `sha-<short>` tag alone, so
   version tags stay append-only.
-- **Deploy's preflight npm gate** waits for a missing version to reach npm (bounded,
-  15-minute budget) instead of refusing in the registry-propagation window; a timeout
-  keeps the fail-loud ship-ahead-of-registry refusal.
+- **Registry metadata propagates eventually (ADR 0084).** Deploy's preflight npm gate
+  waits a bounded 15 minutes, then refuses; the publish leg cuts the canonical tag
+  first and retries lock generation; the invariant checks the release record.
 - **Smoke before promote:** `bos deploy --smoke` boots the pinned image identity-driven
   against the just-published config (health/SSR/OpenAPI, in-image `mf check`, the
   platform-manifest self-description) and only a green smoke promotes to Railway

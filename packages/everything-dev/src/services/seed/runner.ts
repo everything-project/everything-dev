@@ -228,14 +228,20 @@ async function ensureMarkerTable(db: SeedDb): Promise<void> {
   );
 }
 
-async function readSeedMarker(api: SeedWorkspace): Promise<number | null> {
+async function readSeedMarker(
+  api: SeedWorkspace,
+): Promise<{ version: number | null; owner: string | null }> {
   return withWorkspaceDb(api, async (db) => {
     await ensureMarkerTable(db);
     const result = await db.execute(
-      sql`SELECT version FROM ${sql.identifier(SEED_MARKER_TABLE)} WHERE id = ${SEED_MARKER_ID}`,
+      sql`SELECT version, steps FROM ${sql.identifier(SEED_MARKER_TABLE)} WHERE id = ${SEED_MARKER_ID}`,
     );
     const row = rowsOf(result)[0];
-    return typeof row?.version === "number" ? row.version : null;
+    if (typeof row?.version !== "number") return { version: null, owner: null };
+    const steps = row.steps as { owner?: string | null } | unknown[] | null;
+    const owner =
+      steps && !Array.isArray(steps) && typeof steps.owner === "string" ? steps.owner : null;
+    return { version: row.version, owner };
   });
 }
 
@@ -243,13 +249,15 @@ async function writeSeedMarker(
   api: SeedWorkspace,
   version: number,
   steps: string[],
+  owner: string | null,
 ): Promise<void> {
   await withWorkspaceDb(api, async (db) => {
     await ensureMarkerTable(db);
+    const payload = JSON.stringify({ steps, owner });
     await db.execute(
       sql`INSERT INTO ${sql.identifier(SEED_MARKER_TABLE)} (id, version, steps)
-          VALUES (${SEED_MARKER_ID}, ${version}, ${JSON.stringify(steps)}::jsonb)
-          ON CONFLICT (id) DO UPDATE SET version = ${version}, seeded_at = now(), steps = ${JSON.stringify(steps)}::jsonb`,
+          VALUES (${SEED_MARKER_ID}, ${version}, ${payload}::jsonb)
+          ON CONFLICT (id) DO UPDATE SET version = ${version}, seeded_at = now(), steps = ${payload}::jsonb`,
     );
   });
 }
@@ -551,9 +559,37 @@ export async function runSeedPhase(input: SeedPhaseInput): Promise<SeedPhaseResu
   // and skips migrations entirely — the services' in-process migrate-on-boot
   // owns schema currency on that path. Migrations run only when the phase
   // will actually seed.
-  const markerWas = await readSeedMarker(api);
+  const marker = await readSeedMarker(api);
+  const markerWas = marker.version;
   const declaredSteps = seed.steps ?? [];
   if (!input.force && markerWas === seed.version) {
+    const reboundCredential = resolveOwnerCredential(
+      seed.auth?.ownerAdmin,
+      input.fallbackAccount,
+      input.ownerOverride,
+    );
+    const reboundIdentity = reboundCredential?.nearAccount ?? reboundCredential?.email ?? null;
+    if (reboundCredential && reboundIdentity && reboundIdentity !== marker.owner) {
+      if (!auth) {
+        throw new SeedPhaseError(
+          "seed.auth.ownerAdmin is declared but the app has no auth slot to provision into",
+          "owner",
+        );
+      }
+      const owner = await provisionOwnerAdmin(auth, reboundCredential, {
+        networkId: runtime.networkId,
+        recipient: input.siwnRecipient,
+      });
+      await writeSeedMarker(api, seed.version, declaredSteps, reboundIdentity);
+      return {
+        status: "already-seeded",
+        version: seed.version,
+        markerWas,
+        workspaces: [],
+        owner,
+        steps: [],
+      };
+    }
     return {
       status: "already-seeded",
       version: seed.version,
@@ -604,7 +640,12 @@ export async function runSeedPhase(input: SeedPhaseInput): Promise<SeedPhaseResu
     }
   }
 
-  await writeSeedMarker(api, seed.version, declaredSteps);
+  await writeSeedMarker(
+    api,
+    seed.version,
+    declaredSteps,
+    credential?.nearAccount ?? credential?.email ?? null,
+  );
 
   return {
     status: "seeded",

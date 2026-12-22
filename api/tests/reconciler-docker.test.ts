@@ -47,9 +47,7 @@ function dockerInspect(name: string, format: string): string {
 function removeContainer(name: string): void {
   try {
     execFileSync("docker", ["rm", "-f", name], { stdio: "pipe" });
-  } catch {
-    // nothing to clean up
-  }
+  } catch {}
 }
 
 function writeReadyFixture(name: string): void {

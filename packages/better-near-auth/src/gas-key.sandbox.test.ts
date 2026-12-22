@@ -103,7 +103,6 @@ describe.skipIf(!sandbox)("siwn gas-key sandbox integration (real chain, real cr
     const s = sandbox!;
     const near = new Near({ network: s });
 
-    // 1. Provision accounts on-chain
     await near
       .transaction(s.rootAccount.id)
       .createAccount(SPONSOR)
@@ -128,8 +127,6 @@ describe.skipIf(!sandbox)("siwn gas-key sandbox integration (real chain, real cr
       .deployContract(APP, minimalKvContract())
       .send();
 
-    // 2. Server instance pointing at the sandbox, explicit sponsor relayer,
-    //    session gas keys scoped to the contract
     const { customFetchImpl } = await getTestInstance(
       {
         plugins: [
@@ -155,7 +152,6 @@ describe.skipIf(!sandbox)("siwn gas-key sandbox integration (real chain, real cr
       { clientOptions: { plugins: [] }, disableTestUser: true },
     );
 
-    // 3. Quantum SIWN login -> session cookie
     const loginNonce = timestampNonce();
     const loginMessage = `Sign in to ${RECIPIENT}`;
     const login = await customFetchImpl("http://localhost/api/auth/near/verify", {
@@ -190,7 +186,6 @@ describe.skipIf(!sandbox)("siwn gas-key sandbox integration (real chain, real cr
       })
       .send();
 
-    // 5. Fund it through the server route (sponsor transferToGasKey on-chain)
     const fundRes = await customFetchImpl("http://localhost/api/auth/near/gas-key/fund", {
       method: "POST",
       headers: { "Content-Type": "application/json", cookie },
@@ -222,7 +217,6 @@ describe.skipIf(!sandbox)("siwn gas-key sandbox integration (real chain, real cr
       50_000_000_000_000_000_000_000n,
     );
 
-    // 7. Relay: quantum parent signs the delegate, sponsor submits on-chain
     const delegate = await new Near({ network: s })
       .transaction(ACCOUNT)
       .signWith(pq.secretKey)
@@ -238,7 +232,6 @@ describe.skipIf(!sandbox)("siwn gas-key sandbox integration (real chain, real cr
     const relayed = JSON.parse(relayBody) as { txHash?: string };
     expect(relayed.txHash).toBeTruthy();
 
-    // 8. History reflects the relayed transaction
     const historyRes = await customFetchImpl("http://localhost/api/auth/near/relay-history", {
       method: "GET",
       headers: { cookie },

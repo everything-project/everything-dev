@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join, relative } from "node:path";
-import { createInstance, getInstance } from "@module-federation/enhanced/runtime";
+import { createInstance } from "@module-federation/enhanced/runtime";
 import { setGlobalFederationInstance } from "@module-federation/runtime-core";
+import { Effect } from "effect";
 import {
   createPluginRuntime as createManagedPluginRuntime,
   type InferRegistryFromEntries,
@@ -10,160 +12,124 @@ import {
   type PluginRuntimeConfig,
 } from "every-plugin";
 import { isEffectCriticalSharedDep } from "every-plugin/build/rspack";
-import { CORE_UI_PLUGIN_KEY, CORE_UI_REQUIRED_CAPABILITIES } from "every-plugin/ui/manifest";
 import {
-  isManifestDocumentUrl,
-  MF_MANIFEST_FILENAME,
-  manifestBaseOf,
-} from "every-plugin/ui/manifest/contract";
+  type IntegritySpine,
+  installFetchHook,
+  makeStandaloneSpine,
+  type PinLedgerService,
+} from "every-plugin/remote-runtime";
+import type { SharedConfigInput } from "every-plugin/shared-deps-spec";
+import { CORE_UI_PLUGIN_KEY, CORE_UI_REQUIRED_CAPABILITIES } from "every-plugin/ui/manifest";
+import { isManifestDocumentUrl, MF_MANIFEST_FILENAME } from "every-plugin/ui/manifest/contract";
 import type { BosConfig, BosPluginRef } from "../../types";
 import { fetchRaw } from "../../utils/http-client";
 import { satisfiesConstraint } from "../../utils/semver";
 import type { IntegrityRegistry } from "../deploy/integrity";
 import { pinnedManifestDocumentUrl, resolveRemoteVersion } from "../deploy/version-manifest";
-import { readBundleCache, writeBundleCache } from "../registry/bundle-cache";
-import { computeSri, IntegrityMismatch } from "../verify/engine";
+import { bundleCacheService } from "../registry/bundle-cache";
 
 type FederationInstance = ReturnType<typeof createInstance>;
 
 let mfInstance: FederationInstance | null = null;
 
-export function patchManifestFetchForSsrPublicPath(mf: FederationInstance): void {
-  if (!mf || !(mf as any).loaderHook?.lifecycle?.fetch?.on) return;
-  if ((mf as any).__everythingDevPatchedManifestFetch === true) return;
-  (mf as any).__everythingDevPatchedManifestFetch = true;
+/**
+ * The boot plane's spine — self-provisioned so the instance the getter
+ * creates ALWAYS carries the fetch hook, in every mode, before anything
+ * else runs (the START plane's boot loads the host module before the plugin
+ * runtime exists; without the hook, the manifest snapshot composes relative
+ * entry URLs and MF's node path prefixes the blind `https:` — the DNS-death
+ * the normalization exists to prevent). The wrapper's registry-backed spine
+ * chains AFTER this one (MF's hook: first non-undefined result wins — this
+ * spine passes unpinned URLs through, so the registry-backed pins verify).
+ */
+let bootSpine: IntegritySpine["Service"] | null = null;
 
-  // Normalizes any manifest document (fixed or hash-named) so the Node-side
-  // snapshot composes absolute URLs. A relative publicPath left in place gets
-  // the runtime's blind `https:` prefix in Node and the entry fetch dies on a
-  // DNS lookup of the file name.
-  (mf as any).loaderHook.lifecycle.fetch.on((url: unknown, init: unknown) => {
-    if (typeof url !== "string" || !isManifestDocumentUrl(url)) {
-      return;
+const assertAppSharedResolvable = (names: readonly string[]): void => {
+  const require = createRequire(join(process.cwd(), "__mf_require_base__.js"));
+  for (const name of names) {
+    try {
+      require.resolve(name);
+    } catch (cause) {
+      throw new Error(
+        `Shared dependency "${name}" is configured in bos.config.json but could not be resolved. ` +
+          `Ensure it is installed in the host workspace. (${cause instanceof Error ? cause.message : String(cause)})`,
+      );
     }
-    return fetchRaw(url as string, init as RequestInit, "15 seconds")
-      .then((res) => res.json())
-      .then((json: any) => {
-        const base = manifestBaseOf(url as string);
-        json.metaData = json.metaData ?? {};
-        json.metaData.ssrPublicPath = json.metaData.ssrPublicPath ?? base;
-        if (json.metaData.publicPath === "auto" || json.metaData.publicPath === "") {
-          json.metaData.publicPath = "/";
-        }
-        return new Response(JSON.stringify(json), {
-          headers: { "content-type": "application/json" },
-        });
-      });
-  });
-}
-
-export function installIntegrityFetchHook(
-  mf: FederationInstance,
-  registry: IntegrityRegistry,
-): void {
-  if (!mf || !(mf as any).loaderHook?.lifecycle?.fetch?.on) {
-    console.warn("[SRI] MF lifecycle fetch hook not available, skipping integrity-in-pipeline");
-    return;
   }
-  if ((mf as any).__everythingDevIntegrityHook === true) return;
-  (mf as any).__everythingDevIntegrityHook = true;
+};
 
-  (mf as any).loaderHook.lifecycle.fetch.on((url: unknown, init: unknown) => {
-    if (typeof url !== "string") return;
-
-    const expectedHash = registry.get(url);
-    if (!expectedHash) return;
-
-    return fetchRaw(url as string, init as RequestInit, "15 seconds").then(async (res) => {
-      const buffer = Buffer.from(await res.arrayBuffer());
-      const computed = computeSri(new Uint8Array(buffer));
-
-      if (computed !== expectedHash) {
-        // : an SRI mismatch is treated like an
-        // origin failure — the last-known-good bytes (which satisfied the
-        // same pin when cached) serve instead, and the corrupted bytes are
-        // never written into the cache.
-        const cached = await readBundleCache(url as string);
-        if (cached && computeSri(new Uint8Array(cached)) === expectedHash) {
-          console.warn(
-            `[SRI] Origin bytes failed verification for ${url} — serving last-known-good from the bundle cache`,
-          );
-          return new Response(cached.slice().buffer, {
-            status: 200,
-            headers: { "x-bundle-cache": "stale" },
-          });
-        }
-        const mismatch = new IntegrityMismatch({
-          url,
-          expected: expectedHash,
-          actual: computed,
-        });
-        console.error(`[SRI] ${mismatch._tag} in the MF fetch pipeline — ${mismatch.message}`);
-        return new Response(
-          `${mismatch._tag}: integrity check failed for ${url} (expected ${expectedHash}, actual ${computed})`,
-          {
-            status: 500,
-            statusText: "Integrity Check Failed",
-          },
-        );
-      }
-
-      // verified: pin-checked write-through
-      await writeBundleCache(url as string, new Uint8Array(buffer)).catch(() => {
-        // write-through is best-effort
-      });
-
-      return new Response(buffer, {
-        status: res.status,
-        statusText: res.statusText,
-        headers: res.headers,
-      });
-    });
-  });
+/**
+ * The boot plane's instance owner — keyed on THIS module's own state, never
+ * on MF's mutable last-instance pointer (the compose plane's
+ * `createInstance` calls pollute that pointer; adopting whatever it holds
+ * would graft the boot plane onto a foreign generation). The one
+ * `setGlobalFederationInstance` claim on this plane: MF's node path routes
+ * global entry/chunk state through the slot, and the boot plane's
+ * `loadRemoteModule` is what the orchestrator's host load rides.
+ */
+export function getFederationInstance(): FederationInstance {
+  if (!mfInstance) {
+    const instance = createInstance({
+      name: "host",
+      remotes: [],
+    }) as FederationInstance | null;
+    if (!instance) {
+      throw new Error(
+        "Module Federation's createInstance returned no instance — the runtime core failed to initialize, so the boot plane cannot own its instance",
+      );
+    }
+    bootSpine = makeStandaloneSpine({ cache: bundleCacheService });
+    installFetchHook(instance, bootSpine.hookHandler);
+    mfInstance = instance;
+    setGlobalFederationInstance(mfInstance as any);
+  }
+  return mfInstance;
 }
 
 interface HostPluginRuntimeOptions {
-  /** The integrity-in-pipeline registry: resolved artifact URLs → pin SRI.
-   * When present, the MF fetch hook installs inside this factory — the
-   * loader verifies every registered byte at fetch time (#642 revival). */
+  /** The pin ledger the boot plane's fetch hook consults — chunk and entry
+   * URLs registered by the deploy flow. */
   readonly integrityRegistry?: IntegrityRegistry;
+  /** Authored app-scope shared deps, provisioned at instance creation
+   * alongside the core set (replaces the pre-boot registerAppSharedDeps
+   * create-or-augment dance). */
+  readonly appShared?: Record<string, SharedConfigInput>;
+  /** The loader for app-shared names — the consumer's webpackIgnore'd
+   * variable-specifier import. */
+  readonly loadNamed?: (name: string) => Promise<unknown>;
+  /** An existing spine service to compose instead of the default. */
+  readonly spine?: IntegritySpine["Service"];
 }
 
 export function createPluginRuntime<TRegistry extends Record<string, PluginRegistryEntry>>(
   config: PluginRuntimeConfig<TRegistry>,
   options?: HostPluginRuntimeOptions,
 ): PluginRuntime<InferRegistryFromEntries<TRegistry>> {
-  const runtime = createManagedPluginRuntime(config);
-  if (options?.integrityRegistry) {
-    try {
-      installIntegrityFetchHook(getFederationInstance(), options.integrityRegistry);
-    } catch (error) {
-      console.warn(
-        `[SRI] MF instance unavailable for the integrity hook — verification degrades to the entry gates: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+  const ledger: PinLedgerService = {
+    pin: (url, digest) => Effect.sync(() => options?.integrityRegistry?.register(url, digest)),
+    unpin: (url) => Effect.sync(() => options?.integrityRegistry?.unregister(url)),
+    digestOf: (url) => options?.integrityRegistry?.get(url),
+  };
+  const spine =
+    options?.spine ??
+    makeStandaloneSpine({
+      cache: bundleCacheService,
+      ledger,
+    });
+  if (options?.appShared) {
+    assertAppSharedResolvable(Object.keys(options.appShared));
   }
-  return runtime;
-}
-
-export function getFederationInstance(): FederationInstance {
-  if (mfInstance) return mfInstance;
-
-  const existing = getInstance();
-  if (existing) {
-    mfInstance = existing as FederationInstance;
-    setGlobalFederationInstance(mfInstance as any);
-    patchManifestFetchForSsrPublicPath(mfInstance);
-    return mfInstance;
-  }
-
-  mfInstance = createInstance({
-    name: "host",
-    remotes: [],
-  }) as FederationInstance;
-  setGlobalFederationInstance(mfInstance as any);
-  patchManifestFetchForSsrPublicPath(mfInstance);
-  return mfInstance;
+  // The boot plane's integrity by construction: the spine's fetch hook is
+  // installed on the boot instance HERE, at the wrapper that owns the spine
+  // and the deploy flow's ledger — not by adoption-order luck (the
+  // orchestrator's `loadRemoteModule("host/Server")` rides this instance's
+  // hook for every entry and chunk fetch).
+  installFetchHook(getFederationInstance(), spine.hookHandler);
+  return createManagedPluginRuntime(config, {
+    spine,
+    appShared: options?.appShared,
+    loadNamed: options?.loadNamed,
+  });
 }
 
 export async function registerRemote(opts: {
@@ -196,11 +162,6 @@ export async function loadRemoteModule<T>(
   options?: { loadFactory?: boolean; from?: "build" | "runtime" },
 ): Promise<T> {
   const instance = getFederationInstance();
-
-  const isServer = typeof window === "undefined";
-  if (isServer) {
-    await (instance as any).initializeSharing?.("default");
-  }
 
   const mod = await instance.loadRemote<T>(specifier, options as any);
   if (!mod) {

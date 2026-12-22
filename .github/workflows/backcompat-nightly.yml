@@ -1,10 +1,10 @@
 # Nightly main-tip proof + backcompat tier (docs/agents/testing.md): the
-# full regression matrix runs here so the main tip is continuously proven
-# without paying it per-PR (T1), plus the registry sentinel (cold-cache
-# resolution of the published chain — red means registry-side drift,
-# independent of any deploy or PR). The release gate (release.yml) runs the
-# same matrix before every publish. `workflow_dispatch` stays available for
-# triage.
+# regression matrix runs here so the main tip is continuously proven without
+# paying it per-PR (T1) — every plane but the init lane, which PRs and the
+# release gate pay (regression-full.yml's header). Plus the registry sentinel
+# (cold-cache resolution of the published chain — red means registry-side
+# drift, independent of any deploy or PR). `workflow_dispatch` stays available
+# for triage.
 name: Backcompat nightly
 
 on:

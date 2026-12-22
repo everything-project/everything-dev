@@ -2,7 +2,7 @@ import { z } from "zod";
 export const testItemSchema = z.object({
   externalId: z.string(),
   content: z.string(),
-  raw: z.unknown(), // Original API response
+  raw: z.unknown(),
 });
 
 export type TestItem = z.infer<typeof testItemSchema>;
@@ -36,7 +36,6 @@ export class TestClient {
     return !!this.apiKey && !!this.baseUrl;
   }
 
-  // Context-aware methods that can be used by handlers
   async fetchById(id: string, prefix: string = "single"): Promise<TestItem> {
     if (!this.isInitialized()) {
       throw new Error("Client not initialized");
@@ -77,7 +76,6 @@ export class TestClient {
         },
       };
 
-      // Small delay for testing
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
   }

@@ -126,9 +126,7 @@ export function describeMigrationFailure(
       if (parsed && typeof parsed === "object" && parsed.error != null) {
         return formatUnknownError(parsed.error);
       }
-    } catch {
-      // not JSON — fall through to the raw streams
-    }
+    } catch {}
   }
   const raw = (stderr || stdout || "").trim();
   return raw.length > 0 ? raw : "Unknown error";

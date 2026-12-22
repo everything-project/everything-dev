@@ -50,14 +50,31 @@ export const DevOptionsSchema = Schema.Struct({
       "Log tail level: error, warn (default), info, or debug (overrides BOS_LOG_LEVEL; the file always gets everything)",
     ),
   ),
+  plan: Schema.optional(
+    described(
+      Schema.Boolean,
+      "Print the unit plan as JSON — unit, kind, owner, command, port, readiness — and exit without spawning anything",
+    ),
+  ),
+});
+
+export const DevUnitPlanSchema = Schema.Struct({
+  unit: Schema.String,
+  kind: Schema.String,
+  owner: Schema.String,
+  source: Schema.String,
+  command: Schema.optional(Schema.String),
+  port: Schema.Finite,
+  readiness: Schema.optional(Schema.String),
 });
 
 export const DevResultSchema = Schema.Struct({
-  status: Schema.Literals(["started", "error"]),
+  status: Schema.Literals(["started", "planned", "error"]),
   description: Schema.String,
   processes: Schema.Array(Schema.String),
   timings: Schema.optional(Schema.Array(PhaseTimingSchema)),
   session: devSession,
+  plan: Schema.optional(Schema.Array(DevUnitPlanSchema)),
   notices: Schema.optional(
     described(
       Schema.Array(Schema.String),
@@ -158,6 +175,7 @@ export const BuildResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
   built: Schema.Array(Schema.String),
   skipped: Schema.optional(Schema.Array(Schema.String)),
+  notices: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export const ConfigOptionsSchema = Schema.Struct({
@@ -596,7 +614,10 @@ export const DeployOptionsSchema = Schema.Struct({
   ),
 
   build: defaulted(
-    described(Schema.Boolean, "Build and deploy workspaces before publish (default: true)"),
+    described(
+      Schema.Boolean,
+      "Run the staleness-checked build train before the publish (default: true; --no-build republishes the current dists)",
+    ),
     true,
   ),
 
@@ -618,7 +639,12 @@ export const DeployOptionsSchema = Schema.Struct({
   ),
 
   privateKey: Schema.optional(Schema.String),
-  service: Schema.optional(described(Schema.String, "Override Railway service name from config")),
+  service: Schema.optional(
+    described(
+      Schema.String,
+      "Override the Railway service name from the authored config — naming a service makes the deploy self-deploy (the image + host legs run)",
+    ),
+  ),
 
   registry: Schema.optional(
     described(
@@ -699,6 +725,10 @@ export const DeployResultSchema = Schema.Struct({
   skipped: Schema.optional(Schema.Array(Schema.String)),
   image: Schema.optional(Schema.String),
   service: Schema.optional(Schema.String),
+  /** The execution tier (#1735): derived from the authored config — hosted
+   * trains end at the publish (the platform's shared host serves the config),
+   * self-deploy trains ship the runtime image + Railway redeploy. */
+  tier: Schema.optional(Schema.Literals(["hosted", "self-deploy"])),
   legs: Schema.optional(
     Schema.Struct({
       image: Schema.optional(DeployLegOutcomeSchema),
@@ -717,6 +747,12 @@ export const SmokeOptionsSchema = Schema.Struct({
     described(
       Schema.String,
       "Runtime image ref to boot — required unless defaulted by the deploy train",
+    ),
+  ),
+  url: Schema.optional(
+    described(
+      Schema.String,
+      "Run the browser mount gate against a running origin (e.g. http://localhost:3000) instead of booting an image — loads the document in a real browser engine and asserts route content mounts, not the CSR fallback spinner (#1726)",
     ),
   ),
   port: defaulted(
@@ -754,6 +790,7 @@ export const SmokeResultSchema = Schema.Struct({
   summary: Schema.optional(Schema.String),
   diagnosis: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+  notices: Schema.optional(Schema.Array(Schema.String)),
 });
 
 export const OverrideSectionSchema = Schema.Literals(["ui", "api", "host", "plugins"]);
@@ -801,6 +838,7 @@ export const LoginResultSchema = Schema.Struct({
   status: Schema.Literals(["logged-in", "error"]),
   siteUrl: Schema.String,
   accountId: Schema.optional(Schema.NullOr(Schema.String)),
+  boundAccount: Schema.optional(Schema.NullOr(Schema.String)),
   expiresAt: Schema.optional(Schema.NullOr(Schema.String)),
   loginUrl: Schema.optional(Schema.NullOr(Schema.String)),
   publishKey: Schema.optional(
@@ -841,6 +879,12 @@ export const LoginResultSchema = Schema.Struct({
       }),
     ),
   ),
+  /** Remediation steps rendered as a block when the login degraded (#1736) —
+   * e.g. the gasless publish key could not be installed. */
+  remediation: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  /** Explicit exit code for a degraded-but-completed login (#1736): the
+   * session stored but a leg failed — the CLI must not exit 0 silently. */
+  code: Schema.optional(Schema.Finite),
   warning: Schema.optional(Schema.NullOr(Schema.String)),
   error: Schema.optional(Schema.String),
 });
@@ -916,6 +960,13 @@ export const InitOptionsSchema = Schema.Struct({
     ),
   ),
 
+  yes: defaulted(
+    described(
+      Schema.Boolean,
+      "Skip prompts and accept the defaults — extends the platform parent and derives account + directory",
+    ),
+    false,
+  ),
   noInteractive: defaulted(described(Schema.Boolean, "Skip prompts, use flags only"), false),
 
   noInstall: defaulted(described(Schema.Boolean, "Skip pnpm install"), false),
@@ -1507,13 +1558,17 @@ export const MfCheckOptionsSchema = Schema.Struct({
 export const ComposeStatusOptionsSchema = Schema.Struct({
   timeoutMs: defaulted(Schema.Finite, 15_000),
   url: Schema.optional(
-    described(Schema.String, "Target runtime base URL — defaults to the authored config's domain"),
+    described(
+      Schema.String,
+      "Target runtime base URL — explicit wins; otherwise the live dev session's host origin, then the authored config's domain (ADR 0080)",
+    ),
   ),
 });
 
 export const ComposeStatusResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "drift", "error"]),
   target: Schema.String,
+  source: Schema.optional(Schema.Literals(["explicit", "session", "authored"])),
   pointerDigest: Schema.optional(Schema.NullOr(Schema.String)),
   lockPointerDigest: Schema.optional(Schema.NullOr(Schema.String)),
   slots: Schema.Array(
@@ -1524,7 +1579,128 @@ export const ComposeStatusResultSchema = Schema.Struct({
       frozen: Schema.optional(Schema.NullOr(Schema.String)),
     }),
   ),
+  /** The composition map's concrete routes. */
+  routes: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        path: Schema.NullOr(Schema.String),
+        owner: Schema.String,
+        mount: Schema.String,
+      }),
+    ),
+  ),
   error: Schema.optional(Schema.String),
+});
+
+export const DoctorOptionsSchema = Schema.Struct({
+  tail: defaulted(
+    described(
+      Schema.Finite.check(Schema.isInt()),
+      "Recent error/warning lines per report (default: 20)",
+    ),
+    20,
+  ),
+  timeoutMs: defaulted(Schema.Finite, 15_000),
+  browser: defaulted(
+    described(Schema.Boolean, "Also run the browser mount gate against the resolved origin"),
+    false,
+  ),
+  url: Schema.optional(
+    described(Schema.String, "Probe this origin instead of resolving one (explicit wins)"),
+  ),
+});
+
+export const DoctorResultSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "error"]),
+  error: Schema.optional(Schema.String),
+  session: Schema.Struct({
+    live: Schema.Boolean,
+    pid: Schema.optional(Schema.Number),
+    ready: Schema.optional(Schema.Boolean),
+    uptimeMs: Schema.optional(Schema.Number),
+    hostOrigin: Schema.optional(Schema.String),
+    units: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        port: Schema.Number,
+        ready: Schema.Boolean,
+      }),
+    ),
+  }),
+  identity: Schema.Struct({
+    extends: Schema.optional(Schema.String),
+    account: Schema.optional(Schema.String),
+    domain: Schema.optional(Schema.String),
+    title: Schema.optional(Schema.String),
+    release: Schema.optional(Schema.String),
+  }),
+  origin: Schema.optional(
+    Schema.Struct({
+      origin: Schema.String,
+      source: Schema.Literals(["explicit", "session", "authored"]),
+    }),
+  ),
+  serving: Schema.optional(
+    Schema.Struct({
+      reachable: Schema.Boolean,
+      origin: Schema.String,
+      verdict: Schema.optional(Schema.String),
+      detail: Schema.optional(Schema.String),
+      pointerDigest: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+  ),
+  slots: Schema.Array(
+    Schema.Struct({
+      key: Schema.String,
+      state: Schema.Literals(["parity", "differ", "pointerless", "unlocked"]),
+      serving: Schema.optional(Schema.NullOr(Schema.String)),
+      frozen: Schema.optional(Schema.NullOr(Schema.String)),
+    }),
+  ),
+  routes: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        path: Schema.NullOr(Schema.String),
+        owner: Schema.String,
+        mount: Schema.String,
+      }),
+    ),
+  ),
+  recentErrors: Schema.Array(
+    Schema.Struct({
+      source: Schema.String,
+      line: Schema.String,
+      level: Schema.Literals(["error", "warn"]),
+      timestamp: Schema.Number,
+    }),
+  ),
+  /** Warnings drained from the resolution session (e.g. an unresolved pinned manifest). */
+  resolutionWarnings: Schema.Array(Schema.String),
+  /** Relayer health (#1737) — the funded relayer account gasless publish
+   * depends on, probed at the login session's site. */
+  relayer: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        accountId: Schema.String,
+        mode: Schema.String,
+        balance: Schema.String,
+        network: Schema.String,
+      }),
+    ),
+  ),
+  relayerNote: Schema.optional(Schema.NullOr(Schema.String)),
+  drift: Schema.Array(
+    Schema.Struct({
+      kind: Schema.Literals(["artifact-session"]),
+      detail: Schema.String,
+    }),
+  ),
+  browser: Schema.optional(
+    Schema.Struct({
+      status: Schema.Literals(["passed", "failed", "skipped"]),
+      detail: Schema.String,
+    }),
+  ),
 });
 
 export const ComposeLogOptionsSchema = Schema.Struct({
@@ -1730,6 +1906,8 @@ export const MfCheckResultSchema = Schema.Struct({
 
 export type ComposeStatusOptions = DeepMutable<(typeof ComposeStatusOptionsSchema)["Type"]>;
 export type ComposeStatusResult = DeepMutable<(typeof ComposeStatusResultSchema)["Type"]>;
+export type DoctorOptions = DeepMutable<(typeof DoctorOptionsSchema)["Type"]>;
+export type DoctorResult = DeepMutable<(typeof DoctorResultSchema)["Type"]>;
 export type ComposeLogOptions = DeepMutable<(typeof ComposeLogOptionsSchema)["Type"]>;
 export type ComposeLogResult = DeepMutable<(typeof ComposeLogResultSchema)["Type"]>;
 export type ComposeExplainOptions = DeepMutable<(typeof ComposeExplainOptionsSchema)["Type"]>;
@@ -2133,6 +2311,7 @@ export const commandOptionSchemas = {
   typesGen: TypesGenOptionsSchema,
   typesPublish: TypesPublishOptionsSchema,
   mfCheck: MfCheckOptionsSchema,
+  doctor: DoctorOptionsSchema,
   composeStatus: ComposeStatusOptionsSchema,
   composeLog: ComposeLogOptionsSchema,
   composeExplain: ComposeExplainOptionsSchema,
@@ -2321,6 +2500,10 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/compose/status" })
     .input(standardSchema(ComposeStatusOptionsSchema))
     .output(standardSchema(ComposeStatusResultSchema)),
+  doctor: oc
+    .route({ method: "POST", path: "/doctor" })
+    .input(standardSchema(DoctorOptionsSchema))
+    .output(standardSchema(DoctorResultSchema)),
   composeLog: oc
     .route({ method: "POST", path: "/compose/log" })
     .input(standardSchema(ComposeLogOptionsSchema))
@@ -2375,6 +2558,7 @@ export const bosContract = oc.router({
 
 export type DevOptions = DeepMutable<(typeof DevOptionsSchema)["Type"]>;
 export type DevResult = DeepMutable<(typeof DevResultSchema)["Type"]>;
+export type DevUnitPlan = DeepMutable<(typeof DevUnitPlanSchema)["Type"]>;
 export type StartOptions = DeepMutable<(typeof StartOptionsSchema)["Type"]>;
 export type StartResult = DeepMutable<(typeof StartResultSchema)["Type"]>;
 export type BuildOptions = DeepMutable<(typeof BuildOptionsSchema)["Type"]>;
@@ -2473,7 +2657,7 @@ export type CliCommandMeta = {
   examples?: string[];
   interactive?: boolean;
   longRunning?: boolean;
-  fields?: Record<string, { positional?: boolean; description?: string }>;
+  fields?: Record<string, { positional?: boolean; description?: string; alias?: string }>;
   /** The one-line loop description shown in the front-door help section.
    * Presence marks the command as one of the five loop commands; the loop
    * order lives in `frontDoorOrder` (cli/catalog.ts). */
@@ -2570,7 +2754,7 @@ export const cliCommandMeta = {
   publish: {
     commandPath: ["publish"],
     summary:
-      "Publish the current workspace configuration (no build — use bos deploy for the full train)",
+      "Config-only republish of the authored config (no build, no host legs — the hotfix/rollback path); bos deploy runs the full train",
     interactive: false,
   },
   lock: {
@@ -2608,7 +2792,7 @@ export const cliCommandMeta = {
   deploy: {
     commandPath: ["deploy"],
     summary:
-      "Deploy train: preflight → build → upload bundles → publish config → runtime image (pre-pushed digest or local docker build) → post-publish smoke (optional) → Railway (image-backed, no build)",
+      "Deploy train: preflight → build → upload bundles → publish config, plus the host legs the authored config asks for — with ci.railway.service or an owned runtime image (self-deploy) the train also builds/pins the runtime image and redeploys Railway; without one (hosted) it ends at the publish and the platform's shared host serves the config",
     interactive: false,
     frontDoor: "Build, publish, and ship — the deploy train",
   },
@@ -2635,6 +2819,7 @@ export const cliCommandMeta = {
     interactive: true,
     fields: {
       domain: { positional: true },
+      yes: { alias: "y" },
     },
     frontDoor: "Scaffold a new project that extends a published runtime",
   },
@@ -2681,6 +2866,12 @@ export const cliCommandMeta = {
   composeStatus: {
     commandPath: ["compose", "status"],
     summary: "Frozen composition (lockfile) vs served reality — per-slot parity or named drift",
+    interactive: false,
+  },
+  doctor: {
+    commandPath: ["doctor"],
+    summary:
+      "One diagnostic read: live session, composition slots, serving verdict, origin map, recent errors",
     interactive: false,
   },
   composeLog: {

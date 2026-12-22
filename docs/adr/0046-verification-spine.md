@@ -124,3 +124,42 @@ service's authorization alone.
 The merge described above was not shipped: the pointer digest and the deployment
 digest remain distinct (`everything-dev/digest`; `GLOSSARY.md` — *Digest identity*),
 and "fingerprint" was renamed to "digest" throughout.
+
+## Amendment (2026-12-18): the spine feeds the loader, never a side-channel
+
+Plan 124 lands the engine consumer #642's revival promised, and settles its
+topology: the spine's verified fetch is **consumed by the MF instance's
+declared fetch hook** — a container's entry, chunk, and manifest requests
+flow through the hook, which serves the spine's verified bytes (`pin` → one
+network fetch → SRI compare → bundle cache → `Response`). There is no
+out-of-band verify path beside it: the loader's old verify-cache flow, the
+`IntegrityRegistry`'s loader-side side-channel, and `installIntegrityFetchHook`
+are deleted — verification happens where MF itself loads bytes, so a load the
+hook did not vet cannot exist. The registry survives only as the pin ledger's
+backend (the deploy flow records pins; the spine consults them). Properties
+this makes structural rather than enforced: one network fetch per pinned URL
+(verify-then-discard forks are gone), fail-fast before any module executes,
+and last-known-good serving only from cache bytes that satisfy the same pin.
+The error taxonomy is the one this ADR named — `IntegrityMismatch` and
+`ProvenanceUnknown` now carry actionable messages and are the only failure
+exits the fetch hook can produce.
+
+Two boundaries the implementation surfaced (2026-12-18): **manifest
+documents are exempt from the fetch hook's verification** — their
+authenticity is established at pin-resolution time (`resolveRemoteVersion`
+checks the manifest against its own digest BEFORE any load), and an entry
+pin a runtime registers must never be misread as the manifest's; and the
+**entry script itself does not flow through the fetch hook on the node
+path** (MF's `loadEntryNode` passes its script loader a hook without the
+fetch stage), so the planes register a `loadEntry` handler
+(`verifiedEntryLoader`) that fetches a pinned entry through the spine,
+evaluates the verified bytes with the same vm.Script shape MF's own loader
+uses, and returns the container exports — the bytes that pass the check are
+provably the bytes that run, closing the verify-then-discard fork for the
+entry bootstrap too. Unpinned entries (dev loopback) load MF's way. Naming: the service is the
+runtime plane's **reference monitor** — the security term of art for the
+always-invoked mediator that decides verified/unverified and fails closed
+("integrity gate" reads the same); "spine" re-uses this ADR's chain
+vocabulary for it, and `GLOSSARY.md`'s Verification-spine entry covers the
+chain sense.
+

@@ -26,3 +26,11 @@ Filtering is display-layer only: readiness is HTTP-only (probe on the descriptor
 - Noise lines now reach the log file (previously suppressed) — the file is the ground truth for debugging.
 - One ANSI-strip implementation remains; `dev-logs.ts` and `orchestrator.ts` both import it from the pipeline module.
 - Normalization emits an event one line of lookahead after its last continuation (or on brace balance / flush); the final pending event flushes at session end.
+
+## Amendment (2026-12-21): level accuracy — stated severity, explicit thresholds, generic repeat collapse ([#1583](https://github.com/everything-project/everything-dev/issues/1583))
+
+Three corrections to the filter stage, each closing a way a line's severity could be misreported:
+
+1. **A stated severity is never downgraded.** `patchConsole` (the in-process host's capture boundary) forwarded `console.warn` as an ordinary non-error line, which the classifier read as `info` — a warning hidden at the default `warn` display level. Capture now forwards the writer's severity for `error`, `warn` and `debug`; an explicit level wins over text derivation, while plain `console.log`/`console.info` stay text-derived so `WARN …` on stdout still classifies as `warn`.
+2. **Per-sink thresholds are stated, never implied.** `createLogPipeline` takes a required `thresholds: { file, display, export }`. The session passes `file: "debug"` (every event), `display` and `export` at the resolved `--log-level`. The file remains a superset by construction, and it still receives events pre-collapse.
+3. **Repeat collapse is generic.** The category-specific rule (non-error `[Database]` startup → one synthetic `db ready` line) is replaced by `RepeatCollapser`: a source's identical consecutive lines within a 2s window fold into one run — the first copy passes, the tally leaves as `line (xN)` when the run ends (a different line, the window, or a flush). Errors never fold and settle the run ahead of them. The noisy case this addresses is watcher chatter, which no category rule can name; `[Database]` startup lines now pass through as ordinary `info` events (below the default display level, always in the file).

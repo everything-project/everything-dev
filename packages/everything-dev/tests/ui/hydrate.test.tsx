@@ -413,7 +413,6 @@ describe("client bootstrap", () => {
 
     await runHydrate(bootstrap.config);
 
-    // the healthy remote composes; the broken one drops
     expect(composeMocks.constructTree).toHaveBeenCalledOnce();
     const input = composeMocks.constructTree.mock.calls[0]![0] as {
       plugins: Array<{ key: string; mfName: string }>;
@@ -428,6 +427,62 @@ describe("client bootstrap", () => {
     // degraded (the SSR'd tree included the dropped remote) → client-render
     expect(bootstrap.hydrateRoot).not.toHaveBeenCalled();
     expect(bootstrap.render).toHaveBeenCalledOnce();
+  });
+
+  it("strips the host-injected dev-error reporter before hydrating", async () => {
+    document.documentElement.setAttribute("data-everything-ssr", "");
+    const reporter = document.createElement("script");
+    reporter.setAttribute("data-bos-dev-error-reporter", "");
+    reporter.textContent = "window.__BOS_DEV_ERROR_REPORT__ = true;";
+    document.head.append(reporter);
+    bootstrap.config = composeConfig();
+    composeMocks.loadRemote.mockResolvedValue({ routeConfigLoaders: {} });
+    composeMocks.constructTree.mockResolvedValue(composedTree());
+
+    await runHydrate(bootstrap.config);
+
+    expect(document.querySelector("script[data-bos-dev-error-reporter]")).toBeNull();
+    expect(bootstrap.hydrateRoot).toHaveBeenCalledOnce();
+  });
+
+  it("demotes React's concurrent-render recovery but reports other recoverable errors", async () => {
+    document.documentElement.setAttribute("data-everything-ssr", "");
+    bootstrap.config = composeConfig();
+    composeMocks.loadRemote.mockResolvedValue({ routeConfigLoaders: {} });
+    composeMocks.constructTree.mockResolvedValue(composedTree());
+    const reported = vi.fn();
+    const originalReportError = window.reportError;
+    window.reportError = reported;
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    try {
+      await runHydrate(bootstrap.config);
+
+      const options = bootstrap.hydrateRoot.mock.calls[0]![2] as {
+        onRecoverableError: (error: unknown) => void;
+      };
+
+      options.onRecoverableError(
+        new Error(
+          "Minified React error #520; visit https://react.dev/errors/520?arguments[]=&args[]= for the full message",
+        ),
+      );
+      expect(reported).not.toHaveBeenCalled();
+
+      options.onRecoverableError(
+        new Error("Hydration failed because the server rendered HTML didn't match the client."),
+      );
+      expect(reported).toHaveBeenCalledTimes(1);
+
+      const warned = warnSpy.mock.calls.find((call) =>
+        String(call[0]).includes("[Hydrate] React recovered"),
+      );
+      expect(String(warned?.[1])).toContain("#520");
+      expect(reported).toHaveBeenCalledTimes(1);
+    } finally {
+      window.reportError = originalReportError;
+      warnSpy.mockRestore();
+    }
   });
 
   it("falls back to the core-only tree on compose digest mismatch", async () => {

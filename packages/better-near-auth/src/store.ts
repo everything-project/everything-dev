@@ -32,7 +32,6 @@ export function getNearAtoms(client: NearAtomsSource): NearClientAtoms {
   if (!atoms?.nearState || !atoms.walletConnected || !atoms.activeNetwork || !atoms.gasKeyState) {
     throw new Error("Missing near atoms — add siwnClient() to your createAuthClient plugins");
   }
-  // The store record erases atom value types — siwnClient() guarantees these shapes.
   return atoms as unknown as NearClientAtoms;
 }
 

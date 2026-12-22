@@ -22,7 +22,7 @@ export declare const DocSchema: z.ZodObject<{
     statusNote: z.ZodOptional<z.ZodString>;
     bytes: z.ZodNumber;
     file: z.ZodString;
-    raw: z.ZodString;
+    raw: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 export declare const ListDocsSchema: z.ZodObject<{
     data: z.ZodArray<z.ZodObject<{
@@ -85,6 +85,10 @@ export declare const contract: {
     }, z.core.$strip>, Record<never, never>>;
     getBySlug: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         slug: z.ZodString;
+        response_format: z.ZodDefault<z.ZodEnum<{
+            concise: "concise";
+            detailed: "detailed";
+        }>>;
     }, z.core.$strip>, z.ZodObject<{
         doc: z.ZodObject<{
             slug: z.ZodString;
@@ -97,8 +101,12 @@ export declare const contract: {
             statusNote: z.ZodOptional<z.ZodString>;
             bytes: z.ZodNumber;
             file: z.ZodString;
-            raw: z.ZodString;
+            raw: z.ZodOptional<z.ZodString>;
         }, z.core.$strip>;
+        outline: z.ZodOptional<z.ZodArray<z.ZodObject<{
+            level: z.ZodNumber;
+            text: z.ZodString;
+        }, z.core.$strip>>>;
     }, z.core.$strip>, {
         NOT_FOUND: {
             message: string;

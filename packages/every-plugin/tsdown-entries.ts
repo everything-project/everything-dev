@@ -18,6 +18,7 @@ export const entries: EntrySpec[] = [
   { entry: "src/runtime/mf-config.ts", export: null },
   { entry: "src/runtime/services/normalize.ts", export: "./normalize" },
   { entry: "src/shared-deps-spec.ts", export: "./shared-deps-spec" },
+  { entry: "src/remote-runtime/index.ts", export: "./remote-runtime" },
   { entry: "src/build/rspack/index.ts", export: "./build/rspack" },
   { entry: "src/build/rspack/content.ts", export: "./build/rspack/content" },
   { entry: "src/build/artifact-names.ts", export: "./build/artifact-names" },
@@ -30,6 +31,7 @@ export const entries: EntrySpec[] = [
   { entry: "src/build/ui/index.ts", export: "./build/ui" },
   { entry: "src/dev/host.ts", export: "./dev-host" },
   { entry: "src/dev/serve.ts", export: "./dev-serve" },
+  { entry: "src/dev/watch.ts", export: "./dev/watch" },
   { entry: "src/dev/generation.ts", export: "./dev-generation" },
   { entry: "src/cli.ts", export: null },
 ];

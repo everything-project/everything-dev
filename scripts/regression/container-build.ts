@@ -602,6 +602,5 @@ const stage = () => {
   console.log(`[container-build] staged image layout at ${path.relative(root, imageDir)}`);
 };
 
-// main
 build();
 stage();

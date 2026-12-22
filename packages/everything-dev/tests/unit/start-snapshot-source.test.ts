@@ -115,7 +115,7 @@ describe("degraded path", () => {
   });
 
   it("an absent snapshot rethrows the original transport error", async () => {
-    const { resolve, loadSnapshot } = makeSource(); // load → null
+    const { resolve, loadSnapshot } = makeSource();
     await expect(resolve()).rejects.toThrow("ECONNREFUSED");
     expect(loadSnapshot).toHaveBeenCalledTimes(1);
   });

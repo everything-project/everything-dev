@@ -1,3 +1,4 @@
+import "./isolated-registry";
 import {
   existsSync,
   mkdirSync,

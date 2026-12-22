@@ -167,7 +167,6 @@ export async function constructTree(input: ConstructInput): Promise<ConstructedT
         optionsById.set(record.id, await loader(input.ssrExposeResolver));
       }),
     );
-    // cascade: any route whose parent is skipped is also skipped
     let changed = true;
     while (changed) {
       changed = false;

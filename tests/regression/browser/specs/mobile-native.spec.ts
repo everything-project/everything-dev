@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { collectErrors, expectNoHydrationFailure, waitForApp } from "../helpers/page-ready";
 
+/**
+ * Mobile native baseline (ADR 0083) — the framework's phone-viewport
+ * contracts only: the viewport meta and platform baseline styles the host
+ * document and ui head inject, and the framework scroll container. Page
+ * content overflow belongs to the surface that owns the content.
+ */
+
 test.describe("Mobile native baseline", () => {
   let pageErrors: string[];
 
@@ -39,21 +46,24 @@ test.describe("Mobile native baseline", () => {
     expect(styles.buttonTouchAction).toBe("manipulation");
   });
 
-  for (const path of ["/", "/about", "/skill"]) {
-    test(`no horizontal overflow on ${path}`, async ({ page }) => {
-      await page.goto(path, { waitUntil: "domcontentloaded" });
-      await waitForApp(page);
+  test("the framework scroll container does not overflow horizontally at mobile width", async ({
+    page,
+  }) => {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await waitForApp(page);
 
-      const overflow = await page.evaluate(() => {
-        const region = document.querySelector("[data-scroll-restoration-id='host-window-content']");
-        const documentOverflow =
-          document.documentElement.scrollWidth - document.documentElement.clientWidth;
-        const regionOverflow = region ? region.scrollWidth - region.clientWidth : 0;
-        return Math.max(documentOverflow, regionOverflow);
-      });
-      expect(overflow).toBeLessThanOrEqual(1);
-
-      expectNoHydrationFailure(pageErrors);
+    const overflow = await page.evaluate(() => {
+      const region = document.querySelector("[data-scroll-restoration-id='host-window-content']");
+      const documentOverflow =
+        document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      const regionOverflow = region ? region.scrollWidth - region.clientWidth : 0;
+      return Math.max(documentOverflow, regionOverflow);
     });
-  }
+    expect(
+      overflow,
+      "the host window's scroll container must not overflow horizontally",
+    ).toBeLessThanOrEqual(1);
+
+    expectNoHydrationFailure(pageErrors);
+  });
 });

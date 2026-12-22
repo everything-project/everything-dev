@@ -1,12 +1,13 @@
 import path from "node:path";
 import { createInstance } from "@module-federation/enhanced/runtime";
 import { Data, Effect, Layer } from "effect";
+import { IntegritySpine } from "every-plugin/remote-runtime";
 import { buildRuntimeConfigEffect } from "everything-dev/config";
-import { patchManifestFetchForSsrPublicPath } from "everything-dev/federation";
 import type { BosConfig, RuntimeConfig } from "everything-dev/types";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ConfigService } from "../../src/services/config";
 import { FederationLifecycle } from "../../src/services/federation/lifecycle";
+import { makeSsrSpine } from "../../src/services/federation/shared";
 import { RuntimeSnapshot } from "../../src/services/runtime-snapshot";
 import { adoptPublishedPointer } from "../../src/services/snapshot-coordinator";
 import { createSsrRender } from "../../src/services/ssr-render";
@@ -62,19 +63,22 @@ const genConfig = (base: string): RuntimeConfig =>
     plugins: {},
   }) as unknown as RuntimeConfig;
 
-// ---- federation: one composition instance, generation-addressed containers --
-
 let mf: ReturnType<typeof createInstance> | null = null;
 const loadedEntryByRemote = new Map<string, string>();
 
-function useGeneration(base: string) {
+async function useGeneration(base: string) {
   const entry = `${base}/ssr/mf-manifest.json`;
   if (!mf) {
     mf = createInstance({
       name: "ssr-swap-host",
       remotes: [{ name: "ui", entry, alias: "ui" }],
     });
-    patchManifestFetchForSsrPublicPath(mf as never);
+    const spine = makeSsrSpine();
+    (
+      mf as unknown as {
+        loaderHook?: { lifecycle?: { fetch?: { on?: (handler: unknown) => void } } };
+      }
+    ).loaderHook?.lifecycle?.fetch?.on?.(spine.hookHandler);
     loadedEntryByRemote.set("ui", entry);
     return;
   }
@@ -102,8 +106,6 @@ const loadExpose = async <T>(expose: string, unwrapDefault: boolean): Promise<T>
   return (unwrapDefault ? resolved?.default : (mod as T)) as T;
 };
 
-// ---- mocks: route the real loaders through the generation-addressed instance
-
 const { loadUiComposeModuleMock, loadCoreUiRouteConfigMock, loadRouterModuleMock } = vi.hoisted(
   () => ({
     loadUiComposeModuleMock: vi.fn(),
@@ -118,7 +120,7 @@ vi.mock("../../src/services/federation/loader", async () => {
   );
   const mutable = actual.FederationLoader as unknown as { layer: Layer.Layer<never, never> };
   mutable.layer = Layer.succeed(actual.FederationLoader, {
-    ensureSession: () => ({ mf: {} as never, generation: 1 }),
+    ensureSession: () => Effect.succeed({ mf: {} as never, generation: 1 }),
     verifyIntegrity: () => Effect.void,
     loadExpose: () => Effect.die("unused"),
     loadRouterModule: () => Effect.die("unused"),
@@ -181,8 +183,6 @@ const wireRealLoaders = () => {
   );
 };
 
-// ---- assertions helpers ------------------------------------------------------
-
 async function consumeStream(stream: ReadableStream | null | undefined): Promise<string> {
   if (!stream) return "";
   const reader = stream.getReader();
@@ -210,8 +210,6 @@ function runtimeConfigInBootstrap(html: string): { assetsUrl?: string } | undefi
   return raw ? (JSON.parse(raw) as { assetsUrl?: string }) : undefined;
 }
 
-// ---- the test -----------------------------------------------------------------
-
 describe("SSR head liveness across a serving swap (full host pipeline)", () => {
   beforeAll(async () => {
     const { ensureUiServerDistBuild } = await import("../helpers/bundled-ssr-module");
@@ -219,7 +217,7 @@ describe("SSR head liveness across a serving swap (full host pipeline)", () => {
     const distDir = path.join(workspaceRoot, "ui", "dist");
     serverA = await startStaticDistServer(distDir);
     serverB = await startStaticDistServer(distDir);
-    useGeneration(serverA.baseUrl);
+    await useGeneration(serverA.baseUrl);
     wireRealLoaders();
   });
 
@@ -242,7 +240,7 @@ describe("SSR head liveness across a serving swap (full host pipeline)", () => {
 
     const snapshotLayer = RuntimeSnapshot.layer().pipe(
       Layer.provide(Layer.succeed(ConfigService, genConfig(serverA.baseUrl))),
-      Layer.provideMerge(FederationLifecycle.layer),
+      Layer.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
     );
 
     const program = Effect.gen(function* () {
@@ -282,13 +280,11 @@ describe("SSR head liveness across a serving swap (full host pipeline)", () => {
         };
       };
 
-      // warm + pre-swap render — head carries gen0 assets and its own nonce
       const renderA = makeRender(NONCE_A);
       const htmlWarm = yield* Effect.promise(renderA);
       expect(cspNonceInBootstrap(htmlWarm)).toBe(NONCE_A);
       expect(htmlWarm).toContain(serverA.baseUrl);
 
-      // adopt the published (gen1) pointer — pre-warm + atomic swap
       derivedBase = serverB.baseUrl;
       const outcome = yield* adoptPublishedPointer({
         snapshot,
@@ -307,7 +303,6 @@ describe("SSR head liveness across a serving swap (full host pipeline)", () => {
       });
       expect(outcome.status).toBe("swapped");
 
-      // post-swap render — head must carry ONLY the new generation
       const renderB = makeRender(NONCE_B);
       const htmlB = yield* Effect.promise(renderB);
 
@@ -330,6 +325,15 @@ describe("SSR head liveness across a serving swap (full host pipeline)", () => {
       ).not.toContain(serverA.baseUrl);
     });
 
-    await Effect.runPromise(program.pipe(Effect.provide(snapshotLayer)));
+    await Effect.runPromise(
+      program.pipe(
+        Effect.provide(
+          FederationLifecycle.layer.pipe(
+            Layer.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
+          ),
+        ),
+        Effect.provide(snapshotLayer),
+      ),
+    );
   });
 });

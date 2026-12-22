@@ -39,7 +39,7 @@ stays open.
 | **Money** | NEAR Intents: policy (what may happen), grant (who may act), atomic integer amounts, idempotency keys, UNCERTAIN/NEEDS_REVIEW semantics | Agent API (api.agentsonintents.com), `@near-intents-agent-api/sdk`, better-near-auth agent-connect | Platform-side policy templates for apps |
 | **Gas** | Three gasless planes (see below) | ADR 0017 (gas keys primary, relayer fallback), custody prepaid balance | Sponsored first publishes (economy, below) |
 | **Access** | Platform API keys minted self-serve, permission statements/roles, org delegation | auth plugin permission registry, ADR 0028 | Key distribution economy (economy, below) |
-| **Agent education** | MCP tools from OpenAPI, `/llms.txt`, `/skill.md`, vendored agent skills | host MCP surface, `.agents/skills/near-intents-agent-api` | Refresh cadence from NEAR-Intents-Agent-API/skills upstream |
+| **Agent education** | MCP tools from OpenAPI, `/llms.txt`, `/skill.md` | host MCP surface | — |
 
 ### The five credentials, five planes
 
@@ -259,9 +259,3 @@ Carried from the retired wayfinder tickets.
 - **Transitive `extends`** — fetched (`bos://`) chains resolve several levels deep;
   an imported `App` parent is depth-1
   (`packages/everything-dev/src/descriptor/resolve.ts`).
-
-## References
-
-- Agent API skill: `.agents/skills/near-intents-agent-api/` (vendored from
-  NEAR-Intents-Agent-API/skills; upstream currently ships no LICENSE file —
-  flagged for an upstream MIT request)

@@ -2,6 +2,7 @@ import { useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buildAgentPrompt, resolveMcpOrigin } from "./agent-handoff";
+import { GatewayAddressBar } from "./gateway-address-bar";
 import type {
   CompositionMapData,
   RuntimeWindowConfig,
@@ -160,12 +161,7 @@ export function HostSurface({ children, runtimeConfig, compositionMap }: HostSur
         data-testid="host-surface.toolbar"
       >
         <div className="min-w-0 flex-1 pl-3">
-          <span
-            className="block truncate text-xs font-medium text-muted-foreground"
-            data-testid="host-surface.title"
-          >
-            {runtimeConfig?.composition?.title ?? runtimeConfig?.account ?? ""}
-          </span>
+          <GatewayAddressBar runtimeConfig={runtimeConfig} />
         </div>
         <div className="relative z-50">
           <button

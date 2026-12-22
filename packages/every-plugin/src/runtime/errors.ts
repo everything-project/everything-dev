@@ -19,6 +19,26 @@ export class ModuleFederationError extends Data.TaggedError("ModuleFederationErr
   readonly cause?: Error;
 }> {}
 
+export type RemoteReconcileTag = "pin-conflict" | "loaded-under-other-pin" | "identity-skew";
+
+/**
+ * The registration-time reconciliation failures (plan 124's taxonomy): a
+ * remote that cannot join this process under the requested pin refuses with
+ * a named tag — `pin-conflict` (another live runtime holds a different pin),
+ * `loaded-under-other-pin` (this process already runs the remote's bytes
+ * under a different pin), `identity-skew` (the remote's embedded
+ * Effect-critical singleton versions disagree with this runtime's). The
+ * message carries the repair; the tag is the machine-readable discriminator.
+ */
+export class RemoteReconcileError extends Data.TaggedError("RemoteReconcileError")<{
+  readonly tag: RemoteReconcileTag;
+  readonly detail: string;
+}> {
+  override get message() {
+    return this.detail;
+  }
+}
+
 export class RemoteCandidatesExhausted extends Data.TaggedError("RemoteCandidatesExhausted")<{
   readonly candidates: ReadonlyArray<string>;
   readonly causes: ReadonlyArray<unknown>;
@@ -367,7 +387,7 @@ export const classifyPluginFailure = (error: unknown): PluginFailureClassificati
         retryable: false,
         message: extractErrorMessage(current),
         suggestion:
-          "Run bos mf check — the deployed plugin bundle is likely stale (sharedDep / pluginVersion skew), then redeploy the plugin and bos publish --deploy --packages local",
+          "Run bos mf check — the deployed plugin bundle is likely stale (sharedDep / pluginVersion skew), then redeploy the plugin and run bos deploy --packages local",
       };
     }
     if (current instanceof ValidationError) {
@@ -426,7 +446,6 @@ export const classifyPluginFailure = (error: unknown): PluginFailureClassificati
   return { kind: "unknown", retryable: false, message };
 };
 
-// Convert ORPC errors from plugin procedures to PluginRuntimeError
 export const wrapORPCError = (
   orpcError: ORPCError<string, unknown>,
   pluginId?: string,
@@ -472,7 +491,6 @@ export const extractFromFiberFailure = (error: unknown): unknown => {
   return error;
 };
 
-// Universal error converter for the runtime
 export const toPluginRuntimeError = (
   error: unknown,
   pluginId?: string,

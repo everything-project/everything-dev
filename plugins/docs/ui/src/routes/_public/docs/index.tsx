@@ -27,7 +27,10 @@ export const Route = createFileRoute("/_public/docs/")({
     const client = resolveDocsClient(context);
     await context.queryClient.prefetchQuery(docsNavQueryOptions(client));
     try {
-      const { doc } = await client.getBySlug({ slug: DOCUMENTATION_MAP_SLUG });
+      const { doc } = await client.getBySlug({
+        slug: DOCUMENTATION_MAP_SLUG,
+        response_format: "detailed",
+      });
       return { map: doc } satisfies DocsIndexLoaderData;
     } catch (error) {
       if (!isNotFound(error)) throw error;
@@ -145,7 +148,7 @@ function DocsIndexPage() {
           {map && (
             <section className="mb-10" data-testid="docs.map">
               <MarkdownRenderer
-                content={dedupeLeadingTitle(map.raw, map.title)}
+                content={dedupeLeadingTitle(map.raw ?? "", map.title)}
                 file={map.file}
                 links={links}
               />

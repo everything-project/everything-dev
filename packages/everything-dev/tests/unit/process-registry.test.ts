@@ -1,3 +1,4 @@
+import "./isolated-registry";
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -165,7 +166,7 @@ describe("process-registry", () => {
     }
   });
 
-  it("pruneDead drops entries with pid <= 1 (init/kernel guards)", () => {
+  it("pruneDead drops malformed pid records (pid <= 0) but keeps a session that is its own pid-namespace init", () => {
     const projectDir = mkdtempSync(join(tmpdir(), "bos-project-"));
     try {
       writeRegistry([
@@ -177,15 +178,22 @@ describe("process-registry", () => {
           description: "kernel",
         },
         {
+          pid: -1,
+          configDir: projectDir,
+          ports: {},
+          startedAt: 0,
+          description: "garbage",
+        },
+        {
           pid: 1,
           configDir: projectDir,
           ports: {},
           startedAt: 0,
-          description: "init",
+          description: "container init running the session itself",
         },
       ]);
       const pruned = pruneDead(readRegistry());
-      expect(pruned).toHaveLength(0);
+      expect(pruned.map((e) => e.pid)).toEqual([1]);
     } finally {
       rmSync(projectDir, { recursive: true, force: true });
     }

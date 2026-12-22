@@ -6,7 +6,7 @@ Supersedes: the storage half of PR #58 (Cloudflare-R2-via-alchemy provider, clos
 
 ## Context
 
-Plan 029 (retired 2026-11-28) adds a `deploy.cdn: "platform"` provider so `bos publish --deploy` can upload Module Federation bundles to the platform API and tenants need no Zephyr/Cloudflare account. This forced a composition decision: where do binary upload/serve routes live, given the host mounts plugins only via oRPC (RPC + OpenAPI handlers)?
+Plan 029 (retired 2026-11-28) adds a `deploy.cdn: "platform"` provider so the deploy train (since #1735 spelled `bos deploy`) can upload Module Federation bundles to the platform API and tenants need no Zephyr/Cloudflare account. This forced a composition decision: where do binary upload/serve routes live, given the host mounts plugins only via oRPC (RPC + OpenAPI handlers)?
 
 Three options were considered:
 

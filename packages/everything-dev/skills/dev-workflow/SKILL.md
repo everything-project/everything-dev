@@ -18,7 +18,8 @@ bos dev
 # Isolate work
 bos dev --api remote     # UI only
 bos dev --ui remote      # API only
-bos dev                  # Full local (rarely needed)
+
+bos dev --plan           # unit plan as JSON on stdout (progress → stderr)
 
 # Pin individual service ports (explicitly-passed flags are pinned; unset services derive from the base)
 bos dev --port 3100 --api-port 3101 --ui-port 3103 --auth-port 3102 --plugin-port-start 3110
@@ -68,7 +69,7 @@ The orchestrator:
 1. Spawns local services via `pnpm run dev` in each package directory
 2. Probes remote services via HTTP GET to their readiness path
 3. Tracks process state: pending → starting → ready → error
-4. Writes logs to `.bos/logs/{service}.log`
+4. Writes everything to the dev log wire (`.bos/logs/dev-latest.log`, the newest session)
 
 ## Hot Reload
 
@@ -120,18 +121,17 @@ This means a new deployment requires a host restart to pick up new URLs.
 
 `bos dev` and `bos build` write the fully-merged config to `.bos/bos.resolved-config.json` (gitignored). This file includes `_resolved` metadata with env, timestamp, and extends chain.
 
-**The authored config is NOT modified during dev.** Only `bos publish --deploy`, `bos plugin publish/add/remove`, and `bos upgrade` write to it (`bos.app.ts` for TS-form projects; legacy JSON children keep their `bos.config.json`).
+**The authored config is NOT modified during dev.** Only `bos deploy`, `bos plugin publish/add/remove`, and `bos upgrade` write to it (`bos.app.ts` for TS-form projects; legacy JSON children keep their `bos.config.json`).
 
-Build configs (rsbuild/rspack) read from `.bos/bos.resolved-config.json` first, falling back to the authored config. This allows slim child configs with `extends` to work correctly — the merged parent+child config is what the build sees.
+Build configs read `.bos/bos.resolved-config.json` (the merged parent+child config) first, falling back to the authored config — how slim child configs with `extends` work.
 
 ## Debugging
 
 ```bash
-bos ps                    # List running processes + ports
-bos status                # Check remote health
-bos info                  # Show current configuration
-ls .bos/logs/             # Available log files
-cat .bos/logs/api.log     # API process logs
+bos doctor               # One read: live session, slot parity, serving verdict, recent errors
+bos ps                   # Running processes + ports
+bos status               # Release/toolchain staleness
+bos logs                 # The newest session's log wire
 ```
 
 ### Port Conflicts
@@ -158,21 +158,19 @@ bos dev                                # Start fresh
 
 ### API not responding
 
-1. `bos ps` — is API running?
-2. `.bos/logs/api.log` — startup errors?
-3. `curl http://localhost:3001/remoteEntry.js` — is the entry accessible?
+1. `bos doctor` — session, serving verdict, recent errors in one report
+2. `curl http://localhost:3001/remoteEntry.js` — is the entry accessible?
+3. `bos logs` — the full log wire
 
 ### UI not loading
 
-1. Check browser console for Module Federation errors
-2. The authored config — is `app.ui.development` correct?
-3. Clear browser cache and hard reload (Cmd+Shift+R)
+1. `bos doctor --browser` — does route content mount, or only the CSR fallback?
+2. Browser console for MF errors; clear cache, hard reload
+3. The authored config — is `app.ui.development` correct?
 
 ### Module Federation errors
 
-- Verify shared dependency versions match across package.json files
-- Clear browser cache (Cmd+Shift+R)
-- Check the config URLs (authored config / FastKV) are accessible
+- Shared dependency versions match across package.json files; config URLs (authored / FastKV) accessible; clear browser cache
 
 ## Production Mode
 
@@ -204,7 +202,7 @@ Process tracking uses `~/.cache/everything-dev/pids.json` (global, atomic writes
 
 **"My change didn't show up."** Match the change type to the reload path: UI and API hot-reload instantly; auth/plugins/config changes need `bos kill && bos dev`; stale generated types need `pnpm run typecheck`.
 
-**"API is down."** `bos ps` → read `.bos/logs/api.log` → `curl http://localhost:3001/remoteEntry.js` — in that order.
+**"API is down."** `bos doctor` → `curl http://localhost:3001/remoteEntry.js` — in that order.
 
 ## What comes back when it fails
 

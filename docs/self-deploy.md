@@ -12,13 +12,12 @@ Your app is an **own-domain child** ([01 · The model](book/01-the-model.md)). I
 
 ```bash
 bos init your-app.example \
-  --extends dev.everything.near/everything.dev \
   --account your-account.near \
   --overrides ui \
-  --no-interactive
+  --yes
 ```
 
-`init` writes your `bos.app.ts`, then runs `pnpm install --ignore-scripts` and `bos types gen` unless you pass `--no-install`. `--overrides` names the sections you own locally (`ui`, `api`, `host`, `plugins`); the rest is inherited.
+`--yes` skips the prompts and takes the defaults — the platform base above is the default `extends`, and the directory derives from the domain. `init` writes your `bos.app.ts`, then runs `pnpm install --ignore-scripts` and `bos types gen` unless you pass `--no-install`. `--overrides` names the sections you own locally (`ui`, `api`, `host`, `plugins`); the rest is inherited.
 
 ## 2. Edit `bos.app.ts`
 
@@ -51,6 +50,8 @@ bos deploy --smoke     # full deploy, then boot-gate the image before Railway
 ```
 
 Preflight (config, signing, upload credentials) fails before any build. The train then builds and uploads your local workspaces, publishes `bos://<account>/<domain>` to FastKV and confirms it by read-back, and runs the image, smoke, and Railway legs. `--no-build` publishes the config only.
+
+The legs after the publish derive from the authored config (#1735): with `ci.railway.service` set — step 5 below — your deploy is **self-deploy** and the image, smoke, and Railway legs run; without one the deploy is **hosted**, ends at the publish, and the platform's shared host serves your config (no Railway token needed).
 
 A child never builds an image: its image leg derives `ghcr.io/everything-project/everything-dev:v<version>` from the release manifest and resolves the digest. The Railway leg needs `RAILWAY_TOKEN` or `RAILWAY_API_TOKEN` plus a service (`ci.railway.service`, or `--service`). It skips a UI-only change unless you pass `--force-railway`, because the running host adopts that change without a restart.
 

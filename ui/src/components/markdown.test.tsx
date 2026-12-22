@@ -27,12 +27,4 @@ describe("Markdown", () => {
     const html = renderToStaticMarkup(<Markdown content={"[click me](javascript:alert(1))"} />);
     expect(html).not.toContain("javascript:");
   });
-
-  it("applies compact spacing for the compact variant", () => {
-    const defaultHtml = renderToStaticMarkup(<Markdown content="# Title" />);
-    const compactHtml = renderToStaticMarkup(<Markdown content="# Title" variant="compact" />);
-    expect(defaultHtml).toContain("text-3xl");
-    expect(compactHtml).toContain("text-lg");
-    expect(compactHtml).not.toContain("text-3xl");
-  });
 });

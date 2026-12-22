@@ -72,7 +72,6 @@ describe("generateAdditionalExports", () => {
 
     const content = readFileSync(join(dir, "types", "auth-export.d.ts"), "utf-8");
     expect(content).toContain("Auth");
-    // sha256 matches the emitted bytes
     const crypto = await import("node:crypto");
     expect(artifact.sha256).toBe(crypto.createHash("sha256").update(content).digest("hex"));
   });

@@ -6,6 +6,8 @@ type RowName =
   | "devFullLocal"
   | "devUiLocalRemoteBackend"
   | "devRemoteUiPinned"
+  | "devRemoteUiPinnedEntry"
+  | "devRemoteUiEntryNoIntegrity"
   | "devRemoteUiUnpinned"
   | "prodPinned"
   | "prodTenantPolicyDenied"
@@ -34,6 +36,21 @@ const ROWS: Record<RowName, GateRow> = {
       source: "remote",
       ssrUrl: "https://cdn.example.test/ui/ssr",
       ssrIntegrity: "sha384-remote-pin",
+    },
+  },
+  devRemoteUiPinnedEntry: {
+    env: "development",
+    ui: {
+      source: "remote",
+      ssrEntryUrl: "https://cdn.example.test/ui/ssr/remoteEntry.server.abc.js",
+      ssrIntegrity: "sha384-entry-pin",
+    },
+  },
+  devRemoteUiEntryNoIntegrity: {
+    env: "development",
+    ui: {
+      source: "remote",
+      ssrEntryUrl: "https://cdn.example.test/ui/ssr/remoteEntry.server.abc.js",
     },
   },
   devRemoteUiUnpinned: {
@@ -71,8 +88,18 @@ const ROWS: Record<RowName, GateRow> = {
   },
 };
 
-const LEGACY_GATE = (ui: { source: string; ssrUrl?: string }, devSsrIntent: string | undefined) =>
-  Boolean(ui.ssrUrl) || (ui.source === "local" && devSsrIntent === "1");
+const LEGACY_GATE = (
+  ui: {
+    source: string;
+    ssrUrl?: string;
+    ssrEntryUrl?: string;
+    ssrIntegrity?: string;
+  },
+  devSsrIntent: string | undefined,
+) =>
+  Boolean(ui.ssrUrl) ||
+  Boolean(ui.ssrEntryUrl && ui.ssrIntegrity) ||
+  (ui.source === "local" && devSsrIntent === "1");
 
 function gateConfig(row: GateRow): RuntimeConfig {
   const uiLocal = row.ui.source === "local";
@@ -166,6 +193,14 @@ describe("ssr gate table", () => {
 
   it("dev remote ui SSRs on a pinned container — the deployed pin answers without session intent", () => {
     expect(gateAt("devRemoteUiPinned", undefined)).toBe(true);
+  });
+
+  it("dev remote ui SSRs on the pin-derived ssrEntryUrl — resolution stamps the hashed entry, not an ssr base", () => {
+    expect(gateAt("devRemoteUiPinnedEntry", undefined)).toBe(true);
+  });
+
+  it("dev remote ui with an unverified ssrEntryUrl CSRs — integrity is what makes the coordinates a pin", () => {
+    expect(gateAt("devRemoteUiEntryNoIntegrity", undefined)).toBe(false);
   });
 
   it("dev remote ui without a pin CSRs — production's own fallback for unpinned remotes", () => {

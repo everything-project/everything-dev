@@ -152,9 +152,23 @@ export async function loadAppDescriptorConfig(resolvedPath: string): Promise<Bos
   const seen = descriptorImportMtimes.get(resolvedPath);
   if (seen === undefined || seen === mtime) {
     descriptorImportMtimes.set(resolvedPath, mtime);
-    return parseAppDescriptorModule(await importDescriptorModule(resolvedPath), resolvedPath);
+    try {
+      return parseAppDescriptorModule(await importDescriptorModule(resolvedPath), resolvedPath);
+    } catch (error) {
+      // No node_modules → the DSL import cannot resolve; the in-process
+      // evaluation reads the same descriptor without an install.
+      if (!isModuleResolutionError(error)) throw error;
+      return loadInProcessDescriptor(readFileSync(resolvedPath, "utf8"), resolvedPath);
+    }
   }
   return loadInProcessDescriptor(readFileSync(resolvedPath, "utf8"), resolvedPath);
+}
+
+function isModuleResolutionError(error: unknown): boolean {
+  const code = (error as { code?: string }).code;
+  if (code === "ERR_MODULE_NOT_FOUND" || code === "ERR_UNSUPPORTED_FILE_TYPE") return true;
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes("Cannot find package") || message.includes("Cannot find module");
 }
 
 /**

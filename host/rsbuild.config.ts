@@ -6,9 +6,11 @@ import { defineConfig } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
 import { isBuildInvocation, uiEntryFilename } from "every-plugin/build/artifact-names";
 import { hashArtifactsPlugin } from "every-plugin/build/ui";
+import { HOST_PROVIDED_DEPS } from "every-plugin/remote-runtime";
 import {
   getPluginSharedDependencies,
   mergeSharedMaps,
+  resolvedUiSharedVersions,
   type SharedConfigInput,
 } from "every-plugin/shared-deps-spec";
 
@@ -77,6 +79,13 @@ export default defineConfig({
     entry: {
       index: "./src/program.ts",
     },
+    // KEEP: the stamp and the provision move together — a served host bundle
+    // cannot resolve from its own location (rspack bakes import.meta.url to a
+    // build-machine path; the 2026-12-19 smoke failure). Resolving here fails
+    // the build loud instead of failing the boot.
+    define: {
+      __BOS_UI_SHARED_VERSIONS__: JSON.stringify(resolvedUiSharedVersions()),
+    },
   },
   resolve: {
     alias: {
@@ -96,7 +105,14 @@ export default defineConfig({
         uniqueName: "host",
         library: { type: "commonjs-module" },
       },
-      externals: [/^node:/, /^bun:/, /^everything-dev\//],
+      externals: [
+        /^node:/,
+        /^bun:/,
+        /^everything-dev\//,
+        ...HOST_PROVIDED_DEPS.ui.map(
+          (spec) => new RegExp(`^${spec.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|/)`, ""),
+        ),
+      ],
       resolve: {
         fallback: { bufferutil: false, "utf-8-validate": false },
       },

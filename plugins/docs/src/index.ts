@@ -4,7 +4,13 @@ import { z } from "zod";
 import { docs as compiledDocs } from "../.velite/index.js";
 import { contract } from "./contract";
 import { ContextSchema } from "./lib/context";
-import { ContentSourceError, type DocRecord, DocsService, fileOfSlug } from "./service";
+import {
+  ContentSourceError,
+  type DocRecord,
+  DocsService,
+  fileOfSlug,
+  parseOutline,
+} from "./service";
 
 class DocsServiceTag extends Context.Service<DocsServiceTag, DocsService>()("docs/DocsService") {}
 
@@ -149,6 +155,9 @@ export default createPlugin({
         const doc = yield* docs
           .getBySlug(input.slug)
           .pipe(Effect.mapError((error) => errors.NOT_FOUND({ message: error.message })));
+        if (input.response_format === "concise") {
+          return { doc: { ...doc, raw: undefined }, outline: parseOutline(doc.raw) };
+        }
         return { doc };
       }),
 

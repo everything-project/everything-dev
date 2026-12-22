@@ -3,17 +3,16 @@
  * Deployment container entrypoint (ADR 0009 amendment): serves the staged
  * dist servers on the container's own localhost, picks the render-variant
  * runtime config, and boots the real production host (`bos start
- * --config-path`). REGRESSION_VARIANT selects ssr | csr (default ssr) —
- * the name is harness heritage; the deployment boots the ssr default.
- *
- * Zero runtime dependencies — node builtins only — so the runtime stage
- * stays free of hoisted-transitive assumptions.
+ * --config-path`) through the shared supervised-spawn protocol
+ * (`everything-dev/dev/supervise`) — the session's parent watch is then
+ * exact even though this script is the pid-namespace init. The rest is node
+ * builtins only. REGRESSION_VARIANT selects ssr | csr (default ssr).
  */
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import process from "node:process";
+import { spawnSupervised } from "everything-dev/dev/supervise";
 
 const root = "/app";
 const imageDir = path.join(root, ".bos", "regression", "image");
@@ -93,9 +92,9 @@ const main = async () => {
   }
 
   console.log(`[runtime] variant ${variant} — config ${path.basename(configPath)}`);
-  const child = spawn(
-    process.execPath,
-    [
+  const child = spawnSupervised({
+    command: process.execPath,
+    args: [
       "./node_modules/everything-dev/dist/cli.mjs",
       "start",
       "--config-path",
@@ -103,15 +102,15 @@ const main = async () => {
       "--port",
       String(hostPort),
     ],
-    { cwd: root, stdio: "inherit", env: process.env },
-  );
+    cwd: root,
+    env: process.env,
+    stdio: ["inherit", "inherit", "inherit"],
+  });
 
   const teardown = (signal = "SIGTERM") => {
     try {
       child.kill(signal);
-    } catch {
-      /* already gone */
-    }
+    } catch {}
     for (const server of servers) server.close();
   };
   process.on("SIGTERM", () => teardown());
@@ -119,13 +118,11 @@ const main = async () => {
   process.on("exit", () => {
     try {
       child.kill("SIGTERM");
-    } catch {
-      /* already gone */
-    }
+    } catch {}
   });
   child.on("exit", (code) => {
     for (const server of servers) server.close();
-    process.exitCode = code ?? 1;
+    process.exit(code ?? 1);
   });
 
   const deadline = Date.now() + 180_000;
@@ -134,9 +131,7 @@ const main = async () => {
     try {
       const res = await fetch(`http://localhost:${hostPort}/health`);
       ready = res.ok;
-    } catch {
-      /* not up yet */
-    }
+    } catch {}
     if (!ready && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }

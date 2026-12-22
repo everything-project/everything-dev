@@ -1,7 +1,7 @@
 # 0072 — Building blocks — `every-remote`, `every-plugin`, `everything-dev`, and one runtime
 
 Date: 2026-12-11
-Status: Accepted (direction, sequenced — issue [#1440](https://github.com/everything-project/everything-dev/issues/1440); the migration plan is [plan 110](../plans/110-building-blocks-split.md))
+Status: Accepted (direction, sequenced — issue [#1440](https://github.com/everything-project/everything-dev/issues/1440); the migration plan is [plan 110](../plans/110-building-blocks-split.md); amended 2026-12-14 — the pinned-contract loader lands in `every-plugin`; 2026-12-18 — the remote-runtime seam arrives at L1 pre-assembled)
 
 Depends on: ADR 0002 (plugin build composition), ADR 0003 (every-plugin CLI contract), ADR 0008 (manifest composition), ADR 0034 (release manifest), ADR 0036 (three pin planes), ADR 0037 (shared singletons), ADR 0040 (registry wire), ADR 0042 (composition lockfile), ADR 0046 (verification spine), ADR 0070 (db shared runtime module).
 
@@ -118,3 +118,29 @@ in `every-plugin/integrity` beside `fetchAndCheck` and `PinnedFetch` (PR
 check rides `version-manifest` to `every-remote` at L1. everything-dev's
 `Verifier` keeps the engine and delegates the check to it, so the ADR 0046
 single-implementation rule holds.
+
+## Amendment (2026-12-18): the remote-runtime seam arrives at L1 pre-assembled
+
+Plan 124 built the future `every-remote`'s seam surface early, inside
+`every-plugin/src/remote-runtime/` (exported as `every-plugin/remote-runtime`,
+direction-guarded so nothing outside the seam directory imports it): the
+IntegritySpine, the provision builders (`HOST_PROVIDED_DEPS`, the shared
+loader-table contract), the one MF spawn site, and the instance internals.
+Consequences for the split's sequencing:
+
+- **L1 ("extraction") shrinks from a project to a parameter.** The seam's
+  module boundaries, its service-value constructor shape, and its direction
+  guards are already the package's shape; the split moves the directory and
+  re-points the export, and children keep compiling against the same
+  specifier via a re-export shim if needed.
+- **Point 5's "standalone runtime accepts an `entryIntegrity` pin" is
+  already true as a parameter, not work.** The spine's constructor takes
+  the pin ledger as a service value; a standalone `every-remote` runtime
+  passes its own ledger or reuses the deploy flow's. No new design is
+  needed at L2 — the compose machinery arriving early is what makes that
+  so.
+- The db demotion (ADR 0070, amended 2026-12-18) dissolved the undeclared
+  `every-plugin → everything-dev` edge ahead of the split; the
+  "everything-dev/db share is provided by the runtime owner" language in
+  point 6 reads as "provided by the process require cache" now — same
+  guarantee, one less negotiation.

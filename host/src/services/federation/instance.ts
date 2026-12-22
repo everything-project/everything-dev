@@ -1,7 +1,16 @@
 import { createInstance } from "@module-federation/enhanced/runtime";
-import { Context, Effect, Layer, Semaphore } from "effect";
+import { Context, Effect, Layer } from "effect";
+import {
+  IntegritySpine,
+  installFetchHook,
+  purgeInstanceRemotes,
+  SharedProvision,
+  uiShareEntries,
+  verifiedEntryLoader,
+} from "every-plugin/remote-runtime";
 import { recordCompositionEvent } from "../composition-events";
-import { FederationError } from "../errors";
+import { HostServerError } from "../errors";
+import { ssrProvidedSharedNames, UI_SHARED_LOADERS } from "./shared";
 
 export type ModuleFederationInstance = ReturnType<typeof createInstance>;
 
@@ -14,33 +23,6 @@ export interface CompositionSession {
 }
 
 /**
- * Unregister a remote (or every remote when the name is omitted) through the
- * runtime's remote handler. `registerRemotes` replaces the entry even when
- * removal fails; the worst case is a shallow pin in the runtime's global
- * instance list, which is append-only inside @module-federation.
- *
- * KEEP: removeRemote is still private upstream (mf#4180/#4379/#4824 closed
- * unmerged; mf#5029 reworks it) — re-verify this delegation when it merges.
- */
-function removeInstanceRemotes(instance: ModuleFederationInstance, remoteName?: string): void {
-  try {
-    const handler = (
-      instance as unknown as {
-        remoteHandler?: { removeRemote?: (remote: unknown) => void };
-      }
-    ).remoteHandler;
-    const targets = instance.options.remotes.filter(
-      (remote) => remoteName === undefined || remote.name === remoteName,
-    );
-    for (const remote of targets) {
-      handler?.removeRemote?.(remote);
-    }
-  } catch {
-    /* noop */
-  }
-}
-
-/**
  * Drop the runtime's cached container module for one remote — the dev
  * hot-reload / integrity-bump bypass. Best effort on the runtime's public
  * module cache; a failure only leaves a stale module reused in dev.
@@ -48,15 +30,13 @@ function removeInstanceRemotes(instance: ModuleFederationInstance, remoteName?: 
 function bypassInstanceModuleCache(mf: ModuleFederationInstance, remoteName: string): void {
   try {
     mf.moduleCache?.delete(remoteName);
-  } catch {
-    /* noop */
-  }
+  } catch {}
 }
 
 /**
  * The shared Module Federation composition instance, swapped by generation.
  *
- * Invariants (ADR 0049):
+ * Invariants (ADR 0049, amended by plan 124):
  *
  * 1. ONE instance per generation ⇒ ONE share scope per generation — core
  *    Router and plugin trees negotiate singletons (react, react-dom,
@@ -76,11 +56,19 @@ function bypassInstanceModuleCache(mf: ModuleFederationInstance, remoteName: str
  *    that session's instance — a rebuild landing mid-compose cannot mix two
  *    generations into one tree; the mixed tree would only surface as a
  *    render-time crash after the 200 already started.
- * 5. Share-scope init is serialized (the runtime's `initializeSharing` is
- *    not documented as concurrency-safe) and must resolve before any expose
- *    load — each load surfaces its own error.
+ * 5. The UI shared set is provisioned AT INSTANCE CREATION from the host
+ *    process (invariant 7, plan 124): containers receive the scope map by
+ *    object identity at container init, so provision precedes and is visible
+ *    to every container — the #1590 empty-scope race is unrepresentable, and
+ *    no `initializeSharing` call (with its eager all-remotes cascade) is
+ *    ever needed.
  * 6. The live instance and every retired generation die with the service's
- *    scope — the finalizer removes all remotes; no global disposal.
+ *    scope — the finalizer purges all remotes through the public
+ *    `force: true` path so no retired container shadows a newer generation
+ *    through MF's process-global slots (ground truth 9 of plan 124).
+ * 7. The verified-fetch spine is installed on every generation instance at
+ *    creation — pinned entry and chunk bytes are verified in the fetch
+ *    pipeline and evaluated by MF's own loader (#1553).
  */
 export class CompositionRuntime extends Context.Service<
   CompositionRuntime,
@@ -95,20 +83,36 @@ export class CompositionRuntime extends Context.Service<
       declared?: ReadonlySet<string>,
     ) => CompositionSession;
     readonly bypassModuleCache: (session: CompositionSession, remoteName: string) => void;
-    readonly initializeShareScope: (
-      mf: ModuleFederationInstance,
-    ) => Effect.Effect<void, FederationError>;
+    /** The verified-fetch spine this runtime's generation instances install —
+     * the loader's pin+warm path shares it (one ledger, one cache). */
+    readonly spine: IntegritySpine["Service"];
   }
 >()("host/services/federation/CompositionRuntime") {
   static readonly layer = Layer.effect(
     CompositionRuntime,
     Effect.gen(function* () {
+      const spine = yield* IntegritySpine;
+      const provision = yield* SharedProvision;
+      yield* provision
+        .assertResolvable(ssrProvidedSharedNames)
+        .pipe(Effect.mapError((cause) => new HostServerError({ cause })));
+      // uiShareEntries throws sync — route the failure through the typed channel.
+      const uiShared = yield* Effect.try({
+        try: () => uiShareEntries(UI_SHARED_LOADERS),
+        catch: (cause) => new HostServerError({ cause }),
+      }).pipe(
+        Effect.flatMap((entries) =>
+          provision
+            .buildSharedMap(entries)
+            .pipe(Effect.mapError((cause) => new HostServerError({ cause }))),
+        ),
+      );
+
       let instance: ModuleFederationInstance | null = null;
       let generation = 0;
       const registeredEntries = new Map<string, string>();
       let declaredNames: ReadonlySet<string> | null = null;
       const retired: ModuleFederationInstance[] = [];
-      const shareScopePermits = Semaphore.makeUnsafe(1);
 
       const createGeneration = (entries: Map<string, string>) => {
         if (instance) {
@@ -132,7 +136,15 @@ export class CompositionRuntime extends Context.Service<
             entry,
             alias: name,
           })),
+          shared: uiShared,
+          plugins: [
+            {
+              name: "every-remote:verified-entry",
+              loadEntry: verifiedEntryLoader(spine, (url) => spine.digestOf(url)),
+            } as never,
+          ],
         });
+        installFetchHook(instance, spine.hookHandler);
         registeredEntries.clear();
         for (const [name, entry] of entries) registeredEntries.set(name, entry);
         return instance;
@@ -171,14 +183,12 @@ export class CompositionRuntime extends Context.Service<
         if (changedNames.length > 0 || removedNames.length > 0) {
           // Retire through the runtime's own removal for the changed remotes:
           // the initialized container lives in the GLOBAL federation registry
-          // (CurrentGlobal[entryGlobalName] + globalLoading[entry]) that
+          // (CurrentGlobal[entryGlobalName] + globalLoading[name:entry]) that
           // outlives any instance — only removeRemote clears those slots
           // (runtime-core remote/index.js). Leaving the old instance live
           // pinned the global slot and every new-generation load executed the
           // retired container's bytes.
-          for (const name of [...changedNames, ...removedNames]) {
-            removeInstanceRemotes(instance, name);
-          }
+          purgeInstanceRemotes(instance, [...changedNames, ...removedNames]);
           const desired = new Map(registeredEntries);
           for (const { name, entry } of remotes) desired.set(name, entry);
           for (const name of removedNames) desired.delete(name);
@@ -194,7 +204,7 @@ export class CompositionRuntime extends Context.Service<
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           const all = instance ? [...retired, instance] : [...retired];
-          for (const dead of all) removeInstanceRemotes(dead);
+          for (const dead of all) purgeInstanceRemotes(dead);
           instance = null;
           retired.length = 0;
           registeredEntries.clear();
@@ -202,25 +212,12 @@ export class CompositionRuntime extends Context.Service<
         }),
       );
 
-      const initializeShareScope = (
-        mf: ModuleFederationInstance,
-      ): Effect.Effect<void, FederationError> =>
-        shareScopePermits.withPermits(1)(
-          Effect.tryPromise(() => {
-            // Public + typed (Array<Promise<void>>) since runtime-core 2.9.2,
-            // but undocumented as concurrency-safe — the permit stays.
-            return Promise.all(mf.initializeSharing("default")).then(() => undefined);
-          }).pipe(
-            Effect.mapError((cause) => new FederationError({ remoteName: "share scope", cause })),
-          ),
-        );
-
       return CompositionRuntime.of({
         ensureRemotes,
         bypassModuleCache: (session, remoteName) =>
           bypassInstanceModuleCache(session.mf, remoteName),
-        initializeShareScope,
+        spine,
       });
     }),
-  );
+  ).pipe(Layer.provide(SharedProvision.layer));
 }

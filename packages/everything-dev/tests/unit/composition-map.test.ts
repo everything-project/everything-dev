@@ -8,7 +8,9 @@ import {
   composeCompositionMap,
   generateCompositionMapEffect,
   type MapSource,
+  restoreRegressedOwners,
 } from "../../src/services/codegen/composition-map";
+import type { ComposedRoute } from "../../src/services/codegen/composition-map-schema";
 import { lockfileOf } from "../../src/services/lockfile/schema";
 import { decodeBosConfig } from "../../src/services/resolution/parse";
 import type { RuntimeConfig } from "../../src/types";
@@ -29,6 +31,30 @@ function source(
 }
 
 describe("composeCompositionMap — the static model of constructTree (#594)", () => {
+  it("emits route ids unique across every source — the runtime inventory keys on them (#1787)", () => {
+    const map = composeCompositionMap([
+      source("ui", [
+        { id: "_public", type: "layout", mount: "public" },
+        { id: "_public/index", type: "route", path: "/", parent: "_public" },
+        { id: "_public/about", type: "route", path: "/about", parent: "_public" },
+      ]),
+      source("votes", [
+        { id: "_authenticated", type: "layout", mount: "authenticated" },
+        {
+          id: "_authenticated/vote-feed",
+          type: "route",
+          path: "/votes",
+          parentId: "_authenticated",
+        },
+      ]),
+    ]);
+    const ids = map.routes.map((route) => route.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    const leaves = map.routes.filter((route) => route.type === "route" && route.fullPath);
+    expect(leaves.length).toBeGreaterThanOrEqual(3);
+  });
+
   it("composes mount-level and nested plugin routes with full paths", () => {
     const map = composeCompositionMap([
       source("ui", [
@@ -67,7 +93,6 @@ describe("composeCompositionMap — the static model of constructTree (#594)", (
     expect(map.declined).toHaveLength(2);
     expect(map.declined.map((entry) => entry.cause)).toEqual(["core-wins", "core-wins"]);
     expect(map.declined.map((entry) => entry.owner)).toEqual(["auth", "auth"]);
-    // only the core's routes compose
     expect(map.routes.every((route) => route.core)).toBe(true);
   });
 
@@ -97,12 +122,10 @@ describe("composeCompositionMap — the static model of constructTree (#594)", (
       // prefix without declaring the layout (issue #935)
       source("ai", [{ id: "_authenticated/chat", type: "route", path: "/chat" }]),
     ]);
-    // the plugin's routes cannot render in this runtime — omitted, not fatal
     expect(map.routes.every((route) => route.owner !== "ai")).toBe(true);
     expect(
       map.declined.some((entry) => entry.owner === "ai" && entry.cause === "mount-not-declared"),
     ).toBe(true);
-    // the core's routes still compose
     expect(map.routes.some((route) => route.owner === "ui")).toBe(true);
   });
 
@@ -189,7 +212,6 @@ describe("engine parity — composeCompositionMap matches the real constructTree
     proposals: {
       manifestVersion: 2,
       routes: [
-        // core wins this claim — declined
         { id: "_authenticated", type: "layout", mount: "authenticated" },
         {
           id: "_authenticated/proposals",
@@ -240,7 +262,6 @@ describe("engine parity — composeCompositionMap matches the real constructTree
     const extra = [...mapped].filter((path) => !paths.has(path));
     expect(missing).toEqual([]);
     expect(extra).toEqual([]);
-    // decline accounting agrees: both plugin mount declarations declined
     expect(map.declined.map((entry) => [entry.owner, entry.cause])).toEqual([
       ["proposals", "core-wins"],
       ["votes", "core-wins"],
@@ -476,7 +497,6 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
       contractSha256: "sha256-auth",
     });
     expect(byKey.votes).toMatchObject({ kind: "plugin", source: "local" });
-    // the TS surface carries the backends
     const ts = readFileSync(join(tempDir, "ui/src/lib/composition-map.gen.ts"), "utf8");
     expect(ts).toContain("RUNTIME_BACKENDS");
     expect(ts).toContain("pluginManifestUrl?: string;");
@@ -603,7 +623,6 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
     );
     const apiBackend = map.backends.find((b: { key: string }) => b.key === "api");
     expect(apiBackend.note).toContain("registry unreachable");
-    // the other backends still inventory
     expect(map.backends).toHaveLength(4);
   });
 
@@ -658,11 +677,9 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
       serving: "versions/ui-serving.json",
       frozen: "versions/ui-frozen.json",
     });
-    // matching frozen digests produce no drift entries
     expect(
       map.lockfile.drift.find((entry: { key: string }) => entry.key === "host"),
     ).toBeUndefined();
-    // the serving digests stay truthful — never replaced by the frozen ones
     const uiSource = map.sources.find((source: { key: string }) => source.key === "ui");
     expect(uiSource.digest).toBe("versions/ui-serving.json");
   });
@@ -818,5 +835,60 @@ describe("generateCompositionMapEffect — unresolved fetch attribution (#652)",
       "nostr (plugin-ui): fetch https://rotted-preview.example.test/ui/manifest.gen.json failed: HTTP 404 Not Found — runtime bos://child.near/child.dev, slot inherited from bos://nostr.nearbuilders.org/nostr via extends",
     );
     expect(error!.message).toContain("fix the source or set BOS_MAP_ALLOW_UNRESOLVED=1");
+  });
+});
+
+describe("restoreRegressedOwners — the never-regress merge (#1765)", () => {
+  const route = (id: string, owner: string): ComposedRoute => ({
+    id,
+    owner,
+    mount: "authenticated",
+    type: "route",
+    path: `/${id.split(":")[1]}`,
+    parentId: null,
+    fullPath: `/${id.split(":")[1]}`,
+    core: false,
+    nav: null,
+  });
+
+  it("restores the previous generation for a still-declared regressed owner", () => {
+    const current = [route("auth:settings", "auth")];
+    const previous = [
+      route("auth:settings", "auth"),
+      route("auth:api-keys", "auth"),
+      route("auth:profile", "auth"),
+    ];
+    const restored = restoreRegressedOwners(current, previous, new Set(["auth"]));
+    expect(restored).toEqual(["auth"]);
+    expect(current.map((entry) => entry.id)).toEqual([
+      "auth:settings",
+      "auth:api-keys",
+      "auth:profile",
+    ]);
+  });
+
+  it("an owner no longer declared this generation is left alone", () => {
+    const current = [route("ui:home", "ui")];
+    const previous = [route("auth:settings", "auth"), route("auth:profile", "auth")];
+    const restored = restoreRegressedOwners(current, previous, new Set(["ui"]));
+    expect(restored).toEqual([]);
+    expect(current).toHaveLength(1);
+  });
+
+  it("an owner that grew or held parity is untouched", () => {
+    const current = [route("auth:settings", "auth"), route("auth:profile", "auth")];
+    const previous = [route("auth:settings", "auth")];
+    const restored = restoreRegressedOwners(current, previous, new Set(["auth"]));
+    expect(restored).toEqual([]);
+    expect(current).toHaveLength(2);
+  });
+
+  it("routes already present are not duplicated", () => {
+    const shared = route("auth:settings", "auth");
+    const current = [shared, route("auth:profile", "auth")];
+    const previous = [shared, route("auth:settings", "auth"), route("auth:api-keys", "auth")];
+    restoreRegressedOwners(current, previous, new Set(["auth"]));
+    const ids = current.map((entry) => entry.id);
+    expect(ids.filter((id) => id === "auth:settings")).toHaveLength(1);
   });
 });

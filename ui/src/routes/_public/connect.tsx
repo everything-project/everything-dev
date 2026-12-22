@@ -14,8 +14,8 @@ import { loginHref, useSession } from "@/app";
 import { Button } from "@/components";
 import { PageContainer, PageHeader } from "@/components/app-components";
 import { agentConnectorPrompt, resolveMcpOrigin } from "@/lib/agent-handoff";
+import { copyText } from "@/lib/clipboard";
 import { pageTitle } from "@/lib/page-title";
-import { shareOrCopy } from "@/lib/share";
 import { useRuntimeOrigin } from "@/lib/use-runtime-origin";
 
 type ClientFormat = "claude" | "json";
@@ -82,13 +82,12 @@ function ConnectPage() {
   const snippet = format === "claude" ? claudeSnippet(mcpOrigin) : jsonSnippet(mcpOrigin);
 
   const copy = async (id: string, text: string) => {
-    try {
-      const result = await shareOrCopy(text);
-      if (result === "cancelled") return;
+    const copied = await copyText(text);
+    if (copied) {
       setCopied(id);
-      if (result === "copied") toast.success("Copied");
+      toast.success("Copied");
       setTimeout(() => setCopied(null), 2000);
-    } catch {
+    } else {
       toast.error("Couldn't copy. Select the text and copy it instead.");
     }
   };
@@ -118,7 +117,7 @@ function ConnectPage() {
           data-testid="connect.key-created"
         >
           <CheckIcon />
-          API key created — paste it into your agent's config.
+          API key created. Paste it into your agent's config.
         </p>
       )}
 
@@ -142,7 +141,7 @@ function ConnectPage() {
           </Button>
         </div>
         <p className="text-sm text-muted-foreground">
-          Streamable HTTP, stateless. Tools are generated from the API's OpenAPI spec —{" "}
+          Streamable HTTP, stateless. Tools are generated from the API's OpenAPI spec; see the{" "}
           <a
             href="/.well-known/mcp.json"
             target="_blank"
@@ -201,7 +200,7 @@ function ConnectPage() {
       <section className="flex flex-col gap-3" data-testid="connect.auth-section">
         <h2 className="text-lg font-medium text-foreground">Authenticate</h2>
         <p className="text-sm text-muted-foreground">
-          Every API surface — REST, RPC, and MCP — requires a session or an API key.
+          Every API surface (REST, RPC, and MCP) requires a session or an API key.
         </p>
         <ClientOnly fallback={<div className="h-11" />}>
           <div>
@@ -231,8 +230,8 @@ function ConnectPage() {
         </div>
         <p className="text-sm text-muted-foreground">
           From a machine with a browser, your agent can run{" "}
-          <code className="font-mono text-xs">bos login</code> once and use the session it creates —
-          no key pasting required.
+          <code className="font-mono text-xs">bos login</code> once and use the session it creates,
+          with no key pasting required.
         </p>
       </section>
 

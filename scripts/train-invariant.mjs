@@ -8,6 +8,15 @@ const REGISTRY_NAMESPACE_MAINNET = "dev.everything.near";
 const NPM_REGISTRY = "https://registry.npmjs.org";
 const MANIFEST_ACCEPT =
   "application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json";
+const GITHUB_API = "https://api.github.com";
+const STARTER_LOCK_KEYS = [
+  "simple-ui",
+  "simple-ui+api",
+  "simple-full",
+  "advanced-ui",
+  "advanced-ui+api",
+  "advanced-full",
+];
 
 const args = process.argv.slice(2);
 function flag(name) {
@@ -45,6 +54,48 @@ async function readFastkvKey(fetchImpl, account, gateway, keyPath) {
 
 export function distTagFor(version) {
   return /-/.test(version) ? "rc" : "latest";
+}
+
+export async function releaseRecordLeg(fetchImpl, repository, version, token) {
+  if (!token) {
+    return {
+      ok: false,
+      detail:
+        "GH_TOKEN unavailable — the release record cannot be verified (fail loud, never green over an unverified record)",
+    };
+  }
+  let response;
+  try {
+    response = await fetchImpl(`${GITHUB_API}/repos/${repository}/releases/tags/v${version}`, {
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: `Bearer ${token}`,
+      },
+    });
+  } catch (error) {
+    return { ok: false, detail: `release record read failed: ${error}` };
+  }
+  if (response.status === 404) {
+    return { ok: false, detail: `canonical release v${version} does not exist` };
+  }
+  if (!response.ok) {
+    return { ok: false, detail: `release record read → HTTP ${response.status}` };
+  }
+  const body = await response.json();
+  const present = new Set((body.assets ?? []).map((asset) => asset.name));
+  const missing = STARTER_LOCK_KEYS.map((key) => `${key}.pnpm-lock.yaml`).filter(
+    (name) => !present.has(name),
+  );
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      detail: `release v${version} is missing assets: ${missing.join(", ")}`,
+    };
+  }
+  return {
+    ok: true,
+    detail: `release v${version} present with all ${STARTER_LOCK_KEYS.length} lock assets`,
+  };
 }
 
 export async function npmLeg(fetchImpl, npmPackage, version, distTag) {
@@ -380,6 +431,7 @@ async function main() {
     `pointer apps/${account}/${gateway}/manifest.json version == ${version}`,
     `version record apps/${account}/${gateway}/versions/${version}.json digest == pointer digest`,
     `image ${image}:v${version} digest == ${expectDigest ?? "<--expect-digest>"}`,
+    `release record v${version} exists with all starter-lock assets`,
   ];
   if (dryRun) {
     console.log(
@@ -437,19 +489,28 @@ async function main() {
   console.log(`  ${imageResult.ok ? "✓" : "✗"} image: ${imageResult.detail}`);
   if (!imageResult.ok) failures.push(`image: ${imageResult.detail}`);
 
+  const record = await releaseRecordLeg(
+    fetch,
+    repository,
+    version,
+    process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN,
+  );
+  console.log(`  ${record.ok ? "✓" : "✗"} release record: ${record.detail}`);
+  if (!record.ok) failures.push(`release record: ${record.detail}`);
+
   if (failures.length > 0) {
     for (const failure of failures) {
       console.error(`::error::train invariant: ${failure}`);
     }
     console.error(
-      "::error::the release surfaces disagree — npm, pointer, versioned slot, and image digest " +
-        "must name the same release. Recovery is re-dispatch from HEAD (every leg is idempotent); " +
-        "never hand-pin the drifting surface.",
+      "::error::the release surfaces disagree — npm, pointer, versioned slot, image digest, and " +
+        "the release record must name the same release. Recovery is re-dispatch from HEAD " +
+        "(every leg reconciles its own store and is idempotent); never hand-pin the drifting surface.",
     );
     process.exit(1);
   }
   console.log(
-    "✓ train invariant green — npm, pointer, versioned slot, and image digest name the same release",
+    "✓ train invariant green — npm, pointer, versioned slot, image digest, and the release record name the same release",
   );
 }
 

@@ -4,6 +4,11 @@ import "@orpc/openapi/extensions/route";
 import { createRouterClient } from "@orpc/server";
 import { Cause, Effect, Exit, Layer, ManagedRuntime, Option } from "effect";
 import { Logging } from "../logging";
+import type { IntegritySpine } from "../remote-runtime/integrity-spine";
+import type { PinLedgerService } from "../remote-runtime/pin-ledger";
+import type { SharedMapEntry } from "../remote-runtime/remote-runtime";
+import { appShareEntries } from "../remote-runtime/shared-contract";
+import type { SharedConfigInput } from "../shared-deps-spec";
 import type {
   AnyPlugin,
   AnyPluginConstructor,
@@ -153,7 +158,6 @@ export class PluginRuntime<R = RegisteredPlugins> {
         const pluginService = yield* PluginService;
         const validatedId = yield* this.validatePluginId(pluginId);
 
-        // Load → Instantiate → Initialize → Register
         const ctor = yield* pluginService.loadPlugin(validatedId);
         const instance = yield* pluginService.instantiatePlugin(pluginId, ctor);
         const initialized = yield* pluginService.initializePlugin(instance, config, plugins);
@@ -428,14 +432,47 @@ function extractPluginMap(
  * const { router } = await runtime.usePlugin("telegram", config);
  * ```
  */
+export interface CreatePluginRuntimeOptions {
+  /** The spine service for this runtime's MF instance — the boot wrapper
+   * provides the spine wired to the deploy flow's ledger and bundle cache;
+   * standalone consumers fall back to the self-contained default. */
+  readonly spine?: IntegritySpine["Service"];
+  /** The pin ledger for this runtime — the boot wrapper provides the
+   * deploy flow's registry-backed ledger; standalone consumers fall back
+   * to the memory ledger. */
+  readonly ledger?: PinLedgerService;
+  /** Authored app-scope shared deps (the merged `mergeSharedMaps` result),
+   * provisioned at instance creation alongside the core set. */
+  readonly appShared?: Record<string, SharedConfigInput>;
+  /** The loader for app-scope shared names — a variable-specifier dynamic
+   * import the CONSUMER owns (the host passes its webpackIgnore'd loader so
+   * the bundler never statically analyzes app-shared names). */
+  readonly loadNamed?: (name: string) => Promise<unknown>;
+}
+
 export function createPluginRuntime<TRegistry extends Record<string, PluginRegistryEntry>>(
   config: PluginRuntimeConfig<TRegistry>,
+  options?: CreatePluginRuntimeOptions,
 ): PluginRuntime<InferRegistryFromEntries<TRegistry>> {
   const secrets = config.secrets || {};
   const pluginMap = extractPluginMap(config.registry);
 
+  let appSharedEntries: readonly SharedMapEntry[] = [];
+  if (options?.appShared) {
+    if (!options.loadNamed) {
+      throw new Error(
+        "createPluginRuntime: appShared requires loadNamed — the consumer owns the variable-specifier import",
+      );
+    }
+    appSharedEntries = appShareEntries(options.appShared, options.loadNamed);
+  }
+
   const layer = Layer.mergeAll(
-    PluginServiceLive(config.registry, secrets, pluginMap),
+    PluginServiceLive(config.registry, secrets, pluginMap, {
+      appSharedEntries,
+      spine: options?.spine,
+      ledger: options?.ledger,
+    }),
     Logging.layer(),
   );
   const runtime = ManagedRuntime.make(layer);

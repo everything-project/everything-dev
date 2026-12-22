@@ -80,12 +80,12 @@ export async function promptInitBasic(
     (await runPrompt(
       environment,
       Prompt.String({
-        message: "What NEAR account will you publish from?",
+        message: "What NEAR account will you publish from? (empty to bind later with `bos login`)",
         default: accountDefault,
       }),
     ));
 
-  const resolvedAccount = account || accountDefault;
+  const resolvedAccount = account === "" ? undefined : account || undefined;
   const extendsInput =
     input.extends ??
     (await runPrompt(

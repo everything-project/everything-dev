@@ -62,6 +62,10 @@ export const runDev = async (ctx: CommandContext): Promise<void> => {
   devSpinner.stop();
   flushCapturedEffectLog();
   clearSpinnerStopLine();
+  if (result.status === "planned") {
+    console.log(JSON.stringify(result.plan, null, 2));
+    return;
+  }
   for (const notice of result.notices ?? []) {
     console.log(notice);
   }

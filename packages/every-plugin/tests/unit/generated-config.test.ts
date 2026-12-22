@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { findBosConfigPath as composeFindBosConfigPath } from "../../src/build/rspack/compose";
 import {
   ensureGeneratedRspackConfig,
@@ -37,6 +37,21 @@ describe("ensureGeneratedRspackConfig", () => {
     expect(source).toContain("createPluginBaseConfig({})");
     expect(source).not.toContain("withPluginDeploy");
     expect(source).not.toContain("bosConfigPath");
+  });
+
+  it("prints its notice once per generation, and not at all when the caller passes quiet", () => {
+    const workspace = makeTempWorkspace();
+    fs.writeFileSync(path.join(workspace, "package.json"), JSON.stringify({ name: "q-plugin" }));
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      ensureGeneratedRspackConfig(workspace);
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(String(log.mock.calls[0]?.[0])).toContain("rspack.config.js not found");
+      ensureGeneratedRspackConfig(workspace, { quiet: true });
+      expect(log).toHaveBeenCalledTimes(1);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("threads build.config.ts overrides through createPluginBaseConfig", () => {

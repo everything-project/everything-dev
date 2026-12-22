@@ -43,6 +43,7 @@ const DIRECTIVES = [
   "@generated",
   "@noformat",
   "@format",
+  "fc-random",
   "#region",
   "#endregion",
 ];
@@ -96,6 +97,7 @@ const readComments = (file, source = existsSync(file) ? readFileSync(file, "utf8
         lines: endLine - startLine + 1,
         text: comment.value.trim(),
         directive: isDirective(comment.value) || (comment.start === 0 && source.startsWith("#!")),
+        jsdoc: source.slice(comment.start, comment.start + 3) === "/**",
       };
     }),
   };
@@ -110,7 +112,8 @@ const measure = (files) => {
       continue;
     }
     const prose = comments.filter(
-      (comment) => !comment.directive && !comment.text.includes("FRAMEWORK-OWNED"),
+      (comment) =>
+        !comment.directive && !comment.jsdoc && !comment.text.includes("FRAMEWORK-OWNED"),
     );
     rows.push({
       file,
@@ -156,7 +159,7 @@ const proseAt = (ref, file) => {
     const { comments, error } = readComments(file, source);
     if (error) return null;
     return comments
-      .filter((comment) => !comment.directive)
+      .filter((comment) => !comment.directive && !comment.jsdoc)
       .reduce((total, comment) => total + comment.lines, 0);
   } catch {
     return null;
@@ -166,6 +169,29 @@ const proseAt = (ref, file) => {
 const area = (file) => {
   const [top] = file.split("/");
   return file.includes("/") ? top : "(root)";
+};
+
+const STEP_LINES = 4;
+
+const headroom = (budget) => (budget === 0 ? 0 : Math.ceil(budget / STEP_LINES) * STEP_LINES);
+
+const addedRanges = (file, base) => {
+  try {
+    const diff = gitRun(["diff", "-U0", base ?? "HEAD", "--", file]);
+    return [...diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)]
+      .map((match) => {
+        const start = Number(match[1]);
+        return [start, start + (match[2] === undefined ? 1 : Number(match[2])) - 1];
+      })
+      .filter(([from, to]) => to >= from);
+  } catch {
+    return null;
+  }
+};
+
+const inAddedLines = (line, file, base) => {
+  const ranges = addedRanges(file, base);
+  return ranges === null || ranges.some(([from, to]) => line >= from && line <= to);
 };
 
 const runCheck = () => {
@@ -179,19 +205,25 @@ const runCheck = () => {
   const surface = prSurface(base);
   const surfaceSet = surface === null ? null : new Set(surface);
 
+  // Files absent from the baseline get a small default allowance instead of a
+  // hard zero: a new file's explanatory docblock should not fail the gate, and
+  // the ratchet still catches growth (anything past the default is a baseline
+  // decision, made deliberately with --update).
+  const DEFAULT_PROSE_BUDGET = 4;
+
   for (const row of rows) {
     if (row.error) {
       errors.push(`${row.file}: ${row.error}`);
       continue;
     }
-    const budget = baseline[row.file];
-    if (budget === undefined) {
-      if (row.prose === 0) continue;
+    const budget = baseline[row.file] ?? DEFAULT_PROSE_BUDGET;
+    if (baseline[row.file] === undefined) {
+      if (row.prose <= budget) continue;
       if (surfaceSet === null || surfaceSet.has(row.file)) added.push(row);
       else adopted.push(`${row.file} — ${row.prose} comment line(s)`);
       continue;
     }
-    if (row.prose > budget) {
+    if (row.prose > headroom(budget)) {
       const baseCount = base === null ? null : proseAt(base, row.file);
       if (baseCount !== null && baseCount > budget) {
         adopted.push(`${row.file} — grew ${budget} → ${row.prose} on the base branch`);
@@ -205,10 +237,28 @@ const runCheck = () => {
   const gone = Object.keys(baseline).filter((file) => !seen.has(file));
 
   for (const row of added) {
-    console.error(`✗ ${row.file}: ${row.prose} comment line(s) — new files start at zero`);
+    console.error(
+      `✗ ${row.file}: ${row.prose} comment line(s) — new files default to ${DEFAULT_PROSE_BUDGET} (a deliberate budget needs a baseline entry via --update)`,
+    );
   }
   for (const row of over) {
-    console.error(`✗ ${row.file}: ${row.prose} comment lines, budget ${row.budget}`);
+    const [addedLines = "?", removedLines = "?"] = gitRun([
+      "diff",
+      "--numstat",
+      base ?? "HEAD",
+      "--",
+      row.file,
+    ])
+      .trim()
+      .split("\t");
+    console.error(
+      `✗ ${row.file}: ${row.prose} comment lines, budget ${row.budget} (ceiling ${headroom(row.budget)}) — grew ${row.prose - row.budget}, this change: +${addedLines} −${removedLines} lines`,
+    );
+    for (const comment of row.comments.filter((block) =>
+      inAddedLines(block.line, row.file, base),
+    )) {
+      console.error(`    L${comment.line}: ${comment.lines} line(s)`);
+    }
   }
   for (const file of gone) {
     console.log(`- ${file}: in baseline but no longer tracked (run --update to prune)`);
@@ -307,8 +357,9 @@ else if (mode === "--help" || mode === "-h") {
   --list       print every budgeted comment with file:line for auditing
   --estimate   print totals, hot spots, and the projected shed
 
-Prose comments are counted per file; directive comments (tooling
-instructions the compiler or linter reads) are never counted.`);
+Prose comments are counted per file. Directive comments (tooling
+instructions the compiler or linter reads) and JSDoc doc-blocks
+(/** … */ — API documentation) are never counted.`);
 } else {
   console.error(`unknown mode ${mode} (use --check, --update, --list, --estimate)`);
   process.exitCode = 2;

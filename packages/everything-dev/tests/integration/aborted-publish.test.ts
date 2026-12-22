@@ -312,15 +312,12 @@ describe("an aborted deploy train is a no-op (ticket 05)", () => {
         .bytes.toString("utf8"),
     ) as { entry: string };
 
-    // v2: different bytes → different hashes → a different version id
     writeDist(dist, "v2");
-    storage.injectFailures(10); // every batch 500s — the train dies mid-flight
+    storage.injectFailures(10);
     const result = await runDeploy();
 
     expect(result.status).toBe("error");
-    // the published pointer is untouched
     expect(publishedPayloads).toHaveLength(1);
-    // v1's pinned bytes are byte-identical and SRI-verified on the storage
     const v1Entry = storage.get("dev.everything.near", "everything.dev", "ui", v1EntryPath.entry);
     expect(v1Entry!.bytes.toString("utf8")).toBe('console.log("v1 entry");');
     expect(v1Entry!.sri).toBe(sriOf(v1Entry!.bytes));
@@ -351,7 +348,6 @@ describe("an aborted deploy train is a no-op (ticket 05)", () => {
     expect(result.status).toBe("error");
     expect(result.error).toContain("fetch failed");
     expect(publishedPayloads).toHaveLength(1);
-    // GET serving: v1's pinned entry + manifest still serve their exact bytes
     const servedEntry = await storage.fetch(
       "dev.everything.near",
       "everything.dev",
@@ -390,7 +386,6 @@ describe("an aborted deploy train is a no-op (ticket 05)", () => {
     const v2Ui = (publishedPayloads[1] as { app: { ui: Record<string, string> } }).app.ui;
     expect(v2Ui.digest.manifest).not.toBe(v1Ui.digest.manifest);
 
-    // retention: v1's hashed entry + version manifest are still exactly v1's bytes
     const v1Entry = storage.get("dev.everything.near", "everything.dev", "ui", v1EntryName);
     expect(v1Entry!.bytes.toString("utf8")).toBe(v1.entryContent);
     const v1Manifest = storage.get(
@@ -414,13 +409,10 @@ describe("an aborted deploy train is a no-op (ticket 05)", () => {
     const second = await runDeploy();
 
     expect(second.status).toBe("published");
-    // identical published config → no new transaction
     expect(publishedPayloads).toHaveLength(1);
-    // only the (idempotent) manifest upload ran; every dist file diff-skipped
     const secondBatches = storage.batches.slice(batchesAfterFirst);
     expect(secondBatches.map((batch) => batch.workspace)).toEqual(["ui"]);
     expect(secondBatches[0]!.paths).toEqual([v1Ui.digest.manifest]);
-    // the pointer file recorded the live pin for the next diff
     const state = JSON.parse(
       readFileSync(join(configDir, ".bos", "deploy-state.json"), "utf8"),
     ) as { apps: Record<string, Record<string, { manifest: string; integrity: string }>> };
@@ -450,12 +442,8 @@ describe("an aborted deploy train is a no-op (ticket 05)", () => {
     expect(result.status).toBe("published");
     expect(publishedPayloads).toHaveLength(2);
     const v2Ui = (publishedPayloads[1] as { app: { ui: Record<string, string> } }).app.ui;
-    // the files map changed → a new version id, even though the entry is unchanged
     expect(v2Ui.digest.manifest).not.toBe(v1Ui.digest.manifest);
 
-    // exactly the added file + the manifest crossed the wire on the slot-root
-    // (latest) leg — unchanged files skipped; the version-dir copy (#826)
-    // carries the whole dist under the new content-addressed directory
     const isDirCopy = (path: string) => /^versions\/[0-9a-f]{16}\//.test(path);
     const secondBatches = storage.batches.slice(batchesAfterFirst);
     const flatPaths = secondBatches
@@ -471,8 +459,6 @@ describe("an aborted deploy train is a no-op (ticket 05)", () => {
       expect(path).toMatch(/^versions\/[0-9a-f]{16}\//);
     }
 
-    // the new manifest's files map covers the whole dist: the added file gets a
-    // server-computed SRI, unchanged files carry the previous manifest's SRI
     const v2Manifest = JSON.parse(
       storage
         .get("dev.everything.near", "everything.dev", "ui", v2Ui.digest.manifest)!

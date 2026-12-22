@@ -12,12 +12,10 @@ import { isAuthMirrorPluginEntry } from "../registry/dag";
 import { isHostPathSlotUrl, type ServiceDescriptor } from "./service-descriptor";
 
 export interface StaticSlotEnv {
-  readonly devStatic: string | undefined;
   readonly noWatch: boolean;
 }
 
 export const staticSlotEnvOf = (env: NodeJS.ProcessEnv = process.env): StaticSlotEnv => ({
-  devStatic: env.BOS_DEV_STATIC?.trim() || undefined,
   noWatch: env.BOS_NO_WATCH === "1",
 });
 
@@ -31,12 +29,6 @@ export interface StaticSlot {
 
 export interface StaticSlotPlan {
   readonly slots: readonly StaticSlot[];
-  readonly requestedKeys: readonly string[];
-}
-
-interface StaticSlotFilter {
-  readonly all: boolean;
-  readonly keys: ReadonlySet<string>;
 }
 
 interface StaticSlotEntry {
@@ -45,15 +37,6 @@ interface StaticSlotEntry {
   readonly dev?: { readonly mode?: "static" | "full" };
   readonly uiPort?: number;
 }
-
-const parseDevStatic = (raw: string | undefined): StaticSlotFilter | null => {
-  const keys = (raw ?? "")
-    .split(",")
-    .map((key) => key.trim())
-    .filter(Boolean);
-  if (keys.length === 0) return null;
-  return { all: keys.includes("*"), keys: new Set(keys) };
-};
 
 const authMirrorUiPort = (runtimeConfig: RuntimeConfig): number | undefined => {
   const mirror = runtimeConfig.plugins?.auth;
@@ -67,10 +50,8 @@ export const planStaticSlots = (
   runtimeConfig: RuntimeConfig,
   env: StaticSlotEnv,
 ): StaticSlotPlan => {
-  const filter = parseDevStatic(env.devStatic);
-  const requestedKeys = filter && !filter.all ? [...filter.keys] : [];
   if (runtimeConfig.env !== "development") {
-    return { slots: [], requestedKeys };
+    return { slots: [] };
   }
 
   const oneshot = env.noWatch;
@@ -98,7 +79,7 @@ export const planStaticSlots = (
     const slot = slotOf(`plugin:${pluginId}`, pluginId, { ...plugin, uiPort }, oneshot);
     if (slot) slots.push(slot);
   }
-  return { slots, requestedKeys };
+  return { slots };
 };
 
 const slotOf = (
@@ -111,9 +92,6 @@ const slotOf = (
   if (entry.dev?.mode === "full") return undefined;
   return { slotKey, pluginId, localPath: entry.localPath, uiPort: entry.uiPort, oneshot };
 };
-
-const pluginIdOf = (key: string): string =>
-  key.startsWith("plugin:") ? key.slice("plugin:".length) : key;
 
 const staticServerBinFor = (localPath: string): string => {
   const fallback = path.join(
@@ -154,12 +132,14 @@ const toStaticServer = (descriptor: ServiceDescriptor): ServiceDescriptor | unde
   };
 };
 
+const builderUiKey = (slot: string): string => `builder-ui:${slot}`;
+
 const builderSiblings = (
   server: ServiceDescriptor,
   slot: StaticSlot,
   ssr: boolean,
 ): ServiceDescriptor[] => {
-  const rspackConfig = ensureGeneratedRspackConfig(slot.localPath);
+  const rspackConfig = ensureGeneratedRspackConfig(slot.localPath, { quiet: true });
   const rspackArgs = slot.oneshot
     ? ["exec", "rspack", "build", ...(rspackConfig ? ["--config", rspackConfig] : [])]
     : [
@@ -180,8 +160,8 @@ const builderSiblings = (
     localPath: slot.localPath,
     port: 0,
     defaultPort: 0,
-    builder: true,
-    oneshot: slot.oneshot,
+    kind: slot.oneshot ? "oneshot" : "watch",
+    owner: slot.pluginId,
     command: "pnpm",
     args: rspackArgs,
     readinessPath: "/",
@@ -191,7 +171,7 @@ const builderSiblings = (
   if (uiPort === undefined || !uiConfig) return [backend];
   if (slot.oneshot) {
     const uiBuilder: ServiceDescriptor = {
-      key: `builder-ui:${server.key}`,
+      key: builderUiKey(server.key),
       source: "local",
       url: `http://localhost:${uiPort}`,
       entry: "",
@@ -199,8 +179,8 @@ const builderSiblings = (
       localPath: slot.localPath,
       port: 0,
       defaultPort: 0,
-      builder: true,
-      oneshot: true,
+      kind: "oneshot",
+      owner: slot.pluginId,
       command: "pnpm",
       args: ["exec", "rsbuild", "build", "--config", uiConfig],
       env: { BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
@@ -215,6 +195,8 @@ const builderSiblings = (
       localPath: slot.localPath,
       port: uiPort,
       defaultPort: uiPort,
+      kind: "serve",
+      owner: slot.pluginId,
       command: process.execPath,
       args: [
         staticServerBinFor(slot.localPath),
@@ -230,7 +212,7 @@ const builderSiblings = (
     return [backend, uiBuilder, uiStatic];
   }
   const ui: ServiceDescriptor = {
-    key: `builder-ui:${server.key}`,
+    key: builderUiKey(server.key),
     source: "local",
     url: `http://localhost:${uiPort}`,
     entry: "",
@@ -238,7 +220,8 @@ const builderSiblings = (
     localPath: slot.localPath,
     port: uiPort,
     defaultPort: uiPort,
-    builder: true,
+    kind: "watch",
+    owner: slot.pluginId,
     command: "pnpm",
     args: ["exec", "rsbuild", "dev", "--config", uiConfig],
     env: { BOS_UI_SSR_BUILD: ssr ? "1" : "0" },
@@ -247,24 +230,8 @@ const builderSiblings = (
   return [backend, ui];
 };
 
-const unmatchedKeysOf = (
-  descriptors: ReadonlyMap<string, ServiceDescriptor>,
-  requestedKeys: readonly string[],
-): readonly string[] => {
-  if (requestedKeys.length === 0) return [];
-  const served = new Set<string>();
-  for (const key of descriptors.keys()) {
-    if (key.startsWith("builder") || key.startsWith("plugin-ui:") || key.startsWith("ui-static:"))
-      continue;
-    served.add(key);
-    served.add(pluginIdOf(key));
-  }
-  return requestedKeys.filter((key) => !served.has(key));
-};
-
 export interface StaticSlotApplication {
   readonly descriptors: Map<string, ServiceDescriptor>;
-  readonly unmatchedKeys: readonly string[];
 }
 
 export const withStaticSlots = (
@@ -283,5 +250,5 @@ export const withStaticSlots = (
       next.set(builder.key, builder);
     }
   }
-  return { descriptors: next, unmatchedKeys: unmatchedKeysOf(next, plan.requestedKeys) };
+  return { descriptors: next };
 };

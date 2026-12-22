@@ -8,6 +8,7 @@ import {
   type BootEvidence,
   bootChild,
   buildChild,
+  catalogUnresolvedSummary,
   type GateReport,
   gateError,
   installChild,
@@ -117,17 +118,45 @@ describe("provider replacement — a child ui is the active provider (verdict 07
     booted = evidence;
   }, 1_800_000);
 
-  it.each(GATES)("gate %s", (gate: string) => {
-    const report = reports.find((entry) => entry.gate === gate);
-    expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
-    expect(report?.ok, report?.detail ?? `gate ${gate} failed`).toBe(true);
+  const installClassification = () =>
+    reports.find((entry) => entry.gate === "install")?.classification;
+
+  for (const gate of GATES) {
+    it(`gate ${gate}`, (ctx) => {
+      const report = reports.find((entry) => entry.gate === gate);
+      expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
+      // The classified install red is the sentinel; downstream gates never ran (#1604).
+      if (gate !== "install" && installClassification()?.kind === "catalog-unresolved") {
+        ctx.skip();
+        return;
+      }
+      const classification = report?.classification;
+      expect(
+        report?.ok,
+        classification
+          ? catalogUnresolvedSummary(classification)
+          : (report?.detail ?? `gate ${gate} failed`),
+      ).toBe(true);
+    });
+  }
+
+  it("the catalog-ahead-of-npm install failure names the missing range", (ctx) => {
+    const classification = installClassification();
+    if (classification?.kind !== "catalog-unresolved") ctx.skip();
+    expect(classification?.missing).toMatch(/^[^@\s]+@[^\s]+$/);
+    const blocked = reports.filter((entry) =>
+      entry.detail?.startsWith("blocked by install (catalog-unresolved"),
+    );
+    expect(blocked.length, "downstream gates carry the classification").toBeGreaterThan(0);
   });
 
-  it("the replacement edit compiles into the provider's serving bundle", () => {
+  it("the replacement edit compiles into the provider's serving bundle", (ctx) => {
+    if (installClassification()?.kind === "catalog-unresolved") ctx.skip();
     expect(providerEvidence.distHasMarker).toBe(true);
   });
 
-  it("boots healthy with the replaced provider and quits cleanly", () => {
+  it("boots healthy with the replaced provider and quits cleanly", (ctx) => {
+    if (installClassification()?.kind === "catalog-unresolved") ctx.skip();
     expect(booted?.uiStatus).toBe(200);
     expect(booted?.quitCleanly).toBe(true);
   });

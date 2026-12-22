@@ -1,7 +1,7 @@
 # ADR 0017: Session gas keys are the primary gasless write path, the relayer is the fallback
 
 Date: 2026-09-24
-Status: Accepted (amended 2026-10-01 — the connector decision below was reversed; see the in-body update)
+Status: Accepted (amended 2026-10-01 — the connector decision below was reversed; see the in-body update; amended 2026-12-17 — the RPC endpoint split)
 
 ## Context
 
@@ -85,3 +85,28 @@ function-call keys. That shape is exactly what a scoped gas key covers.
   sponsor); its admin funding surface (`/admin/relayer`) is unchanged.
 - Requires RPC protocol ≥ 85 on mainnet and testnet (both current) and
   `EXPERIMENTAL_view_gas_key_nonces` for lane reads.
+
+## Amendment — the RPC endpoint split (2026-12-17)
+
+On 2026-11-04, near-kit's default mainnet RPC (`free.rpc.fastnear.com`) accepted
+signed broadcasts and silently dropped them post-acceptance. Every on-chain
+WRITE this platform makes — the relayer's submission, session gas key
+transactions, sub-account rollbacks — is therefore pinned to an endpoint with a
+real transaction pool (`rpc.mainnet.near.org` in the root runtime's authored
+config); children inherit the pin through `extends`.
+
+Reads (SIWN verification, view calls, availability checks) deliberately stay on
+the fast endpoint: the incident was broadcast drops, not bad reads, and
+`rpc.mainnet.near.org` answers a login's access-key query ~25x slower (~3.2s vs
+~130ms), which put seconds on every named-account login. better-near-auth
+fetches the access key exactly once per verify, and read clients retry faster
+than writes — a login must fail fast instead of stalling on the write path's
+patient backoff.
+
+The root runtime's authored relayer posture (NEP-366, ephemeral mode): the gas
+keypair is generated at boot and stored encrypted in the `relayerKey` table;
+publishes relay a scoped delegate action signed locally instead of broadcasting
+with raw key material, so deploy secrets carry no writer key and every write
+lands in the `relayedTransaction` audit table. The gas cap equals the CLI
+publish's prepaid gas (300 Tgas); the allowlist is the registry namespace
+itself.

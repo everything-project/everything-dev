@@ -1,0 +1,5 @@
+---
+"everything-dev": patch
+---
+
+Born-green advanced starters (#1757): the dashboard chrome no longer queries parent-owned api surfaces a child's local api doesn't serve. Init generates a neutral dashboard canvas in place of the excluded parent product surfaces — a `-next-steps.ts` (+ matching test) whose settled-in step points at the app's own home instead of the excluded /things, a `-apps-grid.tsx` (+ matching test) without the registry/deploys queries for local-api children, which releases `registry.ts` and `deploys-queries.ts` to the ui pruner, and an `app-sidebar.tsx` without the parent's Docs footer item whose targets are excluded or untyped in children. Parent-side, the network toggle's supported-networks list carries an explicit element type so the loosely-typed generated auth surface can't resurrect implicit-any params, and the next-steps data carries each step's `to` target and icon so the copied list component compiles unchanged in children. The broad advanced/typecheck KNOWN_DEFECTS row narrows to the host-workspace remainder (#1775, detail-scoped) — advanced ui typecheck is expected born-green.

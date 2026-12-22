@@ -70,12 +70,18 @@ export const bosCommand = (
 
         const result = await runtime.client[wiring.key](input);
 
+        const renderNotices = () => {
+          for (const notice of result?.notices ?? []) console.log(notice);
+        };
+
         if ((wiring.exitOnResultError ?? true) && result?.status === "error") {
           console.error(`[CLI] ${formatUnknownError(result.error)}`);
+          renderNotices();
           process.exit(1);
         }
 
         await wiring.render?.(result, ctx);
+        renderNotices();
       },
       catch: (error) => {
         console.error(`[CLI] ${formatUnknownError(error)}`);

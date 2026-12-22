@@ -115,6 +115,15 @@ export const englishLoginMessages = {
   "auth.device.delegate.failed":
     "The wallet did not add the delegate key. Nothing was approved — try again.",
   "auth.device.delegate.toastFailed": "Failed to add delegate key",
+  "auth.device.delegate.degradedTitle": "Approved without the publish key",
+  "auth.device.delegate.degradedDescription":
+    "Your sign-in was approved, but the publish key could not be added to your account — gasless publish stays unavailable.",
+  "auth.device.delegate.degradedToast":
+    "Approved — but the publish key failed; return to your terminal",
+  "auth.device.delegate.relayerLine":
+    "Relayer ({mode}, {network}) holds {balance} — an unfunded relayer is the usual cause.",
+  "auth.device.delegate.remediation":
+    "Fix the cause, then re-run `bos login` — or export a signing key with `bos login --key`.",
   "auth.device.approved.cli": "Approved — return to your terminal",
   "auth.device.approved.device": "Approved — your other device is signing in",
   "auth.device.deny.success": "Sign-in request denied",
@@ -178,6 +187,7 @@ export const englishLoginMessages = {
   "settings.tab.profile": "Profile",
   "settings.tab.authMethods": "Sign-in methods",
   "settings.tab.apiKeys": "API keys",
+  "settings.tab.relayer": "Relayer",
   "settings.tab.referrals": "Referrals",
   "settings.tab.security": "Security",
   "settings.cancel": "Cancel",
@@ -223,6 +233,26 @@ export const englishLoginMessages = {
   "settings.account.add": "Add",
   "settings.apiKeys.meta.description": "Create and manage API keys for programmatic access.",
   "settings.apiKeys.title": "API keys",
+  "settings.relayer.title": "Relayer",
+  "settings.relayer.description":
+    "The gasless relay pays gas for your publishes and delegate keys. It needs funding to work.",
+  "settings.relayer.account": "Relayer account",
+  "settings.relayer.accountCopied": "Relayer account copied",
+  "settings.relayer.copyAccount": "Copy relayer account",
+  "settings.relayer.balance": "Balance",
+  "settings.relayer.contracts": "Whitelisted contracts",
+  "settings.relayer.contractsAny": "Any contract (no whitelist)",
+  "settings.relayer.mode": "{mode} mode",
+  "settings.relayer.lastUsed": "last used",
+  "settings.relayer.underfundedTitle": "Relayer is underfunded",
+  "settings.relayer.underfundedBody":
+    "The balance is running low. Gasless publishes and delegate-key approvals will fail until the account is funded.",
+  "settings.relayer.unavailable": "Relayer unavailable",
+  "settings.relayer.unconfigured": "No relayer is configured on this deployment.",
+  "settings.relayer.loadFailed": "Could not load relayer info",
+  "settings.relayer.viewExplorer": "View on explorer",
+  "settings.relayer.hint":
+    "In ephemeral mode the relayer account is generated at first boot — send it NEAR to enable the gasless relay. `bos doctor` reports the same health from your terminal.",
   "settings.apiKeys.description": "For MCP clients and scripts. Send it as the {header} header.",
   "settings.apiKeys.create": "Create key",
   "settings.apiKeys.creating": "Creating…",
@@ -539,6 +569,15 @@ const spanishLoginMessages = {
   "auth.device.delegate.failed":
     "La billetera no añadió la clave de delegado. No se aprobó nada: inténtalo de nuevo.",
   "auth.device.delegate.toastFailed": "No se pudo añadir la clave de delegado",
+  "auth.device.delegate.degradedTitle": "Aprobado sin la clave de publicación",
+  "auth.device.delegate.degradedDescription":
+    "Tu inicio de sesión fue aprobado, pero la clave de publicación no se pudo añadir a tu cuenta: la publicación sin gas sigue indisponible.",
+  "auth.device.delegate.degradedToast":
+    "Aprobado, pero la clave de publicación falló; vuelve a tu terminal",
+  "auth.device.delegate.relayerLine":
+    "El relayer ({mode}, {network}) tiene {balance}; un relayer sin fondos es la causa habitual.",
+  "auth.device.delegate.remediation":
+    "Corrige la causa y vuelve a ejecutar `bos login`, o exporta una clave de firma con `bos login --key`.",
   "auth.device.approved.cli": "Aprobado: vuelve a tu terminal",
   "auth.device.approved.device": "Aprobado: tu otro dispositivo está iniciando sesión",
   "auth.device.deny.success": "Solicitud de inicio de sesión rechazada",
@@ -603,6 +642,7 @@ const spanishLoginMessages = {
   "settings.tab.profile": "Perfil",
   "settings.tab.authMethods": "Métodos de inicio de sesión",
   "settings.tab.apiKeys": "Claves de API",
+  "settings.tab.relayer": "Relayer",
   "settings.tab.referrals": "Referidos",
   "settings.tab.security": "Seguridad",
   "settings.cancel": "Cancelar",
@@ -651,6 +691,26 @@ const spanishLoginMessages = {
   "settings.account.add": "Añadir",
   "settings.apiKeys.meta.description": "Crea y gestiona claves de API para acceso programático.",
   "settings.apiKeys.title": "Claves de API",
+  "settings.relayer.title": "Relayer",
+  "settings.relayer.description":
+    "El relay sin gas paga el gas de tus publicaciones y claves delegadas. Necesita fondos para funcionar.",
+  "settings.relayer.account": "Cuenta del relayer",
+  "settings.relayer.accountCopied": "Cuenta del relayer copiada",
+  "settings.relayer.copyAccount": "Copiar cuenta del relayer",
+  "settings.relayer.balance": "Saldo",
+  "settings.relayer.contracts": "Contratos autorizados",
+  "settings.relayer.contractsAny": "Cualquier contrato (sin lista blanca)",
+  "settings.relayer.mode": "modo {mode}",
+  "settings.relayer.lastUsed": "último uso",
+  "settings.relayer.underfundedTitle": "El relayer está sin fondos",
+  "settings.relayer.underfundedBody":
+    "El saldo es bajo. Las publicaciones sin gas y las aprobaciones de claves delegadas fallarán hasta que la cuenta reciba fondos.",
+  "settings.relayer.unavailable": "Relayer no disponible",
+  "settings.relayer.unconfigured": "No hay relayer configurado en este despliegue.",
+  "settings.relayer.loadFailed": "No se pudo cargar la información del relayer",
+  "settings.relayer.viewExplorer": "Ver en el explorador",
+  "settings.relayer.hint":
+    "En modo efímero, la cuenta del relayer se genera en el primer arranque: envíale NEAR para habilitar el relay sin gas. `bos doctor` muestra la misma salud desde tu terminal.",
   "settings.apiKeys.description": "Para clientes de MCP y scripts. Envíala como cabecera {header}.",
   "settings.apiKeys.create": "Crear clave",
   "settings.apiKeys.creating": "Creando…",
@@ -970,6 +1030,15 @@ const frenchLoginMessages = {
   "auth.device.delegate.failed":
     "Le portefeuille n’a pas ajouté la clé de délégué. Rien n’a été approuvé — réessayez.",
   "auth.device.delegate.toastFailed": "Impossible d’ajouter la clé de délégué",
+  "auth.device.delegate.degradedTitle": "Approuvé sans la clé de publication",
+  "auth.device.delegate.degradedDescription":
+    "Votre connexion a été approuvée, mais la clé de publication n’a pas pu être ajoutée à votre compte — la publication sans gaz reste indisponible.",
+  "auth.device.delegate.degradedToast":
+    "Approuvé — mais la clé de publication a échoué ; retournez à votre terminal",
+  "auth.device.delegate.relayerLine":
+    "Le relais ({mode}, {network}) détient {balance} — un relais non financé en est généralement la cause.",
+  "auth.device.delegate.remediation":
+    "Corrigez la cause, puis relancez `bos login` — ou exportez une clé de signature avec `bos login --key`.",
   "auth.device.approved.cli": "Approuvé — retournez à votre terminal",
   "auth.device.approved.device": "Approuvé — votre autre appareil se connecte",
   "auth.device.deny.success": "Demande de connexion refusée",
@@ -1033,6 +1102,7 @@ const frenchLoginMessages = {
   "settings.tab.profile": "Profil",
   "settings.tab.authMethods": "Méthodes de connexion",
   "settings.tab.apiKeys": "Clés d’API",
+  "settings.tab.relayer": "Relais",
   "settings.tab.referrals": "Parrainage",
   "settings.tab.security": "Sécurité",
   "settings.cancel": "Annuler",
@@ -1081,6 +1151,26 @@ const frenchLoginMessages = {
   "settings.account.add": "Ajouter",
   "settings.apiKeys.meta.description": "Créez et gérez des clés d’API pour l’accès programmatique.",
   "settings.apiKeys.title": "Clés d’API",
+  "settings.relayer.title": "Relais",
+  "settings.relayer.description":
+    "Le relais sans gaz paie le gaz de vos publications et clés déléguées. Il doit être financé pour fonctionner.",
+  "settings.relayer.account": "Compte du relais",
+  "settings.relayer.accountCopied": "Compte du relais copié",
+  "settings.relayer.copyAccount": "Copier le compte du relais",
+  "settings.relayer.balance": "Solde",
+  "settings.relayer.contracts": "Contrats autorisés",
+  "settings.relayer.contractsAny": "Tout contrat (sans liste blanche)",
+  "settings.relayer.mode": "mode {mode}",
+  "settings.relayer.lastUsed": "dernière utilisation",
+  "settings.relayer.underfundedTitle": "Le relais est sous-financé",
+  "settings.relayer.underfundedBody":
+    "Le solde est faible. Les publications sans gaz et les approbations de clés déléguées échoueront tant que le compte ne sera pas financé.",
+  "settings.relayer.unavailable": "Relais indisponible",
+  "settings.relayer.unconfigured": "Aucun relais n’est configuré sur ce déploiement.",
+  "settings.relayer.loadFailed": "Impossible de charger les informations du relais",
+  "settings.relayer.viewExplorer": "Voir sur l’explorateur",
+  "settings.relayer.hint":
+    "En mode éphémère, le compte du relais est généré au premier démarrage — envoyez-lui des NEAR pour activer le relais sans gaz. `bos doctor` affiche la même santé depuis votre terminal.",
   "settings.apiKeys.description":
     "Pour les clients MCP et les scripts. Envoyez-la dans l’en-tête {header}.",
   "settings.apiKeys.create": "Créer une clé",
@@ -1392,6 +1482,14 @@ const chineseLoginMessages = {
   "auth.device.custody.failed": "托管钱包配置失败。未批准任何内容——请重试。",
   "auth.device.delegate.failed": "钱包未能添加委托密钥。未批准任何内容——请重试。",
   "auth.device.delegate.toastFailed": "添加委托密钥失败",
+  "auth.device.delegate.degradedTitle": "已批准，但未安装发布密钥",
+  "auth.device.delegate.degradedDescription":
+    "您的登录已获批准，但发布密钥未能添加到您的账户——免 gas 发布仍不可用。",
+  "auth.device.delegate.degradedToast": "已批准——但发布密钥失败；请返回终端",
+  "auth.device.delegate.relayerLine":
+    "中继（{mode}，{network}）余额为 {balance}——中继未注资通常是原因所在。",
+  "auth.device.delegate.remediation":
+    "解决原因后重新运行 `bos login`，或使用 `bos login --key` 导出签名密钥。",
   "auth.device.approved.cli": "已批准——回到你的终端",
   "auth.device.approved.device": "已批准——你的另一台设备正在登录",
   "auth.device.deny.success": "已拒绝登录请求",
@@ -1446,6 +1544,7 @@ const chineseLoginMessages = {
   "settings.tab.profile": "个人资料",
   "settings.tab.authMethods": "登录方式",
   "settings.tab.apiKeys": "API 密钥",
+  "settings.tab.relayer": "中继",
   "settings.tab.referrals": "推荐",
   "settings.tab.security": "安全",
   "settings.cancel": "取消",
@@ -1490,6 +1589,24 @@ const chineseLoginMessages = {
   "settings.account.add": "添加",
   "settings.apiKeys.meta.description": "创建和管理用于程序化访问的 API 密钥。",
   "settings.apiKeys.title": "API 密钥",
+  "settings.relayer.title": "中继",
+  "settings.relayer.description": "免 gas 中继为您的发布和委托密钥支付 gas。需要注资才能工作。",
+  "settings.relayer.account": "中继账户",
+  "settings.relayer.accountCopied": "已复制中继账户",
+  "settings.relayer.copyAccount": "复制中继账户",
+  "settings.relayer.balance": "余额",
+  "settings.relayer.contracts": "白名单合约",
+  "settings.relayer.contractsAny": "任意合约（无白名单）",
+  "settings.relayer.mode": "{mode} 模式",
+  "settings.relayer.lastUsed": "最近使用",
+  "settings.relayer.underfundedTitle": "中继余额不足",
+  "settings.relayer.underfundedBody": "余额偏低。在账户注资之前，免 gas 发布和委托密钥批准将失败。",
+  "settings.relayer.unavailable": "中继不可用",
+  "settings.relayer.unconfigured": "此部署未配置中继。",
+  "settings.relayer.loadFailed": "无法加载中继信息",
+  "settings.relayer.viewExplorer": "在浏览器中查看",
+  "settings.relayer.hint":
+    "在临时模式下，中继账户在首次启动时生成——向其发送 NEAR 以启用免 gas 中继。`bos doctor` 可在终端报告相同的健康状况。",
   "settings.apiKeys.description": "供 MCP 客户端和脚本使用。请将其作为 {header} 请求头发送。",
   "settings.apiKeys.create": "创建密钥",
   "settings.apiKeys.creating": "正在创建…",

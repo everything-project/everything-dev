@@ -1,12 +1,17 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import process from "node:process";
 import { Context, Effect, Layer, Option } from "effect";
 import type { DeployResult } from "../../contract";
 import type { BosConfig, BosConfigInput, RuntimeConfig } from "../../types";
+import { colors } from "../../utils/theme";
 import { openResolution } from "../resolution/session";
 import type { PublishError, PublishOk } from "./errors";
 import { hasDocker, isValidImageDigest } from "./image";
 import { realPostPublishDeps, runPostPublish } from "./post-publish";
 import { type PublishInput, PublishService, toPublishBridge } from "./publish/pipeline";
 import { type DeployRender, DeployRenderService } from "./render";
+import { executionTierSummary, resolveExecutionTier } from "./tier";
 
 export interface DeploySession {
   readonly config: BosConfig;
@@ -69,6 +74,42 @@ const deployStage = (
       };
     }
 
+    const railwayService = input.service ?? session.config?.ci?.railway?.service;
+    const hasDockerfile = existsSync(join(session.root, "Dockerfile"));
+    const executionTier = resolveExecutionTier({
+      railwayService,
+      imageEnv: process.env.BOS_IMAGE,
+      hasDockerfile,
+    });
+
+    render?.phase("Ship", executionTierSummary(executionTier));
+
+    if (input.requireSmoke && executionTier === "hosted") {
+      return {
+        status: "error",
+        registryUrl: "",
+        error:
+          "smoke gate required (--require-smoke) but the hosted tier has no owned image to boot — drop --smoke/--require-smoke, or set ci.railway.service for a self-deploy train",
+      };
+    }
+    const railwayToken = process.env.RAILWAY_TOKEN || process.env.RAILWAY_API_TOKEN;
+    if (executionTier === "self-deploy" && railwayService && !railwayToken) {
+      render?.line(
+        colors.yellow(
+          "  ! ci.railway.service is configured but no RAILWAY_TOKEN / RAILWAY_API_TOKEN is set — " +
+            "the Railway redeploy leg will be skipped; the published config goes live at the next redeploy",
+        ),
+      );
+    }
+    if (executionTier === "hosted" && railwayToken) {
+      render?.line(
+        colors.yellow(
+          "  RAILWAY_TOKEN / RAILWAY_API_TOKEN is set but the authored config names no Railway service — " +
+            "hosted tier: no host legs run in this train",
+        ),
+      );
+    }
+
     const result = yield* publish
       .publish({
         bosConfig: session.config,
@@ -109,6 +150,7 @@ const deployStage = (
         registryUrl: result.registryUrl,
         built: result.built,
         skipped: result.skipped,
+        tier: executionTier,
       };
     }
 
@@ -149,7 +191,10 @@ const deployStage = (
             smoke: input.smoke,
             requireSmoke: input.requireSmoke,
             imageDigestInput,
-            railwayService: input.service ?? nextSession.config?.ci?.railway?.service,
+            railwayService,
+            executionTier,
+            hasDockerfile,
+            imageEnv: process.env.BOS_IMAGE,
             registry: input.registry,
             network: input.network,
             privateKey: input.privateKey,
@@ -178,6 +223,7 @@ const deployStage = (
       return {
         status: "published",
         ...configPublished,
+        tier: postPublish.tier,
         image: postPublish.image,
         service: postPublish.service,
         legs: postPublish.legs,
@@ -188,6 +234,7 @@ const deployStage = (
     return {
       status: "deployed",
       ...configPublished,
+      tier: postPublish.tier,
       image: postPublish.image,
       service: postPublish.service,
       legs: postPublish.legs,

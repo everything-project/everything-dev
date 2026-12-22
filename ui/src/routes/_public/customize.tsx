@@ -11,8 +11,8 @@ import { toast } from "sonner";
 import { Button } from "@/components";
 import { PageContainer, PageHeader } from "@/components/app-components";
 import { type CustomizeTask, customizeTaskPrompt } from "@/lib/agent-handoff";
+import { copyText } from "@/lib/clipboard";
 import { pageTitle } from "@/lib/page-title";
-import { shareOrCopy } from "@/lib/share";
 import { useRuntimeOrigin } from "@/lib/use-runtime-origin";
 
 interface CustomizeRow {
@@ -45,7 +45,7 @@ const ROWS: CustomizeRow[] = [
     task: "tenant-variant",
     testId: "customize.tenant-variant",
     title: "Create a tenant variant",
-    description: "Same runtime, different interface or composition — not just a different theme.",
+    description: "Same runtime, a different interface or composition, not only a different theme.",
     docPath: "/docs/book/12-tenancy-and-direction",
     docLabel: "Tenancy",
   },
@@ -61,7 +61,7 @@ export const Route = createFileRoute("/_public/customize")({
       {
         name: "description",
         content:
-          "Change a page, swap a capability, or create a tenant variant — with your agent doing the work.",
+          "Change a page, swap a capability, or create a tenant variant, with your agent doing the work.",
       },
     ],
   }),
@@ -74,13 +74,12 @@ function CustomizePage() {
   const [copied, setCopied] = useState<CustomizeTask | null>(null);
 
   const copy = async (task: CustomizeTask) => {
-    try {
-      const result = await shareOrCopy(customizeTaskPrompt(task, origin));
-      if (result === "cancelled") return;
+    const copied = await copyText(customizeTaskPrompt(task, origin));
+    if (copied) {
       setCopied(task);
-      if (result === "copied") toast.success("Copied — paste it into your agent");
+      toast.success("Copied. Paste it into your agent");
       setTimeout(() => setCopied(null), 2000);
-    } catch {
+    } else {
       toast.error("Couldn't copy. Select the text and copy it instead.");
     }
   };

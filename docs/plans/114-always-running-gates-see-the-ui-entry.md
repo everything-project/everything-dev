@@ -134,7 +134,7 @@ browser tier, and the version wire's fields are pinned by tests.
 **Out of scope** (do NOT touch, even though they look related):
 - `packages/everything-dev/src/services/deploy/promote-probe.ts` — its
   `UNHEALTHY_WATCH_OUTCOMES` set has a separate known bug (`"held"` listed as
-  unhealthy); planned separately (plan 118 / deferred findings).
+  unhealthy); planned separately (plan 125 / deferred findings).
 - `packages/everything-dev/src/ui/inspect.tsx` — console-side predicate drift
   is a separate finding (DX-03), not this plan.
 - Any change to the version endpoint's served fields — this plan only pins

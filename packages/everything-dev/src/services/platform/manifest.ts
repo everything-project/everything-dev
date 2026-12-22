@@ -37,6 +37,12 @@ export {
   walkExtendsChain,
 } from "../registry/resolution";
 export { type Manifest, ManifestSchema } from "./manifest-schema";
+export {
+  classifyUpgrade,
+  type UpgradeClass,
+  type UpgradeClassification,
+  type UpgradeVerdict,
+} from "./upgrade-compat";
 
 import { type Manifest, ManifestSchema } from "./manifest-schema";
 
@@ -181,9 +187,7 @@ export function readInImagePlatformManifest(): Manifest | null {
   for (const path of candidates) {
     try {
       return ManifestSchema.parse(JSON.parse(readFileSync(path, "utf-8")));
-    } catch {
-      // try the next layout candidate
-    }
+    } catch {}
   }
   return null;
 }

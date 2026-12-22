@@ -4,13 +4,13 @@ name: Release
 
 # Version-PR-only since #575: this workflow's only role is consuming pending
 # changesets into the "chore: version packages" PR. It NEVER publishes — the
-# npm publish moved into the deploy train (deploy.yml), gated on owed-work
+# npm publish moved into the deploy train (deploy.yml), gated on release-delta
 # detection and the release-tier regression, so CI always gates the publish.
 #
 # Fires directly on push to main. Ordinary merges (pending changesets exist)
 # open/update the version PR and pay nothing extra. The version PR is the
 # release lever: MERGING it is an ordinary push to main, which runs the
-# deploy train — owed-work sees the unpublished versions, the regression
+# deploy train — the release delta sees the unpublished versions, the regression
 # gate (tier: release) runs, and only then does the npm leg publish. The
 # version PR must be merged by a maintainer — never by automation engaged
 # with GITHUB_TOKEN: merges that token performs are swallowed by GitHub's

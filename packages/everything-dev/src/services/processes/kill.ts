@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { Clock, Effect } from "effect";
 import { isPidAlive } from "./registry";
 
@@ -15,10 +16,65 @@ const groupKill = (pid: number, signal: NodeJS.Signals): void => {
   } catch {
     try {
       process.kill(pid, signal);
-    } catch {
-      // already gone
+    } catch {}
+  }
+};
+
+interface ProcessTableRow {
+  pid: number;
+  ppid: number;
+  pgid: number;
+}
+
+const readProcessTable = (): ProcessTableRow[] => {
+  const { status, stdout } = spawnSync("ps", ["-eo", "pid=,ppid=,pgid="], { encoding: "utf8" });
+  if (status !== 0 || !stdout) return [];
+  const rows: ProcessTableRow[] = [];
+  for (const line of stdout.split("\n")) {
+    const parts = line.trim().split(/\s+/);
+    if (parts.length < 3) continue;
+    const pid = Number(parts[0]);
+    const ppid = Number(parts[1]);
+    const pgid = Number(parts[2]);
+    if (!Number.isFinite(pid) || !Number.isFinite(ppid) || !Number.isFinite(pgid)) continue;
+    rows.push({ pid, ppid, pgid });
+  }
+  return rows;
+};
+
+export const descendantGroupIds = (rootPid: number): number[] => {
+  if (rootPid <= 1) return [];
+  const rows = readProcessTable();
+  if (rows.length === 0) return [rootPid];
+  const byPid = new Map(rows.map((row) => [row.pid, row]));
+  const childrenOf = new Map<number, number[]>();
+  for (const row of rows) {
+    const siblings = childrenOf.get(row.ppid);
+    if (siblings) siblings.push(row.pid);
+    else childrenOf.set(row.ppid, [row.pid]);
+  }
+  const groups = new Set<number>();
+  const seen = new Set<number>([rootPid]);
+  const stack = [rootPid];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    const row = byPid.get(current);
+    if (row && row.pgid !== process.pid) groups.add(row.pgid);
+    for (const child of childrenOf.get(current) ?? []) {
+      if (!seen.has(child)) {
+        seen.add(child);
+        stack.push(child);
+      }
     }
   }
+  return [...groups];
+};
+
+// Hard-kill every group under a live root's closure (#1734, ADR 0048).
+export const reapTree = (pid: number): void => {
+  if (pid <= 1 || pid === process.pid) return;
+  for (const group of descendantGroupIds(pid)) groupKill(group, "SIGKILL");
+  groupKill(pid, "SIGKILL");
 };
 
 const waitGone = (pid: number, timeoutMs: number): Effect.Effect<boolean> =>
@@ -33,9 +89,8 @@ const waitGone = (pid: number, timeoutMs: number): Effect.Effect<boolean> =>
     return true;
   });
 
-// killProcessGroupEscalating mirrors the dev session's per-child kill: signal
-// the process group (direct-pid fallback), wait for exit, then SIGKILL the
-// group if the graceful signal was ignored.
+// killProcessGroupEscalating mirrors the dev session's per-child kill:
+// signal the descendant-tree closure, wait, then SIGKILL survivors.
 export const killProcessGroupEscalating = (
   pid: number,
   options?: KillEscalationOptions,
@@ -45,11 +100,15 @@ export const killProcessGroupEscalating = (
     const signal = options?.signal ?? "SIGTERM";
     if (pid <= 1 || pid === process.pid) return;
     if (!isPidAlive(pid)) return;
-    groupKill(pid, signal);
+    const sweep = (sig: NodeJS.Signals) =>
+      Effect.forEach(descendantGroupIds(pid), (group) => Effect.sync(() => groupKill(group, sig)), {
+        concurrency: "unbounded",
+      }).pipe(Effect.andThen(Effect.sync(() => groupKill(pid, sig))), Effect.ignore);
+    yield* sweep(signal);
     if (signal === "SIGKILL") return;
     const gone = yield* waitGone(pid, terminateMs);
     if (!gone) {
-      groupKill(pid, "SIGKILL");
+      yield* sweep("SIGKILL");
       yield* waitGone(pid, 1000);
     }
   });

@@ -1,6 +1,6 @@
 ---
 title: "08 · Identity"
-description: Who a caller is — NEAR wallet, passkey, social, or API key — what they may do, and how an app lets them write on chain without paying gas.
+description: Who a caller is (NEAR wallet, passkey, social, or API key), what they may do, and how an app lets them write on chain without paying gas.
 order: 80
 tags:
   - book
@@ -25,13 +25,13 @@ Three classes of identity value are derived by rule, and never mixed up:
 
 | Class | Examples | Derived from |
 |---|---|---|
-| Origin-bound | Base URL, passkey relying-party ID, onboarding QR origin | The runtime's gateway domain — never a per-request tenant |
+| Origin-bound | Base URL, passkey relying-party ID, onboarding QR origin | The runtime's gateway domain, never a per-request tenant |
 | Presentation | Relying-party name, email sender name | The runtime's title |
-| Protocol labels | Device-link client ID | Constants or explicit config — persisted identifiers must not change when a domain does |
+| Protocol labels | Device-link client ID | Constants or explicit config; persisted identifiers must not change when a domain does |
 
 ([ADR 0025](../adr/0025-auth-identity-value-classes.md))
 
-**Passkeys are bound to the gateway origin.** A passkey is tied forever to the
+Passkeys are bound to the gateway origin. A passkey is tied forever to the
 relying-party ID it was created under, so every ceremony runs on the gateway origin
 whatever tenant domain the user arrived from. Changing that ID would orphan every
 passkey ever issued. Sign-up is one ceremony: a passkey-first registration creates
@@ -39,16 +39,16 @@ the session and links the passkey wallet in a single prompt.
 ([ADR 0013](../adr/0013-passkeys-bound-to-gateway-origin.md),
 [ADR 0014](../adr/0014-single-ceremony-passkey-sign-up.md))
 
-**One owner for the session read path.** Every session read funnels through one
+One owner for the session read path: every session read funnels through one
 module, `everything-dev/ui/auth`, shared as a singleton across the core UI and every
-plugin UI. Two copies of it once disagreed into a redirect loop; there can be only
-one. ([ADR 0018](../adr/0018-session-single-owner.md))
+plugin UI. Two copies of it once disagreed into a redirect loop, which is why
+exactly one is allowed. ([ADR 0018](../adr/0018-session-single-owner.md))
 
 ## Organizations, teams, and permissions
 
 Access is **declared in config, and undeclared means denied**. The auth plugin ships
-no permission defaults. A runtime declares a catalog of statements —
-`member: ["create", "delete"]`, `email: ["read"]` — and the grants each role carries,
+no permission defaults. A runtime declares a catalog of statements, such as
+`member: ["create", "delete"]` or `email: ["read"]`, and the grants each role carries,
 including custom roles. A config that grants something it never declares, or that
 omits `owner`, `admin`, or `member`, fails at boot naming the offending grant. The
 whole posture is visible in the published config and auditable on chain.
@@ -61,12 +61,12 @@ team; no route bypasses the organization's own role checks.
 ## Gasless writes
 
 Most users should not need NEAR to use an app. Two mechanisms share one funded
-account — the **Sponsor** in its funding role, the **relayer** in its signing role:
+account: the **Sponsor** in its funding role, the **relayer** in its signing role.
 
 | Path | When | How |
 |---|---|---|
-| **Session gas keys** (primary) | The wallet supports gas keys and the user opts in | A key scoped to one contract method is installed on the user's account and funded by the Sponsor; the browser then signs writes locally, in parallel, with no relayer on the hot path |
-| **Relayer** (fallback) | Any other wallet, or an emergency | The user signs a delegate action; the relayer submits it, enforcing a contract allowlist and gas caps |
+| Session gas keys (primary) | The wallet supports gas keys and the user opts in | A key scoped to one contract method is installed on the user's account and funded by the Sponsor; the browser then signs writes locally, in parallel, with no relayer on the hot path |
+| Relayer (fallback) | Any other wallet, or an emergency | The user signs a delegate action; the relayer submits it, enforcing a contract allowlist and gas caps |
 
 Guardrails are enforced server-side: the fund endpoint checks the key's on-chain
 balance and a per-user lifetime cap before signing. Both paths draw on one account,
@@ -86,7 +86,7 @@ in the platform repository as of 2026-11-28.
 
 ## Agents
 
-Every API surface — REST, oRPC RPC, plugin RPC, MCP — accepts the same credentials: a
+Every API surface (REST, oRPC RPC, plugin RPC, MCP) accepts the same credentials: a
 session cookie or an `x-api-key` header. An agent gets a key with
 `bos login`, or from **Settings → API Keys**, and can then work the running app over
 MCP without cloning anything. The permission posture for API keys is the same
@@ -94,13 +94,15 @@ declared catalog. See [14 · Reference](14-reference.md) for the entry points.
 
 ## Check it
 
-- `/settings/api-keys` — create and inspect keys.
-- `/.well-known/mcp.json` on a deployed runtime — the MCP descriptor.
-- `POST /v1/near/relayer-info` — the relayer account, its mode, and its balance.
+- `/settings/api-keys`: create and inspect keys.
+- `/settings/relayer`: the gasless relay's account, mode and balance — the account is otherwise log-only in ephemeral mode (#1737).
+- `/.well-known/mcp.json` on a deployed runtime: the MCP descriptor.
+- `POST /v1/near/relayer-info`: the relayer account, its mode, and its balance.
+- `bos doctor`: the same relayer health from the terminal, probed at the login session's site.
 
 ## Further reading
 
-- The [`everything-dev#talk-to-the-app`](../../packages/everything-dev/skills/talk-to-the-app/SKILL.md) skill — working a running app as an agent.
+- The [`everything-dev#talk-to-the-app`](../../packages/everything-dev/skills/talk-to-the-app/SKILL.md) skill, for working a running app as an agent.
 - The [`better-near-auth#auth-plugin`](../../packages/better-near-auth/skills/auth-plugin/SKILL.md) skill, and its siblings for the client, the SIWN server, and the relay.
-- The [`everything-dev#api-and-auth`](../../packages/everything-dev/skills/api-and-auth/SKILL.md) skill — auth middleware in a plugin.
+- The [`everything-dev#api-and-auth`](../../packages/everything-dev/skills/api-and-auth/SKILL.md) skill, for auth middleware in a plugin.
 - Next: [09 · Publishing](09-publishing.md).

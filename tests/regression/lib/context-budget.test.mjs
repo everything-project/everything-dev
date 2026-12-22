@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { evaluateCounts, measureFiles } from "../../../scripts/context-budget.mjs";
+import { evaluateCounts, headroom, measureFiles } from "../../../scripts/context-budget.mjs";
 
 test("measureFiles reports byte counts for the given files", () => {
   const counts = measureFiles(["scripts/context-budget.mjs"]);
@@ -25,4 +25,18 @@ test("evaluateCounts fails growth and new files, reports pruned entries", () => 
   assert.deepEqual(dieted.over, []);
   assert.deepEqual(dieted.added, []);
   assert.deepEqual(dieted.gone, ["ui/public/llms.txt"]);
+});
+
+test("the budget carries a 256-byte ceiling — small wording shifts do not trip the ratchet", () => {
+  assert.equal(headroom(0), 0);
+  assert.equal(headroom(1000), 1024);
+  assert.equal(headroom(1024), 1024);
+  const baseline = { "AGENTS.md": 1000, "GLOSSARY.md": 0 };
+  assert.deepEqual(evaluateCounts(baseline, { "AGENTS.md": 1024, "GLOSSARY.md": 0 }).over, []);
+  assert.deepEqual(evaluateCounts(baseline, { "AGENTS.md": 1051, "GLOSSARY.md": 0 }).over, [
+    { file: "AGENTS.md", bytes: 1051, budget: 1000 },
+  ]);
+  assert.deepEqual(evaluateCounts(baseline, { "AGENTS.md": 1000, "GLOSSARY.md": 12 }).over, [
+    { file: "GLOSSARY.md", bytes: 12, budget: 0 },
+  ]);
 });

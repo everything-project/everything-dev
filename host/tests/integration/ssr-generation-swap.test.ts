@@ -1,6 +1,11 @@
 import path from "node:path";
 import { createInstance } from "@module-federation/enhanced/runtime";
-import { patchManifestFetchForSsrPublicPath } from "everything-dev/federation";
+import {
+  BundleCacheNone,
+  liveVerifiedFetch,
+  makeIntegritySpine,
+  memoryPinLedger,
+} from "every-plugin/remote-runtime";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RouterModule, RuntimeConfig } from "@/types";
 import { createTestApiClient } from "../helpers/api-client";
@@ -93,9 +98,7 @@ describe("SSR head liveness across a federation generation swap", () => {
         (
           mf as unknown as { remoteHandler?: { removeRemote?: (r: unknown) => void } }
         ).remoteHandler?.removeRemote?.(undefined);
-      } catch {
-        /* noop */
-      }
+      } catch {}
     }
     await Promise.allSettled([serverA?.stop(), serverB?.stop()]);
   });
@@ -108,7 +111,16 @@ describe("SSR head liveness across a federation generation swap", () => {
       name: "ssr-swap-host",
       remotes: [{ name: "ui", entry: entryA, alias: "ui" }],
     });
-    patchManifestFetchForSsrPublicPath(mf as never);
+    const spine = makeIntegritySpine({
+      verifiedFetch: liveVerifiedFetch(),
+      cache: BundleCacheNone,
+      ledger: memoryPinLedger(),
+    });
+    (
+      mf as unknown as {
+        loaderHook?: { lifecycle?: { fetch?: { on?: (handler: unknown) => void } } };
+      }
+    ).loaderHook?.lifecycle?.fetch?.on?.(spine.hookHandler);
     void mf.initializeSharing("default");
 
     const modA = await (

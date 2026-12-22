@@ -18,6 +18,14 @@ const CLIENT_SCRIPT = `(function () {
     if (typeof value === "string") return value;
     try { return JSON.stringify(value); } catch (e) { return String(value); }
   }
+  function toParts(args) {
+    var parts = [];
+    for (var i = 0; i < args.length; i++) {
+      var argument = args[i];
+      parts.push(argument instanceof Error ? String(argument.message) : stringify(argument));
+    }
+    return parts;
+  }
   function report(source, message, stack) {
     if (!message) return;
     var key = source + ":" + message;
@@ -43,29 +51,50 @@ const CLIENT_SCRIPT = `(function () {
     }, 1000);
   }
   window.addEventListener("error", function (event) {
+    var target = event.target;
+    if (target && target !== window && target.tagName) {
+      var resourceUrl = target.src || target.href || "";
+      report("resource", String(target.tagName).toLowerCase() + " failed to load" + (resourceUrl ? ": " + resourceUrl : ""));
+      return;
+    }
     var error = event.error || null;
     report("error", (error && error.message) || event.message, error && error.stack);
-  });
+  }, true);
   window.addEventListener("unhandledrejection", function (event) {
     var reason = event.reason;
     report("unhandledrejection", reason && reason.message ? reason.message : stringify(reason), reason && reason.stack);
   });
   var originalConsoleError = console.error.bind(console);
   console.error = function () {
-    var parts = [];
-    for (var i = 0; i < arguments.length; i++) {
-      var argument = arguments[i];
-      parts.push(argument instanceof Error ? String(argument.message) : stringify(argument));
-    }
+    var parts = toParts(arguments);
     var error = arguments[0] instanceof Error ? arguments[0] : null;
     report("console", parts.join(" "), error && error.stack);
     originalConsoleError.apply(null, arguments);
   };
+  var originalConsoleWarn = console.warn.bind(console);
+  console.warn = function () {
+    report("warn", toParts(arguments).join(" "));
+    originalConsoleWarn.apply(null, arguments);
+  };
+  if (console.info) {
+    var originalConsoleInfo = console.info.bind(console);
+    console.info = function () {
+      report("info", toParts(arguments).join(" "));
+      originalConsoleInfo.apply(null, arguments);
+    };
+  }
+  if (console.debug) {
+    var originalConsoleDebug = console.debug.bind(console);
+    console.debug = function () {
+      report("debug", toParts(arguments).join(" "));
+      originalConsoleDebug.apply(null, arguments);
+    };
+  }
 })();`;
 
 export function devErrorScriptHtml(nonce?: string): string {
   const nonceAttr = nonce ? ` nonce="${nonce}"` : "";
-  return `<script${nonceAttr}>${CLIENT_SCRIPT}</script>`;
+  return `<script${nonceAttr} data-bos-dev-error-reporter>${CLIENT_SCRIPT}</script>`;
 }
 
 export function devErrorStreamTransform(nonce?: string): TransformStream<Uint8Array, Uint8Array> {

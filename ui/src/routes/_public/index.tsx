@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import { getAppName } from "@/app";
 import { Button } from "@/components";
 import { PageContainer } from "@/components/layout/page-container";
-import { agentConnectorPrompt } from "@/lib/agent-handoff";
-import { shareOrCopy } from "@/lib/share";
+import { landingPrompt, TERMINAL_NOTE } from "@/lib/agent-handoff";
+import { copyText } from "@/lib/clipboard";
 import { useRuntimeOrigin } from "@/lib/use-runtime-origin";
 
 const HEADLINE = "The open runtime for composable apps";
@@ -15,14 +15,10 @@ const HEADLINE = "The open runtime for composable apps";
 const DESCRIPTION =
   "Compose apps from micro-service plugins with their own UI and API. Extend the platform without forking, and publish signed, verifiable runtime config.";
 
-const QUICKSTART = `bos init your-app.everything.dev \\
-  --extends dev.everything.near/everything.dev \\
-  --account your-account.near`;
-
 const CONCEPTS = [
   {
     title: "Compose",
-    body: "Each plugin deploys on its own, with its own UI and API. The host composes them at runtime — replace one service without redeploying the app.",
+    body: "Each plugin deploys on its own, with its own UI and API. The host composes them at runtime: replace one service without redeploying the app.",
     href: "/docs/book/04-composition",
   },
   {
@@ -32,7 +28,7 @@ const CONCEPTS = [
   },
   {
     title: "Customize",
-    body: "One host serves many runtimes, and each tenant resolves its own composition — replace interfaces, routes, or capabilities; vary them by tenant.",
+    body: "One host serves many runtimes, and each tenant resolves its own composition: replace interfaces, routes, or capabilities, and vary them by tenant.",
     href: "/customize",
   },
   {
@@ -49,7 +45,7 @@ export const Route = createFileRoute("/_public/")({
   head: ({ loaderData }) => {
     const runtimeConfig = loaderData?.runtimeConfig;
     const title = getAppName(runtimeConfig);
-    const fullTitle = `${title} — ${HEADLINE}`;
+    const fullTitle = `${title} · ${HEADLINE}`;
     const siteUrl = runtimeConfig?.hostUrl ?? "";
     return {
       meta: [
@@ -73,17 +69,16 @@ function LandingPage() {
   const { runtimeConfig } = Route.useLoaderData();
   const repository = runtimeConfig?.repository;
   const origin = useRuntimeOrigin(runtimeConfig);
-  const prompt = agentConnectorPrompt(origin, runtimeConfig);
-  const [copied, setCopied] = useState(false);
+  const prompt = landingPrompt(origin, runtimeConfig);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   const copyPrompt = async () => {
-    try {
-      const result = await shareOrCopy(prompt);
-      if (result === "cancelled") return;
-      setCopied(true);
-      if (result === "copied") toast.success("Copied — paste it into your agent");
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
+    const copied = await copyText(prompt);
+    if (copied) {
+      setCopiedPrompt(true);
+      toast.success("Copied. Paste it into your agent");
+      setTimeout(() => setCopiedPrompt(false), 2000);
+    } else {
       toast.error("Couldn't copy. Select the text and copy it instead.");
     }
   };
@@ -104,9 +99,9 @@ function LandingPage() {
           >
             Module Federation
           </a>{" "}
-          from independently deployed plugins — each with its own UI and API — swap any piece
-          without rebuilding the rest, extend the platform without forking, and publish signed,
-          verifiable config.
+          from independently deployed plugins (each with its own UI and API), swap any piece without
+          rebuilding the rest, extend the platform without forking, and publish signed, verifiable
+          config.
         </p>
         <pre
           className="max-w-xl overflow-x-auto rounded-lg border border-border bg-card p-4 font-mono text-sm whitespace-pre-wrap text-foreground"
@@ -115,9 +110,9 @@ function LandingPage() {
           {prompt}
         </pre>
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
-          <Button data-testid="landing-copy-agent" onClick={() => void copyPrompt()}>
-            {copied ? <CheckIcon /> : <CopyIcon />}
-            {copied ? "Copied — paste it into your agent" : "Copy for your agent"}
+          <Button data-testid="landing-copy-prompt" onClick={() => void copyPrompt()}>
+            {copiedPrompt ? <CheckIcon /> : <CopyIcon />}
+            {copiedPrompt ? "Copied" : "Copy the prompt"}
           </Button>
           <Link
             to="/start"
@@ -136,17 +131,9 @@ function LandingPage() {
             Connect MCP manually
           </Link>
         </div>
-        <details className="max-w-xl text-sm">
-          <summary className="cursor-pointer text-muted-foreground transition-colors hover:text-foreground">
-            Start from the terminal
-          </summary>
-          <pre
-            className="mt-3 overflow-x-auto rounded-lg border border-border bg-card p-4 font-mono text-sm text-foreground"
-            data-testid="landing-quickstart"
-          >
-            {QUICKSTART}
-          </pre>
-        </details>
+        <p className="text-xs text-muted-foreground" data-testid="landing-terminal">
+          {TERMINAL_NOTE}. Prompts guide you, <code className="font-mono">-y</code> skips them.
+        </p>
       </section>
 
       <section className="flex flex-col gap-8" data-testid="landing-features">
@@ -167,7 +154,7 @@ function LandingPage() {
         </div>
         <p className="max-w-xl text-sm text-muted-foreground">
           What it's not: a hosted site builder. You write TypeScript, own your config, and run your
-          own instance — the platform handles composition, not your code.
+          own instance; the platform handles composition, not your code.
         </p>
       </section>
 
@@ -199,7 +186,7 @@ function LandingPage() {
       {repository && (
         <section className="flex flex-col gap-3 border-t border-border pt-8 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">
-            Open source —{" "}
+            Open source:{" "}
             <a
               href={repository}
               target="_blank"

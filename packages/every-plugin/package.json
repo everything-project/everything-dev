@@ -1,6 +1,6 @@
 {
   "name": "every-plugin",
-  "version": "3.0.0-rc.21",
+  "version": "3.0.0-rc.24",
   "type": "module",
   "publishConfig": {
     "access": "public"
@@ -165,6 +165,19 @@
       "import": "./dist/shared-deps-spec.mjs",
       "require": "./dist/shared-deps-spec.cjs"
     },
+    "./remote-runtime": {
+      "bun": {
+        "types": "./src/remote-runtime/index.ts",
+        "import": "./src/remote-runtime/index.ts"
+      },
+      "development": {
+        "types": "./src/remote-runtime/index.ts",
+        "import": "./src/remote-runtime/index.ts"
+      },
+      "types": "./dist/remote-runtime/index.d.mts",
+      "import": "./dist/remote-runtime/index.mjs",
+      "require": "./dist/remote-runtime/index.cjs"
+    },
     "./build/rspack": {
       "bun": {
         "types": "./src/build/rspack/index.ts",
@@ -321,6 +334,19 @@
       "import": "./dist/dev/serve.mjs",
       "require": "./dist/dev/serve.cjs"
     },
+    "./dev/watch": {
+      "bun": {
+        "types": "./src/dev/watch.ts",
+        "import": "./src/dev/watch.ts"
+      },
+      "development": {
+        "types": "./src/dev/watch.ts",
+        "import": "./src/dev/watch.ts"
+      },
+      "types": "./dist/dev/watch.d.mts",
+      "import": "./dist/dev/watch.mjs",
+      "require": "./dist/dev/watch.cjs"
+    },
     "./dev-generation": {
       "bun": {
         "types": "./src/dev/generation.ts",
@@ -354,6 +380,7 @@
     "build:test": "cd tests/fixtures/test-plugin && pnpm run build",
     "test": "vitest run --config vitest.config.ts",
     "test:unit": "vitest run --config vitest.config.ts",
+    "test:vital": "pnpm run test:unit",
     "test:integration": "pnpm run build:test && vitest run --config vitest.integration.config.ts",
     "test:all": "pnpm run test:unit && pnpm run test:integration",
     "test:watch": "vitest --config vitest.config.ts --watch",

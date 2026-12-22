@@ -134,6 +134,13 @@
       "when": 1794435388721,
       "tag": "0019_standing-codes",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797900065276,
+      "tag": "0020_device_approval_outcome",
+      "breakpoints": true
     }
   ]
 }

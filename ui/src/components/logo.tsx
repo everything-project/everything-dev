@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { getAppName } from "@/app";
 import { useClientValue } from "@/hooks";
+import { resolveLogoName } from "@/lib/logo-name";
 
 interface LogoProps {
   appName?: string;
@@ -40,7 +41,7 @@ export function LogoMark({ size = "md", className }: Pick<LogoProps, "size" | "c
 
 export function Logo({ appName, showText = true, className, size = "md", mark = true }: LogoProps) {
   const configName = useClientValue(() => getAppName(), undefined);
-  const resolved = appName ?? configName ?? "everything.dev";
+  const resolved = resolveLogoName(appName, configName);
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
       {mark && <LogoMark size={size} />}

@@ -22,6 +22,11 @@ import { readWorkspaceCatalog } from "../workspace/catalog";
 import { syncResolvedSharedDeps } from "../workspace/shared-deps";
 import { findWorkspaceRoot } from "../workspace/workspace";
 import {
+  childAgentSurfaceApp,
+  driftedChildAgentSurfaces,
+  repairChildAgentSurfaces,
+} from "./child-agent-surfaces";
+import {
   buildChildAgentsMd,
   buildChildRootScripts,
   extractSkillsBlock,
@@ -682,6 +687,8 @@ export async function syncTemplate(
       plugins: withPlugins,
     });
 
+    const surfaceApp = childAgentSurfaceApp(localConfig);
+
     const destToSource = new Map<string, string>();
     for (const destPath of FRAMEWORK_OWNED_SYNC_FILES) {
       if (destPath.startsWith("ui/") && !withUi) continue;
@@ -702,7 +709,6 @@ export async function syncTemplate(
       destToSource.set(destPath, destPath);
     }
 
-    // Sync api/src/global.d.ts into each plugin's src/
     for (const pluginKey of childPlugins) {
       if (!existsSync(join(projectDir, "plugins", pluginKey, "src"))) continue;
       const sourceFile = "api/src/global.d.ts";
@@ -710,7 +716,6 @@ export async function syncTemplate(
       destToSource.set(`plugins/${pluginKey}/src/global.d.ts`, sourceFile);
     }
 
-    // Sync tests/types.d.ts into each plugin's tests/
     for (const pluginKey of childPlugins) {
       if (!existsSync(join(projectDir, "plugins", pluginKey))) continue;
       const sourceFile = "plugins/_template/tests/types.d.ts";
@@ -718,7 +723,6 @@ export async function syncTemplate(
       destToSource.set(`plugins/${pluginKey}/tests/types.d.ts`, sourceFile);
     }
 
-    // Sync rspack.config.js from the template into each plugin
     for (const pluginKey of childPlugins) {
       if (!existsSync(join(projectDir, "plugins", pluginKey))) continue;
       const sourceFile = "plugins/_template/rspack.config.js";
@@ -726,7 +730,6 @@ export async function syncTemplate(
       destToSource.set(`plugins/${pluginKey}/rspack.config.js`, sourceFile);
     }
 
-    // Sync drizzle.config.ts from api into each DB-enabled plugin
     for (const pluginKey of childPlugins) {
       if (!shouldSyncPluginDrizzleConfig(projectDir, pluginKey)) continue;
       const sourceFile = "api/drizzle.config.ts";
@@ -734,7 +737,6 @@ export async function syncTemplate(
       destToSource.set(`plugins/${pluginKey}/drizzle.config.ts`, sourceFile);
     }
 
-    // Sync tsconfig from the template into each plugin
     for (const pluginKey of childPlugins) {
       if (!existsSync(join(projectDir, "plugins", pluginKey))) continue;
       const sourceFile = "plugins/_template/tsconfig.json";
@@ -844,6 +846,7 @@ export async function syncTemplate(
       if (agentsMd && computeLocalHash(projectDir, "AGENTS.md") !== agentsMd.hash) {
         updated.push("AGENTS.md");
       }
+      updated.push(...driftedChildAgentSurfaces(projectDir));
 
       return {
         status: "dry-run",
@@ -910,6 +913,8 @@ export async function syncTemplate(
 
       newSnapshotFiles["AGENTS.md"] = agentsMd.hash;
     }
+
+    updated.push(...repairChildAgentSurfaces(projectDir, surfaceApp));
 
     await writeSnapshot(projectDir, {
       files: newSnapshotFiles,

@@ -1,4 +1,6 @@
+import process from "node:process";
 import { colors, icons } from "../../utils/theme";
+import { exitCodeFor } from "../exit-codes";
 import type { ResultRenderer } from "./context";
 
 export const lifecycleRenderers: Record<string, ResultRenderer> = {
@@ -6,6 +8,11 @@ export const lifecycleRenderers: Record<string, ResultRenderer> = {
     console.log();
     console.log(colors.green(`${icons.ok} Logged in to ${result.siteUrl}`));
     if (result.accountId) console.log(`  ${colors.dim("Account:")} ${result.accountId}`);
+    if (result.boundAccount) {
+      console.log(
+        `  ${colors.green("Account bound:")} ${result.boundAccount} → bos.app.ts (the owner — sign in through the app's UI to get admin)`,
+      );
+    }
     if (result.expiresAt) console.log(`  ${colors.dim("Expires:")} ${result.expiresAt}`);
     if (result.warning) console.log(`  ${colors.yellow("⚠")} ${result.warning}`);
     if (result.deployKey) {
@@ -54,7 +61,20 @@ export const lifecycleRenderers: Record<string, ResultRenderer> = {
         ),
       );
     }
+    if (Array.isArray(result.remediation) && result.remediation.length > 0) {
+      console.log();
+      console.log(colors.error("  ✗ Gasless publish key not installed — the login degraded:"));
+      for (const step of result.remediation) {
+        console.log(`    ${step}`);
+      }
+    }
     console.log();
+    // KEEP: the session stored (status "logged-in") but a leg failed —
+    // `code: 1` must not silently read as a clean login, so the exit happens
+    // here where the remediation block has already been shown.
+    if (exitCodeFor(result) === 1) {
+      process.exit(1);
+    }
     return;
   },
 

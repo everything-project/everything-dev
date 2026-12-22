@@ -46,6 +46,15 @@ describe("flag parsing through the real compiled specs", () => {
     expect(bare.captured).not.toHaveProperty("remotePlugins");
   });
 
+  it("dev --plan parses as a boolean and stays absent without the flag (#1587)", async () => {
+    const probe = await probeCommandInput("dev", ["dev", "--plan"]);
+    expect(probe.outcome).toBe("success");
+    expect(probe.captured).toMatchObject({ plan: true });
+
+    const bare = await probeCommandInput("dev", ["dev"]);
+    expect(bare.captured).not.toHaveProperty("plan");
+  });
+
   it("defaults ride along when the flag is absent (dev defaults local sources)", async () => {
     const probe = await probeCommandInput("dev", ["dev"]);
     expect(probe.captured).toMatchObject({ host: "local", ui: "local", api: "local" });
@@ -85,6 +94,20 @@ describe("flag parsing through the real compiled specs", () => {
     expect(both.captured).toMatchObject({ domain: "positional.dev" });
   });
 
+  it("init --yes parses and answers to its -y alias; absent defaults false", async () => {
+    const short = await probeCommandInput("init", ["init", "--no-install", "test.dev", "-y"]);
+    expect(short.outcome).toBe("success");
+    expect(short.captured).toMatchObject({ domain: "test.dev", yes: true, noInstall: true });
+
+    const long = await probeCommandInput("init", ["init", "--no-install", "test.dev", "--yes"]);
+    expect(long.outcome).toBe("success");
+    expect(long.captured).toMatchObject({ yes: true });
+
+    const absent = await probeCommandInput("init", ["init", "--no-install", "test.dev"]);
+    expect(absent.outcome).toBe("success");
+    expect(absent.captured).toMatchObject({ yes: false });
+  });
+
   it("the #505 regression: upgrade's boolean trio parses; a version string on --from is refused", async () => {
     const probe = await probeCommandInput("upgrade", [
       "upgrade",
@@ -102,6 +125,67 @@ describe("flag parsing through the real compiled specs", () => {
   it("unknown flags fail the parse", async () => {
     const probe = await probeCommandInput("dev", ["dev", "--wat"]);
     expect(probe.outcome).toBe("failure");
+  });
+
+  it("repeatable literal flags accumulate — --overrides in both rc.50 syntaxes (#1715)", async () => {
+    const repeated = await probeCommandInput("init", [
+      "init",
+      "--overrides",
+      "ui",
+      "--overrides",
+      "api",
+    ]);
+    expect(repeated.outcome).toBe("success");
+    expect(repeated.captured).toMatchObject({ overrides: ["ui", "api"] });
+
+    const single = await probeCommandInput("init", ["init", "--overrides", "ui"]);
+    expect(single.outcome).toBe("success");
+    expect(single.captured).toMatchObject({ overrides: ["ui"] });
+
+    const absent = await probeCommandInput("init", ["init", "--domain", "test.dev"]);
+    expect(absent.captured).not.toHaveProperty("overrides");
+  });
+
+  it("a single-literal flag stays a scalar — repetition doesn't leak across shapes (#1715)", async () => {
+    const probe = await probeCommandInput("init", ["init", "--level", "advanced"]);
+    expect(probe.outcome).toBe("success");
+    expect(probe.captured).toMatchObject({ level: "advanced" });
+
+    const bad = await probeCommandInput("init", ["init", "--overrides", "nope"]);
+    expect(bad.outcome).toBe("failure");
+    expect(bad.output).toContain("overrides");
+  });
+
+  it("comma-joined repeats are refused with a named-flag diagnostic (#1715)", async () => {
+    const probe = await probeCommandInput("init", ["init", "--overrides", "ui,api"]);
+    expect(probe.outcome).toBe("failure");
+    const parseErrors = (probe.error as { errors?: Array<{ message?: string }> }).errors ?? [];
+    const messages = parseErrors.map((entry) => entry.message ?? "").join("\n");
+    expect(messages).toContain('Invalid value for flag --overrides: "ui,api"');
+    expect(messages).toContain('"ui" | "api" | "host" | "plugins"');
+  });
+
+  it("an unknown flag renders a one-line error naming the flag, not bare help (#1715)", async () => {
+    const probe = await probeCommandInput("init", ["init", "--wat"]);
+    expect(probe.outcome).toBe("failure");
+    const { renderCliParseErrors } = await import("../../src/cli/main");
+    const parseErrors = (probe.error as { errors?: ReadonlyArray<unknown> }).errors ?? [];
+    const lines = renderCliParseErrors(parseErrors).join("\n");
+    expect(lines).toContain("wat");
+    expect(lines).toContain("--help");
+    expect(lines).not.toContain("USAGE");
+  });
+
+  it("the retired --deploy flag renders the migration pointer, not a bare unknown-flag error (#1735)", async () => {
+    const probe = await probeCommandInput("publish", ["publish", "--deploy"]);
+    expect(probe.outcome).toBe("failure");
+    const { renderCliParseErrors } = await import("../../src/cli/main");
+    const parseErrors = (probe.error as { errors?: ReadonlyArray<unknown> }).errors ?? [];
+    const lines = renderCliParseErrors(parseErrors).join("\n");
+    expect(lines).toContain("`--deploy` is retired");
+    expect(lines).toContain("`bos publish` is config-only; `bos deploy` runs the full train");
+    expect(lines).toContain("ci.railway.service");
+    expect(lines).not.toContain("USAGE");
   });
 });
 

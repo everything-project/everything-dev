@@ -11,6 +11,7 @@ import {
   type DevRendererOutput,
   type DevSessionState,
 } from "../../services/dev/render";
+import { isBuilderKind, UI_COMPANION_PREFIX } from "../../services/dev/service-descriptor";
 import { linkify } from "../../utils/linkify";
 import { colors, divider, frames, gradients, icons } from "../../utils/theme";
 import { formatTimingLines } from "./dev";
@@ -24,7 +25,6 @@ export type {
   DevSessionState,
 };
 
-const PLUGIN_PREFIX = "plugin:";
 const VIEW_WIDTH = 52;
 const LOG_TAIL = 12;
 
@@ -139,19 +139,23 @@ interface DevRendererInput {
   removeListener: (event: string, listener: (...args: unknown[]) => void) => unknown;
 }
 
-export const getDisplayName = (name: string): string =>
-  name.startsWith(PLUGIN_PREFIX)
-    ? name.slice(PLUGIN_PREFIX.length).toUpperCase()
-    : name.toUpperCase();
-
-const isPlugin = (name: string): boolean => name.startsWith(PLUGIN_PREFIX);
+/** The operator names units, never their derived siblings: a row reads as
+ * its owner, whatever structural prefix its key carries. */
+export const getDisplayName = (proc: DevProcessState): string =>
+  (proc.owner || proc.name).toUpperCase();
 
 const CORE_SERVICES = new Set(["host", "api", "ui"]);
 
-const UI_PREFIX = "plugin-ui:";
+/** Rows that exist only beside the unit that owns them: a ui companion, a
+ * build watcher, or the static server for a built ui. */
+const SIBLING_PREFIXES = ["builder:", "builder-ui:", "ui-static:", UI_COMPANION_PREFIX];
+
+const isSiblingRow = (proc: DevProcessState): boolean =>
+  SIBLING_PREFIXES.some((prefix) => proc.name.startsWith(prefix));
 
 export interface MergedProcess extends DevProcessState {
   ui?: DevProcessState;
+  builders?: DevProcessState[];
 }
 
 const STATUS_RANK: Record<DevProcessStatus, number> = {
@@ -164,38 +168,61 @@ const STATUS_RANK: Record<DevProcessStatus, number> = {
 const worstStatus = (a: DevProcessStatus, b: DevProcessStatus): DevProcessStatus =>
   STATUS_RANK[a] >= STATUS_RANK[b] ? a : b;
 
+const BUILD_STATE_RANK = { failed: 0, building: 1, ok: 2 } as const;
+
+const worstBuildState = (
+  a: DevProcessState["buildState"],
+  b: DevProcessState["buildState"],
+): DevProcessState["buildState"] => {
+  if (!a) return b;
+  if (!b) return a;
+  return BUILD_STATE_RANK[a] <= BUILD_STATE_RANK[b] ? a : b;
+};
+
 /**
- * One row per plugin: `plugin-ui:<id>` companions merge into their parent
- * (`plugin:<id>`, or the `auth` app remote for the auth mirror) as an inline
- * ui-port annotation. Orphan ui rows (no parent process) render as-is.
+ * One row per unit the operator named: every derived sibling folds into the
+ * row that owns it. `plugin-ui:*` and `ui-static:*` become the inline ui-port
+ * annotation; `builder:*` / `builder-ui:*` fold into `builders` and lend the
+ * row their status and build state, so a failed build fails the owner's row.
+ * A sibling whose owner has no row (an orphan) renders on its own.
  * Folder-form plugin UIs never get a companion service — their UI build is a
  * child of the parent's dev process — so their `uiPort` synthesizes the same
  * annotation.
  */
 export const mergePluginUiRows = (processes: DevProcessState[]): MergedProcess[] => {
-  const byName = new Map(processes.map((p) => [p.name, p]));
-  const consumed = new Set<string>();
+  const owners = new Map<string, MergedProcess>();
+  const ownerOf = (sibling: DevProcessState): MergedProcess | undefined =>
+    owners.get(sibling.owner) ?? owners.get(`plugin:${sibling.owner}`);
+
   const merged: MergedProcess[] = [];
+  const orphans: MergedProcess[] = [];
 
   for (const proc of processes) {
-    if (proc.name.startsWith(UI_PREFIX)) continue;
+    if (isSiblingRow(proc)) continue;
     const row: MergedProcess = { ...proc };
-    const pluginId = isPlugin(proc.name) ? proc.name.slice(PLUGIN_PREFIX.length) : proc.name;
-    const ui = byName.get(`${UI_PREFIX}${pluginId}`);
-    if (ui) {
-      row.ui = ui;
-      row.status = worstStatus(proc.status, ui.status);
-      consumed.add(ui.name);
-    } else if (proc.uiPort && proc.uiPort > 0) {
-      row.ui = { ...proc, port: proc.uiPort };
-    }
+    owners.set(proc.name, row);
+    if (proc.uiPort && proc.uiPort > 0) row.ui = { ...proc, port: proc.uiPort };
     merged.push(row);
   }
 
-  for (const proc of processes) {
-    if (!consumed.has(proc.name) && proc.name.startsWith(UI_PREFIX)) merged.push({ ...proc });
+  for (const sibling of processes) {
+    if (!isSiblingRow(sibling)) continue;
+    const row = ownerOf(sibling);
+    if (!row) {
+      orphans.push({ ...sibling });
+      continue;
+    }
+    if (isBuilderKind(sibling.kind)) {
+      row.builders = [...(row.builders ?? []), sibling];
+      row.status = worstStatus(row.status, sibling.status);
+      row.buildState = worstBuildState(row.buildState, sibling.buildState);
+      continue;
+    }
+    row.ui ??= sibling;
+    row.status = worstStatus(row.status, sibling.status);
   }
-  return merged;
+
+  return [...merged, ...orphans];
 };
 
 const getServiceColor = (name: string): ((text: string) => string) => {
@@ -211,15 +238,22 @@ const getStatusText = (proc: DevProcessState): string => {
       return "waiting";
     case "starting":
       return "starting";
-    case "ready":
+    case "ready": {
+      if (proc.buildState) return proc.buildState === "ok" ? "ok" : proc.buildState;
       return proc.source === "remote" && proc.name !== "host" ? "loaded" : "running";
+    }
     case "error":
       return "failed";
   }
 };
 
-const getStatusIcon = (status: DevProcessStatus): string => {
-  switch (status) {
+const getStatusIcon = (proc: DevProcessState): string => {
+  if (proc.status === "ready" && proc.buildState) {
+    if (proc.buildState === "failed") return colors.error(icons.err);
+    if (proc.buildState === "building") return colors.cyan(icons.scan);
+    return colors.green(icons.ok);
+  }
+  switch (proc.status) {
     case "pending":
       return colors.gray(icons.pending);
     case "starting":
@@ -231,6 +265,8 @@ const getStatusIcon = (status: DevProcessStatus): string => {
   }
 };
 
+/** The named services come first — they are the ones every session has —
+ * and the plugins the operator added follow. */
 export const sectionProcesses = (
   processes: MergedProcess[],
 ): Array<{
@@ -241,14 +277,14 @@ export const sectionProcesses = (
   const plugins = processes.filter((p) => !CORE_SERVICES.has(p.name));
   const services = processes.filter((p) => CORE_SERVICES.has(p.name));
   const sections: Array<{ key: string; title: string; processes: MergedProcess[] }> = [];
-  if (plugins.length > 0) sections.push({ key: "plugins", title: "PLUGINS", processes: plugins });
   if (services.length > 0)
     sections.push({ key: "services", title: "SERVICES", processes: services });
+  if (plugins.length > 0) sections.push({ key: "plugins", title: "PLUGINS", processes: plugins });
   return sections;
 };
 
 const getColumnWidths = (processes: MergedProcess[]): { name: number; source: number } => {
-  const name = Math.max(6, ...processes.map((p) => getDisplayName(p.name).length));
+  const name = Math.max(6, ...processes.map((p) => getDisplayName(p).length));
   const source = Math.max(10, ...processes.map((p) => (p.source ? ` (${p.source})`.length : 0)));
   return { name, source };
 };
@@ -264,9 +300,20 @@ export const renderProcessRow = (
   const showPort = proc.port > 0 && (isHost || !isRemote);
   const portStr = showPort ? `:${proc.port}` : "";
   const sourceLabel = proc.source ? ` (${proc.source})` : "";
-  const statusColor = proc.status === "ready" ? colors.green : colors.gray;
+  const statusColor =
+    proc.buildState === "failed"
+      ? colors.error
+      : proc.status === "ready"
+        ? colors.green
+        : colors.gray;
   const uiAnnotation = proc.ui && proc.ui.port > 0 ? colors.gray(` · ui :${proc.ui.port}`) : "";
-  return `  ${getStatusIcon(proc.status)} ${chalk.bold(color(getDisplayName(proc.name).padEnd(nameWidth)))}${colors.gray(sourceLabel.padEnd(sourceWidth))} ${statusColor(getStatusText(proc))}${showPort ? colors.cyan(` ${portStr}`) : ""}${uiAnnotation}`;
+  const roles: string[] = [];
+  if (proc.builders?.some((builder) => builder.kind === "watch") || proc.kind === "watch")
+    roles.push("watch");
+  if (!proc.builders && !proc.ui && proc.name.startsWith(UI_COMPANION_PREFIX)) roles.push("ui");
+  if (!proc.builders && !proc.ui && proc.name.startsWith("ui-static:")) roles.push("static ui");
+  const roleAnnotation = roles.map((role) => colors.gray(` · ${role}`)).join("");
+  return `  ${getStatusIcon(proc)} ${chalk.bold(color(getDisplayName(proc).padEnd(nameWidth)))}${colors.gray(sourceLabel.padEnd(sourceWidth))} ${statusColor(getStatusText(proc))}${showPort ? colors.cyan(` ${portStr}`) : ""}${uiAnnotation}${roleAnnotation}`;
 };
 
 export const renderLogLine = (entry: DevLogLine): string => {
@@ -408,6 +455,10 @@ export function createDevRenderer(
           p.name === name ? { ...p, status, message } : p,
         );
       }),
+    updateBuildState: (name, buildState) =>
+      setState(() => {
+        state.processes = state.processes.map((p) => (p.name === name ? { ...p, buildState } : p));
+      }),
     addLog: (source, line, isError = false) =>
       setState(() => {
         const nextKey = `${source}:${isError ? "1" : "0"}:${line}`;
@@ -434,7 +485,10 @@ export function createDevRenderer(
     const printedRows = new Map<string, string>();
     const ciPrinter = isCiEnvironment() ? createCiLogPrinter() : null;
 
-    const rowKey = (row: MergedProcess): string => `${row.status}:${row.ui?.port ?? ""}`;
+    const rowKey = (row: MergedProcess): string =>
+      `${row.status}:${row.buildState ?? ""}:${row.ui?.port ?? ""}:${(row.builders ?? [])
+        .map((builder) => `${builder.status}:${builder.buildState ?? ""}`)
+        .join(",")}`;
 
     const printHeader = () => {
       const rows = mergePluginUiRows(state.processes);

@@ -7,7 +7,7 @@ import { ownerOfPort } from "../infra/port-ownership";
 import { probePortBindable } from "../infra/ports";
 import { formatEvent } from "./dev/log-format";
 import { readDevLatestEvents, resolveDevLatestFile } from "./dev/logs";
-import { killProcessGroupEscalating, reapGroup } from "./processes/kill";
+import { killProcessGroupEscalating, reapTree } from "./processes/kill";
 import { isPidAlive, readRegistry, unregisterPid } from "./processes/registry";
 import { pointerDigest } from "./registry/digest";
 import { fetchBosConfigFromFastKv } from "./registry/fastkv";
@@ -116,7 +116,7 @@ export class OpsService extends Context.Service<
               const reapedChildren: number[] = [];
               for (const childPid of entry.childPids ?? []) {
                 if (isPidAlive(childPid)) {
-                  reapGroup(childPid);
+                  reapTree(childPid);
                   reapedChildren.push(childPid);
                 }
               }

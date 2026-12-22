@@ -2,7 +2,20 @@ import { expect, test } from "@playwright/test";
 import { collectErrors, expectNoHydrationFailure, waitForApp } from "../helpers/page-ready";
 import { injectCookies } from "../helpers/seeded";
 
-test.describe("Deploys console — stages, domains, secrets", () => {
+/**
+ * The console's real API journeys (ADR 0083) — domain mapping and the secret
+ * vault against the runtime's hosting API. Form layout and section presence
+ * are the console page's own concern; the rollback arc lives in
+ * deploys.spec.ts.
+ */
+
+test.describe("Deploys console — domains and secrets", () => {
+  const backcompatOnly = () =>
+    test.skip(
+      test.info().project.name === "backcompat",
+      "product call: the console journeys are proven on start:ssr; backcompat need not prove them",
+    );
+
   let pageErrors: string[];
 
   test.beforeEach(async ({ page }) => {
@@ -10,42 +23,8 @@ test.describe("Deploys console — stages, domains, secrets", () => {
     await injectCookies(page);
   });
 
-  test("stages & domains section renders with the map form and fleet list", async ({ page }) => {
-    await page.goto("/deploys", { waitUntil: "domcontentloaded" });
-    await waitForApp(page);
-    await expect(page.getByTestId("deploys.heading")).toBeVisible({ timeout: 10000 });
-
-    const section = page.getByTestId("deploys.section.stages");
-    await expect(section).toBeVisible({ timeout: 10000 });
-
-    await expect(page.getByTestId("deploys-domain-form")).toBeVisible();
-    await expect(page.getByTestId("deploys-domain-tenant-input")).toBeVisible();
-    await expect(page.getByTestId("deploys-domain-hostname-input")).toBeVisible();
-    await expect(page.getByTestId("deploys-domain-map")).toBeVisible();
-    await expect(page.getByTestId("deploys-stage-form")).toBeVisible();
-    await expect(page.getByTestId("deploys-stage-name-input")).toBeVisible();
-    await expect(page.getByTestId("deploys-stage-data-select")).toBeVisible();
-    await expect(page.getByTestId("deploys-stage-deploy")).toBeVisible();
-
-    expectNoHydrationFailure(pageErrors);
-  });
-
-  test("your-domains section renders with the NEAR-link hint for a non-NEAR session", async ({
-    page,
-  }) => {
-    await page.goto("/deploys", { waitUntil: "domcontentloaded" });
-    await waitForApp(page);
-    await expect(page.getByTestId("deploys.section.your-domains")).toBeVisible({
-      timeout: 10000,
-    });
-
-    await expect(page.getByText(/Sign in with NEAR to map your own domains/i)).toBeVisible();
-    await expect(page.getByTestId("your-domains-form")).toHaveCount(0);
-
-    expectNoHydrationFailure(pageErrors);
-  });
-
   test("mapping an auto-assigned domain creates an active node row", async ({ page }) => {
+    backcompatOnly();
     await page.goto("/deploys", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
     await expect(page.getByTestId("deploys.section.stages")).toBeVisible({ timeout: 10000 });
@@ -71,6 +50,7 @@ test.describe("Deploys console — stages, domains, secrets", () => {
   });
 
   test("mapping an external domain starts pending with a verification token", async ({ page }) => {
+    backcompatOnly();
     await page.goto("/deploys", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
     await expect(page.getByTestId("deploys.section.stages")).toBeVisible({ timeout: 10000 });
@@ -92,21 +72,10 @@ test.describe("Deploys console — stages, domains, secrets", () => {
     expectNoHydrationFailure(pageErrors);
   });
 
-  test("deploy form exposes pglite/neon data modes", async ({ page }) => {
-    await page.goto("/deploys", { waitUntil: "domcontentloaded" });
-    await waitForApp(page);
-    await expect(page.getByTestId("deploys.section.stages")).toBeVisible({ timeout: 10000 });
-
-    const select = page.getByTestId("deploys-stage-data-select");
-    await expect(select).toBeVisible();
-    await expect(select.locator("option")).toHaveCount(2);
-
-    expectNoHydrationFailure(pageErrors);
-  });
-
   test("secrets section stores and lists vault rows for the runtime namespace", async ({
     page,
   }) => {
+    backcompatOnly();
     await page.goto("/deploys", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
     await expect(page.getByTestId("deploys.section.secrets")).toBeVisible({ timeout: 10000 });
@@ -125,17 +94,6 @@ test.describe("Deploys console — stages, domains, secrets", () => {
     await expect(confirm).toBeVisible({ timeout: 10000 });
     await confirm.click();
     await expect(page.getByTestId(`deploys-secret-${name}`)).toBeHidden({ timeout: 15000 });
-
-    expectNoHydrationFailure(pageErrors);
-  });
-
-  test("namespace select stays hidden until a NEAR account is linked", async ({ page }) => {
-    await page.goto("/deploys", { waitUntil: "domcontentloaded" });
-    await waitForApp(page);
-    await expect(page.getByTestId("deploys.section.secrets")).toBeVisible({ timeout: 10000 });
-
-    const selector = page.getByTestId("deploys-secret-namespace-select");
-    await expect(selector).toHaveCount(0);
 
     expectNoHydrationFailure(pageErrors);
   });

@@ -83,6 +83,11 @@ export function readDotEnv(repoRoot, fileName = ".env") {
   return parse(fs.readFileSync(envPath));
 }
 
+const BACKCOMPAT_PIN_SPEC = "latest-release";
+
+/** The backcompat plane pins to the last released composition, derived
+ * from the registry's release tag at boot (#1668). */
+
 function databaseSecrets(config) {
   const sections = [
     config.app?.api?.secrets,
@@ -269,6 +274,9 @@ export function regressionStackOptions(config, mode, env = process.env) {
       BOS_NO_PERSIST_PORTS: "1",
       ...(mode === "backcompat" ? { BOS_READINESS_DEADLINE_MS: "240000" } : {}),
       ...(mode === "backcompat" ? { BOS_MF_IDENTITY: "warn" } : {}),
+      // The plane tests the last released composition, derived from the
+      // registry's release tag — no hand-bumped pin file (#1668).
+      ...(mode === "backcompat" ? { BOS_RELEASE_PIN: BACKCOMPAT_PIN_SPEC } : {}),
       CORS_ORIGIN: env.CORS_ORIGIN ?? config.baseUrl,
     },
   };

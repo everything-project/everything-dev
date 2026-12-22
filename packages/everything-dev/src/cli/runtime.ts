@@ -75,7 +75,7 @@ export const bootCliRuntime = async (configPathOverride?: string): Promise<CliRu
 };
 
 export const printCliBanner = (jsonOutput: boolean): void => {
-  if (jsonOutput || process.env.BOS_NO_BANNER) return;
+  if (jsonOutput || process.env.BOS_NO_BANNER || process.stdout.isTTY !== true) return;
   const cwdConfigPath = findConfigPath();
   const projectDir = cwdConfigPath ? dirname(cwdConfigPath) : undefined;
   const edResolved = projectDir ? resolveFrameworkPackage(projectDir, "everything-dev") : undefined;

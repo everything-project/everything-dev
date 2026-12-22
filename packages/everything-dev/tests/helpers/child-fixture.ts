@@ -56,7 +56,74 @@ export interface GateReport {
   readonly gate: string;
   readonly ok: boolean;
   readonly detail?: string;
+  /** Fleet classification when the failure is a known external state, not a code bug (#1604). */
+  readonly classification?: GateClassification;
 }
+
+export interface CatalogUnresolved {
+  readonly kind: "catalog-unresolved";
+  /** The exact `name@range` npm could not satisfy. */
+  readonly missing: string;
+  readonly hint: string;
+}
+
+const NO_MATCHING_VERSION = /No matching version found for ([^\s]+)/;
+
+/** One line: the sentinel a classified red reports as. */
+export const catalogUnresolvedSummary = (classification: CatalogUnresolved): string =>
+  `${classification.kind}: ${classification.missing} — ${classification.hint}`;
+
+/**
+ * The mirror of the catalog-unresolved sentinel: a version bump leaves the
+ * source one publish ahead of the inherited baseline, and the published auth
+ * remote refuses the local ui's singleton until the train lands.
+ */
+export interface SharedSingletonSkew {
+  kind: "shared-singleton-skew";
+  provided: string;
+  required: string;
+  hint: string;
+}
+
+export type GateClassification = CatalogUnresolved | SharedSingletonSkew;
+
+/** The dev log's shared-identity refusal, with the version pair. */
+export const SHARED_SKEW_RE =
+  /Version (\S+) from \S+ of shared singleton module (\S+) does not satisfy[^\n]*needs (\S+)/;
+
+export const skewSummary = (classification: SharedSingletonSkew): string =>
+  `${classification.kind}: ${classification.provided} provided, baseline needs ${classification.required} — ${classification.hint}`;
+
+/** The dev session's structured log — the host's MF refusals never reach the piped stdout. */
+export const readDevLog = (dir: string): string => {
+  try {
+    return readFileSync(join(dir, ".bos", "logs", "dev-latest.log"), "utf8");
+  } catch {
+    return "";
+  }
+};
+
+/** The release train mid-publish is not a code regression — the fleet classifier (#1604). */
+export const classifyGateError = (error: GateError): GateClassification | undefined => {
+  if (error.output.includes("ERR_PNPM_NO_MATCHING_VERSION")) {
+    const missing = NO_MATCHING_VERSION.exec(error.output)?.[1] ?? "unknown package range";
+    return {
+      kind: "catalog-unresolved",
+      missing,
+      hint: "the catalog is ahead of npm — release train mid-publish or stalled",
+    };
+  }
+  const skew = SHARED_SKEW_RE.exec(error.output);
+  if (skew) {
+    return {
+      kind: "shared-singleton-skew",
+      provided: `${skew[2]}@${skew[1]}`,
+      required: skew[3],
+      hint: "the source tree is one publish ahead of the inherited baseline — the nightly proves the composition once the train lands",
+    };
+  }
+  return undefined;
+};
 
 /** A scaffolded child: hermetic, no node_modules. The scaffold gate's token. */
 export interface Scaffolded {
@@ -367,6 +434,8 @@ export interface BootEvidence {
   readonly uiStatus: number;
   /** Gate 6 — the api answered before its budget elapsed. */
   readonly apiStatus: number;
+  /** Gate 6 — the composed host answered before its budget elapsed. */
+  readonly hostStatus: number;
   /** The full boot log — the clean-log assertions read this. */
   readonly log: string;
   /** SIGTERM sufficed: no SIGKILL escalation, process reaped. */
@@ -401,14 +470,10 @@ const killStaleBootPorts = (ports: Record<string, number> = BOOT_PORTS): void =>
         if (/^\d+$/.test(trimmed)) {
           try {
             process.kill(Number(trimmed), "SIGKILL");
-          } catch {
-            // already gone
-          }
+          } catch {}
         }
       }
-    } catch {
-      // lsof unavailable — nothing to clear
-    }
+    } catch {}
   }
 };
 
@@ -434,6 +499,7 @@ export const bootChild = (
     const evidence: BootEvidence = {
       uiStatus: 0,
       apiStatus: 0,
+      hostStatus: 0,
       log: "",
       quitCleanly: false,
     };
@@ -488,6 +554,7 @@ export const bootChild = (
 
         evidence.uiStatus = yield* waitFor(ports.ui, "ui", 240_000);
         evidence.apiStatus = yield* waitFor(ports.api, "api", 60_000);
+        evidence.hostStatus = yield* waitFor(ports.host, "host", 60_000);
         evidence.log = handle.log;
         return handle;
       }),
@@ -528,24 +595,21 @@ export const KNOWN_DEFECTS: Array<{
   gates: string[];
   reason: string;
   detailMatches?: RegExp;
-}> = [
-  {
-    // ui typecheck: the deployed auth plugin manifest carries no
-    // `additionalExports`, so remote children keep the `Auth = any` stub and
-    // every auth-chained component fails noImplicitAny. Needs the auth build
-    // to emit + declare auth-export types, then a republish. (#936)
-    level: "all",
-    gates: ["typecheck"],
-    reason: "auth plugin publishes no additionalExports — ui typechecks against any stubs",
-  },
-];
+  /** Cells this defect applies to — absent matches every composition of the level. */
+  compositions?: Composition[];
+}> = [];
 
 export function findKnownDefect(
   level: Level,
   gate: string,
+  composition?: Composition,
 ): (typeof KNOWN_DEFECTS)[number] | undefined {
   return KNOWN_DEFECTS.find(
-    (entry) => (entry.level === level || entry.level === "all") && entry.gates.includes(gate),
+    (entry) =>
+      (entry.level === level || entry.level === "all") &&
+      entry.gates.includes(gate) &&
+      (entry.compositions === undefined ||
+        (composition !== undefined && entry.compositions.includes(composition))),
   );
 }
 
@@ -561,9 +625,14 @@ export const runLane = (
   Effect.gen(function* () {
     const reports: GateReport[] = [];
     let blockedBy: string | null = null;
+    let blockedSuffix = "";
     for (const step of steps) {
       if (blockedBy !== null) {
-        reports.push({ gate: step.gate, ok: false, detail: `blocked by ${blockedBy}` });
+        reports.push({
+          gate: step.gate,
+          ok: false,
+          detail: `blocked by ${blockedBy}${blockedSuffix}`,
+        });
         continue;
       }
       const exit = yield* Effect.exit(step.effect);
@@ -571,10 +640,17 @@ export const runLane = (
         reports.push({ gate: step.gate, ok: true });
       } else {
         const error = Cause.squash(exit.cause) as GateError;
+        const classification = classifyGateError(error);
+        if (classification?.kind === "catalog-unresolved") {
+          blockedSuffix = ` (${catalogUnresolvedSummary(classification)})`;
+        } else if (classification?.kind === "shared-singleton-skew") {
+          blockedSuffix = ` (${skewSummary(classification)})`;
+        }
         reports.push({
           gate: step.gate,
           ok: false,
           detail: `${error.command}\n${error.output}`,
+          ...(classification ? { classification } : {}),
         });
         blockedBy = step.gate;
       }

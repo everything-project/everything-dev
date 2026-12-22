@@ -1,12 +1,4 @@
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { execa } from "execa";
 import { glob } from "glob";
@@ -29,6 +21,11 @@ import {
 } from "../release/manifest-normalizer";
 import { resolveCatalogChainSource } from "../resolution/init-source";
 import { isPlainObject } from "../resolution/merge";
+import {
+  childSurfaceTitle,
+  personalizeAgentSurfaces,
+  WORKFLOW_SKILLS_SUMMARY,
+} from "./child-agent-surfaces";
 import { writeSnapshot } from "./snapshot";
 
 export {
@@ -178,7 +175,10 @@ export function buildInitPatterns(
 
   if (has("ui")) patterns.push("ui/**");
   if (has("api")) patterns.push(API_TEMPLATE_PATTERN);
-  if (has("host")) patterns.push("host/**");
+  if (has("host")) {
+    patterns.push("host/**");
+    patterns.push("formal/conform/trace.mts");
+  }
   if (has("plugins")) {
     for (const plugin of plugins ?? []) {
       const dirName = pluginDirMap?.[plugin] ?? plugin;
@@ -198,6 +198,137 @@ const API_TEMPLATE_PATTERN = ".github/templates/api/**";
  * own llms.txt / skill.md, pointed at the child's repo.
  */
 export const AGENT_SURFACE_COPY_EXCLUSIONS = ["ui/public/llms.txt", "ui/public/skill.md"];
+
+/** The parent's brand assets: excluded from the child copy, head refs stripped. */
+export const BRAND_ASSET_COPY_EXCLUSIONS = [
+  "ui/public/favicon.ico",
+  "ui/public/favicon-96x96.png",
+  "ui/public/apple-touch-icon.png",
+  "ui/public/icon-512.png",
+  "ui/public/icon.svg",
+  "ui/public/web-app-manifest-192x192.png",
+  "ui/public/web-app-manifest-512x512.png",
+  "ui/public/metadata.png",
+  "ui/public/site.webmanifest",
+] as const;
+
+const BRAND_HEAD_MARKERS = [
+  "/favicon.ico",
+  "/favicon-96x96.png",
+  "/apple-touch-icon.png",
+  "/site.webmanifest",
+] as const;
+
+/**
+ * Remove the brand-asset head references from the copied `__root.tsx` and
+ * delete any brand asset files the copy already carried.
+ */
+export function stripBrandAssets(targetDir: string, options: { log?: (m: string) => void } = {}) {
+  const rootPath = join(targetDir, "ui", "src", "routes", "__root.tsx");
+  if (existsSync(rootPath)) {
+    const before = readFileSync(rootPath, "utf-8");
+    const after = stripBrandHeadRefs(before);
+    if (after !== before) {
+      writeFileSync(rootPath, after);
+      options.log?.("stripped the parent's brand-asset references from ui/src/routes/__root.tsx");
+    }
+  }
+  for (const rel of BRAND_ASSET_COPY_EXCLUSIONS) {
+    const file = join(targetDir, rel);
+    if (existsSync(file)) rmSync(file);
+  }
+}
+
+/**
+ * Remove the head entries referencing the parent's brand assets, the
+ * social-image spread, and its import. Idempotent; template drift throws.
+ */
+export function stripBrandHeadRefs(content: string): string {
+  let next = content;
+
+  const socialImport = 'import { getSocialImageMeta } from "everything-dev/ui/metadata";\n';
+  if (next.includes(socialImport)) next = next.replace(socialImport, "");
+  if (next.includes("getSocialImageMeta")) {
+    next = removeHeadEntry(next, "...getSocialImageMeta(");
+    if (next.includes("getSocialImageMeta")) {
+      throw new Error(
+        "__root.tsx still references getSocialImageMeta after stripping — template drift; update stripBrandHeadRefs",
+      );
+    }
+  }
+
+  for (const marker of BRAND_HEAD_MARKERS) {
+    while (next.includes(marker)) {
+      next = removeHeadEntry(next, marker);
+    }
+  }
+
+  return next.replace(/\n{3,}/g, "\n\n").replace(/\n+$/, "\n");
+}
+
+/** Cut the head entry whose containing line matches `needle` out of `next`. */
+function removeHeadEntry(next: string, needle: string): string {
+  const lines = next.split("\n");
+  const lineAt = lines.findIndex((line) => line.includes(needle));
+  if (lineAt === -1) {
+    throw new Error(`__root.tsx has no line carrying "${needle}" — template drift`);
+  }
+  const span = headEntryLines(lines, lineAt);
+  lines.splice(span.start, span.end - span.start + 1);
+  return lines.join("\n");
+}
+
+/**
+ * The line span of the head entry containing `lineAt`: a line starting with
+ * `{` or `...` is the entry's first line; otherwise expand up to the
+ * opening brace, then down to its closer.
+ */
+function headEntryLines(lines: string[], lineAt: number): { start: number; end: number } {
+  const trimmed = lines[lineAt]!.trim();
+  const startsEntry = trimmed.startsWith("{") || trimmed.startsWith("...");
+  if (startsEntry) {
+    let balance = 0;
+    for (let i = lineAt; i < lines.length; i += 1) {
+      balance += braceBalance(lines[i]!);
+      if (balance <= 0) return { start: lineAt, end: i };
+    }
+    throw new Error("unterminated head entry in __root.tsx");
+  }
+  let start = -1;
+  let balance = 0;
+  for (let i = lineAt; i >= 0; i -= 1) {
+    balance += braceBalance(lines[i]!);
+    if (balance > 0) {
+      start = i;
+      break;
+    }
+  }
+  if (start === -1) throw new Error("no opening brace above the head entry in __root.tsx");
+  balance = braceBalance(lines[start]!);
+  for (let i = start + 1; i < lines.length; i += 1) {
+    balance += braceBalance(lines[i]!);
+    if (balance <= 0) return { start, end: i };
+  }
+  throw new Error("unterminated head entry in __root.tsx");
+}
+
+/** String-aware `{[(` minus `)]}` count for one line. */
+function braceBalance(line: string): number {
+  let balance = 0;
+  let inString: string | null = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!;
+    if (inString) {
+      if (ch === "\\") i += 1;
+      else if (ch === inString) inString = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") inString = ch;
+    else if (ch === "{" || ch === "[" || ch === "(") balance += 1;
+    else if (ch === "}" || ch === "]" || ch === ")") balance -= 1;
+  }
+  return balance;
+}
 
 export function isApiTemplatePath(filePath: string): boolean {
   return filePath.startsWith(".github/templates/api/");
@@ -244,6 +375,13 @@ export const STARTER_PRODUCT_EXCLUSIONS = [
   // born-healthy typecheck gate caught them.
   "_authenticated/_dashboard/things/**",
 ] as const;
+
+/**
+ * Parent-owned api surfaces (the /deploys console) that a local api
+ * override doesn't serve — ui-only children compose the parent's api and
+ * keep them.
+ */
+const STARTER_LOCAL_API_EXCLUSIONS = ["_authenticated/_dashboard/deploys.tsx"] as const;
 
 const STARTER_SIMPLE_EXCLUSIONS = [
   "_authenticated.tsx",
@@ -362,8 +500,12 @@ export function buildCompositionSummary(
 export function buildStarterRouteExclusions(
   level: StarterLevel,
   parentConfig: { starter?: ParentStarterConfig | StarterLevel } | null | undefined,
+  overrides: readonly OverrideSection[] = [],
 ): string[] {
   const excluded = new Set<string>(STARTER_PRODUCT_EXCLUSIONS);
+  if (overrides.includes("api")) {
+    for (const entry of STARTER_LOCAL_API_EXCLUSIONS) excluded.add(entry);
+  }
   if (level === "simple") {
     for (const entry of STARTER_SIMPLE_EXCLUSIONS) excluded.add(entry);
   }
@@ -449,8 +591,7 @@ function CanvasHome() {
           </a>
           , and the workflow skills in{" "}
           <code className="font-mono text-foreground">.agents/skills/</code> of the repository
-          (start with{" "}
-          <code className="font-mono text-foreground">everything-dev-app</code>). See{" "}
+          (start with <code className="font-mono text-foreground">everything-dev-app</code>). See{" "}
           <code className="font-mono text-foreground">KEEP-OR-CUT.md</code> for what this scaffold
           ships and what you can delete.
         </p>
@@ -470,11 +611,10 @@ import { ThemeToggle } from "./theme-toggle";
 import { UserNav } from "./user-nav";
 
 interface PublicHeaderProps {
-  focused?: boolean;
   showSignIn?: boolean;
 }
 
-export function PublicHeader({ focused = false, showSignIn = true }: PublicHeaderProps) {
+export function PublicHeader({ showSignIn = true }: PublicHeaderProps) {
   const t = useAppTranslation();
   return (
     <header className="shrink-0 border-b border-border bg-background" data-testid="public-header">
@@ -501,36 +641,20 @@ export function PublicHeader({ focused = false, showSignIn = true }: PublicHeade
 }
 
 export function buildNeutralPublicShell(): string {
-  return `import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+  return `import type { ReactNode } from "react";
 import { useAppTranslation } from "@/i18n/runtime";
 import { PublicHeader } from "./public-header";
 
 interface PublicShellProps {
   children: ReactNode;
   footer?: ReactNode;
-  focused?: boolean;
   showSignIn?: boolean;
 }
 
-export function PublicShell({
-  children,
-  footer,
-  focused = false,
-  showSignIn = true,
-}: PublicShellProps) {
-  if (focused) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="public-shell">
-        <PublicHeader focused={focused} showSignIn={showSignIn} />
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
-      </div>
-    );
-  }
-
+export function PublicShell({ children, footer, showSignIn = true }: PublicShellProps) {
   return (
     <div className="flex w-full flex-1 flex-col" data-testid="public-shell">
-      <PublicHeader focused={focused} showSignIn={showSignIn} />
+      <PublicHeader showSignIn={showSignIn} />
       <div className="flex flex-1 flex-col">{children}</div>
       {footer && <footer className="shrink-0 border-t border-border">{footer}</footer>}
     </div>
@@ -550,6 +674,528 @@ export function PublicShellFooter() {
 `;
 }
 
+/**
+ * The signed-in nav menu without the dashboard/settings items — routes a
+ * `simple` starter never receives, which the typed route tree rejects.
+ * Written when the starter excluded the `_authenticated` area.
+ */
+export function buildNeutralUserNavMenu(): string {
+  return `import { SignOutIcon, UserIcon } from "@phosphor-icons/react";
+
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+
+interface SignOutMutationLike {
+  mutate: () => void;
+  isPending: boolean;
+}
+
+interface UserNavMenuContentProps {
+  avatarSrc: string | undefined;
+  displayName: string;
+  handle: string;
+  showHandle: boolean;
+  initials: string;
+  signOutMutation: SignOutMutationLike;
+  className?: string;
+  align?: "start" | "end" | "center";
+}
+
+export function UserNavMenuContent({
+  avatarSrc,
+  displayName,
+  handle,
+  showHandle,
+  initials,
+  signOutMutation,
+  className = "w-64",
+  align = "end",
+}: UserNavMenuContentProps) {
+  return (
+    <DropdownMenuContent className={className} align={align}>
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>
+          <div className="flex items-center gap-3">
+            <Avatar size="lg">
+              {avatarSrc ? <AvatarImage src={avatarSrc} alt="" /> : null}
+              <AvatarFallback>{initials || <UserIcon className="size-4" />}</AvatarFallback>
+            </Avatar>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm font-medium text-foreground">{displayName}</span>
+              {showHandle && (
+                <span className="truncate text-xs text-muted-foreground">{handle}</span>
+              )}
+            </div>
+          </div>
+        </DropdownMenuLabel>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        variant="destructive"
+        closeOnClick={false}
+        onClick={() => signOutMutation.mutate()}
+        disabled={signOutMutation.isPending}
+        data-testid="account.signout-menuitem"
+      >
+        <SignOutIcon />
+        {signOutMutation.isPending ? "Signing out…" : "Sign out"}
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  );
+}
+`;
+}
+
+export function buildNeutralAppSidebar(): string {
+  return `import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible";
+import { CaretRightIcon, GearIcon } from "@phosphor-icons/react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  SidebarRail,
+  useSidebar,
+} from "@/components/ui/sidebar";
+import { groupSidebarItems, isNavItemActive, navSlug, type SidebarItem } from "./nav-items";
+import { SidebarOrgSwitcher } from "./sidebar-org-switcher";
+import { SidebarTeamSwitcher } from "./sidebar-team-switcher";
+import { useIdentity } from "./use-identity";
+import { useSwitchTeam } from "./use-switch-team";
+import { useTeamWorkspace } from "./use-team-workspace";
+
+interface AppSidebarProps {
+  items: SidebarItem[];
+  appName: string;
+  pathname: string;
+}
+
+export function AppSidebar({ items, appName, pathname }: AppSidebarProps) {
+  const {
+    user,
+    organizations,
+    organizationsError,
+    isOrganizationsRetrying,
+    refetchOrganizations,
+    activeOrgId,
+  } = useIdentity();
+  const { data: workspace } = useTeamWorkspace(!!user);
+  const switchTeam = useSwitchTeam();
+  const tab = useRouterState({
+    select: (s) => {
+      const value = (s.location.search as { tab?: unknown }).tab;
+      return typeof value === "string" ? value : undefined;
+    },
+  });
+  const search = { tab };
+  const teams = workspace?.teams ?? [];
+  const activeTeamId = workspace?.activeTeam?.id ?? null;
+  const sections = groupSidebarItems(items);
+  const { isMobile, setOpenMobile } = useSidebar();
+
+  useEffect(() => {
+    if (isMobile && pathname) setOpenMobile(false);
+  }, [isMobile, pathname, setOpenMobile]);
+
+  return (
+    <Sidebar collapsible="icon" variant="inset">
+      <SidebarHeader>
+        <SidebarOrgSwitcher
+          appName={appName}
+          organizations={organizations}
+          activeOrgId={activeOrgId}
+          isError={organizationsError}
+          isRetryPending={isOrganizationsRetrying}
+          onRetry={refetchOrganizations}
+        />
+        <SidebarTeamSwitcher
+          teams={teams}
+          activeTeamId={activeTeamId}
+          isPending={switchTeam.isPending}
+          onSelect={(teamId) => switchTeam.mutate(teamId)}
+        />
+      </SidebarHeader>
+
+      <SidebarContent>
+        {sections.map((section) => (
+          <SidebarGroup key={section.key}>
+            {section.label && <SidebarGroupLabel>{section.label}</SidebarGroupLabel>}
+            <SidebarMenu>
+              {section.items.map((item) => (
+                <SidebarNavItem
+                  key={\`\${item.label}-\${item.to}\`}
+                  item={item}
+                  pathname={pathname}
+                  search={search}
+                />
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+        ))}
+      </SidebarContent>
+
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={pathname.startsWith("/settings")}
+              tooltip="Settings"
+              render={<Link to="/settings" data-testid="sidebar-nav-settings" />}
+            >
+              <GearIcon />
+              <span>Settings</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}
+
+interface NavItemProps {
+  item: SidebarItem;
+  pathname: string;
+  search: Record<string, unknown>;
+}
+
+function SidebarNavItem(props: NavItemProps) {
+  if (props.item.children && props.item.children.length > 0) {
+    return <SidebarNavGroup {...props} />;
+  }
+  return <SidebarNavLeaf {...props} />;
+}
+
+function SidebarNavLeaf({ item, pathname, search }: NavItemProps) {
+  const Icon = item.icon;
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={isNavItemActive(item, pathname, search)}
+        tooltip={item.label}
+        render={
+          <Link
+            to={item.to}
+            search={item.search}
+            preload="intent"
+            data-testid={\`sidebar-nav-\${navSlug(item)}\`}
+          />
+        }
+      >
+        <Icon />
+        <span>{item.label}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+function SidebarNavSubItem({ item, pathname, search }: NavItemProps) {
+  return (
+    <SidebarMenuSubItem>
+      <SidebarMenuSubButton
+        isActive={isNavItemActive(item, pathname, search)}
+        render={
+          <Link
+            to={item.to}
+            search={item.search}
+            preload="intent"
+            data-testid={\`sidebar-nav-\${navSlug(item)}\`}
+          />
+        }
+      >
+        <span>{item.label}</span>
+      </SidebarMenuSubButton>
+    </SidebarMenuSubItem>
+  );
+}
+
+function SidebarNavGroup({ item, pathname, search }: NavItemProps) {
+  const Icon = item.icon;
+  const active = isNavItemActive(item, pathname, search);
+  const children = item.children ?? [];
+  const [open, setOpen] = useState(active);
+  const slug = navSlug(item);
+
+  useEffect(() => {
+    if (active) setOpen(true);
+  }, [active]);
+
+  return (
+    <CollapsiblePrimitive.Root
+      className="group/collapsible"
+      open={open}
+      onOpenChange={setOpen}
+      render={<SidebarMenuItem />}
+    >
+      <SidebarMenuButton
+        isActive={active && !open}
+        tooltip={item.label}
+        render={
+          <Link
+            to={item.to}
+            search={item.search}
+            preload="intent"
+            onClick={() => setOpen(true)}
+            data-testid={\`sidebar-nav-\${slug}\`}
+          />
+        }
+      >
+        <Icon />
+        <span>{item.label}</span>
+      </SidebarMenuButton>
+      <CollapsiblePrimitive.Trigger
+        render={
+          <SidebarMenuAction
+            aria-label={\`Toggle \${item.label}\`}
+            data-testid={\`sidebar-nav-\${slug}-toggle\`}
+          />
+        }
+      >
+        <CaretRightIcon className="transition-transform duration-200 group-data-open/collapsible:rotate-90" />
+      </CollapsiblePrimitive.Trigger>
+      <CollapsiblePrimitive.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-all duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0">
+        <SidebarMenuSub>
+          {children.map((child) => (
+            <SidebarNavSubItem
+              key={\`\${child.label}-\${child.to}\`}
+              item={child}
+              pathname={pathname}
+              search={search}
+            />
+          ))}
+        </SidebarMenuSub>
+      </CollapsiblePrimitive.Panel>
+    </CollapsiblePrimitive.Root>
+  );
+}
+`;
+}
+
+export function buildNeutralNextSteps(): string {
+  return `import {
+  BuildingsIcon,
+  EnvelopeIcon,
+  FingerprintIcon,
+  HouseIcon,
+  ShieldCheckIcon,
+  UsersThreeIcon,
+  type Icon,
+} from "@phosphor-icons/react";
+
+export type NextStepId =
+  | "save-account"
+  | "add-email"
+  | "create-org"
+  | "choose-org"
+  | "open-home"
+  | "admin";
+
+export type NextStepTo = "/" | "/orgs" | "/orgs/new" | "/settings/auth-methods" | "/admin";
+
+export interface NextStep {
+  id: NextStepId;
+  title: string;
+  description: string;
+  actionLabel: string;
+  to: NextStepTo;
+  icon: Icon;
+}
+
+export interface NextStepsState {
+  isAnonymous: boolean;
+  hasPasskey: boolean;
+  hasNear: boolean;
+  hasRealEmail: boolean;
+  organizationCount: number;
+  activeOrganizationName: string | null;
+  isAdmin: boolean;
+}
+
+export function getNextSteps(state: NextStepsState): NextStep[] {
+  const steps: NextStep[] = [];
+
+  if (state.isAnonymous && !state.hasPasskey && !state.hasNear) {
+    steps.push({
+      id: "save-account",
+      title: "Save your account",
+      description: "Add a passkey to sign in again later.",
+      actionLabel: "Add passkey",
+      to: "/settings/auth-methods",
+      icon: FingerprintIcon,
+    });
+  }
+
+  if (!state.isAnonymous && !state.hasRealEmail) {
+    steps.push({
+      id: "add-email",
+      title: "Add your email",
+      description: "Sign in from another device and recover your account.",
+      actionLabel: "Add email",
+      to: "/settings/auth-methods",
+      icon: EnvelopeIcon,
+    });
+  }
+
+  if (state.organizationCount === 0) {
+    steps.push({
+      id: "create-org",
+      title: "Create an organization",
+      description: "Organizations keep your work in one place.",
+      actionLabel: "Create organization",
+      to: "/orgs/new",
+      icon: BuildingsIcon,
+    });
+  } else if (!state.activeOrganizationName) {
+    steps.push({
+      id: "choose-org",
+      title: "Choose an organization",
+      description: \`You belong to \${state.organizationCount} \${state.organizationCount === 1 ? "organization" : "organizations"}. Pick one to work in.\`,
+      actionLabel: "Choose",
+      to: "/orgs",
+      icon: UsersThreeIcon,
+    });
+  } else {
+    steps.push({
+      id: "open-home",
+      title: "Explore your app",
+      description: "Your composition serves this app — the home page is yours to build out.",
+      actionLabel: "Open home",
+      to: "/",
+      icon: HouseIcon,
+    });
+  }
+
+  if (state.isAdmin) {
+    steps.push({
+      id: "admin",
+      title: "Review the runtime",
+      description: "Version and deployment details.",
+      actionLabel: "Open admin",
+      to: "/admin",
+      icon: ShieldCheckIcon,
+    });
+  }
+
+  return steps;
+}
+`;
+}
+
+export function buildNeutralNextStepsTest(): string {
+  return `import { describe, expect, it } from "vitest";
+import { getNextSteps, type NextStepsState } from "./-next-steps";
+
+const base: NextStepsState = {
+  isAnonymous: false,
+  hasPasskey: true,
+  hasNear: false,
+  hasRealEmail: true,
+  organizationCount: 1,
+  activeOrganizationName: "Harbor",
+  isAdmin: false,
+};
+
+const ids = (state: Partial<NextStepsState>) =>
+  getNextSteps({ ...base, ...state }).map((step) => step.id);
+
+describe("home next steps", () => {
+  it("asks an anonymous user without a sign-in method to save the account first", () => {
+    expect(ids({ isAnonymous: true, hasPasskey: false })[0]).toBe("save-account");
+    expect(ids({ isAnonymous: true, hasPasskey: false, hasNear: true })).not.toContain(
+      "save-account",
+    );
+  });
+
+  it("sends a user without organizations to create one", () => {
+    expect(ids({ organizationCount: 0, activeOrganizationName: null })).toEqual(["create-org"]);
+  });
+
+  it("asks a member of several organizations to pick an active one", () => {
+    expect(ids({ organizationCount: 2, activeOrganizationName: null })[0]).toBe("choose-org");
+  });
+
+  it("nudges a signed-in user without a real email to add one", () => {
+    expect(ids({ hasRealEmail: false })).toContain("add-email");
+    expect(ids({ hasRealEmail: true })).not.toContain("add-email");
+    expect(ids({ isAnonymous: true, hasRealEmail: false })).not.toContain("add-email");
+  });
+
+  it("offers the app home once an organization is active", () => {
+    expect(ids({})).toEqual(["open-home"]);
+  });
+
+  it("adds the admin step for admins only", () => {
+    expect(ids({ isAdmin: true })).toEqual(["open-home", "admin"]);
+    expect(ids({ isAdmin: false })).not.toContain("admin");
+  });
+});
+`;
+}
+
+export function buildNeutralAppsGridTest(): string {
+  return `// @vitest-environment jsdom
+
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { AppsGrid } from "./-apps-grid";
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("the dashboard apps grid canvas", () => {
+  it("renders the canvas card without parent-owned queries", () => {
+    render(<AppsGrid />);
+    expect(screen.getByTestId("apps-grid")).toBeDefined();
+    expect(screen.getByTestId("apps-grid.canvas")).toBeDefined();
+    expect(screen.queryByTestId("apps-grid.card")).toBeNull();
+  });
+});
+`;
+}
+
+export function buildNeutralAppsGrid(): string {
+  return `import { Card } from "@/components";
+import { SectionHeader } from "@/components/app-components";
+
+export function AppsGrid() {
+  return (
+    <section className="flex flex-col gap-6" data-testid="apps-grid">
+      <SectionHeader
+        title="Your apps"
+        description="This scaffold ships no apps console — the parent's registry and deploys surfaces are not part of it."
+      />
+      <Card className="flex flex-col gap-2 p-5" data-testid="apps-grid.canvas">
+        <span className="text-sm font-medium text-foreground">Build your own here</span>
+        <p className="text-sm text-muted-foreground">
+          Queries compose from your api in <code className="font-mono text-foreground">api/src/contract.ts</code>{" "}
+          and render in this grid. KEEP-OR-CUT.md lists what else this scaffold ships.
+        </p>
+      </Card>
+    </section>
+  );
+}
+`;
+}
+
 export function buildKeepOrCutDoc(appTitle: string): string {
   return `# Keep or cut — what this scaffold ships
 
@@ -562,11 +1208,26 @@ stay green after any cut listed here.
 | Surface | Globs | What it is | Still passes after a cut |
 | --- | --- | --- | --- |
 | Landing canvas | \`ui/src/routes/_public/index.tsx\` | Generated proof of the wiring: app name, one API ping, agent pointers | Replace it freely — it is the floor, not the app |
-| Neutral chrome | \`ui/src/components/layout/public-header.tsx\`, \`public-shell.tsx\` | Header/shell without the parent nav links (those routes are excluded) | \`_public.tsx\` imports them; keep the exports or update the layout with them |
+| Neutral chrome | \`ui/src/components/layout/public-header.tsx\`, \`public-shell.tsx\`, \`user-nav-menu.tsx\` (simple) + \`app-sidebar.tsx\`, \`dashboard/-next-steps.ts\`, \`dashboard/-apps-grid.tsx\` (advanced) | Header/shell and dashboard pieces without the parent's product surfaces: the parent nav links and the registry/deploys queries a local api doesn't serve | \`_public.tsx\` and \`dashboard/index.tsx\` import them; keep the exports or update the layouts with them |
 | Agent surface | \`ui/public/skill.md\`, \`ui/public/llms.txt\`, \`AGENTS.md\` | Child-own agent entry points — regenerated by \`bos upgrade\` if deleted | Deleting them degrades agent onboarding, not the runtime |
 | Workflow skills | \`.agents/skills/\` | The ordered development flow (\`everything-dev-app\` first) | Referenced by \`AGENTS.md\`; cutting is safe, losing the map is on you |
 | Auth area | \`ui/src/routes/_authenticated/**\`, \`_admin/**\` (advanced level only) | Sign-in, dashboard, admin | Level \`simple\` never received them; \`advanced\` cuts require uncomposing the auth plugin too |
-| Parent product routes | \`_public/about\`, \`/connect\`, \`/customize\`, \`/skill\`, \`/start\`, \`$accountId\`, things | Excluded at every level — this scaffold never received them | Nothing to cut; reclaim per level via \`starter.levels[level].include\` in \`bos.app.ts\` |
+| Parent product routes | \`_public/about\`, \`/connect\`, \`/customize\`, \`/skill\`, \`/start\`, \`$accountId\`, things, deploys (local-api children) | Excluded at every level — this scaffold never received them (the deploys console needs the parent's api, which a local api override replaces) | Nothing to cut; reclaim per level via \`starter.levels[level].include\` in \`bos.app.ts\` |
+| Notes & records | \`.scratch/\` (gitignored) vs everything else | Disposable notes in \`.scratch/\`; durable records (benchmarks, audit reports, decision logs) are ordinary committed files | The ignore list has no opinion about markdown or css — if \`git status\` shows it, commit it |
+
+## Branding
+
+No brand assets ship with the scaffold — the parent's favicon, OG card, and
+webmanifest would serve from your app otherwise (#1722). Add your own under
+\`ui/public/\` and reference them in \`ui/src/routes/__root.tsx\`:
+
+- \`favicon.ico\` (+ an SVG icon is nice) — the \`links\` entries in \`__root.tsx\`
+- \`metadata.png\` (1200×630) — the social/OG card, wired through
+  \`getSocialImageMeta\` in \`__root.tsx\`
+- \`site.webmanifest\` — the PWA manifest (\`start_url\` must be same-origin)
+
+Until then the tab icon and social previews are simply absent — nothing 404s
+the parent's branding.
 `;
 }
 
@@ -598,6 +1259,73 @@ export function generateStarterCanvas(
       "ui/src/components/layout/public-header.tsx",
       "ui/src/components/layout/public-shell.tsx",
     );
+    if (excluded.has("ui/src/routes/_authenticated.tsx")) {
+      const menuPath = join(destination, "ui", "src", "components", "layout", "user-nav-menu.tsx");
+      writeFileSync(menuPath, buildNeutralUserNavMenu());
+      generated.push("ui/src/components/layout/user-nav-menu.tsx");
+    }
+  }
+
+  const authenticatedKept = !excluded.has("ui/src/routes/_authenticated.tsx");
+  if (authenticatedKept && anyProductRoute) {
+    const sidebarPath = join(destination, "ui", "src", "components", "layout", "app-sidebar.tsx");
+    mkdirSync(dirname(sidebarPath), { recursive: true });
+    writeFileSync(sidebarPath, buildNeutralAppSidebar());
+    generated.push("ui/src/components/layout/app-sidebar.tsx");
+  }
+  if (authenticatedKept && excluded.has("ui/src/routes/_authenticated/_dashboard/things/**")) {
+    const stepsPath = join(
+      destination,
+      "ui",
+      "src",
+      "routes",
+      "_authenticated",
+      "_dashboard",
+      "dashboard",
+      "-next-steps.ts",
+    );
+    mkdirSync(dirname(stepsPath), { recursive: true });
+    writeFileSync(stepsPath, buildNeutralNextSteps());
+    generated.push("ui/src/routes/_authenticated/_dashboard/dashboard/-next-steps.ts");
+    const stepsTestPath = join(
+      destination,
+      "ui",
+      "src",
+      "routes",
+      "_authenticated",
+      "_dashboard",
+      "dashboard",
+      "-next-steps.test.ts",
+    );
+    writeFileSync(stepsTestPath, buildNeutralNextStepsTest());
+    generated.push("ui/src/routes/_authenticated/_dashboard/dashboard/-next-steps.test.ts");
+  }
+  if (authenticatedKept && excluded.has("ui/src/routes/_authenticated/_dashboard/deploys.tsx")) {
+    const gridPath = join(
+      destination,
+      "ui",
+      "src",
+      "routes",
+      "_authenticated",
+      "_dashboard",
+      "dashboard",
+      "-apps-grid.tsx",
+    );
+    mkdirSync(dirname(gridPath), { recursive: true });
+    writeFileSync(gridPath, buildNeutralAppsGrid());
+    generated.push("ui/src/routes/_authenticated/_dashboard/dashboard/-apps-grid.tsx");
+    const gridTestPath = join(
+      destination,
+      "ui",
+      "src",
+      "routes",
+      "_authenticated",
+      "_dashboard",
+      "dashboard",
+      "-apps-grid.test.tsx",
+    );
+    writeFileSync(gridTestPath, buildNeutralAppsGridTest());
+    generated.push("ui/src/routes/_authenticated/_dashboard/dashboard/-apps-grid.test.tsx");
   }
 
   if (excluded.size > 0) {
@@ -722,10 +1450,11 @@ function stripProductionFields(entry: Record<string, unknown>): void {
   delete entry.digest;
 }
 
-// KEEP: a pathless ui entry serializes to nothing, so a copied workspace would never run in dev.
-function stampLocalUiWorkspace(entry: Record<string, unknown>): void {
+// KEEP: a pathless entry serializes to nothing — a copied workspace would
+// never run in dev (the slot stays remote).
+function stampLocalWorkspace(entry: Record<string, unknown>, workspace: string): void {
   if (typeof entry.development === "string" || typeof entry.path === "string") return;
-  entry.development = "local:ui";
+  entry.development = `local:${workspace}`;
 }
 
 /**
@@ -884,7 +1613,7 @@ export function buildChildRootScripts(sections: {
   }
   scripts.test =
     testTargets.length > 0
-      ? testTargets.join(" && ")
+      ? "pnpm -r --parallel --stream run test"
       : 'echo "No workspace directories configured"';
 
   // Scripts key off the child's own override selection (what it runs locally),
@@ -990,6 +1719,8 @@ export async function personalizeConfig(
 
     if (opts.account) {
       config.account = opts.account;
+    } else if (opts.mode === "init") {
+      delete config.account;
     }
     if (opts.domain) {
       config.domain = opts.domain;
@@ -1002,8 +1733,11 @@ export async function personalizeConfig(
 
     const inheritableFields = ["title", "description", "testnet", "staging"] as const;
     for (const field of inheritableFields) {
-      if (!(field in opts)) {
+      const value = opts[field];
+      if (value === undefined) {
         delete config[field];
+      } else {
+        config[field] = value;
       }
     }
 
@@ -1037,8 +1771,20 @@ export async function personalizeConfig(
 
       if (has("ui") && app.ui !== false && existsSync(join(destination, "ui"))) {
         const ui = isPlainObject(app.ui) ? { ...app.ui } : {};
-        stampLocalUiWorkspace(ui);
+        stampLocalWorkspace(ui, "ui");
         app.ui = ui;
+      }
+
+      if (has("api") && existsSync(join(destination, "api"))) {
+        const api = isPlainObject(app.api) ? { ...app.api } : {};
+        stampLocalWorkspace(api, "api");
+        app.api = api;
+      }
+
+      if (has("host") && existsSync(join(destination, "host"))) {
+        const host = isPlainObject(app.host) ? { ...app.host } : {};
+        stampLocalWorkspace(host, "host");
+        app.host = host;
       }
 
       if (Object.keys(app).length === 0) {
@@ -1096,6 +1842,8 @@ export async function personalizeConfig(
 
     if (opts.account) {
       config.account = opts.account;
+    } else if (opts.mode === "init") {
+      delete config.account;
     }
     if (opts.domain) {
       config.domain = opts.domain;
@@ -1108,8 +1856,11 @@ export async function personalizeConfig(
 
     const inheritableFields = ["title", "description", "testnet", "staging"] as const;
     for (const field of inheritableFields) {
-      if (!(field in opts)) {
+      const value = opts[field];
+      if (value === undefined) {
         delete config[field];
+      } else {
+        config[field] = value;
       }
     }
 
@@ -1143,8 +1894,20 @@ export async function personalizeConfig(
 
       if (has("ui") && app.ui !== false && existsSync(join(destination, "ui"))) {
         const ui = isPlainObject(app.ui) ? { ...app.ui } : {};
-        stampLocalUiWorkspace(ui);
+        stampLocalWorkspace(ui, "ui");
         app.ui = ui;
+      }
+
+      if (has("api") && existsSync(join(destination, "api"))) {
+        const api = isPlainObject(app.api) ? { ...app.api } : {};
+        stampLocalWorkspace(api, "api");
+        app.api = api;
+      }
+
+      if (has("host") && existsSync(join(destination, "host"))) {
+        const host = isPlainObject(app.host) ? { ...app.host } : {};
+        stampLocalWorkspace(host, "host");
+        app.host = host;
       }
 
       if (Object.keys(app).length === 0) {
@@ -1373,40 +2136,23 @@ export async function personalizeConfig(
       writeFileSync(genContractPath, `export type ApiContract = Record<string, never>;\n`);
     }
 
-    const publicDir = join(destination, "ui", "public");
-    if (!existsSync(publicDir)) {
-      mkdirSync(publicDir, { recursive: true });
-    }
-
-    const appTitle = opts.title ?? opts.account ?? "app";
-    const skillMdPath = join(publicDir, "skill.md");
-    if (!existsSync(skillMdPath)) {
-      writeFileSync(skillMdPath, buildChildSkillMd(appTitle, opts.repository ?? ""));
-    }
-    const skillMdBytes = statSync(skillMdPath).size;
-
-    const llmsTxtPath = join(publicDir, "llms.txt");
-    if (!existsSync(llmsTxtPath)) {
-      writeFileSync(llmsTxtPath, buildChildLlmsTxt(appTitle, { skillMdBytes }));
-    }
+    personalizeAgentSurfaces(destination, {
+      title: opts.title,
+      account: opts.account,
+      repository: opts.repository,
+    });
 
     if (opts.mode === "init" && opts.starterExclusions && opts.starterExclusions.length > 0) {
       const generated = generateStarterCanvas(
         destination,
         new Set(opts.starterExclusions),
-        appTitle,
+        childSurfaceTitle(opts),
       );
       if (generated.length > 0) {
         console.log(
           `[init] blank canvas: generated ${generated.join(", ")} in place of the excluded parent product surfaces (#1659)`,
         );
       }
-    }
-
-    for (const agentFilePath of [llmsTxtPath, skillMdPath]) {
-      const content = readFileSync(agentFilePath, "utf-8");
-      if (content.includes(WORKFLOW_SKILLS_MARKER)) continue;
-      writeFileSync(agentFilePath, `${content.replace(/\n*$/, "\n")}${WORKFLOW_SKILLS_NOTE}`);
     }
   }
 
@@ -1668,34 +2414,39 @@ export async function scaffoldMinimalProject(
 
   const config: Record<string, unknown> = {
     extends: `bos://${opts.extendsAccount}/${opts.extendsGateway}`,
-    account: opts.account || opts.extendsAccount,
+    ...(opts.account ? { account: opts.account } : {}),
     ...(opts.domain ? { domain: opts.domain } : {}),
     ...(opts.repository ? { repository: opts.repository } : {}),
     ...(opts.title ? { title: opts.title } : {}),
     ...(opts.description ? { description: opts.description } : {}),
     ...(opts.starter ? { starter: opts.starter } : {}),
     ...(opts.release ? { release: opts.release } : {}),
+    seed: { version: 1, auth: { ownerAdmin: true } },
   };
 
   if (parentConfig.app && typeof parentConfig.app === "object") {
     const app: Record<string, unknown> = {};
     const parentApp = parentConfig.app as Record<string, Record<string, unknown>>;
 
-    if (has("host") && parentApp.host) {
-      app.host = { ...parentApp.host };
-      stripProductionFields(app.host as Record<string, unknown>);
+    if (has("host")) {
+      const host = parentApp.host ? { ...parentApp.host } : {};
+      stripProductionFields(host);
+      stampLocalWorkspace(host, "host");
+      app.host = host;
     }
 
     if (has("ui")) {
       const ui = parentApp.ui ? { ...parentApp.ui } : {};
       stripProductionFields(ui);
-      stampLocalUiWorkspace(ui);
+      stampLocalWorkspace(ui, "ui");
       app.ui = ui;
     }
 
-    if (has("api") && parentApp.api) {
-      app.api = { ...parentApp.api };
-      stripProductionFields(app.api as Record<string, unknown>);
+    if (has("api")) {
+      const api = parentApp.api ? { ...parentApp.api } : {};
+      stripProductionFields(api);
+      stampLocalWorkspace(api, "api");
+      app.api = api;
     }
 
     if (Object.keys(app).length > 0) {
@@ -1891,9 +2642,6 @@ export function extractSkillsBlock(content: string): string {
   return match ? match[0] : "";
 }
 
-const WORKFLOW_SKILLS_SUMMARY =
-  "This repo ships agent workflow skills in `.agents/skills/` — the ordered development flow (grill → spec → tickets → implement/tdd → code-review).";
-
 function buildChildAgentsInstructions(): string {
   return `# Agent Instructions
 
@@ -1909,16 +2657,26 @@ parent composition via \`extends\`.
 - \`bos.lock.json\` (beside \`bos.app.ts\`) is the only committed runtime state — the frozen composition plus the sync baseline \`bos upgrade\` reads. Everything under \`.bos/\` is local-only; \`bos lock --check\` and \`bos verify\` are the drift checks.
 - **Never use bun.** CI fails on any \`bun.lock\` artifact — bun re-migrates the workspace (framework ADR 0026). Run package managers and executables as \`pnpm …\` / \`pnpm exec …\`.
 
-## Quick commands
+## Quick commands — the five-command loop
+
+init → plugin add → dev → check → deploy. \`bos check\` is the post-change
+gate — run it after every edit, not just before committing.
 
 \`\`\`bash
 bos install       # Fresh clone bootstrap: deps + generated types + drift check
-pnpm run dev      # UI :3003, API :3001 — creates .env on first run; local data persists in .bos/db (PGlite, no docker)
-bos ps            # Tracked dev processes (PID, role, ports, age)
-bos status        # Project health check
+pnpm run dev      # Open http://localhost:3000 — the composed document (API :3001, auth :3002). The :3003 ui bundle is raw build output with an empty shell; test against :3000. Creates .env on first run; data persists in .bos/db (PGlite)
+bos check         # Post-change gates: install drift, lock, manifest, MF compat, typecheck
 bos deploy        # The deploy train: preflight → build → upload bundles → publish config → image/Railway
-bos kill          # Stop tracked dev processes
 \`\`\`
+
+Ops: \`bos ps\` (tracked processes), \`bos status\` (health check), \`bos kill\` (stop them).
+
+## Notes and records
+
+Disposable notes go in \`.scratch/\` (gitignored). Anything written anywhere else
+is meant to be committed — if \`git status\` shows it, commit it. Durable records
+(benchmarks, audit reports, decision logs) are ordinary committed files; the
+ignore list has no opinion about markdown or css.
 
 Before committing: \`pnpm run test\`, \`pnpm run typecheck\`, \`pnpm run lint\`. Hand-editing \`bos.app.ts\`? Run \`bos types gen\` (or restart \`bos dev\`). Deploy and self-hosting detail — Railway variables, NEAR account + publish key, custody — is the \`everything-dev#publish-sync\` skill; what a deploy changes for users is \`docs/agents/deploy-flow.md\`.
 
@@ -1960,156 +2718,5 @@ dist/
 *.gen.ts
 *.gen.tsx
 ui-types.gen/
-`;
-}
-
-const WORKFLOW_SKILLS_MARKER = "everything-dev-app";
-const WORKFLOW_SKILLS_NOTE = `
-
-## Workflow skills
-
-${WORKFLOW_SKILLS_SUMMARY} Start with \`/everything-dev-app\` to orient and pick the right next step. See \`AGENTS.md\` → Workflow Skills.
-`;
-
-export function buildChildLlmsTxt(title: string, sizes?: { skillMdBytes?: number }): string {
-  const skillMdSize = sizes?.skillMdBytes
-    ? ` (~${Math.max(1, Math.round(sizes.skillMdBytes / 1024))} kB)`
-    : "";
-  return `# ${title}
-
-> Application running on the everything.dev runtime.
-
-## Skills
-
-- [Skill](${`/skill.md`})${skillMdSize}: Agent-ready prompt for talking to, running, editing, and publishing this runtime.
-- [Connect your agent](/connect): MCP setup, API keys, and \`bos login\`.
-- [Customize](/customize): change a page, swap a capability, or create a tenant variant.
-- Workflow skills (in the repo): \`.agents/skills/\` — start with \`everything-dev-app\` for the ordered development flow.
-
-## Runtime
-
-- [Deploys](/deploys) and [Composition map](/composition-map) appear when those plugins are composed (session required).
-
-## API
-
-- [OpenAPI docs](/api): Interactive API reference (Scalar)
-- [OpenAPI spec](/api/spec.json): Machine-readable OpenAPI JSON
-- [oRPC RPC](/api/rpc): Typed JSON-RPC endpoint for all API procedures
-- [Plugin RPC](/api/rpc/auth): Auth plugin RPC (session, NEAR SIWN, relay, API keys, organizations)
-
-## MCP
-
-- [MCP server](/api/mcp): Model Context Protocol server (Streamable HTTP, stateless). Auto-generates tools from the API's OpenAPI spec.
-- \`catalog_search\`: a tool on the MCP server itself — search every tool by name and description with per-tool token-size estimates, before pulling the full \`tools/list\`. Call it via MCP \`tools/call\`; omit \`query\` to page the whole catalog.
-- [MCP discovery](/.well-known/mcp.json): JSON descriptor with server name, endpoint URL, and auth scheme — plus a catalog summary (tool count and estimated \`tools/list\` size in tokens, populated after the first MCP request; tool names stay behind auth).
-
-## Auth
-
-Authenticate to the API using an API key (every surface — REST, RPC, MCP — requires a session or key; anonymous requests get \`401\`):
-
-1. Sign in with your NEAR wallet (SIWN) at the website — or run \`bos login\` from a machine with a browser.
-2. Go to **Settings → API Keys** at \`/settings/api-keys\`.
-3. Create a key — the full secret (\`api_...\`) is shown once.
-4. Pass it on every request: \`x-api-key: api_your_key_here\`
-
-The \`x-api-key\` header works for \`/api/*\` (REST), \`/api/rpc/*\` (oRPC), and \`/api/mcp\` (MCP).
-
-## Source
-
-- \`AGENTS.md\` at this app's repo root: the operational contract for agents working in the repo — invariants, quick commands, and the workflow-skills list.
-- \`.agents/skills/\` in the repo: workflow skills — start with \`everything-dev-app\`.
-`;
-}
-
-export function buildChildSkillMd(title: string, repository: string): string {
-  const repoLink = repository
-    ? `- [Repository](${repository}): clone it and read \`AGENTS.md\` at the repo root — the operational contract for working in the repo. Workflow skills live in \`.agents/skills/\` (start with \`everything-dev-app\`).`
-    : `- Clone the repository and read \`AGENTS.md\` at the repo root — the operational contract for working in the repo. Workflow skills live in \`.agents/skills/\` (start with \`everything-dev-app\`).`;
-
-  return `# ${title} skill
-
-Use this when you want an agent to run, edit, and publish **${title}** — an everything.dev app composed at runtime from \`bos.app.ts\`.
-
-There are two ways to work with this app:
-
-1. **Talk to the app** — use the API via MCP or REST to read/write data without cloning anything.
-2. **Clone and modify** — clone the repository, run locally, edit code, and publish.
-
-## Mode 1: Talk to the app
-
-### MCP endpoint
-
-\`\`\`
-POST /api/mcp
-\`\`\`
-
-Transport: Streamable HTTP (stateless). Connect your MCP client to \`{origin}/api/mcp\` to discover all available tools automatically.
-
-Before pulling the full \`tools/list\`, you can call the server's own \`catalog_search\` tool (via MCP \`tools/call\`) — it ranks tools by name and description and reports each tool's token-size estimate, so you can pick the right call without loading every schema. Omit \`query\` to page the whole catalog. \`GET /.well-known/mcp.json\` carries the same budget as a summary (tool count + estimated \`tools/list\` size).
-
-### Authentication
-
-Every API surface (REST, RPC, MCP) requires a session or an API key — anonymous
-requests get \`401\`. Use an **API key**:
-
-1. Sign in with your NEAR wallet at the website (SIWN).
-2. Navigate to **Settings → API Keys** at \`/settings/api-keys\`.
-3. Create a key — the full secret (\`api_...\`) is shown once.
-4. Pass it on every request: \`x-api-key: api_your_key_here\`
-
-Or from a machine with a browser: \`bos login\` — one approval, and the CLI
-persists an API key in \`.bos/session.json\` for headless use.
-
-Setup walkthrough: \`/connect\` — client config snippets and the sign-in → API-key flow.
-To make the runtime yours: \`/customize\` — change a page, swap a capability, create a tenant variant.
-
-### Deep dive
-
-The full API/auth skill is served by this app at
-\`{origin}/skills/everything-dev/talk-to-the-app/SKILL.md\` (MCP, REST, RPC,
-API keys, troubleshooting refusals).
-
-### REST / OpenAPI
-
-- **API docs**: \`GET /api\`
-- **OpenAPI spec**: \`GET /api/spec.json\`
-- **oRPC RPC**: \`POST /api/rpc/{procedure}\`
-- **MCP discovery**: \`GET /.well-known/mcp.json\`
-
-## Mode 2: Clone and modify
-
-### TanStack Intent
-
-- Registry entry: \`https://tanstack.com/intent/registry/everything-dev\`
-- Load with TanStack Intent: \`pnpm dlx @tanstack/intent@latest load everything-dev#<skill>\` — \`pnpm exec intent list\` shows the installed skills and their ids
-
-### Read AGENTS.md first
-
-After cloning, read **\`AGENTS.md\`** at the repo root — the operational contract for this repo (invariants, quick commands, workflow skills). Start with \`everything-dev-app\` in \`.agents/skills/\`.
-
-### Workflow skills
-
-The repo ships agent workflow skills in \`.agents/skills/\` — start with \`everything-dev-app\` for the ordered development flow (grill → spec → tickets → implement/tdd → code-review).
-
-### Architecture note
-
-Remotes in \`bos.app.ts\` are code bundles loaded via Module Federation — the host serves the UI and the API process composes the API plugins in-process. In \`bos dev\` each unit runs in its own child process; remotes never share a process with your database secrets.
-
-### Run locally
-
-\`\`\`bash
-pnpm install
-bos dev
-\`\`\`
-
-### Publish
-
-\`\`\`bash
-bos deploy
-\`\`\`
-
-## Source
-
-${repoLink}
 `;
 }

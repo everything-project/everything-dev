@@ -56,7 +56,6 @@ describe("composePlatformManifestPublishEntry", () => {
       previousFrameworkVersion: "2.0.0-rc.13",
     });
     expect(entry).not.toBeNull();
-    // the full manifest lives at the immutable version record
     expect(entry!.record.key).toBe(
       "apps/dev.everything.near/everything.dev/versions/2.0.0-rc.14.json",
     );
@@ -71,7 +70,6 @@ describe("composePlatformManifestPublishEntry", () => {
     expect(parsed.compat.minChild).toBe("2.0.0-rc.37");
     expect(parsed.sharedDeps.effect?.version).toBe("4.0.0-rc.112");
     expect(parsed.templateInventory.map((t) => t.path)).toContain("package.json");
-    // the thin tag rides manifest.json, digesting the record's exact bytes
     expect(entry!.tag.key).toBe("apps/dev.everything.near/everything.dev/manifest.json");
     const tag = JSON.parse(entry!.tag.value) as { version: string; digest: string };
     expect(tag.version).toBe("2.0.0-rc.14");
