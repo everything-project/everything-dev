@@ -36,6 +36,9 @@ const DeclinedClaimEntrySchema = Schema.Struct({
     "parent-declined",
     "requirement-shadowed",
   ]),
+  /** The undeclared mount, when the cause is "mount-not-declared" — data,
+   * not something a consumer re-parses out of the detail sentence. */
+  mount: Schema.optional(Schema.String),
   detail: Schema.String,
 });
 export type DeclinedClaimEntry = DeepMutable<(typeof DeclinedClaimEntrySchema)["Type"]>;

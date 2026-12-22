@@ -290,6 +290,7 @@ export function composeCompositionMap(sources: MapSource[]): ComposedComposition
                 id: record.id,
                 owner: source.key,
                 cause: "mount-not-declared",
+                mount,
                 detail: `mount "${mount}" is not declared by this runtime`,
               });
               pending.splice(index, 1);
@@ -602,7 +603,10 @@ export interface RuntimeContentSourceEntry {
 export interface DeclinedClaimEntry {
   owner: string;
   id: string;
-  cause: "core-wins" | "mount-not-declared" | "parent-declined";
+  cause: "core-wins" | "mount-not-declared" | "parent-declined" | "requirement-shadowed";
+  /** The undeclared mount, when the cause is "mount-not-declared" — data,
+   * not something a consumer re-parses out of the detail sentence. */
+  mount?: string;
   detail: string;
 }export interface UnresolvedSourceEntry {
   key: string;
