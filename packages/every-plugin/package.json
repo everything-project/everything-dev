@@ -61,6 +61,19 @@
       "import": "./dist/program.mjs",
       "require": "./dist/program.cjs"
     },
+    "./standalone": {
+      "bun": {
+        "types": "./src/standalone/index.ts",
+        "import": "./src/standalone/index.ts"
+      },
+      "development": {
+        "types": "./src/standalone/index.ts",
+        "import": "./src/standalone/index.ts"
+      },
+      "types": "./dist/standalone/index.d.mts",
+      "import": "./dist/standalone/index.mjs",
+      "require": "./dist/standalone/index.cjs"
+    },
     "./identity": {
       "bun": {
         "types": "./src/identity.ts",

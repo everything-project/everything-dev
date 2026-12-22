@@ -294,6 +294,16 @@ the call site, restart semantics per carrier.
 2. `every-plugin/standalone` — extract the prototype's `sdk/` into the real
    subpath (direction-guarded, every-remote's future home): `compose`,
    `module`, `tagFor`, the error-preserving lift, contract-hash verification.
+   **DONE (2026-12-21, this branch) — extracted directly to the adopted
+   interface from the design review**: `compose(spec) →
+   Layer<Tags, ComposeError>` (tag-as-coordinate, no tags result, no close —
+   Scope finalizers own shutdown; typed boot failures at `Layer.build`),
+   `wire`/`program` overrides, `RegistryPort` + `httpRegistry`, `SpawnPort` +
+   `nodeSpawn` (announce-handshake; ephemeral ports), the orpc+effect compat
+   gate. Direction guard test + interface tests (in-memory RegistryPort,
+   loopback oRPC fixture, real spawned child, scope-kill assertion).
+   `module()` (the prototype's builder) is gone — the design review deleted
+   it; `wire`/`program` are the only placement constructors.
 3. `everything-dev/registry` — the module record schema (zod), the pure key
    parser (per the ADR 0072 key-split rule), the fetcher with digest + SRI
    verification, the pin ledger parameter.
