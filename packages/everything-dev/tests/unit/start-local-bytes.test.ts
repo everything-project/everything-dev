@@ -56,7 +56,7 @@ describe("collectLocalByteSlots", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it("collects existing local app and plugin slots with ui surfaces", () => {
+  it("collects existing local app and plugin slots with ui surfaces", async () => {
     const config = {
       app: {
         host: { development: "local:host" },
@@ -81,7 +81,7 @@ describe("collectLocalByteSlots", () => {
     ]);
   });
 
-  it("drops slots whose workspaces do not exist on disk", () => {
+  it("drops slots whose workspaces do not exist on disk", async () => {
     const config = {
       app: {
         host: { development: "local:host" },
@@ -108,7 +108,7 @@ describe("digestSlotDist", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it("composes a schema-valid version manifest with local SRI", () => {
+  it("composes a schema-valid version manifest with local SRI", async () => {
     const distDir = writeDist(
       root,
       {
@@ -128,7 +128,7 @@ describe("digestSlotDist", () => {
       },
     );
 
-    const { digest, document } = digestSlotDist(distDir, path.join(distDir, "ssr"));
+    const { digest, document } = await digestSlotDist(distDir, path.join(distDir, "ssr"));
     expect(digest.manifest).toMatch(/^versions\/[0-9a-f]{16}\.json$/);
 
     const manifest = WorkspaceVersionManifestSchema.parse(JSON.parse(document));
@@ -138,15 +138,15 @@ describe("digestSlotDist", () => {
     expect(manifest.browserManifest?.file).toBe("mf-manifest.json");
     expect(manifest.shared).toEqual({ react: "19.0.0" });
 
-    const second = digestSlotDist(distDir, path.join(distDir, "ssr"));
+    const second = await digestSlotDist(distDir, path.join(distDir, "ssr"));
     expect(second.digest).toEqual(digest);
   });
 
-  it("fails loud when the dist predates hashed entry names", () => {
+  it("fails loud when the dist predates hashed entry names", async () => {
     const distDir = path.join(root, "no-report");
     mkdirSync(distDir, { recursive: true });
     writeFileSync(path.join(distDir, "remoteEntry.js"), "legacy");
-    expect(() => digestSlotDist(distDir)).toThrow(/no build-report\.json/);
+    await expect(digestSlotDist(distDir)).rejects.toThrow(/no build-report\.json/);
   });
 });
 
@@ -168,7 +168,7 @@ describe("startLocalBytePlane", () => {
       "build-report.json": JSON.stringify({ entry: "remoteEntry.abc.js" }),
       "remoteEntry.abc.js": "entry bytes",
     });
-    const { digest, document } = digestSlotDist(distDir);
+    const { digest, document } = await digestSlotDist(distDir);
 
     plane = await startLocalBytePlane(
       [{ key: "api", kind: "plugin", workspace: root, ui: "none" }],
@@ -254,7 +254,7 @@ describe("rewriteConfigForLocalBytes", () => {
     ]),
   });
 
-  it("stamps app slots with production origins, digests, and the ui ssr field", () => {
+  it("stamps app slots with production origins, digests, and the ui ssr field", async () => {
     const config = {
       account: "a.near",
       domain: "b.app",
@@ -276,7 +276,7 @@ describe("rewriteConfigForLocalBytes", () => {
     expect(app.api).toEqual({ development: "local:api" });
   });
 
-  it("stamps the auth mirror with the built ui container name", () => {
+  it("stamps the auth mirror with the built ui container name", async () => {
     const config = {
       account: "a.near",
       domain: "b.app",
@@ -302,7 +302,7 @@ describe("rewriteConfigForLocalBytes", () => {
     expect(auth.ui?.ssr).toBe("http://127.0.0.1:4005/ssr");
   });
 
-  it("leaves non-materialized slots verbatim", () => {
+  it("leaves non-materialized slots verbatim", async () => {
     const config = {
       account: "a.near",
       domain: "b.app",
@@ -325,7 +325,7 @@ describe("rewriteConfigForLocalBytes", () => {
     expect(rewritten.plugins).toEqual(config.plugins);
   });
 
-  it("drops the ssr stamp under --no-ssr", () => {
+  it("drops the ssr stamp under --no-ssr", async () => {
     const config = {
       account: "a.near",
       domain: "b.app",

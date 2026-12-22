@@ -25,6 +25,7 @@ import {
 } from "../../lockfile/schema";
 import type { Manifest } from "../../platform/manifest";
 import { ManifestTagSchema } from "../../platform/manifest-schema";
+import { NodeIoLayer } from "../../platform/node-io";
 import { type ConfirmEntry, confirmPublish, describeConfirmTimeout } from "../../registry/confirm";
 import { DeployRecordSchema } from "../../registry/deploy-record";
 import { pointerDigest, remoteDigests } from "../../registry/digest";
@@ -271,6 +272,11 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   // (written after every confirmed publish), the published config is the
   // fallback. Neither → full upload. Hoisted above the build so pipelined
   // uploads can read it the moment a build completes.
+  const statePins = fullUpload
+    ? {}
+    : await Effect.runPromise(
+        Effect.provide(pinsFromDeployState(configDir, account, gateway), NodeIoLayer),
+      );
   const prevPins: Record<string, PreviousPin> = fullUpload
     ? {}
     : {
@@ -279,7 +285,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
           account,
           gateway,
         ),
-        ...pinsFromDeployState(configDir, account, gateway),
+        ...statePins,
       };
 
   const authoredPath = findConfigPath(configDir);
@@ -1032,7 +1038,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
 
   // Record the live pins for the next deploy's diff upload — only after the
   // config is confirmed published, so the pointer never claims undeployed state.
-  const persistDeployState = () => {
+  const persistDeployState = async () => {
     try {
       const pins = digestsFromPublishedConfig(
         ctx.publishPayload as BosConfigInput,
@@ -1040,7 +1046,9 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         gateway,
       );
       if (Object.keys(pins).length > 0) {
-        upsertDeployStatePins(configDir, account, gateway, pins);
+        await Effect.runPromise(
+          Effect.provide(upsertDeployStatePins(configDir, account, gateway, pins), NodeIoLayer),
+        );
       }
     } catch (error) {
       render?.line(
@@ -1120,7 +1128,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     });
     if (alreadyPublished) {
       render?.stepOk("already up to date — skipping the transaction");
-      persistDeployState();
+      await persistDeployState();
       persistLockfile();
       await stageBootSnapshot();
       return {
@@ -1269,7 +1277,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     } catch (error) {
       throw fail({ _tag: "confirm", error: formatNearError(error) }, result.txHash);
     }
-    persistDeployState();
+    await persistDeployState();
     persistLockfile();
     await stageBootSnapshot();
 
