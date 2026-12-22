@@ -353,6 +353,25 @@ describe("probeWorkspaceLinker — the nodeLinker: hoisted boot assert (plan 124
     expect(findings[0]?.blocking).toBe(true);
     expect(findings[0]?.error).toContain('"isolated"');
   });
+
+  it("passes a workspace whose .npmrc sets node-linker=hoisted — the npmrc channel counts", () => {
+    const root = tmp("preflight-linker-npmrc-");
+    writeHoistedWorkspace(root);
+    writeFileSync(
+      join(root, ".npmrc"),
+      "registry=https://registry.npmjs.org/\nnode-linker=hoisted\n",
+    );
+    expect(probeWorkspaceLinker(root)).toEqual([]);
+  });
+
+  it("the workspace yaml's declared nodeLinker wins over a conflicting .npmrc", () => {
+    const root = tmp("preflight-linker-yaml-wins-");
+    writeHoistedWorkspace(root, "isolated");
+    writeFileSync(join(root, ".npmrc"), "node-linker=hoisted\n");
+    const findings = probeWorkspaceLinker(root);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.error).toContain('"isolated"');
+  });
 });
 
 describe("collectDevPreflightFindings", () => {

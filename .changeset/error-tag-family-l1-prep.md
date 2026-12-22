@@ -1,6 +1,6 @@
 ---
 "every-plugin": minor
-"everything-dev": major
+"everything-dev": minor
 ---
 
 BREAKING (everything-dev): the boot-plane federation functions `getFederationInstance`, `registerRemote`, and `loadRemoteModule` are removed from the package's public surface — the boot reconciles through the `ProcessFederation` service layer instead (direct imports break; the boot flow itself is unchanged).

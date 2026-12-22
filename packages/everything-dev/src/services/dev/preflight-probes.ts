@@ -143,6 +143,8 @@ export function probeSharedSingletons(
  * workspace root. pnpm's default (`isolated`) puts copies in the virtual
  * store, so an unset or non-hoisted value makes the process's single-copy
  * guarantee structural fiction; the boot assert makes it a checked invariant.
+ * Both pnpm config channels count: the workspace yaml's `nodeLinker` and the
+ * `.npmrc` `node-linker` (the yaml is authoritative when it declares).
  */
 export function probeWorkspaceLinker(root: string): PreflightProbeFinding[] {
   const workspaceYamlPath = join(root, "pnpm-workspace.yaml");
@@ -153,6 +155,9 @@ export function probeWorkspaceLinker(root: string): PreflightProbeFinding[] {
         parse(readFileSync(workspaceYamlPath, "utf8")) as { nodeLinker?: string } | null
       )?.nodeLinker;
     } catch {}
+  }
+  if (nodeLinker === undefined) {
+    nodeLinker = readNpmrcNodeLinker(root);
   }
   if (nodeLinker === "hoisted") return [];
   return [
@@ -165,6 +170,23 @@ export function probeWorkspaceLinker(root: string): PreflightProbeFinding[] {
     },
   ];
 }
+
+const readNpmrcNodeLinker = (root: string): string | undefined => {
+  const npmrcPath = join(root, ".npmrc");
+  if (!existsSync(npmrcPath)) return undefined;
+  try {
+    for (const line of readFileSync(npmrcPath, "utf8").split("\n")) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith("#") || trimmed.startsWith(";") || trimmed === "") continue;
+      const separator = trimmed.indexOf("=");
+      if (separator < 0) continue;
+      if (trimmed.slice(0, separator).trim() === "node-linker") {
+        return trimmed.slice(separator + 1).trim();
+      }
+    }
+  } catch {}
+  return undefined;
+};
 
 export function collectDevPreflightFindings(
   context: DevPreflightProbeContext,
