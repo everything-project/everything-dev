@@ -162,6 +162,15 @@ describe("buildRelayerConfig", () => {
     });
   });
 
+  it("treats a present-but-empty network block as ephemeral intent, not a silent no-op (#1838)", () => {
+    expect(
+      buildRelayerConfig({ recipient: "test.near", relayer: { mainnet: {} } }, baseSecrets),
+    ).toEqual({
+      mainnet: {},
+      testnet: undefined,
+    });
+  });
+
   it("resolves mainnet privateKey from NEAR_RELAYER_PRIVATE_KEY_MAINNET", () => {
     expect(
       buildRelayerConfig(

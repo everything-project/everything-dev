@@ -5,7 +5,7 @@ import { formatNearBalance, isRelayerUnderfunded } from "../../src/services/diag
 const SITE = "https://everything.dev";
 
 describe("degraded login remediation (#1736)", () => {
-  it("names the relayer, the panel, and the install-later steps when the relayer is known", () => {
+  it("names the relayer, the status endpoint, and the install-later steps when the relayer is known", () => {
     const steps = gaslessKeyRemediation(
       "Relayer underfunded",
       {
@@ -20,17 +20,19 @@ describe("degraded login remediation (#1736)", () => {
     expect(steps[1]).toContain("abc1234567890abc.near");
     expect(steps[1]).toContain("ephemeral");
     expect(steps[1]).toContain("0.0200Ⓝ");
-    expect(steps.some((step) => step.includes(`${SITE}/settings/relayer`))).toBe(true);
-    expect(steps.some((step) => step.includes("near/relayer-info"))).toBe(true);
+    expect(steps.some((step) => step.includes("api/auth/near/relayer-info"))).toBe(true);
     expect(steps.some((step) => step.includes("bos login --key"))).toBe(true);
     expect(steps.at(-1)).toContain("bos doctor");
+    expect(steps.some((step) => step.includes("/settings/relayer"))).toBe(false);
   });
 
-  it("keeps the remediation usable without relayer facts", () => {
+  it("names the authored-config surface when no relayer facts came back (#1838)", () => {
     const steps = gaslessKeyRemediation("the wallet rejected the key", null, SITE);
     expect(steps[0]).toContain("the wallet rejected the key");
+    expect(steps[1]).toContain("siwn.relayer");
+    expect(steps[1]).toContain("ephemeral mode needs no key secret");
     expect(steps.some((step) => step.includes("bos login"))).toBe(true);
-    expect(steps.some((step) => step.includes("settings/relayer"))).toBe(true);
+    expect(steps.some((step) => step.includes("/settings/relayer"))).toBe(false);
   });
 
   it("formats balances without leaking raw yocto strings, even on garbage", () => {

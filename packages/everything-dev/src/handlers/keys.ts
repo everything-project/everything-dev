@@ -437,7 +437,8 @@ function parseNearPrivateKey(privateKey: string): ReturnType<typeof parseKey> {
  * gasless publish key is not on the account, so gasless publish stays
  * unavailable until one of these steps lands. Names the relayer (#1737) when
  * the site reported it — an unfunded relayer is the most common cause — and
- * points at the relayer panel/endpoint for the rest.
+ * otherwise the authored-config surface that enables it (#1838; the old
+ * /settings/relayer pointer named a page that was never built).
  */
 export function gaslessKeyRemediation(
   reason: string,
@@ -449,9 +450,14 @@ export function gaslessKeyRemediation(
     steps.push(
       `Relayer ${relayer.accountId} (${relayer.mode}, ${relayer.network}) holds ${formatNearBalance(relayer.balance)} — fund it to enable the gasless relay.`,
     );
+  } else {
+    steps.push(
+      "Enable the relayer in the site's authored config — siwn.relayer.<network> in bos.app.ts " +
+        "(ephemeral mode needs no key secret) — then redeploy and fund the account it reports.",
+    );
   }
   steps.push(
-    `Relayer panel: ${siteUrl}/settings/relayer (endpoint: POST ${siteUrl}/api/auth/near/relayer-info)`,
+    `Relayer status: POST ${siteUrl}/api/auth/near/relayer-info (bos doctor runs it)`,
     "Install the key later:",
     "  bos login — retry the key (fixes a transient failure or a since-funded relayer)",
     "  bos login --key — export a NEAR signing key to ~/.near-credentials instead",
