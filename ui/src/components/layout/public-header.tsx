@@ -4,6 +4,7 @@ import {
   ListIcon,
   RocketLaunchIcon,
   SparkleIcon,
+  StackIcon,
 } from "@phosphor-icons/react";
 import { Link, useRouterState } from "@tanstack/react-router";
 
@@ -21,6 +22,7 @@ import { UserNav } from "./user-nav";
 
 const PUBLIC_LINKS = [
   { message: "nav.start", to: "/start", icon: RocketLaunchIcon, slug: "start" },
+  { message: "nav.modules", to: "/modules", icon: StackIcon, slug: "modules" },
   { message: "nav.about", to: "/about", icon: InfoIcon, slug: "about" },
   { message: "nav.docs", to: "/docs", icon: BookOpenIcon, slug: "docs" },
   { message: "nav.agents", to: "/skill", icon: SparkleIcon, slug: "agents" },

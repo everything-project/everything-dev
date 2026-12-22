@@ -12,6 +12,7 @@ import {
   DEFAULT_REGISTRY_NAMESPACE,
   RegistryConfigService,
 } from "./services/config";
+import { ModuleCatalog, ModuleCatalogLive } from "./services/module-catalog";
 import {
   type RegistryRelayForwarder,
   RegistryRelayRefused,
@@ -78,6 +79,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
           RegistryClient,
           bindRegistryClient(config.variables.registryNamespace ?? DEFAULT_REGISTRY_NAMESPACE),
         ),
+        ModuleCatalogLive,
       );
     }),
 
@@ -283,6 +285,39 @@ export default createPlugin.withPlugins<PluginsClient>()({
             });
           }
         }),
+
+      listModules: builder.listModules.effect(function* ({ input, context }) {
+        const catalog = Context.get(context["effect/context"], ModuleCatalog);
+        const modules = yield* catalog.list;
+        const q = input.q?.toLowerCase();
+        const filtered = q
+          ? modules.filter(
+              (moduleSummary) =>
+                moduleSummary.name.includes(q) ||
+                moduleSummary.publisher.includes(q) ||
+                moduleSummary.provides.some((tagId) => tagId.toLowerCase().includes(q)),
+            )
+          : modules;
+        return { data: [...filtered] };
+      }),
+
+      getModule: builder.getModule.effect(function* ({ input, context, errors }) {
+        const catalog = Context.get(context["effect/context"], ModuleCatalog);
+        const result = yield* catalog.detail(input.publisher, input.name).pipe(
+          Effect.catchTag("ModuleNotFound", () =>
+            Effect.fail(
+              errors.NOT_FOUND({
+                message: `No module ${input.publisher}/${input.name}`,
+                data: {
+                  resource: "registry-module",
+                  resourceId: `${input.publisher}/${input.name}`,
+                },
+              }),
+            ),
+          ),
+        );
+        return { data: result };
+      }),
     };
   },
 });
