@@ -179,15 +179,18 @@ import { compose, module } from "every-plugin/standalone";
 import { Search } from "@registry/alice__search";   // installed by `bos modules add`
 import { Vault } from "@registry/alice__vault";
 
-const modules = await compose({
-  modules: {
-    search: module("near://alice/search", "^1.2.0")
-      .wire("https://search.alice.near.app", { apiKey: process.env.SEARCH_KEY }),
-    vault: module("near://alice/vault", "1.1.0")
-      .program({ port: 4620, database: { url: process.env.VAULT_DATABASE_URL } }),
-  },
-});
-// Layer<Search | Vault>, types derived from the records, never hand-written.
+const App = Layer.mergeAll(
+  IngestorLive,
+  compose({
+    modules: {
+      search: Search,                                    // bare tag = wire, record's placement
+      vault: program(Vault, { database: { url: process.env.VAULT_DATABASE_URL } }),
+    },
+  }),
+);
+// compose: Layer<Search | Vault, ComposeError> — boot failures surface typed at
+// build; shutdown is the boot scope's job. The coordinate comes from the tag
+// (Search.key IS alice/search/Search); the record carries the placement.
 
 class Ingestor extends Context.Service<Ingestor, { sync: Effect.Effect<number, SyncError>() }>()("app/Ingestor") {}
 const IngestorLive = Layer.effect(Ingestor, Effect.gen(function* () {
@@ -195,8 +198,6 @@ const IngestorLive = Layer.effect(Ingestor, Effect.gen(function* () {
   const vault = yield* Vault;
   return { sync: /* ... */ };
 }));
-
-const App = Layer.mergeAll(modules.layer, IngestorLive);
 ```
 
 **Three consumption tiers**, escalating trust — wire is the product (Decision
@@ -403,3 +404,48 @@ its README). Everything below is measured against that run.
   `node --import tsx <entry>` with `MODULE_PORT`/`MODULE_DATABASE_URL`, health
   poll, SIGTERM. The module's own `main` provides its declared database and
   serves. Restart-with-backoff stays with phase 2 / plan 079's plane.
+
+### Leg 2 — the design review (2026-12-21): compose() redesigned before extraction
+
+A two-axis code review (standards + spec) plus three independent interface
+designs for `compose()` under different constraints (minimal / flexible /
+trivial-default) settled the shape phase 1 extracts. Convergences across
+designs are the adopted decisions:
+
+1. **The tag is the module reference.** The imported `@registry/*` tag already
+   carries the coordinate (`Search.key` *is* `alice/search/Search`); the
+   record already carries placement; the installed package already carries the
+   pin. The consumer never writes `near://…`. Compose derives the coordinate
+   from `tag.key` and verifies it against `provides.tagIds` — which turns the
+   "stale or spoofed generated package" check from a runtime error into a
+   structural guarantee.
+2. **compose returns a Layer, not a value.** `Layer<UnionOfTags, ComposeError>`:
+   no `tags` in the result (duplicate state — callers import the tags), no
+   `close()` (spawns and clients register as Scope finalizers at build; the
+   consumer's boot scope owns shutdown), no async-throw (the five error modes
+   live on the layer's typed E channel and surface at `Layer.build` — boot
+   time, never first call). Trust before first call is enforced by the type
+   system: there is no value to call until the layer exists.
+3. **The default case is trivial; overrides are exceptions.** A bare tag means
+   wire tier, record's `hostedUrl`, the installed pin. `wire(tag, opts)` /
+   `program(tag, opts)` exist only to override. `port` defaults to ephemeral.
+4. **Ports at the seams** (two adapters each — real, per the two-adapter
+   rule): `RegistryPort` (HTTP adapter now, FastKV adapter at the train leg,
+   in-memory Map adapter for tests), the program carrier as a `SpawnPort`
+   (production delegates to `every-plugin/program`'s `run()`; fake in tests),
+   and the wire transport behind the carrier (RPCLink; loopback pair in
+   tests).
+5. **The installed effect version is read from the consumer's dependency
+   manifest**, not a constant in the SDK.
+
+Deferred to phase 2, recorded not built: instance-scoped tag ids for
+multi-instance placement (`.as("shadow")` → `alice/vault/Vault@shadow`) — the
+demo transcript's two placements run as separate provided contexts until the
+in-process tier gives it its second real adapter.
+
+Standards fixes folded into phase 1 for the shipped UI/plugin slice: pass the
+search `q` to `listModules` (or drop the unreachable server filter); derive
+catalog types from the contract schemas instead of hand-restating them;
+`Effect.fn` for the catalog's Effect-returning methods; split the demo
+records out of the `ModuleCatalog` service file so the FastKV reader lands in
+a clean adapter; a browser spec for the routes when live records arrive.
