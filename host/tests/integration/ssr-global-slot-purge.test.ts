@@ -90,12 +90,13 @@ describe("generation swap purges the global container slots — the retired gene
     const runtime = await buildCompositionRuntime(countingSpine);
 
     const sessionA = Effect.runSync(runtime.ensureSession([{ name: "ui", entry: entryA }]));
-    const modA = await (
-      sessionA.mf as never as {
-        loadRemote: (id: string, o: object) => Promise<{ default: unknown }>;
-      }
-    ).loadRemote("ui/Router", { from: "build" });
-    const routerModuleA = modA.default as RouterModule;
+    const modA = await sessionA.mf.loadRemote<{ default: RouterModule }>("ui/Router", {
+      from: "build",
+    });
+    if (!modA) {
+      throw new Error("generation 1's Router module did not load");
+    }
+    const routerModuleA = modA.default;
     const htmlA = await renderThrough(routerModuleA, NONCE_A, serverA.baseUrl);
     expect(htmlA).toContain("window.__CSP_NONCE__");
 
@@ -108,12 +109,13 @@ describe("generation swap purges the global container slots — the retired gene
     const sessionB = Effect.runSync(runtime.ensureSession([{ name: "ui", entry: entryB }]));
     expect(sessionB.generation).toBe(sessionA.generation + 1);
 
-    const modB = await (
-      sessionB.mf as never as {
-        loadRemote: (id: string, o: object) => Promise<{ default: unknown }>;
-      }
-    ).loadRemote("ui/Router", { from: "build" });
-    const routerModuleB = modB.default as RouterModule;
+    const modB = await sessionB.mf.loadRemote<{ default: RouterModule }>("ui/Router", {
+      from: "build",
+    });
+    if (!modB) {
+      throw new Error("generation 2's Router module did not load");
+    }
+    const routerModuleB = modB.default;
 
     expect(
       routerModuleB,

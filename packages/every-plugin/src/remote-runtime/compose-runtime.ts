@@ -1,4 +1,5 @@
 import { createInstance } from "@module-federation/enhanced/runtime";
+import type { ModuleFederationRuntimePlugin } from "@module-federation/runtime-core";
 import { Context, Effect, Layer } from "effect";
 import { NodeError, wrapSharedProvisionCause } from "./errors";
 import { installFetchHook, purgeInstanceRemotes } from "./instance-internals";
@@ -140,6 +141,10 @@ export class ComposeRemoteRuntime extends Context.Service<
             `generation ${generation}`,
             `${desired.size} remote(s): ${[...desired.keys()].join(", ")}`,
           );
+          const entryPlugin: ModuleFederationRuntimePlugin = {
+            name: "every-remote:verified-entry",
+            loadEntry: verifiedEntryLoader(spine, (url) => spine.digestOf(url)),
+          };
           instance = createInstance({
             name: `${inputs.instanceNamePrefix}-g${generation}`,
             remotes: [...desired.entries()].map(([name, entry]) => ({
@@ -148,12 +153,7 @@ export class ComposeRemoteRuntime extends Context.Service<
               alias: name,
             })),
             shared: uiShared,
-            plugins: [
-              {
-                name: "every-remote:verified-entry",
-                loadEntry: verifiedEntryLoader(spine, (url) => spine.digestOf(url)),
-              } as never,
-            ],
+            plugins: [entryPlugin],
           });
           installFetchHook(instance, spine.hookHandler);
           registeredEntries.clear();

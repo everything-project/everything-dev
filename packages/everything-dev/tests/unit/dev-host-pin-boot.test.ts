@@ -24,7 +24,7 @@ const processFederation = ProcessFederation.of({
             ready: Promise.resolve(),
             shutdown: async () => {},
           }),
-        } as unknown as T),
+        } as T),
 });
 
 const manifestFetches: string[] = [];

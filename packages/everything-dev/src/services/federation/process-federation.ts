@@ -20,10 +20,10 @@ let processInstance: FederationInstance | null = null;
  */
 export function getFederationInstance(): FederationInstance {
   if (!processInstance) {
-    const instance = createInstance({
+    const instance: FederationInstance | null = createInstance({
       name: "host",
       remotes: [],
-    }) as FederationInstance | null;
+    });
     if (!instance) {
       throw new Error(
         "Module Federation's createInstance returned no instance — the runtime core failed to initialize, so the boot plane cannot own its instance",
@@ -43,7 +43,7 @@ export function getFederationInstance(): FederationInstance {
     const bootSpine = makeStandaloneSpine({ cache: bundleCacheService });
     installFetchHook(instance, bootSpine.hookHandler);
     processInstance = instance;
-    setGlobalFederationInstance(processInstance as never);
+    setGlobalFederationInstance(processInstance);
   }
   return processInstance;
 }
@@ -68,21 +68,15 @@ export class ProcessFederation extends Context.Service<
     }) => Effect.Effect<void>;
     /** Load one expose through the owned instance — its share scope, its
      * fetch hook serving pinned bytes. */
-    readonly loadRemote: <T>(
-      specifier: string,
-      options?: { loadFactory?: boolean; from?: "build" | "runtime" },
-    ) => Effect.Effect<T, Error>;
+    readonly loadRemote: <T>(specifier: string) => Effect.Effect<T, Error>;
   }
 >()("everything-dev/federation/ProcessFederation") {}
 
 export const ProcessFederationLive = Layer.sync(ProcessFederation, () => {
-  const loadRemote = <T>(
-    specifier: string,
-    options?: { loadFactory?: boolean; from?: "build" | "runtime" },
-  ): Effect.Effect<T, Error> =>
+  const loadRemote = <T>(specifier: string): Effect.Effect<T, Error> =>
     Effect.tryPromise({
       try: async () => {
-        const mod = await getFederationInstance().loadRemote<T>(specifier, options as never);
+        const mod = await getFederationInstance().loadRemote<T>(specifier);
         if (!mod) {
           throw new Error(`Failed to load remote module: ${specifier}`);
         }

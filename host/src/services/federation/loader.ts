@@ -292,17 +292,16 @@ const rememberLoad = (
       attempt += 1;
       startedAt = yield* Clock.currentTimeMillis;
       const result = yield* Effect.tryPromise({
-        try: () => session.mf.loadRemote<any>(expose, { from: "build" }),
+        try: () => session.mf.loadRemote<{ default?: T }>(expose, { from: "build" }),
         catch: (cause) => new FederationError({ remoteName, remoteUrl: entryUrl, cause }),
       }).pipe(Effect.timeout("30 seconds"));
       yield* logAttempt("ok");
       if (!result) {
         return yield* new ExposeModuleMissing({ expose, reason: "not-found" });
       }
-      const module = result as { default?: T } | undefined;
       return unwrapDefault
-        ? (module?.default ?? (yield* new ExposeModuleMissing({ expose, reason: "no-default" })))
-        : (module as T);
+        ? (result.default ?? (yield* new ExposeModuleMissing({ expose, reason: "no-default" })))
+        : (result as T);
     }).pipe(
       Effect.tapError((error) =>
         logAttempt(

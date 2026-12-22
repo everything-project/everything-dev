@@ -6,7 +6,7 @@
     "docs/agents/composition-map.md": 9993,
     "docs/agents/deploy-flow.md": 23862,
     "docs/agents/domain.md": 2344,
-    "docs/agents/effect-patterns.md": 9307,
+    "docs/agents/effect-patterns.md": 9662,
     "docs/agents/effect-schema-contracts.md": 5259,
     "docs/agents/effect-toolchain.md": 6892,
     "docs/agents/fence.md": 2217,
@@ -20,7 +20,7 @@
     "docs/agents/testing.md": 11850,
     "docs/agents/triage-labels.md": 1045,
     "docs/agents/troubleshooting.md": 5838,
-    "GLOSSARY.md": 39523,
+    "GLOSSARY.md": 39515,
     "packages/better-near-auth/skills/auth-plugin/SKILL.md": 24254,
     "packages/better-near-auth/skills/client/SKILL.md": 12859,
     "packages/better-near-auth/skills/relay/SKILL.md": 13776,
@@ -35,10 +35,10 @@
     "packages/everything-dev/skills/capability-auth/SKILL.md": 5098,
     "packages/everything-dev/skills/cli-reference/SKILL.md": 27894,
     "packages/everything-dev/skills/code-style/SKILL.md": 3464,
-    "packages/everything-dev/skills/dev-workflow/SKILL.md": 11683,
+    "packages/everything-dev/skills/dev-workflow/SKILL.md": 11705,
     "packages/everything-dev/skills/extends-config/SKILL.md": 14222,
     "packages/everything-dev/skills/i18n/SKILL.md": 5163,
-    "packages/everything-dev/skills/init-upgrade/SKILL.md": 31176,
+    "packages/everything-dev/skills/init-upgrade/SKILL.md": 31193,
     "packages/everything-dev/skills/plugin-development/SKILL.md": 21783,
     "packages/everything-dev/skills/publish-sync/SKILL.md": 19875,
     "packages/everything-dev/skills/registry/SKILL.md": 8590,
@@ -47,6 +47,6 @@
     "packages/everything-dev/skills/ui-integration/SKILL.md": 15400,
     "packages/everything-dev/skills/v1-to-v2-upgrade/SKILL.md": 6097,
     "ui/public/llms.txt": 4263,
-    "ui/public/skill.md": 9754
+    "ui/public/skill.md": 9769
   }
 }

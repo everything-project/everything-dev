@@ -39,13 +39,14 @@ describe("compose provision-at-creation — the consumer container loads first a
 
   const renderThrough = async (routerModule: RouterModule): Promise<string> => {
     const runtimeConfig = buildTestClientRuntimeConfig(config);
-    const result = await routerModule.renderToStream(new Request("http://localhost/login"), {
+    const params: Parameters<typeof routerModule.renderToStream>[1] = {
       runtimeConfig,
       apiClient: createTestApiClient({}),
       authClient: createMockAuthClient(),
       session: null,
       cspNonce: NONCE,
-    } as Parameters<typeof routerModule.renderToStream>[1]);
+    };
+    const result = await routerModule.renderToStream(new Request("http://localhost/login"), params);
     return consumeStream(result.stream);
   };
 
@@ -66,12 +67,13 @@ describe("compose provision-at-creation — the consumer container loads first a
     const session = Effect.runSync(runtime.ensureSession([{ name: "ui", entry }]));
     expect(session.generation).toBe(1);
 
-    const mod = await (
-      session.mf as never as {
-        loadRemote: (id: string, o: object) => Promise<{ default: unknown }>;
-      }
-    ).loadRemote("ui/Router", { from: "build" });
-    const routerModule = mod.default as RouterModule;
+    const mod = await session.mf.loadRemote<{ default: RouterModule }>("ui/Router", {
+      from: "build",
+    });
+    if (!mod) {
+      throw new Error("the consumer container's Router module did not load");
+    }
+    const routerModule = mod.default;
     expect(routerModule).toBeDefined();
 
     const html = await renderThrough(routerModule);

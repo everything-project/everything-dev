@@ -49,7 +49,7 @@ export class SharedProvision extends Context.Service<
         buildSharedMap: (entries) =>
           Effect.try({
             try: () => {
-              const shared = Object.fromEntries(
+              const shared: Record<string, SharedProvideEntry> = Object.fromEntries(
                 entries.map((entry) => [
                   entry.name,
                   {
@@ -59,7 +59,7 @@ export class SharedProvision extends Context.Service<
                     get: () => entry.load().then((mod) => () => mod),
                   },
                 ]),
-              ) as Record<string, SharedProvideEntry>;
+              );
               return {
                 shared,
                 versions: Object.fromEntries(entries.map((entry) => [entry.name, entry.version])),

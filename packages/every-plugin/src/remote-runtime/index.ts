@@ -49,5 +49,5 @@ export {
   uiShareEntries,
 } from "./shared-contract";
 export { SharedProvision } from "./shared-provision";
-export { type ContainerEntryExports, verifiedEntryLoader } from "./verified-entry";
+export { verifiedEntryLoader } from "./verified-entry";
 export { liveVerifiedFetch, type VerifiedFetchService } from "./verified-fetch";

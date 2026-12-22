@@ -151,9 +151,11 @@ export function probeWorkspaceLinker(root: string): PreflightProbeFinding[] {
   let nodeLinker: string | undefined;
   if (existsSync(workspaceYamlPath)) {
     try {
-      nodeLinker = (
-        parse(readFileSync(workspaceYamlPath, "utf8")) as { nodeLinker?: string } | null
-      )?.nodeLinker;
+      const parsed: unknown = parse(readFileSync(workspaceYamlPath, "utf8"));
+      if (typeof parsed === "object" && parsed !== null && "nodeLinker" in parsed) {
+        const declared: unknown = parsed.nodeLinker;
+        if (typeof declared === "string") nodeLinker = declared;
+      }
     } catch {}
   }
   if (nodeLinker === undefined) {
