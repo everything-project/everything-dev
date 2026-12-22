@@ -166,6 +166,14 @@ family lands with the train leg): author the unit with the ADR 0078
 constructor → `every-plugin build` emits both entries + record → `bos publish`
 writes the family in the atomic batch.
 
+**Prototype scope note**: the prototype's record implements the identity +
+trust subset — name/version/publisher/contractHash/provides/requires/compat/
+placement/program.entry. The `types` SRI fields, the ed25519 `signature`,
+and `program.health` land with the train leg (phase 1's registry-family
+work); the prototype substitutes digest-over-served-bytes for authenticity,
+and its manifest carries a per-version digest ledger rather than the
+single-digest thin tag.
+
 ## The consumer SDK
 
 The design goal, stated once: **at the call site, a remote module is
@@ -309,6 +317,11 @@ it graduates to live records when the train leg lands. `catalog_search`
 `/modules` catalog + detail in the platform UI over the registry plugin's
 `listModules`/`getModule` (Effect-native handlers over a `ModuleCatalog`
 service; demo records labeled); nav entry + i18n in all four locales.
+**Deferred out of the first slice, recorded**: schema-level viewer detail,
+the provides/requires *graph* rendering, per-tier snippet variants (one
+canonical wire snippet shipped), the signature/attribution panel, hosted
+health probes, and the `catalog_search` modules family — each re-enters
+with the live-record graduation, not silently.
 
 **Phase 4 — deferred, recorded.** The economy switch-on (Decision 4); the
 standalone publisher CLI (Decision 5); private modules; metered placement.

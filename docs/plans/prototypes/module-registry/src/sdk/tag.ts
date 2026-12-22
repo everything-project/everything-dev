@@ -23,6 +23,7 @@ export type ShapeOf<T> = T extends ModuleTag<infer S> ? S : never;
  * at compose time — never at first call.
  */
 export const INSTALLED_EFFECT_VERSION = "4.1.4";
+export const INSTALLED_ORPC_VERSION = "2.0.0-beta";
 
 const majorOf = (version: string): number => {
   const match = /(\d+)/.exec(version);
@@ -34,6 +35,7 @@ export const compatSatisfied = (installed: string, range: string): boolean =>
 
 export class CompatRefused extends Data.TaggedError("CompatRefused")<{
   readonly ref: string;
+  readonly dependency: string;
   readonly installed: string;
   readonly required: string;
 }> {}

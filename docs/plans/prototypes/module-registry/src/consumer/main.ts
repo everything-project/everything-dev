@@ -13,12 +13,12 @@ const line = (text: string) => console.log(`  ${text}`);
 const claim = (n: number, title: string) => console.log(`\n[${n}] ${title}`);
 
 const describe = (error: unknown): string => {
-  const e = error as { _tag?: string; reason?: string; expected?: string; served?: string; installed?: string; required?: string };
+  const e = error as { _tag?: string; reason?: string; expected?: string; served?: string; installed?: string; required?: string; dependency?: string };
   if (e._tag === "RegistryUntrusted") return `RegistryUntrusted — ${e.reason}`;
   if (e._tag === "ContractMismatch")
     return `ContractMismatch — expected ${e.expected?.slice(0, 16)}…, the host serves ${e.served?.slice(0, 16)}…, refused before first call`;
   if (e._tag === "CompatRefused")
-    return `CompatRefused — installed effect ${e.installed} vs record ${e.required}, refused at compose`;
+    return `CompatRefused — installed ${e.dependency} ${e.installed} vs record ${e.required}, refused at compose`;
   return `${e._tag ?? "Error"}: ${(error as Error).message}`;
 };
 

@@ -9,6 +9,7 @@ import {
   compatSatisfied,
   CompatRefused,
   INSTALLED_EFFECT_VERSION,
+  INSTALLED_ORPC_VERSION,
   type ModuleTag,
   type ShapeOf,
 } from "./tag";
@@ -80,12 +81,19 @@ export interface Composed<E extends Record<string, Entry<any>>> {
 const protoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const gateCompat = (record: ModuleRecord, ref: string): void => {
-  if (!compatSatisfied(INSTALLED_EFFECT_VERSION, record.compat.effect)) {
-    throw new CompatRefused({
-      ref,
-      installed: INSTALLED_EFFECT_VERSION,
-      required: record.compat.effect,
-    });
+  const gates: Array<[string, string, string]> = [
+    ["effect", INSTALLED_EFFECT_VERSION, record.compat.effect],
+    ["orpc", INSTALLED_ORPC_VERSION, record.compat.orpc],
+  ];
+  for (const [dependency, installed, required] of gates) {
+    if (!compatSatisfied(installed, required)) {
+      throw new CompatRefused({
+        ref,
+        dependency,
+        installed,
+        required,
+      });
+    }
   }
 };
 
