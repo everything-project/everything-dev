@@ -138,7 +138,8 @@ next spawn inherits the same hole.
 
 ## Deploy (when the idea is ready)
 
-`docs/self-deploy.md`: `bos login --custody` (TEE custody wallet; the authored
-`account` must equal it) or your own NEAR key, then `bos deploy` — preflight,
-build, upload, publish to FastKV, smoke, Railway. Children inherit the platform
-image; only your overrides ship.
+`docs/self-deploy.md`: plain `bos login` (the approval trip installs the gasless
+publish key — it covers publish, stage deploys, and the console; `--custody`
+only adds the optional wallet-paid publish path, `--key` is the headless CI
+form), then `bos deploy` — preflight, build, upload, publish to FastKV, smoke,
+Railway. Children inherit the platform image; only your overrides ship.
