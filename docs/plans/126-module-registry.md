@@ -304,7 +304,10 @@ contract viewer (procedures/schemas), provides/requires graph, version +
 compat matrix, signature/attribution panel, per-tier compose snippets, hosted
 health. First slice ships with this plan (demo records, clearly labeled);
 it graduates to live records when the train leg lands. `catalog_search`
-(ADR 0076) gains the modules family.
+(ADR 0076) gains the modules family. **First slice DONE (2026-12-21)** —
+`/modules` catalog + detail in the platform UI over the registry plugin's
+`listModules`/`getModule` (Effect-native handlers over a `ModuleCatalog`
+service; demo records labeled); nav entry + i18n in all four locales.
 
 **Phase 4 — deferred, recorded.** The economy switch-on (Decision 4); the
 standalone publisher CLI (Decision 5); private modules; metered placement.
