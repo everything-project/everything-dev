@@ -330,38 +330,14 @@ the call site, restart semantics per carrier.
    serve legs (`every-plugin/program` + the host mount serving
    /contract.json). **The train leg itself is implemented (2026-12-21)** —
    the authored descriptor marker (below) flows through the publish
-   pipeline into the three atomic-batch keys. Remaining in phase 1:
-   `bos modules add` (the install verb), record signatures (ride key
-   distribution), and the UI graduation to live records once real
-   publishes exist.
-   **The authoring-surface decision (2026-12-21, aligned with #1536's ADR
-   0084): `Everything.Service` is the module constructor** — the
-   constructor names the runtime (ADR 0084's vocabulary rule), and the
-   registry publishes service boundaries: Service is what the record's
-   program/remote placements describe. `Everything.Plugin` units are
-   publishable as **hosted wire modules in the interim** (the publisher's
-   gateway is the `hostedUrl`; the record omits `program`/`remote` — the
-   schema already permits it), so the train leg does not block on Service's landing. The publish
-   **marker lives in the authored descriptor** (which units publish as
-   modules + their description — declarative, train-materialized per ADR
-   0084's descriptor rule), and the record's Service placements activate
-   with #1536's own sequenced items 3–4 (the manifest's program section,
-   `Everything.Service` in the descriptor) rather than a parallel
-   mechanism. **The train leg is implemented (2026-12-21)**: the
-   descriptor marker (`plugins.<id>.module: {description, provides}`),
-   the publish pipeline's module-record collection with the publisher-side
-   hash verification (loud refusal when the emitted dts disagrees), and
-   the three-key write — ledger thin tag, immutable version record,
-   4-segment index entry — in the atomic batch.
-3. `everything-dev/registry` — the module record schema (zod), the pure key
-   parser (per the ADR 0072 key-split rule), the fetcher with digest + SRI
-   verification, the pin ledger parameter.
-4. `bos modules add/list/search` — the install verb writes the generated
-   package; list/search read the family + index entry.
-5. The contract error-declaration convention — ratchet + template + docs.
-6. ADR (0040-style) for the `modules/` key family — drafted at landing of the
-   train leg, not the prototype.
-
+    pipeline into the three atomic-batch keys. `bos modules add` landed
+    (2026-12-21): the install verb writes the @registry package from the
+    record's pinned dts (SRI- + embedded-hash- + tag-id-verified) — the
+    full loop is live end to end for descriptor-declared modules.
+    Remaining in phase 1: record signatures (ride key distribution),
+    the serve-leg /contract.json in every-plugin/program + the host
+    mount, and the UI graduation notes (live records already win the
+    catalog once publishes exist).
 **Phase 2 — program + in-process tiers.** Rides every-remote's program-section
 follow-up (plan 125's sequenced item 3): dual-entry build, program spawn +
 health + bounded restart in the SDK, the in-process ESM entry, the bind seam
