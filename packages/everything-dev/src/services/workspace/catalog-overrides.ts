@@ -17,8 +17,33 @@ export const PNPM_PACKAGE_MANAGER = "pnpm@12.16.1";
  * these rows from the catalog on every run; keys absent from the catalog are
  * left unpinned.
  */
+/**
+ * The `@distilled.cloud/*` versions are force-aligned across every workspace
+ * that installs the framework (#1831): Alchemy beta.88 pins the rc.23 train,
+ * whose Effect peer (~4.1.7) conflicts with the 4.2 ranges everything else
+ * declares, and pnpm resolves an empty peer intersection by installing no
+ * `effect` at all. rc.24 declares ~4.2.0, so overriding the train to rc.24
+ * restores an installable graph. Remove with #1831.
+ */
+export const DISTILLED_OVERRIDE_PACKAGES = [
+  "@distilled.cloud/acme",
+  "@distilled.cloud/aws",
+  "@distilled.cloud/aws4signer",
+  "@distilled.cloud/cloudflare",
+  "@distilled.cloud/core",
+  "@distilled.cloud/fly-io",
+  "@distilled.cloud/iceberg",
+  "@distilled.cloud/neon",
+  "@distilled.cloud/s3",
+] as const;
+
+/** The exact version the distilled override pins to; the scaffold, the test
+ * gate and the root workspace must agree. Remove with #1831. */
+export const DISTILLED_OVERRIDE_VERSION = "1.0.0-rc.24";
+
 export const CATALOG_PINNED_OVERRIDE_KEYS = [
   "@better-fetch/fetch",
+  ...DISTILLED_OVERRIDE_PACKAGES,
   "@rspack/core",
   "@tanstack/react-router",
   "@tanstack/router-core",

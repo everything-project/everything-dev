@@ -3,6 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execa } from "execa";
 import { afterAll, beforeAll, describe, it } from "vitest";
+import {
+  DISTILLED_OVERRIDE_PACKAGES,
+  DISTILLED_OVERRIDE_VERSION,
+} from "../../src/services/workspace/catalog-overrides";
 import { getFrameworkTarballs } from "./framework-packages";
 
 const REPO_ROOT = join(import.meta.dirname, "../../../..");
@@ -108,6 +112,17 @@ describe.skipIf(process.env.CI !== "true")("standalone install gates", () => {
     }, 120_000);
 
     it("installs the packed everything-dev tarball in an empty project and imports", async () => {
+      // Mirrors what `bos init` writes: the distilled override (#1831).
+      writeFileSync(
+        join(projectDir, "pnpm-workspace.yaml"),
+        [
+          "overrides:",
+          ...DISTILLED_OVERRIDE_PACKAGES.map(
+            (name) => `  "${name}": ${DISTILLED_OVERRIDE_VERSION}`,
+          ),
+          "",
+        ].join("\n"),
+      );
       await execa("pnpm", ["add", everythingDevTarball], { cwd: projectDir });
 
       await execa(
