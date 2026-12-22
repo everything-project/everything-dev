@@ -123,9 +123,26 @@ it.
 - **Root app keeps:** the landing page, the docs plugin, the base composition
   that children `extends`, auth, and the scaffold starters (`apps/build`,
   `apps/dev`, `apps/auth` as already planned in `apps/README.md`).
-- **Open, for the maintainer:** whether `plugins/registry` (discovery) is
-  platform or root, and the platform's hostname (`platform.everything.dev` is
-  the placeholder).
+- **Domains (maintainer, 2026-12-21):** `everythingproject.org` is the root
+  app and landing page; `everything.dev` is the platform app and the zone
+  child apps live on (`*.everything.dev`); `everything.market` is a child app
+  built on the framework, with its own marketplaces on `*.everything.market`
+  — the first real user of previews, staging and promotion.
+- **How a child references the root — checked at `ee81db92f`:** by the
+  registry ref, not the DNS name. Children extend
+  `bos://dev.everything.near/everything.dev` (`docs/book/03-configuration.md`)
+  — a NEAR account plus a gateway label that happens to read like the domain.
+  So the root's composition keeps that ref whatever hostname its landing page
+  is served from; moving the landing to `everythingproject.org` moves no
+  child.
+- **Open, for the maintainer:**
+  - which composition answers the apex `everything.dev` and which answers
+    `*.everything.dev` once the platform app exists. Today the root's
+    `domain: "everything.dev"` covers both; two compositions cannot claim the
+    same zone without a routing rule between them.
+  - whether `plugins/registry` (discovery) is platform or root.
+  - the platform composition's own gateway label (`platform` is the
+    placeholder).
 - **Composition direction:** the platform app composes root plugins through the
   contract. The root never includes the platform.
 - **Bootstrap order:** the platform app's first deploy is by hand (`bos
