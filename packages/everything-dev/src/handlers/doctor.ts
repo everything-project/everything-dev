@@ -1,6 +1,7 @@
 import process from "node:process";
 import { Effect } from "effect";
 import type { DoctorResult } from "../contract";
+import { devUiCoherenceFailures } from "../services/dev/coherence";
 import { doctorReport } from "../services/diagnostics/doctor";
 import { ResolutionSessionService } from "../services/resolution/session";
 import type { BosBuilder } from "./shared";
@@ -11,6 +12,9 @@ export function registerDoctor(builder: BosBuilder) {
       const session = yield* ResolutionSessionService;
       const projectDir = session?.root ?? process.cwd();
       const rawExtends = session?.rawConfig?.extends;
+      const coherenceFailures = yield* Effect.sync(() =>
+        session?.runtime ? devUiCoherenceFailures(session.runtime) : [],
+      );
 
       return yield* Effect.tryPromise({
         try: async (): Promise<DoctorResult> => {
@@ -30,6 +34,7 @@ export function registerDoctor(builder: BosBuilder) {
             timeoutMs: input.timeoutMs,
             url: input.url,
             resolutionWarnings: session ? [...session.warnings] : [],
+            coherenceFailures,
           });
 
           const serving = report.serving;

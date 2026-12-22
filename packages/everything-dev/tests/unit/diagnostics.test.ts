@@ -139,6 +139,22 @@ describe("doctorReport — the join (#1723)", () => {
     expect(report.recentErrors).toEqual([]);
   });
 
+  it("joins local declared-version coherence failures as composition drift", async () => {
+    const report = await doctorReport({
+      projectDir: dir,
+      identity: { domain: "example.test", extends: "bos://a.test/example" },
+      coherenceFailures: [
+        'plugin ui "votes" resolves react 19.2.4 but the serving core ui embeds react 19.2.9 — two copies of react crash the page at runtime.',
+      ],
+    });
+    expect(report.drift).toEqual([
+      {
+        kind: "composition-coherence",
+        detail: expect.stringContaining("resolves react 19.2.4"),
+      },
+    ]);
+  });
+
   it("detects composed routes missing from the generated route tree (#1765 drift class)", async () => {
     mkdirSync(join(dir, ".bos", "generated"), { recursive: true });
     mkdirSync(join(dir, "ui", "src"), { recursive: true });

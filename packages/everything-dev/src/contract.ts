@@ -1691,7 +1691,7 @@ export const DoctorResultSchema = Schema.Struct({
   relayerNote: Schema.optional(Schema.NullOr(Schema.String)),
   drift: Schema.Array(
     Schema.Struct({
-      kind: Schema.Literals(["artifact-session"]),
+      kind: Schema.Literals(["artifact-session", "composition-coherence"]),
       detail: Schema.String,
     }),
   ),

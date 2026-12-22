@@ -25,6 +25,13 @@ export interface DoctorReportOptions {
   } | null;
   /** The resolution session's drained warnings (#1725) — e.g. unresolved pinned manifests. */
   readonly resolutionWarnings?: readonly string[];
+  /**
+   * The session runtime's local declared-version coherence failures
+   * (`devUiCoherenceFailures` — the same reader the dev boot gate refuses
+   * on). The handler supplies it from `session.runtime`; doctor renders,
+   * it never resolves. Absent when no runtime is built.
+   */
+  readonly coherenceFailures?: readonly string[];
   readonly tail?: number;
   readonly browser?: boolean;
   readonly timeoutMs?: number;
@@ -40,7 +47,7 @@ export interface IdentitySection {
 }
 
 export interface DriftFinding {
-  readonly kind: "artifact-session";
+  readonly kind: "artifact-session" | "composition-coherence";
   readonly detail: string;
 }
 
@@ -95,7 +102,13 @@ export async function doctorReport(opts: DoctorReportOptions): Promise<DoctorRep
     resolutionWarnings: opts.resolutionWarnings ?? [],
     relayer,
     ...(browser ? { browser } : {}),
-    drift: artifactDrift(projectDir, artifacts),
+    drift: [
+      ...artifactDrift(projectDir, artifacts),
+      ...(opts.coherenceFailures ?? []).map((detail) => ({
+        kind: "composition-coherence" as const,
+        detail,
+      })),
+    ],
   };
 }
 
