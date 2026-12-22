@@ -90,6 +90,11 @@ boxes, CI — can bootstrap without a browser. #1464: the subsidy in force now;
 #1252's ADR decides the sponsor model and lease pricing for the user-funded
 endgame.
 
+> Amended 2026-12-22: the custody-env leg is superseded — the headless
+> credential is the scoped publish delegate
+> ([125](./125-deployment-economy-spike.md) §9.1), not env-var `wk_`
+> credentials; 088 is superseded with it (#1287 closed).
+
 ### Phase 4 — UI polish (last; agents don't need it)
 
 #1136 slice 4 (registry-driven discovery + the remix wizard), #1463 (DNS

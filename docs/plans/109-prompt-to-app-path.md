@@ -109,6 +109,12 @@ non-derivable knowledge no frontier model gets for free.
 
 ## WS3 — Custody-first headless publish (#1454, after 088 phase 1)
 
+> **Amended 2026-12-22**: 088 phase 1 is superseded
+> ([125](./125-deployment-economy-spike.md) §9.1) — the headless credential
+> is the scoped publish delegate, not env-var `wk_` credentials; when this
+> workstream executes, the recipe line below flips to "scoped delegate
+> recommended for agents".
+
 With 088's env ingestion landed: a stage-zero preflight gate fails loud with
 all three publish recipes (custody env recommended for agents) when no
 identity resolves; the entry skill carries the canonical prompt→URL recipe
