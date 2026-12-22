@@ -225,6 +225,39 @@ describe("buildRelayerConfig", () => {
   });
 });
 
+describe("siwn.relayer schema (#1838)", () => {
+  it("rejects the flat relayer shape — relayer-level fields used to be silently ignored", () => {
+    const parsed = authVariablesSchema.safeParse({
+      ...baseVariables,
+      siwn: {
+        ...baseVariables.siwn,
+        relayer: {
+          whitelistedContracts: ["dev.everything.near"],
+          maxGasPerTransaction: "300000000000000",
+        },
+      },
+    });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(JSON.stringify(parsed.error.issues)).toContain("per-network blocks");
+    }
+  });
+
+  it("accepts the per-network relayer shape", () => {
+    const parsed = authVariablesSchema.safeParse({
+      ...baseVariables,
+      siwn: {
+        ...baseVariables.siwn,
+        relayer: {
+          mainnet: { whitelistedContracts: ["dev.everything.near"] },
+          testnet: {},
+        },
+      },
+    });
+    expect(parsed.success).toBe(true);
+  });
+});
+
 describe("buildSubAccountConfig", () => {
   it("returns undefined when subAccount is not configured", () => {
     expect(buildSubAccountConfig({ recipient: "test.near" })).toBeUndefined();
