@@ -24,4 +24,4 @@ export const buildCompositionRuntime = async (
       Effect.provide(CompositionRuntimeLive),
       Effect.provide(Layer.succeed(IntegritySpine, spine)),
     ),
-  ) as never as (typeof CompositionRuntime)["Service"];
+  );

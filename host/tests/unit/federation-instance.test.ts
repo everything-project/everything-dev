@@ -53,7 +53,7 @@ const build = (): Promise<{
       Effect.provide(CompositionRuntimeLive),
       Effect.provide(Layer.succeed(IntegritySpine, makeSsrSpine())),
     ),
-  ) as never;
+  );
 
 const namesOf = (instance: FakeInstance): string[] => instance.options.remotes.map((r) => r.name);
 
