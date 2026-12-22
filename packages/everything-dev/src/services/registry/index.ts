@@ -31,6 +31,7 @@ export type {
 } from "./cache";
 export {
   MANIFEST_CACHE_TTL_MS,
+  manifestCacheFreshness,
   readManifestCache,
   writeManifestCache,
 } from "./cache";
@@ -94,7 +95,9 @@ export type {
   TagServes,
 } from "./resolution";
 export {
+  ResolutionRangeError,
   resolvePlatformManifest,
   resolveRelease,
+  SeamError,
   walkExtendsChain,
 } from "./resolution";

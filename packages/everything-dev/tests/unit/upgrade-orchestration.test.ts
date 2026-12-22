@@ -51,14 +51,16 @@ function makeManifest(frameworkVersion: string, catalog: Record<string, string>)
 }
 
 function mockRelease(composed: ReturnType<typeof makeManifest>) {
-  return vi.spyOn(resolutionModule, "resolveRelease").mockResolvedValue({
-    state: "Resolved",
-    manifest: composed.manifest,
-    source: composed.source,
-    from: "manifest",
-    provenance: "pointer",
-    fromCache: false,
-  } as never);
+  return vi.spyOn(resolutionModule, "resolveRelease").mockReturnValue(
+    Effect.succeed({
+      state: "Resolved",
+      manifest: composed.manifest,
+      source: composed.source,
+      from: "manifest",
+      provenance: "pointer",
+      fromCache: false,
+    } as never),
+  );
 }
 
 function mockSyncTemplate(result?: Partial<Record<string, unknown>>) {
@@ -400,23 +402,28 @@ describe("upgrade --check — range-pin drift alarm (plan 079 phase 3)", () => {
   });
 
   const mockRangeResolution = (rangeTarget: string | undefined) =>
-    vi.spyOn(resolutionModule, "resolveRelease").mockImplementation(async (input) => {
+    vi.spyOn(resolutionModule, "resolveRelease").mockImplementation((input) => {
       const { query } = input;
-      if (query.kind === "Latest") return resolvedOutcome(CHAIN_HEAD) as never;
-      if (query.kind === "Pinned") return resolvedOutcome(query.release) as never;
+      if (query.kind === "Latest") return Effect.succeed(resolvedOutcome(CHAIN_HEAD) as never);
+      if (query.kind === "Pinned") return Effect.succeed(resolvedOutcome(query.release) as never);
       if (query.platformVersion === undefined) {
-        throw new Error(
-          "the Range query must carry the installed platformVersion — the compat-floor input",
+        return Effect.fail(
+          new resolutionModule.ResolutionRangeError({
+            message:
+              "the Range query must carry the installed platformVersion — the compat-floor input",
+          }),
         );
       }
-      return rangeTarget
-        ? (resolvedOutcome(rangeTarget) as never)
-        : ({
-            state: "Unresolved",
-            reason: "absent",
-            detail: "no published release satisfies the range",
-            context: { chain: [], tagServes: "none" },
-          } as never);
+      return Effect.succeed(
+        rangeTarget
+          ? (resolvedOutcome(rangeTarget) as never)
+          : ({
+              state: "Unresolved",
+              reason: "absent",
+              detail: "no published release satisfies the range",
+              context: { chain: [], tagServes: "none" },
+            } as never),
+      );
     });
 
   const rangeInputs = () =>

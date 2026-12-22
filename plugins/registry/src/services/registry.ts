@@ -13,6 +13,7 @@ import {
   registryBaseUrlForNetwork,
   registryClientShape,
   resolveRelease,
+  SeamError,
 } from "everything-dev/registry";
 import type { BosConfigInput } from "everything-dev/types";
 import { decodeSignedDelegateAction } from "near-kit";
@@ -602,7 +603,6 @@ export function createRegistryMethods(
           item.accountId,
           item.gatewayId,
           rawConfig,
-          config,
           client,
         );
         resolvedRuntimeCache.set(cacheKey, {
@@ -930,39 +930,51 @@ export function createRegistryMethods(
           ? { kind: "runtimeConfig" as const, ref: refKey, path: parsed.path }
           : { kind: "runtimeConfig" as const, ref: refKey };
       await client.read<BosConfigInput>(configKey);
-      const outcome = await resolveRelease({
-        query: input.release
-          ? { kind: "Pinned", release: input.release, ref: refKey }
-          : { kind: "Latest", ref: refKey },
-        // The walk starts AT the subject ref — its own config (fetched via
-        // the fetchParent seam below) provides any further extends links.
-        localConfig: { extends: input.ref },
-        seams: {
-          readManifestTag: async (r) => client.readOrNull<unknown>({ kind: "manifest", ref: r }),
-          readVersionRecord: async (r, release) => {
-            const record = await client.readOrNull<unknown>({
-              kind: "version",
-              ref: r,
-              version: release,
-            });
-            return record === null ? null : JSON.stringify(record);
+      const outcome = await Effect.runPromise(
+        resolveRelease({
+          query: input.release
+            ? { kind: "Pinned", release: input.release, ref: refKey }
+            : { kind: "Latest", ref: refKey },
+          // The walk starts AT the subject ref — its own config (fetched via
+          // the fetchParent seam below) provides any further extends links.
+          localConfig: { extends: input.ref },
+          seams: {
+            readManifestTag: (r) =>
+              Effect.tryPromise({
+                try: () => client.readOrNull<unknown>({ kind: "manifest", ref: r }),
+                catch: (cause) => new SeamError({ detail: String(cause) }),
+              }),
+            readVersionRecord: (r, release) =>
+              Effect.tryPromise({
+                try: () =>
+                  client.readOrNull<unknown>({
+                    kind: "version",
+                    ref: r,
+                    version: release,
+                  }),
+                catch: (cause) => new SeamError({ detail: String(cause) }),
+              }).pipe(Effect.map((record) => (record === null ? null : JSON.stringify(record)))),
+            parseManifest: (value) =>
+              Effect.try({
+                try: () => ManifestSchema.parse(value),
+                catch: (cause) => new SeamError({ detail: String(cause) }),
+              }),
+            fetchParent: (account, gateway) =>
+              Effect.tryPromise({
+                try: async () => {
+                  const parent = await client.readOrNull<BosConfigInput>({
+                    kind: "runtimeConfig",
+                    ref: compositionRefOf({ accountId: account, gatewayId: gateway }),
+                  });
+                  return (parent as Record<string, unknown> | null) ?? null;
+                },
+                catch: (cause) => new SeamError({ detail: String(cause) }),
+              }).pipe(Effect.orElseSucceed(() => null)),
+            cacheRead: () => Effect.succeed({ state: "miss" as const }),
+            cacheWrite: () => Effect.void,
           },
-          parseManifest: (value) => ManifestSchema.parse(value),
-          fetchParent: async (account, gateway) => {
-            try {
-              const parent = await client.readOrNull<BosConfigInput>({
-                kind: "runtimeConfig",
-                ref: compositionRefOf({ accountId: account, gatewayId: gateway }),
-              });
-              return (parent as Record<string, unknown> | null) ?? null;
-            } catch {
-              return null;
-            }
-          },
-          cacheRead: () => ({ state: "miss" }),
-          cacheWrite: () => {},
-        },
-      });
+        }),
+      );
       return { ref: input.ref, outcome };
     },
 
@@ -1056,7 +1068,6 @@ export async function resolvePublishedRuntime(
   accountId: string,
   gatewayId: string,
   configInput: BosConfigInput,
-  registryConfig: RegistryConfig,
   client: RegistryClientShape = registryClientShape,
   visited = new Set<string>(),
 ): Promise<ResolvedPublishedRuntime> {
@@ -1097,7 +1108,6 @@ export async function resolvePublishedRuntime(
     parentAccountId,
     parentGatewayId,
     parentConfig,
-    registryConfig,
     client,
     nextVisited,
   );
