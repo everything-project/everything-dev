@@ -9,6 +9,7 @@ import { readJsonFile } from "../../utils/json-file";
 import { compareSemver, parsePlatformPin } from "../../utils/semver";
 import { executeClean } from "../clean";
 import { frameworkIssueUrl } from "../framework-home";
+import { CHILD_FRAMEWORK_PACKAGE_NAMES } from "../framework-packages";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { NodeIoLayer } from "../platform/node-io";
 import { releaseRefCandidates } from "../resolution/init-source";
@@ -34,7 +35,6 @@ import {
 import {
   diffCatalogEntries,
   ensureAuthCoreCatalogRef,
-  FRAMEWORK_PACKAGES,
   findWorkspacePackageJsons,
   packageFileNeedsCatalogRefs,
   packageObjectNeedsAuthCoreCatalogRef,
@@ -152,7 +152,7 @@ export const upgradeTemplateEffect = Effect.fn("upgrade.templateEffect")(functio
     async () => {
       const nextPackages: UpgradeResult["packages"] = [];
 
-      for (const name of FRAMEWORK_PACKAGES) {
+      for (const name of CHILD_FRAMEWORK_PACKAGE_NAMES) {
         const current = readCurrentPackageSpecifier(projectDir, name);
         const target = sourceRootCatalog[name] ?? current ?? "unknown";
 

@@ -3,6 +3,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { parse } from "yaml";
 import type { StalenessFinding } from "../contract";
+import { CHILD_FRAMEWORK_PACKAGE_NAMES } from "../services/framework-packages";
 import { getRegistryPath, isEntryLive, type PidEntry } from "../services/processes/registry";
 import {
   findWorkspaceRoot,
@@ -22,7 +23,6 @@ interface StalenessCheckOptions {
   registryPath?: string;
 }
 
-const FRAMEWORK_PACKAGES = ["everything-dev", "every-plugin"] as const;
 const SINGLETON_EXACT = new Set(["effect", "react", "react-dom"]);
 const SINGLETON_PREFIXES = ["@orpc/", "@module-federation/", "@tanstack/"];
 const CLI_BINARY_ENTRY = join("dist", "cli.mjs");
@@ -107,7 +107,7 @@ function frameworkPackageDir(rootDir: string, pkg: string): string | null {
 
 async function checkStaleDists(rootDir: string): Promise<StalenessFinding[]> {
   const findings: StalenessFinding[] = [];
-  for (const pkg of FRAMEWORK_PACKAGES) {
+  for (const pkg of CHILD_FRAMEWORK_PACKAGE_NAMES) {
     const dir = frameworkPackageDir(rootDir, pkg);
     if (!dir) continue;
     const member: WorkspaceMember = { name: pkg, dir, localDeps: [] };
