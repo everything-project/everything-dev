@@ -99,8 +99,7 @@ const coreCriticalNames = CORE_SHARED_DEPS.flatMap((spec) => (spec.critical ? [s
  * entries — the one source of criticality (`strictVersion` pinning in the
  * runtime's version-check machinery keys off this list).
  */
-export const EFFECT_CRITICAL_SHARED_DEPS: readonly EffectCriticalSharedDepName[] =
-  coreCriticalNames;
+const EFFECT_CRITICAL_SHARED_DEPS: readonly EffectCriticalSharedDepName[] = coreCriticalNames;
 
 export type EffectCriticalSharedDepName = (typeof coreCriticalNames)[number];
 
@@ -378,7 +377,7 @@ export interface HostSharedEntry {
   };
 }
 
-export function toHostSharedEntry(name: string, config: SharedConfigInput): HostSharedEntry {
+function toHostSharedEntry(name: string, config: SharedConfigInput): HostSharedEntry {
   const normalized = normalizeSharedConfig(config, name);
   return {
     version: normalized.version,
@@ -545,6 +544,59 @@ export function firstUiSingletonSkew(
 
 export function resolvedUiSharedVersions(workspaceRoot?: string): Record<string, string> {
   return sharedVersionRecord(createUiSharedDeps({ workspaceRoot }));
+}
+
+/**
+ * The composition coherence comparator (#546), shared by the host's boot
+ * guard, mf check's mirror, and the doctor's drift join. The ontology: each
+ * origin declares the versions its build embedded; the composition is
+ * coherent when every dependency name carries exactly one declared version.
+ * `findVersionConflicts` detects the conflicts — same name, two versions —
+ * in declaration order, the order the composed graph loads in; the guards
+ * refuse to load a composition that would run two copies, and the named fix
+ * is realignment (`bos upgrade` re-pins, `bos deploy` rebuilds).
+ */
+export interface OriginVersions {
+  readonly origin: string;
+  readonly versions: Record<string, string>;
+}
+
+export interface DeclaredVersion {
+  readonly origin: string;
+  readonly version: string;
+}
+
+export interface VersionConflict {
+  readonly name: string;
+  /** Every origin's declaration for this name, in declaration order. */
+  readonly declaredBy: DeclaredVersion[];
+  /** The first declaration that disagrees with the reference — the origin to realign. */
+  readonly misaligned: DeclaredVersion;
+}
+
+export function findVersionConflicts(declared: OriginVersions[]): VersionConflict[] {
+  const byName = new Map<string, DeclaredVersion[]>();
+  for (const { origin, versions } of declared) {
+    for (const [name, version] of Object.entries(versions)) {
+      const declarations = byName.get(name) ?? [];
+      declarations.push({ origin, version });
+      byName.set(name, declarations);
+    }
+  }
+  const conflicts: VersionConflict[] = [];
+  for (const [name, declaredBy] of byName) {
+    const reference = declaredBy[0];
+    if (!reference) continue;
+    const misaligned = declaredBy.find((declaration) => declaration.version !== reference.version);
+    if (misaligned) conflicts.push({ name, declaredBy, misaligned });
+  }
+  return conflicts;
+}
+
+export function describeConflict(conflict: VersionConflict): string {
+  return `${conflict.name} is ${conflict.declaredBy
+    .map((declaration) => `${declaration.origin}=${declaration.version}`)
+    .join(", ")}`;
 }
 
 /**
