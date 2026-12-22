@@ -115,14 +115,22 @@ describe("compose provision order-immunity — the consumer container loads firs
     const session = runtime.ensureRemotes([{ name: "ui", entry }]);
     const shared = (
       session.mf as never as {
-        options: { shared: Record<string, Array<{ version: string; shareConfig: object }>> };
+        options: {
+          shared: Record<
+            string,
+            Array<{
+              version: string;
+              shareConfig: { singleton: boolean; strictVersion: boolean; requiredVersion: string };
+            }>
+          >;
+        };
       }
     ).options.shared;
     const react = shared.react?.at(-1);
 
     expect(react?.shareConfig).toMatchObject({ singleton: true, strictVersion: true });
     expect(react?.version).toEqual(expect.stringMatching(/^\d+\.\d+/));
-    expect(react?.shareConfig?.requiredVersion).toBe(react?.version);
+    expect(react?.shareConfig.requiredVersion).toBe(react?.version);
     expect(runtime.providedVersions).toHaveProperty("react", react?.version);
   });
 });
