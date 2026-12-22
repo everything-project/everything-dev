@@ -23,6 +23,8 @@ export const ModuleRecordSchema = z.object({
   placement: z.object({
     hostedUrl: z.string().optional(),
   }),
+  /** The publisher's deployment location — where the version dir's artifacts resolve. */
+  slot: z.object({ gateway: z.string(), workspace: z.string(), origin: z.string() }).optional(),
   dir: z.string().optional(),
   dts: z.string().optional(),
   program: z.object({ entry: z.string() }).optional(),

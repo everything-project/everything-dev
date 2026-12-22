@@ -586,6 +586,26 @@ export const ModulesGetResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
+export const ModulesAddOptionsSchema = Schema.Struct({
+  ref: described(
+    Schema.String,
+    "Module reference — bos://<publisher>/<name>[@pin] (pin: exact, ^, or ~)",
+  ),
+  network: Schema.optional(Schema.Literals(["mainnet", "testnet"])),
+  registry: Schema.optional(described(Schema.String, "Registry namespace override")),
+});
+
+export const ModulesAddResultSchema = Schema.Struct({
+  installed: Schema.Boolean,
+  ref: Schema.String,
+  name: Schema.optional(Schema.String),
+  packageDir: Schema.optional(Schema.String),
+  version: Schema.optional(Schema.String),
+  tagIds: Schema.optional(Schema.Array(Schema.String)),
+  contractHash: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
+});
+
 export const CleanOptionsSchema = Schema.Struct({
   configDir: Schema.optional(
     described(Schema.String, "Config directory to clean (defaults to cwd)"),
@@ -2345,6 +2365,7 @@ export const commandOptionSchemas = {
   lock: LockOptionsSchema,
   modulesList: ModulesListOptionsSchema,
   modulesGet: ModulesGetOptionsSchema,
+  modulesAdd: ModulesAddOptionsSchema,
   clean: CleanOptionsSchema,
   seed: SeedOptionsSchema,
   rollback: RollbackOptionsSchema,
@@ -2452,6 +2473,10 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/modules/get" })
     .input(standardSchema(ModulesGetOptionsSchema))
     .output(standardSchema(ModulesGetResultSchema)),
+  modulesAdd: oc
+    .route({ method: "POST", path: "/modules/add" })
+    .input(standardSchema(ModulesAddOptionsSchema))
+    .output(standardSchema(ModulesAddResultSchema)),
   seed: oc
     .route({ method: "POST", path: "/seed" })
     .input(standardSchema(SeedOptionsSchema))
@@ -2638,6 +2663,7 @@ export type LockResult = DeepMutable<(typeof LockResultSchema)["Type"]>;
 export type ModulesListItem = DeepMutable<(typeof ModulesListItemSchema)["Type"]>;
 export type ModulesListResult = DeepMutable<(typeof ModulesListResultSchema)["Type"]>;
 export type ModulesGetResult = DeepMutable<(typeof ModulesGetResultSchema)["Type"]>;
+export type ModulesAddResult = DeepMutable<(typeof ModulesAddResultSchema)["Type"]>;
 export type CleanResult = DeepMutable<(typeof CleanResultSchema)["Type"]>;
 export type SeedOptions = DeepMutable<(typeof SeedOptionsSchema)["Type"]>;
 export type SeedResult = DeepMutable<(typeof SeedResultSchema)["Type"]>;
@@ -2833,6 +2859,13 @@ export const cliCommandMeta = {
     commandPath: ["modules", "get"],
     summary:
       "Fetch one published module's record — digest-verified before parse (bos://<publisher>/<name>[@pin])",
+    interactive: false,
+    fields: { ref: { positional: true } },
+  },
+  modulesAdd: {
+    commandPath: ["modules", "add"],
+    summary:
+      "Install a published module's package — the record's prebuilt types + tag stubs, SRI- and hash-verified (bos://<publisher>/<name>[@pin])",
     interactive: false,
     fields: { ref: { positional: true } },
   },

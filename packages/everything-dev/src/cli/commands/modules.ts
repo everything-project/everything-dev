@@ -37,6 +37,24 @@ export const modulesRenderers: Record<string, ResultRenderer> = {
     console.log(colors.dim("  bos modules get bos://<publisher>/<name> — the full record"));
     console.log();
   },
+  modulesAdd: async (result, _ctx) => {
+    console.log();
+    if (!result.installed) {
+      console.error(colors.error(`${icons.err} ${result.error ?? "Install refused"}`));
+      return;
+    }
+    console.log(colors.green(`${icons.ok} Installed ${result.ref}@${result.version}`));
+    console.log(`  ${colors.dim("Package:")}      ${result.packageDir}`);
+    console.log(`  ${colors.dim("Contract:")}    ${result.contractHash}`);
+    console.log(`  ${colors.dim("Tags:")}       ${(result.tagIds ?? []).join(", ")}`);
+    console.log();
+    console.log(
+      colors.dim(
+        "  Import from @registry/… in your Effect code — compose({ modules: { … } }) wires the carrier.",
+      ),
+    );
+    console.log();
+  },
   modulesGet: async (result, _ctx) => {
     console.log();
     if (!result.found) {

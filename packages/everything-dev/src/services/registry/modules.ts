@@ -121,6 +121,9 @@ export interface ModuleRecordDraft {
   readonly contractHash: string;
   readonly dts: string;
   readonly dtsSri: string;
+  readonly gateway: string;
+  readonly workspace: string;
+  readonly origin: string;
   readonly publishedAt: string;
 }
 
@@ -152,6 +155,7 @@ export function assembleModuleRegistryEntries(draft: ModuleRecordDraft): ModuleR
     requires: [],
     compat: { effect: "^4.1.0", orpc: "^2.0.0-beta" },
     placement: {},
+    slot: { gateway: draft.gateway, workspace: draft.workspace, origin: draft.origin },
     dir: draft.dir,
     dts: draft.dtsSri,
   };

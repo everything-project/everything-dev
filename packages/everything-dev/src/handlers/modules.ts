@@ -7,6 +7,7 @@ import {
   type ModulesReadOptions,
   modulesRegistryPort,
 } from "../services/registry/modules";
+import { addModule } from "../services/registry/modules-add";
 import type { BosBuilder } from "./shared";
 
 const readOptions = (input: {
@@ -78,6 +79,43 @@ export function registerModules(builder: BosBuilder) {
           )
         : outcome.data;
       return { ...outcome, data };
+    }),
+
+    modulesAdd: builder.modulesAdd.effect(function* (_opts, input) {
+      return yield* Effect.tryPromise({
+        try: async () => {
+          const outcome = await addModule(input.ref, {
+            network: input.network,
+            registry: input.registry,
+          });
+          return {
+            installed: true,
+            ref: input.ref,
+            name: `${outcome.coordinate.account}/${outcome.coordinate.name}`,
+            packageDir: outcome.packageDir,
+            version: outcome.version,
+            tagIds: [...outcome.tagIds],
+            contractHash: outcome.contractHash,
+          };
+        },
+        catch: (cause) => {
+          const tagged = cause as {
+            reason?: string;
+            cause?: { reason?: string; message?: string };
+            message?: string;
+          };
+          return {
+            installed: false,
+            ref: input.ref,
+            error:
+              tagged.cause?.reason ??
+              tagged.cause?.message ??
+              tagged.reason ??
+              tagged.message ??
+              String(cause),
+          };
+        },
+      });
     }),
 
     modulesGet: builder.modulesGet.effect(function* (_opts, input) {

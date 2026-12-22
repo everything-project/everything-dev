@@ -4,6 +4,7 @@ import type { AnySchema } from "@orpc/contract";
 import type { AnyRouter } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
 import { Effect, Exit, Layer, ManagedRuntime, Scope } from "effect";
+import { contractJsonOf } from "./contract-json";
 import { Logging, type LoggingEvent } from "./logging";
 import { type PluginEnv, PluginIdTag, type PluginInitializeInput } from "./plugin";
 import type { PluginRuntimeError } from "./runtime/errors";
@@ -11,6 +12,8 @@ import type { PluginRuntimeError } from "./runtime/errors";
 export interface RunOptions {
   readonly port?: number;
   readonly drainTimeoutMs?: number;
+  /** The unit's contract — when present, the carrier serves /contract.json with the canonical bytes `contractHash` pins (ADR 0085). */
+  readonly contract?: unknown;
 }
 
 const event = (source: string, line: string, level: LoggingEvent["level"]): LoggingEvent => ({
@@ -91,6 +94,12 @@ export const run = async (
       if (url.pathname === "/health") {
         yield* Effect.logDebug("health 200");
         return Response.json({ ok: true, uptimeMs: Date.now() - startedAt });
+      }
+      if (url.pathname === "/contract.json" && options.contract !== undefined) {
+        const { json } = contractJsonOf(options.contract);
+        return new Response(json, {
+          headers: { "content-type": "application/json" },
+        });
       }
       const outcome = yield* Effect.tryPromise({
         try: () =>

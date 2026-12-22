@@ -59,6 +59,13 @@ from the remote entry — there is no wire to re-hash, so the entry SRI is the
 whole trust claim. Gated on the dual-entry build; until then the field is
 absent and in-process is unavailable.
 
+`slot` (added 2026-12-21, the install leg): `{ gateway, workspace }` — the
+publisher's deployment location, so `bos modules add` derives the artifact
+URLs (`bundles/<gateway-account>/<gateway>/<workspace>/<dir>/<artifact>`)
+without a second resolution hop. The version dir's bytes are immutable
+(#826), so stored coordinates never drift; verification stays with the
+consumer (the SRI and the embedded `contractHash`), not with the location.
+
 Deleted from the prototype, with the argument that deleted them:
 
 - `name`, `publisher` — the key is the identity (namespace=signer); the signature covers the payload including the coordinate, so restating them is zero bits.

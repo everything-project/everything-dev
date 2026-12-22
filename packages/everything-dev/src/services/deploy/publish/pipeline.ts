@@ -371,6 +371,9 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         contractHash,
         dts,
         dtsSri: outcome.moduleDtsIntegrity ?? "",
+        gateway,
+        workspace: key,
+        origin: urlOrigin,
         publishedAt,
       };
       render?.line(
