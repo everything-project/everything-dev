@@ -13,6 +13,7 @@ vi.mock("../../src/services/federation/loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/services/federation/loader")>();
   const mutable = actual.FederationLoader as unknown as { layer: Layer.Layer<never, never> };
   mutable.layer = Layer.succeed(actual.FederationLoader, {
+    providedVersions: {},
     ensureSession: () => Effect.succeed({ mf: {} as never, generation: 1 }),
     verifyIntegrity: () => Effect.void,
     loadExpose: () => Effect.die("unused"),

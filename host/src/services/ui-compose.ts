@@ -50,7 +50,6 @@ import {
   loadUiRouteConfig,
   requireSsrEntryUrl,
 } from "./federation/loader";
-import { installedUiSharedVersions } from "./federation/shared";
 
 const MAX_COMPOSE_VARIANTS = 64;
 
@@ -813,11 +812,12 @@ export const composeUi = Effect.fn("composeUi")(function* (
   cache: UiComposeCacheState,
 ) {
   const containers = yield* FederationContainers;
+  const loader = yield* FederationLoader;
   const sources = uiSources(config);
   const composable = yield* resolveComposableSources(sources, cache);
   const skew = sharedSingletonSkew(composable);
   if (skew) return yield* skew;
-  const processSkew = sharedProcessSkew(composable, installedUiSharedVersions());
+  const processSkew = sharedProcessSkew(composable, loader.providedVersions);
   if (processSkew) return yield* processSkew;
   const corePair = composable.find(({ source }) => source.key === CORE_UI_KEY)!;
   const core = corePair.source;
@@ -842,7 +842,6 @@ export const composeUi = Effect.fn("composeUi")(function* (
   // mid-compose can only change the entries the NEXT compose sees — never
   // this one's bytes (mixed generations mix React copies; ADR 0049
   // invariant 4).
-  const loader = yield* FederationLoader;
   const nonCore = composable.filter(({ source }) => source.key !== CORE_UI_KEY);
   // Per-source container isolation (#1259): a plugin whose SSR entry or
   // container cannot load drops itself; a last-good generation still serves

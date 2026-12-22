@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadEveryPluginSharedModule } from "../../src/runtime/services/module-federation.service";
+import { loadEveryPluginSharedModule } from "../../src/runtime/core-loaders";
 
 describe("runtime framework share", () => {
   it("loads the source graph with the plugin factory attached", async () => {

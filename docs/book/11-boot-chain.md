@@ -121,8 +121,9 @@ Module Federation, in-process
 2. Fetch the manifest. `mf-manifest.json`, the entry contract since the
    fixed-name `remoteEntry.js` retired, is fetched under a 10 s deadline and a
    transient-only retry budget; a failed fetch fails loud with the URL and status.
-3. Register and load. `registerRemote({ name: "host", … })`, then
-   `loadRemoteModule("host/Server")` under a 60 s deadline. A shared-singleton skew
+3. Register and load. The boot reconciles through the `ProcessFederation`
+   service — `registerRemote({ name: "host", … })`, then `loadRemote("host/Server")` —
+   under a 60 s deadline. A shared-singleton skew
    between the host bundle and the image fails here, named, with the two-plane
    identities and the remediation (`bos upgrade && bos deploy`) in the error detail,
    the same disagreement `bos mf check` reports.

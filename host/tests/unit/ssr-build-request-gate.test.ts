@@ -18,6 +18,7 @@ import {
 } from "../../src/services/ui-compose";
 
 const LoaderNever = Layer.succeed(FederationLoader, {
+  providedVersions: {},
   ensureSession: () =>
     Effect.fail(
       new Error("the compose session opened before the build-request gate resolved"),

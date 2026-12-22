@@ -926,18 +926,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "createPluginRuntime",
   },
   {
-    "kind": "function",
-    "name": "getFederationInstance",
-  },
-  {
-    "kind": "function",
-    "name": "loadRemoteModule",
-  },
-  {
-    "kind": "function",
-    "name": "registerRemote",
-  },
-  {
     "kind": "interface",
     "name": "UiCapabilityExpose",
   },

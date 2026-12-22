@@ -18,6 +18,7 @@ const federationMocks = vi.hoisted(() => ({
 vi.mock("../../src/services/federation/loader", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/services/federation/loader")>();
   const loaderService = {
+    providedVersions: {},
     ensureSession: () => Effect.succeed({ mf: {} as never, generation: 1 }),
     verifyIntegrity: () => Effect.void,
     loadExpose: () => Effect.die("loadExpose must run through the module-level mocks"),

@@ -47,6 +47,12 @@ export class Database extends Context.Service<Database, {
 export type DatabaseService = Database["Service"];
 ```
 
+**Service type extraction: the `Service` phantom, never `InstanceType`.** Class-style
+tags are self-referential (`Self` is the class), so `InstanceType<typeof Tag>` is
+`any` — extract via `Tag["Service"]` (a const alias: `(typeof Tag)["Service"]`).
+Lint-enforced by `lint:service-types`; the `as never as` escape is unnecessary
+once the phantom is used.
+
 Use the tag like any service: `const db = yield* Database;` inside `Effect.gen`, or
 `Database.use((db) => db.query("SELECT 1"))`. The id string should be unique
 (`<package>/<path>` is the upstream convention; this repo uses short ids like

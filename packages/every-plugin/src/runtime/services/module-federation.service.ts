@@ -10,14 +10,17 @@ import {
   makeStandaloneSpine,
   memoryPinLedger,
   type PinLedgerService,
+  SharedProvision,
 } from "../../remote-runtime";
 import { purgeInstanceRemotes } from "../../remote-runtime/instance-internals";
 import type { SharedMapEntry } from "../../remote-runtime/remote-runtime";
+import { coreShareEntries } from "../../remote-runtime/shared-contract";
 import { evaluateEntryBytes } from "../../remote-runtime/verified-entry";
 import type { AnyPlugin } from "../../types";
 import { isManifestDocumentUrl } from "../../ui/manifest/contract";
+import { coreModuleLoaders } from "../core-loaders";
 import { ModuleFederationError, RemoteReconcileError } from "../errors";
-import { type CoreSharedDepName, MF_CORE_SHARED_DEPS } from "../mf-config";
+import { MF_CORE_SHARED_DEPS, PLUGIN_VERSION } from "../mf-config";
 import { getNormalizedRemoteName } from "./normalize";
 import {
   compareSharedIdentity,
@@ -32,8 +35,6 @@ function expectedSharedIdentity(): Map<string, string> {
 }
 
 type RemoteModule = (new () => AnyPlugin) | { default: new () => AnyPlugin };
-
-export const loadEveryPluginSharedModule = () => import("../../index");
 
 /**
  * The pin-contradiction ledger's process scope (#1550): a remote entry this
@@ -59,67 +60,6 @@ const bundleBaseOf = (url: string): string => {
   return lastSlash > clean.indexOf("://") ? clean.slice(0, lastSlash + 1) : clean;
 };
 
-const coreModuleLoaders: Record<CoreSharedDepName, () => Promise<unknown>> = {
-  // Keep the host-provided framework share on the same source graph as the
-  // runtime. A package self-import can resolve the published entry when a
-  // workspace script is launched through its package manager shim.
-  "every-plugin": loadEveryPluginSharedModule,
-  effect: () => import("effect"),
-  zod: () => import("zod"),
-  "@orpc/contract": () => import("@orpc/contract"),
-  "@orpc/client": () => import("@orpc/client"),
-  "@orpc/server": () => import("@orpc/server"),
-};
-
-const buildSharedConfig = (
-  appSharedEntries: readonly SharedMapEntry[],
-): Record<
-  string,
-  {
-    version: string;
-    shareScope: string;
-    get: () => Promise<() => unknown>;
-    shareConfig: (typeof MF_CORE_SHARED_DEPS)[CoreSharedDepName]["shareConfig"];
-  }
-> => {
-  const core = Object.fromEntries(
-    (
-      Object.entries(MF_CORE_SHARED_DEPS) as [
-        CoreSharedDepName,
-        (typeof MF_CORE_SHARED_DEPS)[CoreSharedDepName],
-      ][]
-    ).map(([name, config]) => {
-      const load = coreModuleLoaders[name];
-
-      if (!load) {
-        throw new Error(`Missing core shared module loader for ${name}`);
-      }
-
-      return [
-        name,
-        {
-          version: config.version,
-          shareScope: config.shareScope,
-          get: () => load().then((mod) => () => mod),
-          shareConfig: config.shareConfig,
-        },
-      ];
-    }),
-  );
-  const app = Object.fromEntries(
-    appSharedEntries.map((entry) => [
-      entry.name,
-      {
-        version: entry.version,
-        shareScope: "default",
-        get: () => entry.load().then((mod) => () => mod),
-        shareConfig: entry.shareConfig,
-      },
-    ]),
-  );
-  return { ...core, ...app };
-};
-
 export interface ModuleFederationLayerOptions {
   readonly appSharedEntries: readonly SharedMapEntry[];
   /** The spine service for this plane — the boot wrapper provides the
@@ -135,6 +75,7 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
     Effect.gen(function* () {
       const ledger = options.ledger ?? memoryPinLedger();
       const spine = options.spine ?? makeStandaloneSpine({ ledger });
+      const provision = yield* SharedProvision;
       const holder = Symbol("plugin-runtime");
 
       /**
@@ -266,6 +207,17 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
         }),
       );
 
+      const { shared } = yield* provision
+        .buildSharedMap([
+          ...coreShareEntries(coreModuleLoaders, { ownVersion: PLUGIN_VERSION }),
+          ...options.appSharedEntries,
+        ])
+        .pipe(
+          // KEEP: a shared map that cannot assemble is unrecoverable boot
+          // breakage — the defect channel, like the MF init failure below.
+          Effect.orDie,
+        );
+
       const createOwnInstance = Effect.try({
         try: () => {
           // The runtime plane owns its instance outright — created fresh
@@ -273,7 +225,7 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
           return createInstance({
             name: "host",
             remotes: [],
-            shared: buildSharedConfig(options.appSharedEntries),
+            shared,
             plugins: [entryIntegrityPlugin],
           });
         },
@@ -465,7 +417,7 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
           }),
       } satisfies typeof ModuleFederationService.Service;
     }),
-  );
+  ).pipe(Layer.provide(SharedProvision.layer));
 
 export interface ModuleFederationServiceShape {
   registerRemote: (

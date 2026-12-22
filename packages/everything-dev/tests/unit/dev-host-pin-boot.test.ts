@@ -3,6 +3,7 @@ import { Effect, Exit } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OrchestratorError, spawnRemoteHost } from "../../src/services/boot/host-module";
 import { pinnedManifestDocumentUrl } from "../../src/services/deploy/version-manifest";
+import { ProcessFederation } from "../../src/services/federation/process-federation";
 import type { RuntimeConfig } from "../../src/types";
 
 const HOST_BASE = "http://cdn.example/bundles/dev.everything.near/everything.dev/host";
@@ -10,23 +11,20 @@ const HOST_BASE = "http://cdn.example/bundles/dev.everything.near/everything.dev
 const registerRemoteCalls: Array<{ name: string; entry: string }> = [];
 let loadRemoteFailure: Error | null = null;
 
-vi.mock("../../src/services/federation/service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/services/federation/service")>();
-  return {
-    ...actual,
-    registerRemote: async (input: { name: string; entry: string }) => {
-      registerRemoteCalls.push(input);
-    },
-    loadRemoteModule: async () => {
-      if (loadRemoteFailure) throw loadRemoteFailure;
-      return {
-        runServer: () => ({
-          ready: Promise.resolve(),
-          shutdown: async () => {},
-        }),
-      };
-    },
-  };
+const processFederation = ProcessFederation.of({
+  registerRemote: (remote: { name: string; entry: string }) =>
+    Effect.sync(() => {
+      registerRemoteCalls.push(remote);
+    }),
+  loadRemote: <T>(): Effect.Effect<T, Error> =>
+    loadRemoteFailure
+      ? Effect.fail(loadRemoteFailure)
+      : Effect.succeed({
+          runServer: () => ({
+            ready: Promise.resolve(),
+            shutdown: async () => {},
+          }),
+        } as T),
 });
 
 const manifestFetches: string[] = [];
@@ -207,6 +205,7 @@ describe("spawnRemoteHost — the #874 replay: a root publish must not move a pi
           }),
         },
         callbacks,
+        processFederation,
       ),
     );
 
@@ -248,6 +247,7 @@ describe("spawnRemoteHost — the #874 replay: a root publish must not move a pi
           }),
         },
         callbacks,
+        processFederation,
       ),
     );
 
@@ -265,6 +265,7 @@ describe("spawnRemoteHost — the #874 replay: a root publish must not move a pi
           runtimeConfig: runtimeConfig({ env: "development" }),
         },
         callbacks,
+        processFederation,
       ),
     );
 
@@ -283,6 +284,7 @@ describe("spawnRemoteHost — the #874 replay: a root publish must not move a pi
           }),
         },
         callbacks,
+        processFederation,
       ),
     );
 
@@ -309,6 +311,7 @@ describe("spawnRemoteHost — the #874 replay: a root publish must not move a pi
           }),
         },
         callbacks,
+        processFederation,
       ),
     );
 

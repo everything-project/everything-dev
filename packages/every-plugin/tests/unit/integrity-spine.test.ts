@@ -116,7 +116,7 @@ describe("IntegritySpine — the one verified-fetch pipeline", () => {
     expect(await res?.text()).toBe(ENTRY_BODY);
   });
 
-  it("rejects with IntegrityMismatch — an error never becomes a Response body", async () => {
+  it("rejects with VerifiedBytesError(integrity-mismatch) — an error never becomes a Response body", async () => {
     const fake = fakeVerifiedFetch(
       async () => new Response("globalThis.__spine_probe = 'tampered';"),
     );
@@ -124,8 +124,9 @@ describe("IntegritySpine — the one verified-fetch pipeline", () => {
     const digest = computeSri(ENTRY_BODY);
     await Effect.runPromise(spine.pin("https://cdn.example/entry.js", digest));
     await expect(spine.hookHandler("https://cdn.example/entry.js")).rejects.toMatchObject({
-      _tag: "IntegrityMismatch",
-      expected: digest,
+      _tag: "VerifiedBytesError",
+      tag: "integrity-mismatch",
+      url: "https://cdn.example/entry.js",
     });
   });
 
@@ -146,7 +147,7 @@ describe("IntegritySpine — the one verified-fetch pipeline", () => {
     expect(json.metaData.publicPath).toBe("/");
   });
 
-  it("an origin failure is ProvenanceUnknown — loud, uncached, re-probed", async () => {
+  it("an origin failure is VerifiedBytesError(origin-unreachable) on the hook, ProvenanceUnknown on warm — loud, uncached, re-probed", async () => {
     const fetchMock = vi.fn(async () => new Response("nope", { status: 500 }));
     vi.stubGlobal("fetch", fetchMock);
     const spine = build({
@@ -156,7 +157,8 @@ describe("IntegritySpine — the one verified-fetch pipeline", () => {
     const digest = computeSri(ENTRY_BODY);
     await Effect.runPromise(spine.pin("https://cdn.example/entry.js", digest));
     await expect(spine.hookHandler("https://cdn.example/entry.js")).rejects.toMatchObject({
-      _tag: "ProvenanceUnknown",
+      _tag: "VerifiedBytesError",
+      tag: "origin-unreachable",
     });
     await expect(
       Effect.runPromise(spine.warm("https://cdn.example/entry.js", digest)),
