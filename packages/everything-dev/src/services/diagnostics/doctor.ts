@@ -1,4 +1,5 @@
 import { type ComposeSlot, pairSlots } from "../compose/report";
+import type { CompositionVerdict } from "../composition/verdict";
 import { runBrowserMountGate } from "../dev/browser-gate";
 import { type CompositionArtifacts, compositionArtifacts } from "./artifacts";
 import { type ResolvedOrigin, resolveOrigin } from "./origin";
@@ -25,6 +26,12 @@ interface DoctorReportOptions {
   } | null;
   /** The resolution session's drained warnings (#1725) — e.g. unresolved pinned manifests. */
   readonly resolutionWarnings?: readonly string[];
+  /**
+   * The composition verdict (ADR 0084) — the handler walks the session
+   * runtime's requirement checkers and hands the join its result; doctor
+   * renders, it never checks. Absent when no runtime is built.
+   */
+  readonly verdict?: CompositionVerdict;
   readonly tail?: number;
   readonly browser?: boolean;
   readonly timeoutMs?: number;
@@ -57,6 +64,7 @@ export interface DoctorReport {
   readonly relayer: RelayerCheck;
   readonly browser?: { readonly status: "passed" | "failed" | "skipped"; readonly detail: string };
   readonly drift: readonly DriftFinding[];
+  readonly composition: CompositionVerdict;
 }
 
 export async function doctorReport(opts: DoctorReportOptions): Promise<DoctorReport> {
@@ -96,6 +104,7 @@ export async function doctorReport(opts: DoctorReportOptions): Promise<DoctorRep
     relayer,
     ...(browser ? { browser } : {}),
     drift: artifactDrift(projectDir, artifacts),
+    composition: opts.verdict ?? { coherent: true, checks: [] },
   };
 }
 
