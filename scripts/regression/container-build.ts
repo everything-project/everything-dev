@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { Effect } from "effect";
 import type { BuildEntryReport } from "every-plugin/build/artifact-names";
 import { emitCoreUiStubs } from "every-plugin/build/ui";
 import { containerName } from "every-plugin/identity";
@@ -22,6 +23,7 @@ import {
   checkFederationTrain,
   resolveAuthWorkspace,
 } from "../../packages/everything-dev/src/services/federation/train";
+import { NodeIoLayer } from "../../packages/everything-dev/src/services/platform/node-io";
 import { openResolution } from "../../packages/everything-dev/src/services/resolution/session";
 
 /**
@@ -355,8 +357,10 @@ const pluginUiSlots = new Map(
 const sri384 = (bytes: string | Uint8Array): string =>
   `sha384-${createHash("sha384").update(bytes).digest("base64")}`;
 
-const readBuildReport = (distDir: string): BuildEntryReport | null =>
-  readWorkspaceBuildReport(path.join(root, distDir));
+const readBuildReport = (distDir: string): Promise<BuildEntryReport | null> =>
+  Effect.runPromise(
+    Effect.provide(readWorkspaceBuildReport(path.join(root, distDir)), NodeIoLayer),
+  );
 
 /**
  * The fixture digests every slot it serves (ADR 0009 amendment: version-manifest
@@ -366,15 +370,15 @@ const readBuildReport = (distDir: string): BuildEntryReport | null =>
  * `versions/<version>.json` inside the dist (the staged static servers serve
  * it), and returns the remote's `digest`.
  */
-function digestDist(distDir: string, ssrDistDir?: string): RemoteDigest {
-  const report = readBuildReport(distDir);
+async function digestDist(distDir: string, ssrDistDir?: string): Promise<RemoteDigest> {
+  const report = await readBuildReport(distDir);
   if (!report) {
     throw new Error(
       `[container-build] ${distDir} has no build-report.json — the fixture digests every ` +
         `remote (atomic-deploys hard break); rebuild the workspace`,
     );
   }
-  const ssrReport = ssrDistDir ? readBuildReport(ssrDistDir) : null;
+  const ssrReport = ssrDistDir ? await readBuildReport(ssrDistDir) : null;
   const manifest = composeVersionManifest({
     entry: report.entry,
     entryIntegrity: sri384(readFileSync(path.join(root, distDir, report.entry))),
@@ -405,7 +409,7 @@ function digestDist(distDir: string, ssrDistDir?: string): RemoteDigest {
   return { manifest: manifestFile, integrity: sri384(body) };
 }
 
-const stage = () => {
+const stage = async () => {
   rmSync(imageDir, { recursive: true, force: true });
   mkdirSync(imageDir, { recursive: true });
 
@@ -423,25 +427,32 @@ const stage = () => {
   // Remote digests are composed FIRST, from the repo dist dirs, so both the image
   // copy and the namespace copy carry the version manifests.
   const digests: Record<string, RemoteDigest> = {
-    host: digestDist("host/dist"),
-    ui: digestDist("ui/dist", "ui/dist/ssr"),
-    api: digestDist("api/dist"),
+    host: await digestDist("host/dist"),
+    ui: await digestDist("ui/dist", "ui/dist/ssr"),
+    api: await digestDist("api/dist"),
     ...(authWorkspace
       ? {
-          auth: digestDist(path.join(authWorkspace, "dist")),
+          auth: await digestDist(path.join(authWorkspace, "dist")),
           // The auth ui ships an SSR entry (the ssr fixture variant composes
           // it) — pin it like the core ui so ssrEntryUrl derives.
-          authUi: digestDist("plugins/auth/ui/dist", "plugins/auth/ui/dist/ssr"),
+          authUi: await digestDist("plugins/auth/ui/dist", "plugins/auth/ui/dist/ssr"),
         }
       : {}),
     ...Object.fromEntries(
-      localPlugins.map(([key, workspace]) => [key, digestDist(path.join(workspace, "dist"))]),
+      await Promise.all(
+        localPlugins.map(
+          async ([key, workspace]) =>
+            [key, await digestDist(path.join(workspace, "dist"))] as const,
+        ),
+      ),
     ),
     ...Object.fromEntries(
-      [...pluginUiSlots].map(([key, slot]) => [
-        `${key}Ui`,
-        digestDist(slot.uiDist, slot.uiDistSsr),
-      ]),
+      await Promise.all(
+        [...pluginUiSlots].map(async ([key, slot]) => [
+          `${key}Ui`,
+          await digestDist(slot.uiDist, slot.uiDistSsr),
+        ]),
+      ),
     ),
   };
 
@@ -603,4 +614,4 @@ const stage = () => {
 };
 
 build();
-stage();
+await stage();
