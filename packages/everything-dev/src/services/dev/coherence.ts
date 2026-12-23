@@ -53,7 +53,7 @@ export const devUiCoherenceChecks = (
     const message = error instanceof Error ? error.message.split("\n")[0] : String(error);
     return [
       {
-        requirement: "declared-version-coherence",
+        requirement: "Declared-version coherence",
         plane: "boot",
         verdict: "violated",
         subject: { kind: "composition", id: "core-ui" },
@@ -72,7 +72,7 @@ export const devUiCoherenceChecks = (
     } catch (error) {
       const message = error instanceof Error ? error.message.split("\n")[0] : String(error);
       checks.push({
-        requirement: "declared-version-coherence",
+        requirement: "Declared-version coherence",
         plane: "boot",
         verdict: "violated",
         subject: { kind: "remote", id },
@@ -83,7 +83,7 @@ export const devUiCoherenceChecks = (
     const mismatch = firstUiVersionMismatch(serving, local);
     if (!mismatch) {
       checks.push({
-        requirement: "declared-version-coherence",
+        requirement: "Declared-version coherence",
         plane: "boot",
         verdict: "holds",
         subject: { kind: "remote", id },
@@ -92,7 +92,7 @@ export const devUiCoherenceChecks = (
     }
     const filter = uiPackageName(ui.localPath, id);
     checks.push({
-      requirement: "declared-version-coherence",
+      requirement: "Declared-version coherence",
       plane: "boot",
       verdict: "violated",
       subject: { kind: "remote", id },
@@ -138,7 +138,7 @@ export const devVersionConflictChecks = (
   return findVersionConflicts(declared).map((conflict) => {
     const reference = conflict.declaredBy[0]!;
     return {
-      requirement: "declared-version-coherence",
+      requirement: "Declared-version coherence",
       plane: "boot" as const,
       verdict: "violated" as const,
       subject: { kind: "dependency" as const, id: conflict.name },
