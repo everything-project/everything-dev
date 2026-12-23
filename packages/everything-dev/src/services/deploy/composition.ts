@@ -115,7 +115,7 @@ export async function runCompositionGate(
   input: CompositionGateInput,
 ): Promise<CompositionGateReport> {
   const violations: string[] = [
-    ...(await compositionSkewViolations(input.resolvedShape, {
+    ...(await compositionConflictViolations(input.resolvedShape, {
       ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
       ...(input.verifiedRemotes ? { verifiedRemotes: input.verifiedRemotes } : {}),
     })),
@@ -132,7 +132,7 @@ export async function runCompositionGate(
  * skipped (transient fetch failure); any unresolvable pin outside that set is
  * reported — the boot's version-manifest derivation would refuse it anyway.
  */
-export async function compositionSkewViolations(
+export async function compositionConflictViolations(
   merged: Record<string, unknown>,
   opts: { fetchImpl?: typeof fetch; verifiedRemotes?: ReadonlySet<string> } = {},
 ): Promise<string[]> {
@@ -181,7 +181,7 @@ export async function compositionSkewViolations(
   for (const conflict of findVersionConflicts(declared)) {
     const reference = conflict.declaredBy[0]!;
     violations.push(
-      `Shared singleton "${conflict.name}" skew across UI sources: "${reference.origin}" was built against ` +
+      `Shared dependency "${conflict.name}" version conflict across UI sources: "${reference.origin}" was built against ` +
         `${reference.version}, "${conflict.misaligned.origin}" against ${conflict.misaligned.version} — the composition refuses to load ` +
         `a split module graph. Redeploy the older bundle: \`bos upgrade\` realigns the release pin, ` +
         `\`bos deploy\` rebuilds against it (issue #546).`,

@@ -123,7 +123,7 @@ export interface ResolvedRemoteVersion {
   ssrIntegrity?: string;
   /** Shared-singleton `name → version` the pinned build embedded (#546) —
    * stamped onto UI remotes so the host's composition guard can detect a
-   * platform skew before loading. */
+   * platform mismatch before loading. */
   sharedVersions?: Record<string, string>;
   /** Slot-relative immutable version directory the artifact coordinates
    * resolve against (`versions/<dirId>`, #826) — undefined on legacy

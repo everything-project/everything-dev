@@ -103,7 +103,7 @@ export const checkI18nSeam = (projectDir: string): Effect.Effect<Finding[], Erro
     // wired core-ui provides it, so the seam matters even without appLocale.
     // A seam that ships no @lingui/* into the share scope is blocker-class:
     // SSR composition dies with RUNTIME-012 and the app cannot boot. Catalog
-    // drift is warn-class — cosmetic config skew, not composition-fatal.
+    // drift is warn-class — cosmetic config mismatch, not composition-fatal.
     if (seam === "missing") {
       findings.push(
         new Finding({

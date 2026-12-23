@@ -59,7 +59,7 @@ adopts retry. A process restart is the only recovery.
 - Prefer pin immutability: version dirs are content-addressed and complete;
   never chase "missing chunk" reports with republishes.
 - The supervisor's host-module load now gates on release compatibility
-  (`HostReleaseSkew`) before evaluating foreign bytes — restart skew fails
+  (`HostReleaseMismatch`) before evaluating foreign bytes — restart staleness fails
   loud with both versions instead of crash-looping.
 - Alert on `/.well-known/version` → `restartRequired` non-empty or
   `watch.lastOutcome: "swap-failed"`. That is the early warning; the SSR

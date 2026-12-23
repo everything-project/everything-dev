@@ -690,7 +690,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   // remote remote the authored config does not declare is a base-runtime remote
   // whose bytes re-point at the authored release pin, so the
   // parent's live config pointer can move (a root rc.N+1 publish) without
-  // skewing a pinned child's composition. Resolution failures warn and
+  // creating version conflicts in a pinned child composition. Resolution failures warn and
   // continue unpinned; the composition gate below still cross-checks bytes.
   let resolvedRelease: Manifest | null = null;
   if (input.exactPayload !== true) {
@@ -940,7 +940,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
             _tag: "compat-window",
             error:
               `non-release deploy bakes a chain the pinned compat window doesn't serve — ` +
-              `pinned children would resolve skew under an unchanged platform manifest:\n` +
+              `pinned children would resolve into version conflicts under an unchanged platform manifest:\n` +
               windowViolations.map((line) => `    ${line}`).join("\n"),
           });
         }

@@ -14,7 +14,7 @@ export const PNPM_PACKAGE_MANAGER = "pnpm@12.16.1";
  * Workspace keys whose `overrides:` row must equal the catalog row. An
  * override that re-pins a version literal drifts the moment the catalog
  * moves (#659/#682): the next build resolves the old version while the
- * upgrade reports success, and the #546 skew gate fails with a message
+ * upgrade reports success, and the #546 conflict gate fails with a message
  * pointing at the wrong fix. Reconciliation (init, sync, upgrade) rewrites
  * these rows from the catalog on every run; keys absent from the catalog are
  * left unpinned.

@@ -88,7 +88,7 @@ export interface UiSource {
   uiEntry?: string;
   /** Shared-singleton `name → version` the pinned build embedded (#546) —
    * cross-compared across the composition before any remote loads, so a
-   * platform skew fails with a named error instead of the federation
+   * version conflict fails with a named error instead of the federation
    * runtime's cryptic singleton negotiation error. */
   sharedVersions?: Record<string, string>;
   ssrBuildRequested?: boolean;
@@ -324,7 +324,9 @@ interface ComposableSource {
   manifest: PluginManifest;
 }
 
-export class SharedSingletonSkewError extends Data.TaggedError("SharedSingletonSkewError")<{
+export class SharedDependencyConflictError extends Data.TaggedError(
+  "SharedDependencyConflictError",
+)<{
   readonly name: string;
   readonly versionA: string;
   readonly sourceA: string;
@@ -333,7 +335,7 @@ export class SharedSingletonSkewError extends Data.TaggedError("SharedSingletonS
 }> {
   get message() {
     return (
-      `Shared singleton "${this.name}" skew across UI sources: "${this.sourceA}" was built against ` +
+      `Shared dependency "${this.name}" version conflict across UI sources: "${this.sourceA}" was built against ` +
       `${this.versionA}, "${this.sourceB}" against ${this.versionB} — the composition refuses to load ` +
       `a split module graph. Redeploy the older bundle: \`bos upgrade\` realigns the platform pin, ` +
       `\`bos deploy\` rebuilds against it (issue #546).`
@@ -349,9 +351,9 @@ export class SharedSingletonSkewError extends Data.TaggedError("SharedSingletonS
  * this names the sources and versions instead. Sources without a record
  * (local dev sources, builds predating the field) are skipped.
  */
-export function sharedSingletonSkew(
+export function sharedDependencyConflict(
   composable: ComposableSource[],
-): SharedSingletonSkewError | null {
+): SharedDependencyConflictError | null {
   const declared = composable.flatMap(({ source, manifest }) =>
     source.sharedVersions && manifest.name === source.key
       ? [{ origin: source.key, versions: source.sharedVersions }]
@@ -360,7 +362,7 @@ export function sharedSingletonSkew(
   const conflict = findVersionConflicts(declared)[0];
   if (!conflict) return null;
   const reference = conflict.declaredBy[0]!;
-  return new SharedSingletonSkewError({
+  return new SharedDependencyConflictError({
     name: conflict.name,
     versionA: reference.version,
     sourceA: reference.origin,
@@ -369,7 +371,9 @@ export function sharedSingletonSkew(
   });
 }
 
-export class SharedProcessSkewError extends Data.TaggedError("SharedProcessSkewError")<{
+export class SharedProcessVersionMismatchError extends Data.TaggedError(
+  "SharedProcessVersionMismatchError",
+)<{
   readonly source: string;
   readonly name: string;
   readonly builtVersion: string;
@@ -377,7 +381,7 @@ export class SharedProcessSkewError extends Data.TaggedError("SharedProcessSkewE
 }> {
   get message() {
     return (
-      `Shared singleton "${this.name}" skew against the host process: ui source "${this.source}" was built ` +
+      `Shared singleton "${this.name}" version mismatch against the host process: ui source "${this.source}" was built ` +
       `against ${this.builtVersion}, but this runtime provides ${this.processVersion} at SSR share time ` +
       `(the container consumes the process's copy — strictVersion would throw the federation runtime's ` +
       `cryptic negotiation error mid-load). Realign the platform pin: \`bos upgrade\` re-pins the chain, ` +
@@ -396,10 +400,10 @@ export class SharedProcessSkewError extends Data.TaggedError("SharedProcessSkewE
  * process-side version could not be probed are skipped — the latter fall
  * through to the runtime's strictVersion negotiation as the backstop.
  */
-export function sharedProcessSkew(
+export function sharedProcessVersionMismatch(
   composable: ComposableSource[],
   installed: Record<string, string>,
-): SharedProcessSkewError | null {
+): SharedProcessVersionMismatchError | null {
   const provided = new Set(
     Object.entries(installed)
       .filter(([, version]) => version !== "unknown")
@@ -412,7 +416,7 @@ export function sharedProcessSkew(
       const built = shared[name];
       const processVersion = installed[name];
       if (!built || !processVersion || built === processVersion) continue;
-      return new SharedProcessSkewError({
+      return new SharedProcessVersionMismatchError({
         source: source.key,
         name,
         builtVersion: built,
@@ -807,10 +811,10 @@ export const composeUi = Effect.fn("composeUi")(function* (
   const loader = yield* FederationLoader;
   const sources = uiSources(config);
   const composable = yield* resolveComposableSources(sources, cache);
-  const skew = sharedSingletonSkew(composable);
-  if (skew) return yield* skew;
-  const processSkew = sharedProcessSkew(composable, loader.providedVersions);
-  if (processSkew) return yield* processSkew;
+  const conflict = sharedDependencyConflict(composable);
+  if (conflict) return yield* conflict;
+  const processMismatch = sharedProcessVersionMismatch(composable, loader.providedVersions);
+  if (processMismatch) return yield* processMismatch;
   const corePair = composable.find(({ source }) => source.key === CORE_UI_KEY)!;
   const core = corePair.source;
 
@@ -1018,8 +1022,8 @@ export const composeClientPayload = Effect.fn("composeClientPayload")(function* 
   const sources = uiSources(config);
   if (sources.every((source) => source.key === CORE_UI_KEY)) return undefined;
   const composable = yield* resolveComposableSources(sources, cache);
-  const skew = sharedSingletonSkew(composable);
-  if (skew) return yield* skew;
+  const conflict = sharedDependencyConflict(composable);
+  if (conflict) return yield* conflict;
   const digest = yield* digestOfSources(composable);
   const facadeMissing = coreFacadeRemoteMissing(composable);
   if (facadeMissing) return yield* facadeMissing;

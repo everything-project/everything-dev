@@ -521,22 +521,47 @@ export function mergeSharedMaps(
   return merged;
 }
 
+/**
+ * @deprecated use `UiVersionMismatch` — the mismatch relation is
+ * expected/actual across the platform (`IntegrityMismatch`, `SharedIdentityMismatch`).
+ */
 export interface UiSharedVersionSkew {
   readonly name: string;
   readonly servingVersion: string;
   readonly localVersion: string;
 }
 
+export interface UiVersionMismatch {
+  readonly name: string;
+  /** The serving core ui's version — the declaration the plugin must match. */
+  readonly expected: string;
+  /** The plugin's resolved version — the observation. */
+  readonly actual: string;
+}
+
+/**
+ * @deprecated use `firstUiVersionMismatch`.
+ */
 export function firstUiSingletonSkew(
   serving: Record<string, string>,
   local: Record<string, string>,
 ): UiSharedVersionSkew | null {
+  const mismatch = firstUiVersionMismatch(serving, local);
+  return mismatch
+    ? { name: mismatch.name, servingVersion: mismatch.expected, localVersion: mismatch.actual }
+    : null;
+}
+
+export function firstUiVersionMismatch(
+  serving: Record<string, string>,
+  local: Record<string, string>,
+): UiVersionMismatch | null {
   for (const spec of UI_SHARED_DEPS) {
-    const servingVersion = serving[spec.name];
-    const localVersion = local[spec.name];
-    if (!servingVersion || !localVersion) continue;
-    if (servingVersion !== localVersion) {
-      return { name: spec.name, servingVersion, localVersion };
+    const expected = serving[spec.name];
+    const actual = local[spec.name];
+    if (!expected || !actual) continue;
+    if (expected !== actual) {
+      return { name: spec.name, expected, actual };
     }
   }
   return null;
@@ -627,8 +652,8 @@ export interface SharedVersionRecordEntry {
  * The `name → version` record of a build's shared-singleton map, for the
  * build report (and from there the version manifest's `shared` field) —
  * #546: a slot's pin must carry shared-dep semantics so consumers can detect
- * a build skew before loading. Singletons only — non-singletons never take
- * part in the negotiation a skew breaks.
+ * a build mismatch before loading. Singletons only — non-singletons never take
+ * part in the negotiation a mismatch breaks.
  */
 export function sharedVersionRecord(
   shared: Record<string, SharedVersionRecordEntry>,

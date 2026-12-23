@@ -79,7 +79,7 @@ before treating a red run as a new regression, and update it when a mode is fixe
 
 - **A green unit plane does not mean backcompat passed.** The leg runs only when the
   inter-release window is aligned (`tests/regression/lib/backcompat-window.mjs`); a
-  skewed window exits 2 and CI converts that into a skip. The window closes each time a
+  misaligned window exits 2 and CI converts that into a skip. The window closes each time a
   `chore: version packages (rc)` PR publishes, so red nights return right after every
   version-PR merge.
 - **Backcompat red on SSR-content assertions** (`TestBootSurface/root`,
