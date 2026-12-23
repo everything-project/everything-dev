@@ -1,0 +1,4 @@
+# The dev boot's linker assert (preflight-probes) requires the hoisted
+# posture — the fixture's shared-singleton resolution and MF's cwd-anchored
+# requires assume one hoisted copy per package (plan 124, C2).
+nodeLinker: hoisted
