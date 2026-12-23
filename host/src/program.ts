@@ -326,6 +326,7 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
           });
           return {
             verdict,
+            composition: state.composeState.verdict ?? undefined,
             health,
             clientEvents: {
               total: events.total,

@@ -140,6 +140,7 @@ export default defineConfig({
     "src/services/federation/service.ts",
     "src/services/deploy/integrity.ts",
     "src/services/verify/index.ts",
+    "src/services/composition/verdict.ts",
     "src/plugin.ts",
     "src/cli.ts",
     "src/ui/types.ts",
