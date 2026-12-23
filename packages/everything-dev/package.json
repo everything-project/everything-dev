@@ -470,6 +470,15 @@
       "types": "./dist/services/verify/index.d.mts",
       "import": "./dist/services/verify/index.mjs",
       "require": "./dist/services/verify/index.cjs"
+    },
+    "./composition/verdict": {
+      "development": {
+        "types": "./src/services/composition/verdict.ts",
+        "import": "./src/services/composition/verdict.ts"
+      },
+      "types": "./dist/services/composition/verdict.d.mts",
+      "import": "./dist/services/composition/verdict.mjs",
+      "require": "./dist/services/composition/verdict.cjs"
     }
   },
   "files": [

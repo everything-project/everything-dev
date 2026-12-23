@@ -13,6 +13,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { Clock, Data, Effect, Result, Schema } from "effect";
 import { findVersionConflicts } from "every-plugin/shared-deps-spec";
+import type { CompositionVerdict } from "everything-dev/composition/verdict";
 import type { BosEnv } from "everything-dev/config";
 import {
   CORE_UI_PLUGIN_KEY as CORE_UI_KEY,
@@ -208,6 +209,10 @@ export interface UiComposeCacheState {
   variants: Map<string, CachedComposeVariant>;
   lastGood: CachedLastGood | null;
   facadePreload: Map<string, CachedFacadePreload>;
+  /** The boot guards' verdict for the generation this state composes —
+   * captured at compose time and served on /.well-known/version (ADR 0084's
+   * served-verdict wire): findings are data, holds record what gated. */
+  verdict?: CompositionVerdict;
 }
 
 interface CachedFacadePreload {
@@ -812,9 +817,61 @@ export const composeUi = Effect.fn("composeUi")(function* (
   const sources = uiSources(config);
   const composable = yield* resolveComposableSources(sources, cache);
   const conflict = sharedDependencyConflict(composable);
-  if (conflict) return yield* conflict;
   const processMismatch = sharedProcessVersionMismatch(composable, loader.providedVersions);
+  if (conflict || processMismatch) {
+    const checks = [
+      ...(conflict
+        ? [
+            {
+              requirement: "Declared-version coherence",
+              plane: "boot" as const,
+              verdict: "violated" as const,
+              subject: { kind: "dependency" as const, id: conflict.name },
+              expected: `${conflict.sourceA} ${conflict.versionA}`,
+              actual: `${conflict.sourceB} ${conflict.versionB}`,
+              remediation:
+                "`bos upgrade` realigns the platform pin; `bos deploy` rebuilds against it",
+              detail: conflict.message,
+            },
+          ]
+        : []),
+      ...(processMismatch
+        ? [
+            {
+              requirement: "Declared-version coherence",
+              plane: "boot" as const,
+              verdict: "violated" as const,
+              subject: { kind: "remote" as const, id: processMismatch.source },
+              expected: `process ${processMismatch.processVersion}`,
+              actual: `built ${processMismatch.builtVersion}`,
+              remediation:
+                "`bos upgrade` re-pins the chain; `bos deploy` rebuilds this source against it",
+              detail: processMismatch.message,
+            },
+          ]
+        : []),
+    ];
+    cache.verdict = { coherent: false, checks };
+  }
+  if (conflict) return yield* conflict;
   if (processMismatch) return yield* processMismatch;
+  cache.verdict = {
+    coherent: true,
+    checks: [
+      {
+        requirement: "Declared-version coherence",
+        plane: "boot",
+        verdict: "holds",
+        subject: { kind: "composition", id: "composition" },
+      },
+      {
+        requirement: "Declared-version coherence",
+        plane: "boot",
+        verdict: "holds",
+        subject: { kind: "composition", id: "host-process" },
+      },
+    ],
+  };
   const corePair = composable.find(({ source }) => source.key === CORE_UI_KEY)!;
   const core = corePair.source;
 

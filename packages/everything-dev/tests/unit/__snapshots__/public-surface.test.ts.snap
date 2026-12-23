@@ -111,6 +111,31 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./composition/verdict 1`] = `
+[
+  {
+    "kind": "const",
+    "name": "checkComposition",
+  },
+  {
+    "kind": "interface",
+    "name": "CompositionChecker",
+  },
+  {
+    "kind": "interface",
+    "name": "CompositionVerdict",
+  },
+  {
+    "kind": "const",
+    "name": "declareChecker",
+  },
+  {
+    "kind": "interface",
+    "name": "RequirementCheck",
+  },
+]
+`;
+
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./config 1`] = `
 [
   {
