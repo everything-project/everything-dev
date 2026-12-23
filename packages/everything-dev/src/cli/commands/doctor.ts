@@ -1,3 +1,4 @@
+import type { DoctorResult } from "../../contract";
 import { formatNearBalance, isRelayerUnderfunded } from "../../services/diagnostics/relayer";
 import { colors, icons } from "../../utils/theme";
 import type { ResultRenderer } from "./context";
@@ -68,6 +69,31 @@ export const doctorRenderers: Record<string, ResultRenderer> = {
 
     if (result.routes) {
       console.log(`  ${colors.dim("routes:")}    ${result.routes.length} composed`);
+    }
+
+    if (result.composition) {
+      const { coherent, checks } = result.composition;
+      const violated = checks.filter(
+        (check: NonNullable<DoctorResult["composition"]>["checks"][number]) =>
+          check.verdict === "violated",
+      );
+      const skipped = checks.filter(
+        (check: NonNullable<DoctorResult["composition"]>["checks"][number]) =>
+          check.verdict === "skipped",
+      );
+      const holds = checks.length - violated.length - skipped.length;
+      console.log(
+        `  ${colors.dim("composition:")} ${coherent ? colors.green("coherent") : colors.error("incoherent")}  ${colors.dim(`${holds} hold · ${violated.length} violated · ${skipped.length} skipped`)}`,
+      );
+      for (const check of [...violated, ...skipped]) {
+        const mark = check.verdict === "violated" ? colors.error(icons.err) : colors.yellow("!");
+        const where = check.subject ? `${check.subject.id}` : check.requirement;
+        const body =
+          check.detail ??
+          `${check.requirement}: expected ${check.expected ?? "—"}, got ${check.actual ?? "—"}`;
+        console.log(`    ${mark} ${colors.dim(`[${check.plane}] ${where}`)} ${body}`);
+        if (check.remediation) console.log(`      ${colors.dim("fix:")} ${check.remediation}`);
+      }
     }
 
     if (result.relayer) {

@@ -139,6 +139,40 @@ describe("doctorReport — the join (#1723)", () => {
     expect(report.recentErrors).toEqual([]);
   });
 
+  it("joins the composition verdict into the report", async () => {
+    const report = await doctorReport({
+      projectDir: dir,
+      identity: { domain: "example.test", extends: "bos://a.test/example" },
+      verdict: {
+        coherent: false,
+        checks: [
+          {
+            requirement: "declared-version-coherence",
+            plane: "boot",
+            verdict: "violated",
+            subject: { kind: "remote", id: "votes" },
+            expected: "react 19.2.9",
+            actual: "react 19.2.4",
+            remediation: "pnpm --filter votes-ui add react@19.2.9",
+            detail:
+              'plugin ui "votes" resolves react 19.2.4 but the serving core ui embeds react 19.2.9',
+          },
+        ],
+      },
+    });
+    expect(report.composition.coherent).toBe(false);
+    expect(report.composition.checks[0]?.actual).toBe("react 19.2.4");
+    expect(report.drift).toEqual([]);
+  });
+
+  it("a report without a built runtime carries the coherent empty verdict", async () => {
+    const report = await doctorReport({
+      projectDir: dir,
+      identity: { domain: "example.test", extends: "bos://a.test/example" },
+    });
+    expect(report.composition).toEqual({ coherent: true, checks: [] });
+  });
+
   it("detects composed routes missing from the generated route tree (#1765 drift class)", async () => {
     mkdirSync(join(dir, ".bos", "generated"), { recursive: true });
     mkdirSync(join(dir, "ui", "src"), { recursive: true });

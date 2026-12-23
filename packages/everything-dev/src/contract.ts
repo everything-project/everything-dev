@@ -1687,6 +1687,35 @@ const DoctorResultSchema = Schema.Struct({
       detail: Schema.String,
     }),
   ),
+  composition: Schema.optional(
+    Schema.Struct({
+      coherent: Schema.Boolean,
+      checks: Schema.Array(
+        Schema.Struct({
+          requirement: Schema.String,
+          plane: Schema.Literals(["boot", "load", "publish", "serve", "audit"]),
+          verdict: Schema.Literals(["holds", "violated", "skipped"]),
+          subject: Schema.optional(
+            Schema.Struct({
+              kind: Schema.Literals([
+                "composition",
+                "slot",
+                "remote",
+                "dependency",
+                "route",
+                "file",
+              ]),
+              id: Schema.String,
+            }),
+          ),
+          expected: Schema.optional(Schema.String),
+          actual: Schema.optional(Schema.String),
+          remediation: Schema.optional(Schema.String),
+          detail: Schema.optional(Schema.String),
+        }),
+      ),
+    }),
+  ),
   browser: Schema.optional(
     Schema.Struct({
       status: Schema.Literals(["passed", "failed", "skipped"]),
