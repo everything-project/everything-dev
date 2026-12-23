@@ -140,11 +140,34 @@ export const verifyRenderers: Record<string, ResultRenderer> = {
         `    ${colors.error(`↳ ${entry.url}: ${entry.reason ?? "verification failed"}`)}`,
       );
     }
+    if (result.composition) {
+      const { coherent, checks } = result.composition;
+      type CompositionCheck = (typeof checks)[number];
+      const violated = checks.filter((check: CompositionCheck) => check.verdict === "violated");
+      const skipped = checks.filter((check: CompositionCheck) => check.verdict === "skipped");
+      const holds = checks.length - violated.length - skipped.length;
+      console.log(
+        `  ${colors.dim("composition:")} ${coherent ? colors.green("coherent") : colors.error("incoherent")}  ${colors.dim(`${holds} hold · ${violated.length} violated · ${skipped.length} skipped`)}`,
+      );
+      for (const check of [...violated, ...skipped]) {
+        const mark = check.verdict === "violated" ? colors.error(icons.err) : colors.yellow("!");
+        const where = check.subject ? check.subject.id : check.requirement;
+        const body =
+          check.detail ??
+          `${check.requirement}: expected ${check.expected ?? "—"}, got ${check.actual ?? "—"}`;
+        console.log(`    ${mark} ${colors.dim(`[${check.plane}] ${where}`)} ${body}`);
+        if (check.remediation) console.log(`      ${colors.dim("fix:")} ${check.remediation}`);
+      }
+      console.log();
+    }
     console.log();
     if (result.status === "fail") {
+      const compositionFailed = result.composition && !result.composition.coherent;
       console.log(
         colors.error(
-          "  verify: ✗ a published pin no longer resolves byte-for-byte — mixed-build rot (#826). Run `bos upgrade && bos deploy` to re-pin.",
+          compositionFailed
+            ? "  verify: ✗ the composition is incoherent — the violated requirements above name the realign."
+            : "  verify: ✗ a published pin no longer resolves byte-for-byte — mixed-build rot (#826). Run `bos upgrade && bos deploy` to re-pin.",
         ),
       );
       console.log();

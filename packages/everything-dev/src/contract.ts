@@ -1602,6 +1602,27 @@ const DoctorOptionsSchema = Schema.Struct({
   ),
 });
 
+const RequirementCheckSchema = Schema.Struct({
+  requirement: Schema.String,
+  plane: Schema.Literals(["boot", "load", "publish", "serve", "audit"]),
+  verdict: Schema.Literals(["holds", "violated", "skipped"]),
+  subject: Schema.optional(
+    Schema.Struct({
+      kind: Schema.Literals(["composition", "slot", "remote", "dependency", "route", "file"]),
+      id: Schema.String,
+    }),
+  ),
+  expected: Schema.optional(Schema.String),
+  actual: Schema.optional(Schema.String),
+  remediation: Schema.optional(Schema.String),
+  detail: Schema.optional(Schema.String),
+});
+
+const CompositionVerdictSchema = Schema.Struct({
+  coherent: Schema.Boolean,
+  checks: Schema.Array(RequirementCheckSchema),
+});
+
 const DoctorResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "error"]),
   error: Schema.optional(Schema.String),
@@ -1687,35 +1708,7 @@ const DoctorResultSchema = Schema.Struct({
       detail: Schema.String,
     }),
   ),
-  composition: Schema.optional(
-    Schema.Struct({
-      coherent: Schema.Boolean,
-      checks: Schema.Array(
-        Schema.Struct({
-          requirement: Schema.String,
-          plane: Schema.Literals(["boot", "load", "publish", "serve", "audit"]),
-          verdict: Schema.Literals(["holds", "violated", "skipped"]),
-          subject: Schema.optional(
-            Schema.Struct({
-              kind: Schema.Literals([
-                "composition",
-                "slot",
-                "remote",
-                "dependency",
-                "route",
-                "file",
-              ]),
-              id: Schema.String,
-            }),
-          ),
-          expected: Schema.optional(Schema.String),
-          actual: Schema.optional(Schema.String),
-          remediation: Schema.optional(Schema.String),
-          detail: Schema.optional(Schema.String),
-        }),
-      ),
-    }),
-  ),
+  composition: Schema.optional(CompositionVerdictSchema),
   browser: Schema.optional(
     Schema.Struct({
       status: Schema.Literals(["passed", "failed", "skipped"]),
@@ -2023,8 +2016,10 @@ const VerifyResultSchema = Schema.Struct({
   remotes: Schema.Array(VerifyRemoteResultSchema),
   entries: Schema.optional(Schema.Array(VerifyChainEntryResultSchema)),
   freshness: Schema.optional(VerifyFreshnessSchema),
+  composition: Schema.optional(CompositionVerdictSchema),
   error: Schema.optional(Schema.String),
 });
+export type VerifyResult = DeepMutable<(typeof VerifyResultSchema)["Type"]>;
 
 const ManifestResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "absent", "fail"]),
