@@ -108,7 +108,8 @@ guarantee in prose while the runtime produces none of it in data.
    verdict with the operational joins that are *not* composition
    requirements — session state, recent errors, relayer health, the browser
    gate — and renders them for humans; it never re-implements a check. `bos
-   mf check` renders the `load` ceiling, `bos check` the `publish` ceiling,
+   mf check` renders the `load` ceiling; `bos check` retires — its pure
+   gates live as checkers and the spawn loop's gate leg is `bos verify`.
    `bos compose explain` reads the same records. Doctor is the largest
    *surface* and the likeliest god-surface — the discipline that prevents it
    is owning zero checks.

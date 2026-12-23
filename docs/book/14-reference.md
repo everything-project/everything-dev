@@ -19,7 +19,7 @@ The front door is five commands, in loop order: spawn, compose, run, gate, ship.
 | Spawn | `bos init`: scaffold a project that extends a published runtime |
 | Compose | `bos plugin add <key>`: a plugin joins; types regenerate, the delta prints |
 | Run | `bos dev`: the app serves locally |
-| Gate | `bos check`: install drift, lock, manifest, federation, routes; one exit code |
+| Gate | `bos verify`: the integrity chain walk plus the composition verdict (release-manifest compat, route-tree parity, federated-remotes compat, declared-version coherence); one exit code |
 | Ship | `bos deploy`: build, publish, and deploy |
 
 Everything else is advanced, grouped under **Advanced** in `bos --help`:

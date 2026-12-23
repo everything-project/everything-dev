@@ -2,7 +2,7 @@
 /**
  * The spawn-loop probe (#1441): an agent-only pass over the front door from a
  * clean machine — install the published CLI, spawn (`bos init`), compose
- * (`bos plugin add`), gate (`bos check`), serve (`bos dev` → time-to-URL) —
+ * (`bos plugin add`), gate (`bos verify`), serve (`bos dev` → time-to-URL) —
  * scheduled by .github/workflows/spawn-loop.yml; failed legs file issues.
  * Outputs --summary/--json/--friction; exits 1 when any leg fails.
  */
@@ -228,7 +228,7 @@ if (init.code === 0) {
     cwd: probeDir,
     timeoutMs: 300_000,
   });
-  await runLeg("gate (bos check)", [...bosCmd, "check"], {
+  await runLeg("gate (bos verify)", [...bosCmd, "verify"], {
     cwd: probeDir,
     timeoutMs: 600_000,
   });

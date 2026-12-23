@@ -1,7 +1,7 @@
 import { Command } from "effect/cli";
 import { cliCommandMeta } from "../../contract";
 import { type BosCommandWiring, bosCommand } from "../command";
-import { checkRenderers } from "./check";
+
 import { cleanRenderers } from "./clean";
 import { composeRenderers } from "./compose";
 import { configRenderers } from "./config";
@@ -36,7 +36,6 @@ const specialWiring: Record<string, BosCommandWiring> = {
 };
 
 const rendererFor = (key: string) =>
-  checkRenderers[key] ??
   cleanRenderers[key] ??
   composeRenderers[key] ??
   dbRenderers[key] ??
