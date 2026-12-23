@@ -5,7 +5,7 @@ import { ORPCError } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { Effect, Layer, Result } from "effect";
 import { createPlugin } from "every-plugin";
-import { createAuthMiddleware } from "everything-dev/api";
+import { createAuthMiddleware, parseNamespaceScope } from "everything-dev/api";
 import { HostingAdapter, StageTeardown } from "everything-dev/hosting";
 import { withSecrets } from "everything-dev/hosting/secrets";
 import { z } from "zod";
@@ -30,23 +30,6 @@ import {
   type SecretsStoreError,
   SecretsStoreLive,
 } from "./lib/secrets-store";
-
-const parseNamespaceScope = (metadata: unknown): { account: string; gateway: string } | null => {
-  const candidate = typeof metadata === "string" ? parseJsonOrUndefined(metadata) : metadata;
-  if (typeof candidate !== "object" || candidate === null) return null;
-  const record = candidate as Record<string, unknown>;
-  return typeof record.account === "string" && typeof record.gateway === "string"
-    ? { account: record.account, gateway: record.gateway }
-    : null;
-};
-
-function parseJsonOrUndefined(value: string): unknown {
-  try {
-    return JSON.parse(value);
-  } catch {
-    return undefined;
-  }
-}
 
 const toNodeBinding = (row: typeof nodes.$inferSelect) => ({
   hostname: row.hostname,

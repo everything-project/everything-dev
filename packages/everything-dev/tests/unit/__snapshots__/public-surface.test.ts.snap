@@ -10,6 +10,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "kind": "function",
     "name": "createAuthMiddleware",
   },
+  {
+    "kind": "function",
+    "name": "parseNamespaceScope",
+  },
 ]
 `;
 
@@ -362,6 +366,35 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport-type",
     "name": "HostHealthSummary",
+  },
+]
+`;
+
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./crypto 1`] = `
+[
+  {
+    "kind": "reexport",
+    "name": "base64ToBytes",
+  },
+  {
+    "kind": "reexport",
+    "name": "bytesToBase64",
+  },
+  {
+    "kind": "reexport",
+    "name": "createSealedBox",
+  },
+  {
+    "kind": "reexport",
+    "name": "createSealedByteBox",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "SealedBox",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "SealedBytes",
   },
 ]
 `;

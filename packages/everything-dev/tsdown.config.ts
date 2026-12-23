@@ -38,7 +38,7 @@ function workspacePackageDir(name: string): string {
 function assertWorkspaceDtsDependencies() {
   const packages: Record<string, readonly string[]> = {
     "every-plugin": ["."],
-    "better-near-auth": [".", "./client"],
+    "better-near-auth": [".", "./client", "./crypto"],
   };
   for (const [name, subpaths] of Object.entries(packages)) {
     const packageDir = workspacePackageDir(name);
@@ -137,6 +137,7 @@ export default defineConfig({
     "src/services/dev/adopt.ts",
     "src/dev/supervise.ts",
     "src/db/index.ts",
+    "src/crypto.ts",
     "src/services/federation/service.ts",
     "src/services/deploy/integrity.ts",
     "src/services/verify/index.ts",
