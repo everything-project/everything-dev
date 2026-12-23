@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import {
+  federatedCompatChecker,
+  manifestCompatChecker,
+  routesParityChecker,
+} from "../../src/services/composition/checkers";
 import {
   type CompositionChecker,
   checkComposition,
@@ -7,7 +14,7 @@ import {
   type RequirementCheck,
 } from "../../src/services/composition/verdict";
 import { devUiCoherenceChecks, devVersionConflictChecks } from "../../src/services/dev/coherence";
-import type { RuntimeConfig } from "../../src/types";
+import type { BosConfig, RuntimeConfig } from "../../src/types";
 
 const check = (overrides: Partial<RequirementCheck>): RequirementCheck => ({
   requirement: "declared-version-coherence",
@@ -57,6 +64,33 @@ describe("checkComposition — the walker (ADR 0084)", () => {
     expect(verdict.coherent).toBe(false);
     expect(verdict.checks[0]?.verdict).toBe("skipped");
     expect(verdict.checks[0]?.detail).toContain("checker crashed: boom");
+  });
+});
+
+describe("the composition walk cites the guarantee ledger (ADR 0084)", () => {
+  const ledger = readFileSync(
+    join(process.cwd(), "..", "..", "docs", "agents", "guarantees.md"),
+    "utf8",
+  );
+  const rowNames = new Set(
+    [...ledger.matchAll(/\| \*\*([^*]+)\*\*/g)].map((match) => match[1]?.trim()),
+  );
+
+  const runtime = {
+    ui: { source: "local", localPath: "/core" },
+    plugins: {},
+  } as unknown as RuntimeConfig;
+
+  it("every registered requirement cites a guarantee-ledger row", () => {
+    const registered = [
+      manifestCompatChecker({ authored: {} as BosConfig, configDir: process.cwd() }).requirement,
+      federatedCompatChecker({ authored: null }).requirement,
+      routesParityChecker(process.cwd()).requirement,
+      ...devUiCoherenceChecks(runtime).map((check) => check.requirement),
+    ];
+    expect(registered.length).toBeGreaterThan(0);
+    const missing = registered.filter((requirement) => !rowNames.has(requirement));
+    expect(missing).toEqual([]);
   });
 });
 

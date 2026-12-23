@@ -40,7 +40,7 @@ interface ManifestCompatCheckerInput {
   readonly configDir: string;
 }
 
-const MANIFEST_COMPAT = "release-manifest-compat";
+const MANIFEST_COMPAT = "Upgrade & sync";
 
 export const manifestCompatChecker = (input: ManifestCompatCheckerInput): CompositionChecker =>
   declareChecker(
@@ -97,7 +97,7 @@ interface FederatedCompatCheckerInput {
   readonly timeoutMs?: number;
 }
 
-const FEDERATED_COMPAT = "federated-remotes-compat";
+const FEDERATED_COMPAT = "Composes and boots";
 
 export const federatedCompatChecker = (input: FederatedCompatCheckerInput): CompositionChecker =>
   declareChecker(
@@ -159,7 +159,7 @@ export const federatedCompatChecker = (input: FederatedCompatCheckerInput): Comp
     }),
   );
 
-const ROUTES_PARITY = "route-tree-parity";
+const ROUTES_PARITY = "Route composition";
 
 export const routesParityChecker = (projectDir: string): CompositionChecker =>
   declareChecker(
