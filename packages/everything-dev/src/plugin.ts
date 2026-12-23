@@ -12,7 +12,7 @@ import { DrizzleKit, makeDrizzleKitLive } from "./db/drizzle-kit";
 import { ProjectEnv, ProjectEnvLive } from "./env/project-env";
 import { registerBuild } from "./handlers/build";
 import { registerCapability } from "./handlers/capability";
-import { registerCheck } from "./handlers/check";
+
 import { registerClean } from "./handlers/clean";
 import { registerCompose } from "./handlers/compose";
 import { registerConfig } from "./handlers/config";
@@ -163,7 +163,7 @@ export default createPlugin({
     ...registerConfig(builder),
     ...registerPlugins(builder),
     ...registerCapability(builder),
-    ...registerCheck(builder),
+
     ...registerDev(builder),
     ...registerBuild(builder),
     ...registerDeploy(builder),

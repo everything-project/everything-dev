@@ -46,7 +46,7 @@ const persisted = <A>(thunk: () => Promise<A>): Effect.Effect<A, PluginAdminErro
     catch: (cause) => new PluginAdminError({ message: formatUnknownError(cause), cause }),
   });
 
-/** Re-freeze the composition lock after a deliberate change (ADR 0047) — best-effort: a skip surfaces as a notice and `bos check` names the drift. */
+/** Re-freeze the composition lock after a deliberate change (ADR 0047) — best-effort: a skip surfaces as a notice and `bos verify` names the drift. */
 const refreezeLock = (root: string, resolved?: BosConfig | null): Effect.Effect<string[], never> =>
   Effect.promise(async () => {
     const lock = await freezeCompositionLock(root, resolved ?? undefined).catch(() => ({
