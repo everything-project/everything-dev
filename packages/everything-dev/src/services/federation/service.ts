@@ -223,7 +223,7 @@ export async function checkUiCompositionCompat(
   const conflictReason =
     conflicts.length === 0
       ? null
-      : `shared singleton skew across UI remotes: ${conflicts.map(describeConflict).join("; ")}`;
+      : `shared dependency version conflict across UI remotes: ${conflicts.map(describeConflict).join("; ")}`;
 
   const remotes: UiCompositionRemote[] = resolved.map((entry) => {
     const url = uiRemotes.find((s) => s.remote === entry.remote)!.url;
@@ -459,7 +459,7 @@ export async function checkFederationCompat(
           const remoteVersion = remDep.version ?? "";
           if (remoteVersion && remoteVersion !== hostVersion) {
             mismatchedShared.push(
-              `${hostDep.name}: exact-version skew — remote=${remoteVersion} host=${hostVersion} — bundle was built against a different prerelease build; redeploy host and plugin together`,
+              `${hostDep.name}: exact-version mismatch — remote=${remoteVersion} host=${hostVersion} — bundle was built against a different prerelease build; redeploy host and plugin together`,
             );
           }
           const remoteRequired =
@@ -470,7 +470,7 @@ export async function checkFederationCompat(
             !satisfiesConstraint(hostVersion, remoteRequired)
           ) {
             mismatchedShared.push(
-              `${hostDep.name}: train skew — host=${hostVersion} vs remote requiredVersion=${remoteRequired}`,
+              `${hostDep.name}: train mismatch — host=${hostVersion} vs remote requiredVersion=${remoteRequired}`,
             );
           }
         }

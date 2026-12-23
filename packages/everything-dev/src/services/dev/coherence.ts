@@ -3,7 +3,7 @@ import path from "node:path";
 import {
   describeConflict,
   findVersionConflicts,
-  firstUiSingletonSkew,
+  firstUiVersionMismatch,
   type OriginVersions,
   resolvedUiSharedVersions,
 } from "every-plugin/shared-deps-spec";
@@ -80,8 +80,8 @@ export const devUiCoherenceChecks = (
       });
       continue;
     }
-    const skew = firstUiSingletonSkew(serving, local);
-    if (!skew) {
+    const mismatch = firstUiVersionMismatch(serving, local);
+    if (!mismatch) {
       checks.push({
         requirement: "declared-version-coherence",
         plane: "boot",
@@ -96,14 +96,14 @@ export const devUiCoherenceChecks = (
       plane: "boot",
       verdict: "violated",
       subject: { kind: "remote", id },
-      expected: `${skew.name} ${skew.servingVersion}`,
-      actual: `${skew.name} ${skew.localVersion}`,
-      remediation: `pnpm --filter ${filter} add ${skew.name}@${skew.servingVersion}`,
+      expected: `${mismatch.name} ${mismatch.expected}`,
+      actual: `${mismatch.name} ${mismatch.actual}`,
+      remediation: `pnpm --filter ${filter} add ${mismatch.name}@${mismatch.expected}`,
       detail:
-        `plugin ui "${id}" resolves ${skew.name} ${skew.localVersion} but the serving core ui embeds ` +
-        `${skew.name} ${skew.servingVersion} — two copies of ${skew.name} crash the page at runtime. ` +
-        `Fix: align the plugin's ${skew.name} version with the catalog: ` +
-        `pnpm --filter ${filter} add ${skew.name}@${skew.servingVersion}`,
+        `plugin ui "${id}" resolves ${mismatch.name} ${mismatch.actual} but the serving core ui embeds ` +
+        `${mismatch.name} ${mismatch.expected} — two copies of ${mismatch.name} crash the page at runtime. ` +
+        `Fix: align the plugin's ${mismatch.name} version with the catalog: ` +
+        `pnpm --filter ${filter} add ${mismatch.name}@${mismatch.expected}`,
     });
   }
   return checks;

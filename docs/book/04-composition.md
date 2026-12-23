@@ -116,7 +116,7 @@ Every UI remote negotiates one copy of each shared dependency with the page:
 Two copies of React crash with "Invalid hook call"; two copies of the session
 module disagree into redirect loops. Critical entries are exact-version
 singletons with no bundled fallback; a mismatch fails loudly
-(`SharedSingletonSkewError`, and `bos mf check` before that). Tolerant entries
+(`SharedDependencyConflictError`, and `bos mf check` before that). Tolerant entries
 keep a fallback so old and new remotes can coexist during a rollout.
 ([ADR 0018](../adr/0018-session-single-owner.md),
 [ADR 0037](../adr/0037-sonner-shared-singleton.md))

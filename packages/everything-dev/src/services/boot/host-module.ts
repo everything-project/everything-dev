@@ -28,7 +28,7 @@ const BOOT_RETRY_SCHEDULE = Schedule.spaced("1 second").pipe(
 // and a one-level check silently never fires, which is exactly what this
 // repo shipped first on the 2026-11-20 rc.46 train. The undici socket
 // failure (`TypeError: fetch failed`) is the one boot error a second attempt
-// within seconds actually fixes; skew, 404-shaped, and malformed-manifest
+// within seconds actually fixes; version mismatch, 404-shaped, and malformed-manifest
 // failures won't heal in milliseconds and keep failing loud on the first
 // attempt.
 export const isTransientBootFailure = (error: OrchestratorError): boolean => {
@@ -117,23 +117,23 @@ const patchConsole = (name: string, callbacks: ProcessCallbacks): (() => void) =
   };
 };
 
-function hostSkewRemediation(
+function hostMismatchRemediation(
   cause: unknown,
   image: ReturnType<typeof readInImagePlatformManifest>,
   digest: RuntimeConfig["host"]["digest"],
   remoteUrl: string,
 ): string {
   const message = cause instanceof Error ? cause.message : String(cause);
-  const skewMarkers = [
+  const mismatchMarkers = [
     SHARED_DEP_DRIFT_MARKER,
     'is not defined by "exports"',
     "ERR_PACKAGE_PATH_NOT_EXPORTED",
     "Cannot find package",
     "Cannot find module",
   ];
-  if (!skewMarkers.some((marker) => message.includes(marker))) return "";
+  if (!mismatchMarkers.some((marker) => message.includes(marker))) return "";
   return (
-    "\nHost release skew — the published host bundle does not resolve in this image:\n" +
+    "\nHost release mismatch — the published host bundle does not resolve in this image:\n" +
     `  image: ${image?.frameworkVersion ?? "unknown"}\n` +
     `  pin:   ${digest ? `${digest.manifest} at ${remoteUrl}` : `${remoteUrl} (unpinned)`}\n` +
     "  fix:   bos upgrade && bos deploy — move the release pin and the image together"
@@ -152,7 +152,7 @@ class HostModuleInvalid extends Data.TaggedError("HostModuleInvalid")<Record<nev
   }
 }
 
-export class HostReleaseSkew extends Data.TaggedError("HostReleaseSkew")<{
+export class HostReleaseMismatch extends Data.TaggedError("HostReleaseMismatch")<{
   readonly bundleBuildVersion: string;
   readonly imageFrameworkVersion: string;
   readonly manifestUrl: string;
@@ -206,7 +206,7 @@ export const spawnRemoteHost = (
     // The host slot is pinned like every other remote (deriveVersionManifestFields
     // stamps `digest`), and the registered manifest document must come from the
     // pin's immutable coordinates — the fixed name at the mutable slot root is
-    // the generation-skew tier (#874: a root publish moved bytes the child's
+    // the generation-drift tier (#874: a root publish moved bytes the child's
     // pin never named, and the boot composed them anyway).
     const slotRootManifestUrl = `${baseUrl}/${MF_MANIFEST_FILENAME}`;
     const hostPin = runtimeConfig.host.digest;
@@ -299,16 +299,16 @@ export const spawnRemoteHost = (
           imageManifest?.frameworkVersion &&
           buildVersion !== imageManifest.frameworkVersion
         ) {
-          const skew = new HostReleaseSkew({
+          const mismatch = new HostReleaseMismatch({
             bundleBuildVersion: buildVersion,
             imageFrameworkVersion: imageManifest.frameworkVersion,
             manifestUrl,
           });
           return Effect.fail(
             new OrchestratorError({
-              operation: "host release skew",
-              detail: `${skew.message}\n${skew.remediation}`,
-              cause: skew,
+              operation: "host release mismatch",
+              detail: `${mismatch.message}\n${mismatch.remediation}`,
+              cause: mismatch,
             }),
           );
         }
@@ -341,7 +341,7 @@ export const spawnRemoteHost = (
               operation: "load host module",
               detail:
                 `${cause instanceof Error ? cause.message : String(cause)}` +
-                hostSkewRemediation(cause, imageManifest, runtimeConfig.host.digest, remoteUrl),
+                hostMismatchRemediation(cause, imageManifest, runtimeConfig.host.digest, remoteUrl),
               cause,
             }),
         ),

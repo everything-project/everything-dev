@@ -331,7 +331,7 @@ export class ManifestService extends Context.Service<
  * The child-side upgrade-path line:
  * when the resolved chain head is a NEWER release than this runtime's
  * authored release, the runtime is servable-but-behind — the dev boot
- * surfaces the upgrade instead of waiting for a load-time skew to explain
+ * surfaces the upgrade instead of waiting for a load-time version conflict to explain
  * it. Empty (no notice) when either side is unknown, or the release is
  * current-or-ahead. Never reads npm: the FastKV pointer only advances when
  * the parent's release leg completed, so "release trails pointer" already

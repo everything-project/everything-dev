@@ -163,7 +163,8 @@ export function registerCheck(builder: BosBuilder) {
               }
             }
             for (const remote of ui.remotes) {
-              if (!remote.ok) detail.push(`ui ${remote.url}: ${remote.reason ?? "singleton skew"}`);
+              if (!remote.ok)
+                detail.push(`ui ${remote.url}: ${remote.reason ?? "singleton version conflict"}`);
             }
             const ok =
               report.ok &&

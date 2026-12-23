@@ -375,7 +375,7 @@ export const upgradeTemplateEffect = Effect.fn("upgrade.templateEffect")(functio
     // KEEP (#659/#682): overrides and release-age excludes follow the synced
     // catalog — a literal override re-pinning an old version beats the new
     // catalog row at resolution time, so the build silently keeps running
-    // stale shared deps and the #546 skew gate blames the wrong fix.
+    // stale shared deps and the #546 conflict gate blames the wrong fix.
     await Effect.runPromise(
       Effect.provide(reconcileWorkspaceYamlFile(workspaceDirOf(projectDir)), NodeIoLayer),
     );
