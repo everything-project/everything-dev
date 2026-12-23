@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Effect, Option, Result, SchemaRepresentation } from "effect";
+import { Codegen, Effect, Option, Result, SchemaRepresentation } from "effect";
 import { readLockfileIfExists } from "../lockfile/schema";
 import { declaredTypeIds, localTypeSources, typeBindingsOf, typePinDrift } from "./pins";
 import { documentOf, type TypeRecord } from "./record";
@@ -63,29 +63,35 @@ export function compileTypes(records: ReadonlyArray<TypeRecord>): CompiledTypes 
       sorted.map((record) => [record.id, documentOf(record).representation]),
     ),
   };
-  const code = SchemaRepresentation.toCodeDocument(multi);
-  const names = code.codes.map((c) => c.runtime);
-  const recursive = Object.entries(code.references.recursives).map(
-    ([name, c]) =>
-      `export type ${name} = ${c.Type};\nexport const ${name}: Schema.Codec<${name}> = Schema.suspend((): Schema.Codec<${name}> => ${c.runtime});`,
+  const codegen = new Codegen.Module();
+  const schemas = codegen.addSchemas(
+    Object.fromEntries(
+      multi.representations.map((representation, index) => [String(index), representation]),
+    ),
+    { references: multi.references },
   );
-  const plain = code.references.nonRecursives.map(
-    ({ $ref, code: c }) =>
-      `export type ${$ref} = ${c.Type};\nexport const ${$ref}: Schema.Codec<${$ref}> = ${c.runtime};`,
-  );
+  const bindings = multi.representations.map((_, index) => schemas.get(String(index)));
+  if (bindings.some((binding) => binding === undefined)) {
+    throw new Error("compileTypes lost a declared type");
+  }
+  const names = bindings.filter((binding) => binding !== undefined);
   const members = ids.map(
     (id, index) =>
-      `Schema.Struct({ type: Schema.Literal(${JSON.stringify(id)}), value: ${names[index]} })`,
+      Codegen.code`  Schema.Struct({ type: Schema.Literal(${JSON.stringify(id)}), value: ${names[index]} }),\n`,
   );
-  const module = [
-    'import { Schema } from "effect";',
-    ...recursive,
-    ...plain,
-    `export const Types = {\n${ids.map((id, index) => `  ${JSON.stringify(id)}: ${names[index]},`).join("\n")}\n} as const;`,
-    "export type TypeId = keyof typeof Types;",
-    `export const Composed = Schema.Union([\n${members.map((m) => `  ${m},`).join("\n")}\n]);`,
-    "export type Composed = typeof Composed.Type;",
-  ].join("\n\n");
+  const entries = ids.map((id, index) => Codegen.code`  ${JSON.stringify(id)}: ${names[index]},\n`);
+  const types = codegen.declare("Types");
+  const composed = codegen.declare("Composed");
+  codegen
+    .define(types, [Codegen.code`export const ${types} = {\n${entries}\n} as const`], names)
+    .define(
+      composed,
+      [Codegen.code`export const ${composed} = Schema.Union([\n${members}\n])`],
+      [...names, types],
+    )
+    .add(Codegen.code`export type TypeId = keyof typeof ${types}`)
+    .add(Codegen.code`export type Composed = typeof ${composed}.Type`);
+  const module = codegen.print();
   const json = SchemaRepresentation.toJsonSchemaMultiDocument(multi);
   return {
     module: `${module}\n`,

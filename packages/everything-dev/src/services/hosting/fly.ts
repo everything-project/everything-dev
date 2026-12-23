@@ -6,6 +6,7 @@ import {
   CredentialsFromEnv,
   credentials as flyCredentials,
 } from "@distilled.cloud/fly-io";
+import type { ConfigError } from "@distilled.cloud/fly-io/Errors";
 import type { Machine } from "@distilled.cloud/fly-io/machines";
 import * as machines from "@distilled.cloud/fly-io/machines";
 import * as Alchemy from "alchemy";
@@ -338,9 +339,8 @@ export const flyHostingAdapterLayer = (options: FlyHostingOptions = {}) => {
     options.healthInterval ?? DEFAULT_HEALTH_INTERVAL,
   );
   const opsLayer = opsLayerFor(options.apiKey);
-  const withOps = <A, E>(
-    effect: Effect.Effect<A, E, Credentials | HttpClient.HttpClient>,
-  ): Effect.Effect<A, E> => Effect.provide(effect, opsLayer) as Effect.Effect<A, E>;
+  const withOps = <A, E>(effect: Effect.Effect<A, E, Credentials | HttpClient.HttpClient>) =>
+    Effect.provide(effect, opsLayer);
 
   return Layer.effect(
     HostingAdapter,
@@ -535,13 +535,10 @@ export const flyHostingAdapterLayer = (options: FlyHostingOptions = {}) => {
 
       return HostingAdapter.of({ deploy: deployDescriptor, current, restart, stop });
     }),
-  ).pipe(Layer.provide(opsLayer)) as Layer.Layer<HostingAdapter>;
+  ).pipe(Layer.provide(opsLayer));
 };
 
 export const flyHostingLayers = (
   options: FlyHostingOptions = {},
-): Layer.Layer<HostingAdapter | StageTeardown> =>
-  Layer.mergeAll(
-    flyHostingAdapterLayer(options) as Layer.Layer<HostingAdapter>,
-    flyStageTeardownLayer(options) as Layer.Layer<StageTeardown>,
-  );
+): Layer.Layer<HostingAdapter | StageTeardown, ConfigError> =>
+  Layer.mergeAll(flyHostingAdapterLayer(options), flyStageTeardownLayer(options));

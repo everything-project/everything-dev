@@ -7,20 +7,28 @@ packages:
   - apps/*
   - "!apps/ejlbraem.com"
 catalog:
-  "@alchemy.run/acme": 2.0.0-beta.87
-  "@alchemy.run/cloudflare": 2.0.0-beta.87
-  "@alchemy.run/docker": 2.0.0-beta.87
-  "@alchemy.run/fly": 2.0.0-beta.87
-  "@alchemy.run/neon": 2.0.0-beta.87
+  "@alchemy.run/acme": 2.0.0-beta.88
+  "@alchemy.run/cloudflare": 2.0.0-beta.88
+  "@alchemy.run/docker": 2.0.0-beta.88
+  "@alchemy.run/fly": 2.0.0-beta.88
+  "@alchemy.run/neon": 2.0.0-beta.88
   "@ast-grep/napi": 0.51.3
   "@better-auth/api-key": 1.7.28
   "@better-auth/core": 1.7.28
   "@better-auth/passkey": 1.7.28
   "@better-fetch/fetch": 1.3.3
-  "@distilled.cloud/fly-io": 1.0.0-rc.20
-  "@effect/ai-openai": 4.1.4
-  "@effect/platform-node": 4.1.4
-  "@effect/platform-node-shared": 4.1.4
+  "@distilled.cloud/acme": 1.0.0-rc.24
+  "@distilled.cloud/aws": 1.0.0-rc.24
+  "@distilled.cloud/aws4signer": 1.0.0-rc.24
+  "@distilled.cloud/cloudflare": 1.0.0-rc.24
+  "@distilled.cloud/core": 1.0.0-rc.24
+  "@distilled.cloud/fly-io": 1.0.0-rc.24
+  "@distilled.cloud/iceberg": 1.0.0-rc.24
+  "@distilled.cloud/neon": 1.0.0-rc.24
+  "@distilled.cloud/s3": 1.0.0-rc.24
+  "@effect/ai-openai": 4.2.1
+  "@effect/platform-node": 4.2.1
+  "@effect/platform-node-shared": 4.2.1
   "@electric-sql/pglite": ^0.6.1
   "@hot-labs/near-connect": elliotBraem/near-connect#v0.12.0-fork.3
   "@libsql/client": 0.17.0
@@ -75,13 +83,13 @@ catalog:
   "@types/pg": ^8.11.6
   "@types/react": ^19.3.0
   "@types/react-dom": ^19.3.0
-  alchemy: 2.0.0-beta.87
+  alchemy: 2.0.0-beta.88
   aws4fetch: ^1.0.20
   better-auth: 1.7.28
   better-near-auth: ^2.0.0-rc.12
   drizzle-kit: ^0.31.11
   drizzle-orm: ^0.45.4
-  effect: 4.1.4
+  effect: 4.2.1
   every-plugin: ^3.0.0-rc.24
   everything-dev: ^2.0.0-rc.52
   near-kit: ^0.20.2
@@ -103,6 +111,15 @@ overrides:
   "@better-auth/core": "catalog:"
   "@better-auth/passkey": "catalog:"
   "@better-fetch/fetch": "catalog:"
+  "@distilled.cloud/acme": 1.0.0-rc.24
+  "@distilled.cloud/aws": 1.0.0-rc.24
+  "@distilled.cloud/aws4signer": 1.0.0-rc.24
+  "@distilled.cloud/cloudflare": 1.0.0-rc.24
+  "@distilled.cloud/core": 1.0.0-rc.24
+  "@distilled.cloud/fly-io": 1.0.0-rc.24
+  "@distilled.cloud/iceberg": 1.0.0-rc.24
+  "@distilled.cloud/neon": 1.0.0-rc.24
+  "@distilled.cloud/s3": 1.0.0-rc.24
   "@effect/platform-node": "catalog:"
   "@effect/platform-node-shared": "catalog:"
   "@rspack/core": "catalog:"
@@ -113,7 +130,7 @@ overrides:
   react-dom: "catalog:"
   seroval: "catalog:"
 minimumReleaseAgeExclude:
-  - "@effect/platform-node-shared@4.1.4"
-  - "@effect/platform-node@4.1.4"
-  - "@effect/vitest@4.1.4"
-  - effect@4.1.4
+  - "@effect/platform-node-shared@4.2.1"
+  - "@effect/platform-node@4.2.1"
+  - "@effect/vitest@4.2.1"
+  - effect@4.2.1
