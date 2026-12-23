@@ -4,6 +4,7 @@ import { Context, Effect, Layer } from "effect";
 import { createPluginRuntime } from "every-plugin";
 import { findConfigPath } from "../config";
 import bosPlugin from "../plugin";
+import { CHILD_FRAMEWORK_PACKAGE_NAMES } from "../services/framework-packages";
 import { resolveFrameworkPackage } from "../services/framework-version";
 import { compareSemver } from "../services/status";
 import { printBanner } from "../utils/banner";
@@ -92,8 +93,6 @@ export async function warnIfOutdated(client: any, command: string): Promise<void
     const status = await client.status();
     if (status.status === "error" || !status.packages) return;
 
-    const frameworkPackages = ["everything-dev", "every-plugin"];
-
     const linked = status.packages.filter((p: { isLinked?: boolean }) => p.isLinked);
     const outdated = status.packages.filter(
       (p: { name: string; installed?: string; latest?: string; isLinked?: boolean }) =>
@@ -101,7 +100,7 @@ export async function warnIfOutdated(client: any, command: string): Promise<void
         p.installed &&
         p.latest &&
         compareSemver(p.installed, p.latest) < 0 &&
-        frameworkPackages.includes(p.name),
+        (CHILD_FRAMEWORK_PACKAGE_NAMES as readonly string[]).includes(p.name),
     );
 
     for (const pkg of linked) {
