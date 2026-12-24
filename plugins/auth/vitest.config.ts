@@ -1,5 +1,4 @@
 import path from "node:path";
-import tsconfigPaths from "vite-tsconfig-paths";
 import { defineConfig } from "vitest/config";
 
 const authUiAliasEntries = [
@@ -76,14 +75,7 @@ export default defineConfig({
         },
       },
       {
-        plugins: [
-          tsconfigPaths({
-            projects: [
-              path.resolve(import.meta.dirname, "ui/tsconfig.json"),
-              path.resolve(import.meta.dirname, "../../ui/tsconfig.json"),
-            ],
-          }),
-        ],
+        plugins: [],
         resolve: { alias: authUiAliasEntries },
         test: {
           name: "ui",

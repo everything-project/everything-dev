@@ -1,7 +1,9 @@
-import tsconfigPaths from "vite-tsconfig-paths";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  resolve: {
+    tsconfigPaths: true,
+  },
   test: {
     globals: true,
     environment: "node",
@@ -10,9 +12,4 @@ export default defineConfig({
     setupFiles: ["tests/setup/hermetic-fetch.ts"],
     testTimeout: 30000,
   },
-  plugins: [
-    tsconfigPaths({
-      projects: ["./tsconfig.json"],
-    }),
-  ],
 });

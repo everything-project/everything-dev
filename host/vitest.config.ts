@@ -1,7 +1,9 @@
-import tsconfigPaths from "vite-tsconfig-paths";
 import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
+  resolve: {
+    tsconfigPaths: true,
+  },
   test: {
     environment: "node",
     testTimeout: 30000,
@@ -13,9 +15,4 @@ export default defineConfig({
     // parallel files race both. Serialized files cost ~15s on the host suite.
     fileParallelism: false,
   },
-  plugins: [
-    tsconfigPaths({
-      projects: ["./tsconfig.json"],
-    }),
-  ],
 });
