@@ -312,7 +312,7 @@ export function buildChildRootScripts(sections: {
     "lint:fix": "biome check --write .",
     format: "biome format --write .",
     "format:check": "biome format .",
-    "types:gen": "bos types gen",
+    "types:gen": "bos check --leg manifest",
     bos: "bos",
   };
 
@@ -586,7 +586,7 @@ gate — run it after every edit, not just before committing.
 \`\`\`bash
 bos install       # Fresh clone bootstrap: deps + generated types + drift check
 pnpm run dev      # Open http://localhost:3000 — the composed document (API :3001, auth :3002). The :3003 ui bundle is raw build output with an empty shell; test against :3000. Creates .env on first run; data persists in .bos/db (PGlite)
-bos verify        # Post-change gates: the integrity chain + the composition verdict (manifest compat, route-tree parity, federated compat, version coherence)
+bos check         # Post-change gates: the integrity chain + the composition verdict (manifest compat, route-tree parity, federated compat, version coherence)
 bos deploy        # The deploy train: preflight → build → upload bundles → publish config → image/Railway
 \`\`\`
 

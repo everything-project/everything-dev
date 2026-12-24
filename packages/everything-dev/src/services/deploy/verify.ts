@@ -13,7 +13,7 @@ import { type VerifyReport, verifyChain } from "../verify/chain";
  * children; this names the file instead of a webpack TypeError.
  */
 
-export type { VerifyFileMismatch, VerifyRemoteResult, VerifyReport } from "../verify/chain";
+export type { VerifyFileMismatch, VerifyReport } from "../verify/chain";
 
 export async function verifyPublishedPins(input: {
   config: BosConfigInput;
@@ -27,7 +27,7 @@ export async function verifyPublishedPins(input: {
   return { remotes: chain.remotes };
 }
 
-export interface VerifyFreshness {
+interface VerifyFreshness {
   behind: boolean;
   pinned?: string;
   published?: string;

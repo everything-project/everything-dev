@@ -12,7 +12,7 @@ import { DrizzleKit, makeDrizzleKitLive } from "./db/drizzle-kit";
 import { ProjectEnv, ProjectEnvLive } from "./env/project-env";
 import { registerBuild } from "./handlers/build";
 import { registerCapability } from "./handlers/capability";
-
+import { registerCheck } from "./handlers/check";
 import { registerClean } from "./handlers/clean";
 import { registerCompose } from "./handlers/compose";
 import { registerConfig } from "./handlers/config";
@@ -33,10 +33,8 @@ import { registerSecrets } from "./handlers/secrets";
 import { registerSeed } from "./handlers/seed";
 import { registerSmoke } from "./handlers/smoke";
 import { registerStage } from "./handlers/stage";
-import { registerTypesGen } from "./handlers/types-gen";
 import { registerTypesPublish } from "./handlers/types-publish";
 import { registerUpgrade } from "./handlers/upgrade";
-import { registerVerify } from "./handlers/verify";
 import { DeviceLoginService } from "./services/auth/device-login";
 import { SessionStore } from "./services/auth/session-store";
 import { SignerService } from "./services/auth/signer";
@@ -176,13 +174,12 @@ export default createPlugin({
     ...registerInit(builder),
     ...registerInstall(builder),
     ...registerImport(builder),
+    ...registerCheck(builder),
     ...registerUpgrade(builder),
     ...registerCompose(builder),
     ...registerDoctor(builder),
     ...registerInfo(builder),
-    ...registerTypesGen(builder),
     ...registerTypesPublish(builder),
-    ...registerVerify(builder),
     ...registerSeed(builder),
     ...registerStage(builder),
     ...registerDb(builder),

@@ -65,10 +65,7 @@ function facadeSourcesOf(config: RuntimeConfig, configDir: string): UiFacadeSour
   return sources;
 }
 
-export function uiFacadeConsumers(
-  runtimeConfig: RuntimeConfig,
-  configDir: string,
-): UiFacadeConsumer[] {
+function uiFacadeConsumers(runtimeConfig: RuntimeConfig, configDir: string): UiFacadeConsumer[] {
   const providerPath =
     runtimeConfig.ui?.source === "local"
       ? resolve(configDir, runtimeConfig.ui.localPath ?? "")

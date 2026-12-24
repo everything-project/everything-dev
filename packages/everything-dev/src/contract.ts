@@ -1270,34 +1270,6 @@ const StatusResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
-const TypesGenOptionsSchema = Schema.Struct({
-  env: Schema.optional(
-    described(
-      Schema.Literals(["development", "production"]),
-      "Environment: development (default) or production",
-    ),
-  ),
-  dryRun: defaulted(
-    described(Schema.Boolean, "Preview what would be fetched without writing files"),
-    false,
-  ),
-  remotePlugins: Schema.optional(
-    described(
-      Schema.Array(Schema.String),
-      "Repeatable: pass --remote-plugins <id> per plugin to fetch contract types remotely",
-    ),
-  ),
-});
-
-const TypesGenResultSchema = Schema.Struct({
-  status: Schema.Literals(["success", "error"]),
-  generated: Schema.Array(Schema.String),
-  fetched: Schema.Array(Schema.String),
-  skipped: Schema.Array(Schema.String),
-  failed: Schema.Array(Schema.String),
-  error: Schema.optional(Schema.String),
-});
-
 const TypesPublishOptionsSchema = Schema.Struct({
   file: described(
     Schema.String,
@@ -1464,32 +1436,6 @@ const KillResultSchema = Schema.Struct({
   killed: Schema.Array(Schema.Struct({ pid: Schema.Finite, configDir: Schema.String })),
   skipped: Schema.Array(Schema.Struct({ pid: Schema.Finite, reason: Schema.String })),
   error: Schema.optional(Schema.String),
-});
-
-const TypecheckOptionsSchema = Schema.Struct({
-  packages: defaulted(
-    described(Schema.String, "Comma-separated workspace list (default: all)"),
-    "all",
-  ),
-});
-
-const TypecheckWorkspaceResultSchema = Schema.Struct({
-  workspace: Schema.String,
-  passed: Schema.Boolean,
-  output: Schema.optional(Schema.String),
-  error: Schema.optional(Schema.String),
-});
-
-const TypecheckResultSchema = Schema.Struct({
-  status: Schema.Literals(["success", "error"]),
-  checked: Schema.Array(Schema.String),
-  skipped: Schema.Array(Schema.String),
-  results: Schema.Array(TypecheckWorkspaceResultSchema),
-  error: Schema.optional(Schema.String),
-});
-
-const MfCheckOptionsSchema = Schema.Struct({
-  timeoutMs: defaulted(Schema.Finite, 15_000),
 });
 
 const ComposeStatusOptionsSchema = Schema.Struct({
@@ -1796,73 +1742,6 @@ const PlatformCompatViolationSchema = Schema.Struct({
   message: Schema.String,
 });
 
-const MfCheckRemoteResultSchema = Schema.Struct({
-  role: Schema.String,
-  url: Schema.String,
-  reachable: Schema.Boolean,
-  pluginVersion: Schema.NullOr(Schema.String),
-  ok: Schema.Boolean,
-  reason: Schema.optional(Schema.String),
-});
-
-const MfCheckUiRemoteSchema = Schema.Struct({
-  remote: Schema.String,
-  url: Schema.String,
-  reachable: Schema.Boolean,
-  ok: Schema.Boolean,
-  reason: Schema.optional(Schema.String),
-});
-
-const MfCheckCapabilitySchema = Schema.Struct({
-  name: Schema.String,
-  present: Schema.Boolean,
-});
-
-const MfCheckConsumerCapabilitySchema = Schema.Struct({
-  consumer: Schema.String,
-  source: Schema.String,
-  expose: Schema.String,
-  consumed: Schema.Array(Schema.String),
-  published: Schema.Array(Schema.String),
-  missing: Schema.Array(Schema.String),
-  reason: Schema.optional(Schema.String),
-});
-
-const MfCheckConsumerCapabilitiesSchema = Schema.Struct({
-  ok: Schema.Boolean,
-  consumers: Schema.Array(MfCheckConsumerCapabilitySchema),
-});
-
-const MfCheckCapabilitiesSchema = Schema.Struct({
-  ok: Schema.Boolean,
-  reachable: Schema.Boolean,
-  web: Schema.Array(MfCheckCapabilitySchema),
-  node: Schema.Array(MfCheckCapabilitySchema),
-  reason: Schema.optional(Schema.String),
-});
-
-const MfCheckResultSchema = Schema.Struct({
-  status: Schema.Literals(["ok", "fail"]),
-  hostVersion: Schema.NullOr(Schema.String),
-  hostReachable: Schema.Boolean,
-  hostReason: Schema.optional(Schema.String),
-  remotes: Schema.Array(MfCheckRemoteResultSchema),
-  /** The UI composition compat gate (#546) — when UI remotes exist. */
-  ui: Schema.optional(
-    Schema.Struct({ ok: Schema.Boolean, remotes: Schema.Array(MfCheckUiRemoteSchema) }),
-  ),
-  capabilities: Schema.optional(MfCheckCapabilitiesSchema),
-  /** Per-consumer facade capability gate (#1265). */
-  consumerCapabilities: Schema.optional(MfCheckConsumerCapabilitiesSchema),
-  /** The release compat gate (ADR 0034 pt 5) — when a manifest resolves. */
-  manifest: Schema.optional(
-    Schema.Struct({
-      ok: Schema.Boolean,
-      violations: Schema.Array(PlatformCompatViolationSchema),
-    }),
-  ),
-});
-
 export type ComposeStatusResult = DeepMutable<(typeof ComposeStatusResultSchema)["Type"]>;
 export type DoctorResult = DeepMutable<(typeof DoctorResultSchema)["Type"]>;
 export type ComposeLogResult = DeepMutable<(typeof ComposeLogResultSchema)["Type"]>;
@@ -1871,79 +1750,6 @@ export type InfoOptions = DeepMutable<(typeof InfoOptionsSchema)["Type"]>;
 export type InfoResult = DeepMutable<(typeof InfoResultSchema)["Type"]>;
 
 export type InstallResult = DeepMutable<(typeof InstallResultSchema)["Type"]>;
-const ManifestOptionsSchema = Schema.Struct({
-  check: defaulted(
-    described(Schema.Boolean, "Also run the release compat check against the local workspace"),
-    false,
-  ),
-});
-
-const VerifyFileMismatchSchema = Schema.Struct({
-  file: Schema.String,
-  expected: Schema.String,
-  actual: Schema.optional(Schema.String),
-  error: Schema.optional(Schema.String),
-});
-
-const VerifyRemoteResultSchema = Schema.Struct({
-  remote: Schema.String,
-  base: Schema.String,
-  manifest: Schema.String,
-  manifestOk: Schema.Boolean,
-  manifestReason: Schema.optional(Schema.String),
-  /** attribution leg (ADR 0056) — present only when the walked
-   * config demands attribution (`publish.verification`) */
-  signature: Schema.optional(
-    Schema.Struct({
-      ok: Schema.Boolean,
-      reason: Schema.optional(Schema.String),
-    }),
-  ),
-  /** the immutable version directory the pin resolves into (absent on legacy pins) */
-  dir: Schema.optional(Schema.String),
-  legacy: Schema.Boolean,
-  filesChecked: Schema.Finite,
-  mismatches: Schema.Array(VerifyFileMismatchSchema),
-});
-
-const VerifyChainEntryResultSchema = Schema.Struct({
-  remote: Schema.String,
-  url: Schema.String,
-  ok: Schema.Boolean,
-  reason: Schema.optional(Schema.String),
-});
-
-const VerifyFreshnessSchema = Schema.Struct({
-  behind: Schema.Boolean,
-  pinned: Schema.optional(Schema.String),
-  published: Schema.optional(Schema.String),
-  message: Schema.String,
-});
-
-const VerifyOptionsSchema = Schema.Struct({
-  json: defaulted(described(Schema.Boolean, "Print the report as JSON"), false),
-  registry: Schema.optional(described(Schema.String, "Registry base URL override")),
-  depth: defaulted(
-    described(
-      Schema.Literals(["pointer", "entries", "files"]),
-      "How deep the chain walk goes: pointer = the pinned manifest documents; entries = + the pinned remoteEntry/ssr bytes; files = + every file in each manifest's files map (the full sweep)",
-    ),
-    "files",
-  ),
-});
-
-const VerifyResultSchema = Schema.Struct({
-  /** fail = a pin no longer resolves byte-for-byte (rot); drift = behind the
-   * parent's release (advisory — never blocks); ok = verified */
-  status: Schema.Literals(["ok", "drift", "fail"]),
-  remotes: Schema.Array(VerifyRemoteResultSchema),
-  entries: Schema.optional(Schema.Array(VerifyChainEntryResultSchema)),
-  freshness: Schema.optional(VerifyFreshnessSchema),
-  composition: Schema.optional(CompositionVerdictSchema),
-  error: Schema.optional(Schema.String),
-});
-export type VerifyResult = DeepMutable<(typeof VerifyResultSchema)["Type"]>;
-
 const ManifestResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "absent", "fail"]),
   version: Schema.NullOr(Schema.String),
@@ -1966,6 +1772,42 @@ const ManifestResultSchema = Schema.Struct({
       ok: Schema.Boolean,
       violations: Schema.Array(PlatformCompatViolationSchema),
     }),
+  ),
+});
+
+const CheckOptionsSchema = Schema.Struct({
+  leg: Schema.optional(
+    described(
+      Schema.Array(
+        Schema.Literals(["install", "lock", "manifest", "composition", "pins", "routes", "types"]),
+      ),
+      "Repeatable: run only these legs (default: all)",
+    ),
+  ),
+  timeoutMs: defaulted(
+    described(Schema.Finite, "Per-gate network timeout for remote checks"),
+    15_000,
+  ),
+  json: defaulted(described(Schema.Boolean, "Print the result as JSON"), false),
+});
+
+const CheckGateResultSchema = Schema.Struct({
+  gate: Schema.Literals(["install", "lock", "manifest", "composition", "pins", "routes", "types"]),
+  status: Schema.Literals(["ok", "red", "error"]),
+  detail: Schema.optional(Schema.Array(Schema.String)),
+});
+
+const CheckResultSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "red", "error"]),
+  gates: Schema.Array(CheckGateResultSchema),
+  notices: Schema.optional(Schema.Array(Schema.String)),
+  error: Schema.optional(Schema.String),
+});
+
+const ManifestOptionsSchema = Schema.Struct({
+  check: defaulted(
+    described(Schema.Boolean, "Also run the release compat check against the local workspace"),
+    false,
   ),
 });
 
@@ -2223,6 +2065,7 @@ const StageCredentialsResultSchema = Schema.Struct({
 });
 
 export const commandOptionSchemas = {
+  check: CheckOptionsSchema,
   dev: DevOptionsSchema,
   start: StartOptionsSchema,
   build: BuildOptionsSchema,
@@ -2246,17 +2089,13 @@ export const commandOptionSchemas = {
   init: InitOptionsSchema,
   import: ImportOptionsSchema,
   upgrade: UpgradeOptionsSchema,
-  typecheck: TypecheckOptionsSchema,
-  typesGen: TypesGenOptionsSchema,
   typesPublish: TypesPublishOptionsSchema,
-  mfCheck: MfCheckOptionsSchema,
   doctor: DoctorOptionsSchema,
   composeStatus: ComposeStatusOptionsSchema,
   composeLog: ComposeLogOptionsSchema,
   composeExplain: ComposeExplainOptionsSchema,
   info: InfoOptionsSchema,
   manifest: ManifestOptionsSchema,
-  verify: VerifyOptionsSchema,
   secretsSet: SecretsSetOptionsSchema,
   secretsList: SecretsListOptionsSchema,
   secretsRemove: SecretsRemoveOptionsSchema,
@@ -2287,6 +2126,10 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/build" })
     .input(standardSchema(BuildOptionsSchema))
     .output(standardSchema(BuildResultSchema)),
+  check: oc
+    .route({ method: "POST", path: "/check" })
+    .input(standardSchema(CheckOptionsSchema))
+    .output(standardSchema(CheckResultSchema)),
   install: oc
     .route({ method: "POST", path: "/install" })
     .input(standardSchema(InstallOptionsSchema))
@@ -2371,10 +2214,6 @@ export const bosContract = oc.router({
     .input(standardSchema(UpgradeOptionsSchema))
     .output(standardSchema(UpgradeResultSchema)),
   status: oc.route({ method: "GET", path: "/status" }).output(standardSchema(StatusResultSchema)),
-  typesGen: oc
-    .route({ method: "POST", path: "/types/gen" })
-    .input(standardSchema(TypesGenOptionsSchema))
-    .output(standardSchema(TypesGenResultSchema)),
   typesPublish: oc
     .route({ method: "POST", path: "/types/publish" })
     .input(standardSchema(TypesPublishOptionsSchema))
@@ -2423,14 +2262,6 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/stage/credentials" })
     .input(standardSchema(StageCredentialsOptionsSchema))
     .output(standardSchema(StageCredentialsResultSchema)),
-  typecheck: oc
-    .route({ method: "POST", path: "/typecheck" })
-    .input(standardSchema(TypecheckOptionsSchema))
-    .output(standardSchema(TypecheckResultSchema)),
-  mfCheck: oc
-    .route({ method: "POST", path: "/mf/check" })
-    .input(standardSchema(MfCheckOptionsSchema))
-    .output(standardSchema(MfCheckResultSchema)),
   composeStatus: oc
     .route({ method: "POST", path: "/compose/status" })
     .input(standardSchema(ComposeStatusOptionsSchema))
@@ -2462,17 +2293,6 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/manifest" })
     .input(standardSchema(ManifestOptionsSchema))
     .output(standardSchema(ManifestResultSchema)),
-  verify: oc
-    .route({
-      method: "POST",
-      path: "/verify",
-      summary: "Verify published pins against served bytes",
-      description:
-        "The drift alarm (#826): for every pinned remote, SRI-verify the pinned version manifest and hash every file it names against the served bytes. Rot (any mismatch) fails; being behind the parent's release is advisory only.",
-      tags: ["Deploy"],
-    })
-    .input(standardSchema(VerifyOptionsSchema))
-    .output(standardSchema(VerifyResultSchema)),
   secretsSet: oc
     .route({ method: "POST", path: "/secrets/set" })
     .input(standardSchema(SecretsSetOptionsSchema))
@@ -2511,6 +2331,9 @@ export type DeployResult = DeepMutable<(typeof DeployResultSchema)["Type"]>;
 export type DeployLegOutcome = DeepMutable<(typeof DeployLegOutcomeSchema)["Type"]>;
 export type LoginResult = DeepMutable<(typeof LoginResultSchema)["Type"]>;
 export type LogoutResult = DeepMutable<(typeof LogoutResultSchema)["Type"]>;
+export type CheckOptions = DeepMutable<(typeof CheckOptionsSchema)["Type"]>;
+export type CheckGateResult = DeepMutable<(typeof CheckGateResultSchema)["Type"]>;
+export type CheckResult = DeepMutable<(typeof CheckResultSchema)["Type"]>;
 export type InitOptions = DeepMutable<(typeof InitOptionsSchema)["Type"]>;
 export type InitResult = DeepMutable<(typeof InitResultSchema)["Type"]>;
 export type PhaseTiming = DeepMutable<(typeof PhaseTimingSchema)["Type"]>;
@@ -2540,7 +2363,6 @@ export type StageListResult = DeepMutable<(typeof StageListResultSchema)["Type"]
 export type StageStopResult = DeepMutable<(typeof StageStopResultSchema)["Type"]>;
 export type StageDestroyResult = DeepMutable<(typeof StageDestroyResultSchema)["Type"]>;
 export type StageCredentialsResult = DeepMutable<(typeof StageCredentialsResultSchema)["Type"]>;
-export type TypecheckWorkspaceResult = DeepMutable<(typeof TypecheckWorkspaceResultSchema)["Type"]>;
 export type SecretsSetResult = DeepMutable<(typeof SecretsSetResultSchema)["Type"]>;
 export type SecretsListResult = DeepMutable<(typeof SecretsListResultSchema)["Type"]>;
 export type SecretsRemoveResult = DeepMutable<(typeof SecretsRemoveResultSchema)["Type"]>;
@@ -2702,6 +2524,13 @@ export const cliCommandMeta = {
     summary: "Revoke the stored CLI session and delete the exported publish key",
     interactive: false,
   },
+  check: {
+    commandPath: ["check"],
+    summary:
+      "One verdict: manifest refresh + install drift + lock + composition integrity + published pins + routes + workspace typecheck, all reading bos.manifest.json — --leg narrows",
+    interactive: false,
+    frontDoor: "One verdict: every gate in one pass",
+  },
   init: {
     commandPath: ["init"],
     summary:
@@ -2726,25 +2555,12 @@ export const cliCommandMeta = {
     summary: "Upgrade framework packages and sync template files",
     interactive: true,
   },
-  typesGen: {
-    commandPath: ["types", "gen"],
-    summary: "Generate types from the API and plugin contracts and the composed types",
-    interactive: false,
-  },
   typesPublish: {
     commandPath: ["types", "publish"],
     summary: "Publish the type IDs a schema module declares to the registry (plan 113)",
     interactive: false,
     fields: {
       file: { positional: true },
-    },
-  },
-  typecheck: {
-    commandPath: ["typecheck"],
-    summary: "Run TypeScript type checking across all local workspaces",
-    interactive: false,
-    fields: {
-      packages: { positional: true },
     },
   },
   mfCheck: {
@@ -2791,12 +2607,6 @@ export const cliCommandMeta = {
     commandPath: ["manifest"],
     summary:
       "Show the release manifest — the booted host or the resolved release self-describes (ADR 0034)",
-    interactive: false,
-  },
-  verify: {
-    commandPath: ["verify"],
-    summary:
-      "Verify published pins against served bytes — SRI the manifests, hash every pinned file (drift alarm, #826)",
     interactive: false,
   },
   secretsSet: {
