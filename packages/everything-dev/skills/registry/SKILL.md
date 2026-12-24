@@ -1,8 +1,8 @@
 ---
 name: registry
-description: Read and write the FastKV config registry efficiently — key layout, namespace=signer semantics, integrity, and composing published compositions into the local authored config. Use when publishing configs, composing another composition's UI/host/api/plugins, or debugging why a published config doesn't resolve.
+description: Read and write the FastKV config registry efficiently — key layout, namespace=signer semantics, integrity, and composing published compositions into the local authored config. Use when publishing configs or debugging why a published config doesn't resolve. Composing another composition's UI/host/api/plugins is `bos imports add` + `extends` (registry use retired, plan 125).
 metadata:
-  sources: "packages/everything-dev/src/services/registry/fastkv.ts,packages/everything-dev/src/services/deploy/publish/pipeline.ts,packages/everything-dev/src/services/auth/signer.ts,packages/everything-dev/src/services/auth/near-signer.ts,packages/everything-dev/src/services/registry/use.ts,packages/everything-dev/src/plugin.ts"
+  sources: "packages/everything-dev/src/services/registry/fastkv.ts,packages/everything-dev/src/services/deploy/publish/pipeline.ts,packages/everything-dev/src/services/auth/signer.ts,packages/everything-dev/src/services/auth/near-signer.ts,packages/everything-dev/src/plugin.ts"
 ---
 
 # FastKV Registry — Efficient Read & Write
