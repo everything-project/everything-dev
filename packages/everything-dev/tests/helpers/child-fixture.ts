@@ -318,6 +318,17 @@ export const buildChild = (child: Installed): Effect.Effect<GateReport, GateErro
         output: `exit ${result.code} — ${output.slice(-2000)}`,
       });
     }
+    // plan 125: the build writes bos.manifest.json — the one artifact the
+    // check legs read. Its absence is a born-healthy failure.
+    const manifestPath = join(child.dir, "bos.manifest.json");
+    if (!existsSync(manifestPath)) {
+      return yield* new GateError({
+        gate: "build",
+        command: `bos ${command.join(" ")}`,
+        output: "bos.manifest.json was not written by the build",
+      });
+    }
+
     const warnings = output
       .split("\n")
       .filter((line) => /warning/i.test(line))
