@@ -123,13 +123,6 @@ function manifestEffect(
   return router.manifest({ context: {} }, input);
 }
 
-function mfCheckEffect(layer: Layer.Layer<ManifestService>): Promise<unknown> {
-  const router = registerUpgrade(builderWith(layer)) as unknown as {
-    mfCheck: (opts: unknown, input: unknown) => Promise<unknown>;
-  };
-  return router.mfCheck({ context: {} }, { timeoutMs: 5_000 });
-}
-
 describe("manifest handler — release drift (issue #546)", () => {
   it("reports the published parent platform against the stale pin instead of a cryptic pin-not-found error", async () => {
     const resolve = vi.fn(async (opts: { localConfig: Record<string, unknown> }) => {
@@ -176,50 +169,7 @@ describe("manifest handler — release drift (issue #546)", () => {
   });
 });
 
-describe("bos mf check — the release compat gate with per-dep windows (plan 079 phase 2)", () => {
-  it("a child below a dep's compat window fails with the window-naming message", async () => {
-    writeFileSync(
-      join(dir, "pnpm-workspace.yaml"),
-      ["packages:", "  - packages/*", "catalog:", '  react: "19.2.4"', ""].join("\n"),
-    );
-    const resolve = vi.fn(async () =>
-      resolved({ account: "dev.everything.near", gateway: "everything.dev" }, WINDOWED),
-    );
-    const result = (await mfCheckEffect(serviceWith(resolve, checkPlatformCompat))) as {
-      status: string;
-      manifest?: { ok: boolean; violations: PlatformCompatViolation[] };
-    };
-
-    expect(resolve).toHaveBeenCalledTimes(1);
-    expect(resolve.mock.calls[0]?.[0]).toMatchObject({ platformVersion: undefined });
-    expect(result.status).toBe("fail");
-    expect(result.manifest?.ok).toBe(false);
-    expect(result.manifest?.violations).toHaveLength(1);
-    expect(result.manifest?.violations[0]).toMatchObject({ kind: "shared-dep", name: "react" });
-    expect(result.manifest?.violations[0]?.message).toContain("below the release's compat window");
-    expect(result.manifest?.violations[0]?.message).toContain("floor 19.3.0");
-  });
-
-  it("a manifest without windows keeps the gate green for a matching child", async () => {
-    writeFileSync(
-      join(dir, "pnpm-workspace.yaml"),
-      ["packages:", "  - packages/*", "catalog:", '  react: "19.2.4"', ""].join("\n"),
-    );
-    const resolve = vi.fn(async () =>
-      resolved({ account: "dev.everything.near", gateway: "everything.dev" }),
-    );
-    const result = (await mfCheckEffect(serviceWith(resolve, checkPlatformCompat))) as {
-      status: string;
-      manifest?: { ok: boolean; violations: PlatformCompatViolation[] };
-    };
-
-    expect(result.status).toBe("ok");
-    expect(result.manifest?.ok).toBe(true);
-    expect(result.manifest?.violations).toEqual([]);
-  });
-});
-
-describe("bos platform manifest --check — the compat report with per-dep windows (plan 079 phase 2)", () => {
+describe("the release compat gate with per-dep windows (plan 079 phase 2)", () => {
   it("a violating child reports the window message through the real compat check", async () => {
     writeFileSync(
       join(dir, "pnpm-workspace.yaml"),

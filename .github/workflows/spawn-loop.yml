@@ -1,6 +1,6 @@
 # The spawn-loop measurement (#1441): weekly, an agent-only pass over the
 # front door from a clean machine — install the published CLI, spawn
-# (`bos init`), compose (`bos plugin add`), gate (`bos verify`), serve
+# (`bos init`), compose (`bos plugin add`), gate (`bos check`), serve
 # (`bos dev` → time-to-URL) — with the deploy train's last green duration as
 # the publish-leg reference. Frictions (failed legs) are filed as issues so
 # the front door stays walkable; every run records timings in the job
