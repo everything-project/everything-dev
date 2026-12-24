@@ -1,5 +1,15 @@
 # better-near-auth
 
+## 2.0.0-rc.13
+
+### Minor Changes
+
+- 44ab49f: New `better-near-auth/crypto` subpath: the canonical sealed-box cipher home (HKDF-SHA256 → AES-256-GCM) — `createSealedBox` (the `iv.ciphertext` base64url string framing), `createSealedByteBox` (raw bytes, iv transported separately), the base64 codecs, and the existing `encryptPrivateKey`/`decryptPrivateKey` (unchanged signatures, wire formats, and relayer default salt) move here from `src/utils.ts` (#1853). `isUniqueViolation` is now exported from the main entry.
+
+### Patch Changes
+
+- ef8dc74: Warn at boot when the ephemeral relayer is underfunded (#1737): next to the existing "Fund this account" line, a best-effort balance probe logs `Relayer <accountId> (<network>) holds 0.0000Ⓝ — gasless relays will fail until it is funded` when the balance is below 0.05Ⓝ. The probe is advisory — RPC failures never block boot. `/near/relayer-info` now returns `whitelistedContracts` so the auth plugin's relayer panel can render the relay policy, not just the balance.
+
 ## 2.0.0-rc.12
 
 ### Patch Changes

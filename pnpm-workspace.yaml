@@ -78,12 +78,12 @@ catalog:
   alchemy: 2.0.0-beta.87
   aws4fetch: ^1.0.20
   better-auth: 1.7.28
-  better-near-auth: ^2.0.0-rc.12
+  better-near-auth: ^2.0.0-rc.13
   drizzle-kit: ^0.31.11
   drizzle-orm: ^0.45.4
   effect: 4.1.4
-  every-plugin: ^3.0.0-rc.24
-  everything-dev: ^2.0.0-rc.52
+  every-plugin: ^3.0.0-rc.25
+  everything-dev: ^2.0.0-rc.53
   near-kit: ^0.20.2
   pg: ^8.12.0
   react: 19.3.1
