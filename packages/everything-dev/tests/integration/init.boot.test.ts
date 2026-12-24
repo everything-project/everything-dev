@@ -11,11 +11,12 @@ import {
   findKnownDefect,
   GateError,
   type GateReport,
+  type Imported,
+  importChildWorkspaces,
   installChild,
   linkLocalFramework,
   readDevLog,
   runLane,
-  type Scaffolded,
   SHARED_SKEW_RE,
   scaffoldChild,
   typegenChild,
@@ -98,13 +99,17 @@ const releaseWindowDefects = (log: string): string[] => {
  * Evidence-first: `beforeAll` runs the lane once; assertions read the
  * collected reports and boot evidence, never runner ordering.
  */
-describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot lane)", (level) => {
+describe("init — born healthy (boot lane)", () => {
   let reports: GateReport[] = [];
   let evidence: BootEvidence | undefined;
 
   beforeAll(async () => {
-    let child!: Scaffolded;
+    let child!: Imported;
     let booted!: BootEvidence;
+    const importGate: Effect.Effect<unknown, GateError, Scope> = Effect.gen(function* () {
+      const imported = yield* importChildWorkspaces(child);
+      child = imported;
+    });
     reports = await Effect.runPromise(
       // oxlint-disable-next-line effecttsgo/missing-effect-context -- tsgo's missing-effect-context doesn't see Effect.scoped closing a helper's declared R=Scope (upstream: Effect-TS/tsgo#1212, delete per #1674)
       Effect.scoped(
@@ -112,9 +117,13 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
           {
             gate: "scaffold",
             effect: Effect.gen(function* () {
-              child = yield* scaffoldChild({ level, composition: "full" });
+              child = yield* scaffoldChild();
               pendingCleanup.push(child.dir);
             }),
+          },
+          {
+            gate: "import",
+            effect: importGate,
           },
           {
             gate: "framework-links",
@@ -209,7 +218,7 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
         ctx.skip();
         return;
       }
-      const defect = findKnownDefect(level, gate);
+      const defect = findKnownDefect(gate);
       if (defect) {
         expect(
           report?.ok,
@@ -221,6 +230,9 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
         return;
       }
       const classification = report?.classification;
+      if (gate === "build" && report && !report.ok) {
+        console.error(`[build-gate-detail]\n${(report.detail ?? "").slice(0, 4000)}`);
+      }
       expect(
         report?.ok,
         classification
@@ -249,7 +261,7 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
 
   // When the boot gate itself is a documented defect, the lane never reaches
   // the server — the evidence is undefined and these rows are vacuous.
-  it.skipIf(findKnownDefect(level, "boot") !== undefined)(
+  it.skipIf(findKnownDefect("boot") !== undefined)(
     "the ui, api, and host answer before their budgets",
     () => {
       expect(evidence?.uiStatus).toBe(200);
@@ -258,7 +270,7 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
     },
   );
 
-  it.skipIf(findKnownDefect(level, "boot") !== undefined)(
+  it.skipIf(findKnownDefect("boot") !== undefined)(
     "the boot log carries no known failure classes",
     () => {
       const log = evidence?.log ?? "";
@@ -267,10 +279,7 @@ describe.each(["simple", "advanced"] as const)("init %s — born healthy (boot l
     },
   );
 
-  it.skipIf(findKnownDefect(level, "boot") !== undefined)(
-    "SIGTERM was enough — graceful quit",
-    () => {
-      expect(evidence?.quitCleanly).toBe(true);
-    },
-  );
+  it.skipIf(findKnownDefect("boot") !== undefined)("SIGTERM was enough — graceful quit", () => {
+    expect(evidence?.quitCleanly).toBe(true);
+  });
 });

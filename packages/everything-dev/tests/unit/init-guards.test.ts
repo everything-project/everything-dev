@@ -15,13 +15,6 @@ const runFlow = (input: Record<string, unknown>): Promise<InitResult> =>
   );
 
 describe("init flow guards", () => {
-  it("refuses a path-shaped domain with the --directory hint, before any fetch", async () => {
-    const result = await runFlow({ domain: "/tmp/tour-app", noInstall: true });
-    expect(result.status).toBe("error");
-    expect(result.error).toContain("looks like a directory, not a domain");
-    expect(result.error).toContain("--directory");
-  });
-
   it("refuses an existing non-empty directory", async () => {
     const dir = await mkdtemp(join(tmpdir(), "init-guard-occupied-"));
     await writeFile(join(dir, "sentinel.txt"), "occupied");
@@ -30,9 +23,11 @@ describe("init flow guards", () => {
     expect(result.error).toContain("already exists and is not empty");
   });
 
-  it("lets a bare hostname domain through the guard", async () => {
-    const result = await runFlow({ domain: "mysite.everything.dev", noInstall: true });
+  it("accepts git-only noise as an empty target", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "init-guard-git-"));
+    await writeFile(join(dir, ".gitignore"), "");
+    const result = await runFlow({ directory: dir, noInstall: true });
     expect(result.status).toBe("error");
-    expect(result.error ?? "").not.toContain("looks like a directory");
+    expect(result.error ?? "").not.toContain("already exists and is not empty");
   });
 });

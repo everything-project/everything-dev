@@ -52,12 +52,15 @@ describe("ProjectEnv service", () => {
     expect(await run(env.ensureFile(dir))).toBe(false);
   });
 
-  it("ensureFile is a no-op when .env.example is absent", async () => {
+  it("ensureFile generates the example when the checkout has none (minimal scaffold)", async () => {
     const dir = makeEnvDir();
     const env = makeProjectEnv();
 
-    expect(await run(env.ensureFile(dir))).toBe(false);
-    expect(existsSync(join(dir, ".env"))).toBe(false);
+    expect(await run(env.ensureFile(dir))).toBe(true);
+    expect(existsSync(join(dir, ".env"))).toBe(true);
+    const content = readFileSync(join(dir, ".env"), "utf-8");
+    expect(content).toContain("BETTER_AUTH_SECRET=");
+    expect(content).toContain("AUTH_ALLOW_PGLITE_DEFAULT=1");
   });
 
   it("load dedupes per directory and force reloads after .env changes", async () => {

@@ -1751,10 +1751,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "JsonValue",
   },
   {
-    "kind": "interface",
-    "name": "ParentStarterConfig",
-  },
-  {
     "kind": "const",
     "name": "PLUGIN_KEY_MESSAGE",
   },
@@ -1841,14 +1837,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "const",
     "name": "SourceModeSchema",
-  },
-  {
-    "kind": "type",
-    "name": "StarterLevel",
-  },
-  {
-    "kind": "const",
-    "name": "StarterLevelSchema",
   },
   {
     "kind": "const",

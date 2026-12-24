@@ -11,15 +11,18 @@ Your app is an **own-domain child** ([01 · The model](book/01-the-model.md)). I
 ## 1. Scaffold
 
 ```bash
-bos init your-app.example \
-  --account your-account.near \
-  --overrides ui \
-  --yes
+bos init your-app
+cd your-app
 ```
 
-`--yes` skips the prompts and takes the defaults — the platform base above is the default `extends`, and the directory derives from the domain. `init` writes your `bos.app.ts`, then runs `pnpm install --ignore-scripts` and `bos types gen` unless you pass `--no-install`. `--overrides` names the sections you own locally (`ui`, `api`, `host`, `plugins`); the rest is inherited.
+`bos init` writes your delta-only `bos.app.ts` and the workspace scaffolding, then runs `pnpm install` and types generation unless you pass `--no-install`. Nothing is collected: the app inherits everything from the parent until you claim it.
 
-## 2. Edit `bos.app.ts`
+## 2. Log in and own your workspaces
+
+```bash
+bos login        # stamps your NEAR account into bos.app.ts
+bos imports add  # copies ui + api from the parent and claims them in bos.app.ts
+```
 
 ```ts
 import { App, UI } from "everything-dev/descriptor";
@@ -27,10 +30,10 @@ import { App, UI } from "everything-dev/descriptor";
 export default App({
   name: "your-app",
   extends: "bos://dev.everything.near/everything.dev",
-  account: "your-account.near",
-  domain: "your-app.example",
+  account: "your-account.near", // stamped by `bos login`
+  domain: "your-app.example", // authored when you choose it — deploy derives one otherwise
   release: "<framework-version>",
-  ui: UI({ path: "ui" }),
+  ui: UI({ path: "ui" }), // stamped by `bos imports add`
 });
 ```
 

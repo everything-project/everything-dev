@@ -31,7 +31,7 @@ Five commands run the whole loop — spawn, compose, run, gate, ship:
 
 | | |
 |---|---|
-| `bos init` | Scaffold a new project that extends a published runtime |
+| `bos init` | Create a minimal app that extends a published runtime |
 | `bos plugin add <key>` | Compose a plugin — types regenerate, the delta prints |
 | `bos dev` | Run the app locally |
 | `bos check` | One gate: install drift, lock, manifest, federation |
@@ -42,15 +42,14 @@ Everything else is advanced — `bos --help` groups it under **Advanced**.
 Scaffold your own app on the platform:
 
 ```bash
-bos init your-app.everything.dev \
-  --extends dev.everything.near/everything.dev \
-  --account your-account.near \
-  --overrides ui \
-  --no-interactive
-cd your-app.everything.dev
-bos check        # born green — the lockfile is written at init (ADR 0047)
-pnpm run dev
+bos init your-app
+cd your-app
+bos login        # stamps your NEAR account into bos.app.ts
+bos dev          # runs immediately — the app is the parent's, inherited
+bos imports add  # own ui + api locally when you're ready to customize
 ```
+
+`bos init` writes a delta-only `bos.app.ts` (name, extends, release, seed — nothing else), the workspace scaffolding, and runs the install. Identity is deferred: `bos login` stamps the account, and your first `bos deploy` derives the domain from it. Everything you don't own resolves from the parent at runtime.
 
 ## Documentation
 

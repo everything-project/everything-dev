@@ -14,25 +14,34 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { type SourceRef, WorkspaceVersionManifestSchema } from "every-plugin/version-manifest";
 import { glob } from "glob";
 import { extract as tarExtract } from "tar";
-import { localConfigEntryPath } from "../../config";
+import { findConfigPath, loadAppDescriptorConfig, localConfigEntryPath } from "../../config";
 import type {
   ImportMigrationCollision,
   ImportOptions,
   ImportResult,
   ImportRouteDelta,
+  ImportRunResult,
 } from "../../contract";
 import type { ExtendsConfig } from "../../types";
 import { fetchResponse } from "../../utils/http-client";
 import { computeSnapshotHash } from "../../utils/snapshot-hash";
 import { listWorkspaceSubtreeFiles } from "../../utils/workspace-subtree";
 import { computeSriHash } from "../deploy/integrity";
+import { frameworkRepoUrl } from "../framework-home";
 import { parseCompositionRef } from "../registry/keys";
 import { LOCAL_PREFIX } from "../resolution/load";
 import { resolveExtendsRef } from "../resolution/merge";
 import type { ResolutionIo } from "../resolution/session";
 import { type WalkLink, walkExtendsChain } from "../resolution/session";
 import { findWorkspaceRoot } from "../workspace/workspace";
-import { downloadTarball, parseGitHubUrl, runPnpmInstall, runTypesGen } from "./init";
+import { claimWorkspace } from "./claim";
+import {
+  downloadTarball,
+  parseGitHubUrl,
+  releaseRefCandidates,
+  runPnpmInstall,
+  runTypesGen,
+} from "./init";
 import { readSnapshot, writeSnapshot } from "./snapshot";
 import { mergePackageJson } from "./sync";
 
@@ -789,16 +798,27 @@ export function localWorkspaceSlotOf(
     return null;
   }
   const node = config as Record<string, unknown>;
-  const matches = (ref: unknown): boolean =>
-    typeof ref === "string" &&
-    ref.startsWith(LOCAL_PREFIX) &&
-    ref.slice(LOCAL_PREFIX.length) === workspace;
+  // Both authored forms name a local workspace: the config-input's
+  // `development: "local:<ws>"` and the descriptor's `path: "<ws>"` (the
+  // published config keeps descriptor shape).
+  const matches = (entry: Record<string, unknown> | undefined): boolean => {
+    if (!entry) return false;
+    const development = entry.development;
+    if (
+      typeof development === "string" &&
+      development.startsWith(LOCAL_PREFIX) &&
+      development.slice(LOCAL_PREFIX.length) === workspace
+    ) {
+      return true;
+    }
+    return entry.path === workspace;
+  };
 
   const app = node.app as Record<string, unknown> | undefined;
   if (app && typeof app === "object") {
     for (const key of ["host", "ui", "api", "auth"]) {
       const entry = app[key] as Record<string, unknown> | undefined;
-      if (entry && typeof entry === "object" && matches(entry.development)) {
+      if (entry && typeof entry === "object" && matches(entry)) {
         return { slot: `app.${key}` };
       }
     }
@@ -807,12 +827,7 @@ export function localWorkspaceSlotOf(
   if (plugins && typeof plugins === "object") {
     for (const key of Object.keys(plugins)) {
       const entry = plugins[key] as Record<string, unknown> | undefined;
-      if (
-        entry &&
-        typeof entry === "object" &&
-        !Array.isArray(entry) &&
-        matches(entry.development)
-      ) {
+      if (entry && typeof entry === "object" && !Array.isArray(entry) && matches(entry)) {
         return { slot: `plugins.${key}` };
       }
     }
@@ -943,18 +958,25 @@ export async function resolveImportChain(input: {
     throw new Error(`Empty extends chain from ${entry}`);
   }
 
+  // Nearest ancestor ABOVE the authored config that declares the workspace —
+  // links[0] is the walker's own config, whose local claim shadows the
+  // ancestor's without ending the search (re-importing an owned workspace
+  // updates it in place).
+  const searchStart = fromBosSpec ? 0 : 1;
   const declaredIndex = links.findIndex(
-    (link) => localWorkspaceSlotOf(link.config, input.workspace) !== null,
+    (link, index) =>
+      index >= searchStart && localWorkspaceSlotOf(link.config, input.workspace) !== null,
   );
   if (declaredIndex === -1) {
     const chainRefs = links.map((link) => link.ref).join(" -> ");
+    const declaredLocally = localWorkspaceSlotOf(links[0].config, input.workspace) !== null;
+    if (declaredLocally && !fromBosSpec) {
+      throw new Error(
+        `Workspace "${input.workspace}" is only declared in your own authored config — pass --from to update it from upstream`,
+      );
+    }
     throw new Error(
       `No runtime in the extends chain declares workspace "${input.workspace}" (${chainRefs}). ${FROM_REMEDIES}.`,
-    );
-  }
-  if (!fromBosSpec && declaredIndex === 0) {
-    throw new Error(
-      `Workspace "${input.workspace}" is declared locally in your authored config — bos import targets an upstream ancestor`,
     );
   }
 
@@ -1041,6 +1063,37 @@ interface ImportPlan {
   chain?: ImportChainProvenance;
 }
 
+const NO_DECLARING_WORKSPACE = "No runtime in the extends chain declares workspace";
+
+/**
+ * The framework's own release is the default upstream for the framework
+ * surfaces (ui/api): the platform's published config declares no local
+ * workspaces and no repository, so the chain walk dead-ends for exactly the
+ * workspaces every child wants first. The child's authored release pin names
+ * the tag — byte-exact, no HEAD drift.
+ */
+async function frameworkFallbackSpec(
+  projectDir: string,
+  workspace: string,
+): Promise<ImportPlan | null> {
+  if (!(DEFAULT_IMPORT_WORKSPACES as readonly string[]).includes(workspace)) return null;
+  const configPath = findConfigPath(projectDir);
+  if (!configPath) return null;
+  let release: string | undefined;
+  try {
+    const config = (await loadAppDescriptorConfig(configPath)) as Record<string, unknown>;
+    release = typeof config.release === "string" ? config.release : undefined;
+  } catch {
+    return null;
+  }
+  const repo = frameworkRepoUrl();
+  const ref = release ? releaseRefCandidates(release) : undefined;
+  return {
+    fromLabel: `${repo}${ref ? ` @ ${ref}` : " @ default branch"}`,
+    spec: { kind: "github", repo, ...(ref ? { ref } : {}) },
+  };
+}
+
 async function resolveImportPlan(input: {
   workspace: string;
   from?: string;
@@ -1048,10 +1101,23 @@ async function resolveImportPlan(input: {
 }): Promise<ImportPlan> {
   const from = input.from;
   if (!from) {
-    const resolved = await resolveImportChain({
-      workspace: input.workspace,
-      projectDir: input.projectDir,
-    });
+    let resolved: Awaited<ReturnType<typeof resolveImportChain>>;
+    try {
+      resolved = await resolveImportChain({
+        workspace: input.workspace,
+        projectDir: input.projectDir,
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.message.includes(NO_DECLARING_WORKSPACE) ||
+          error.message.includes("only declared in your own authored config"))
+      ) {
+        const fallback = await frameworkFallbackSpec(input.projectDir, input.workspace);
+        if (fallback) return fallback;
+      }
+      throw error;
+    }
     return {
       fromLabel: resolved.provenance.extendsRef,
       spec: resolved.spec,
@@ -1219,12 +1285,24 @@ async function resolveImportSource(
   return { ...source, fallbackWarning };
 }
 
+/** One workspace's import: the shared options plus the engine's own levers. */
+interface ImportWorkspaceOptions extends ImportOptions {
+  workspace: string;
+  /** Stamp the slot in the authored config + root scaffold after a copy. */
+  claim?: boolean | undefined;
+  /** The flow defers install/types until every workspace has run. */
+  deferInstall?: boolean | undefined;
+}
+
+/** The default workspaces `bos imports add` owns when none are named. */
+const DEFAULT_IMPORT_WORKSPACES = ["ui", "api"] as const;
+
 export async function importWorkspace(
   projectDir: string,
-  options: ImportOptions,
+  options: ImportWorkspaceOptions,
   deps?: ImportDeps,
-): Promise<ImportResult> {
-  const errorResult = (workspace: string, ref: string, message: string): ImportResult => ({
+): Promise<ImportRunResult> {
+  const errorResult = (workspace: string, ref: string, message: string): ImportRunResult => ({
     status: "error",
     workspace,
     from: options.from ?? "",
@@ -1655,12 +1733,15 @@ export async function importWorkspace(
         });
       }
 
+      const claimNotices =
+        options.claim === true ? await claimWorkspace(projectDir, workspace, source.root) : [];
+
       const reportPath = writeImportReport(
         projectDir,
         buildImportReport(analysis, { mode: "applied", backupDir }),
       );
 
-      if (!options.noInstall) {
+      if (options.noInstall !== true && options.deferInstall !== true) {
         try {
           await runPnpmInstall(findWorkspaceRoot(projectDir)?.dir ?? projectDir);
           await runTypesGen(projectDir);
@@ -1668,6 +1749,7 @@ export async function importWorkspace(
           return {
             status: "error",
             ...resultBase,
+            warnings: [...resultBase.warnings, ...claimNotices],
             backupDir,
             reportPath,
             error: `Import applied, but the post-install step failed: ${errorMessage(error)}`,
@@ -1675,11 +1757,75 @@ export async function importWorkspace(
         }
       }
 
-      return { status: "imported", ...resultBase, backupDir, reportPath };
+      return {
+        status: "imported",
+        ...resultBase,
+        warnings: [...resultBase.warnings, ...claimNotices],
+        backupDir,
+        reportPath,
+      };
     } finally {
       await source.cleanup();
     }
   } catch (error) {
     return errorResult(workspace, ref, errorMessage(error));
   }
+}
+
+/**
+ * `bos imports add` — the one extension verb. Each named workspace (defaults:
+ * ui and api) copies + claims; one install + one types pass covers the whole
+ * run, and the aggregate status is the worst of the runs.
+ */
+export async function runImports(
+  projectDir: string,
+  options: ImportOptions,
+  deps?: ImportDeps,
+): Promise<ImportResult> {
+  const workspaces =
+    options.workspaces && options.workspaces.length > 0
+      ? options.workspaces.map((workspace) => normalizeWorkspacePath(workspace))
+      : [...DEFAULT_IMPORT_WORKSPACES];
+  const results: ImportRunResult[] = [];
+  for (const workspace of workspaces) {
+    results.push(
+      await importWorkspace(
+        projectDir,
+        { ...options, workspace, claim: true, deferInstall: true },
+        deps,
+      ),
+    );
+  }
+
+  let flowError: string | undefined;
+  if (options.noInstall !== true && results.some((run) => run.status === "imported")) {
+    try {
+      await runPnpmInstall(findWorkspaceRoot(projectDir)?.dir ?? projectDir);
+      await runTypesGen(projectDir);
+    } catch (error) {
+      flowError = `Imports applied, but the post-install step failed: ${
+        error instanceof Error ? error.message : String(error)
+      }`;
+    }
+  }
+
+  const status = flowError
+    ? ("error" as const)
+    : results.some((run) => run.status === "error")
+      ? ("error" as const)
+      : results.some((run) => run.status === "conflicts")
+        ? ("conflicts" as const)
+        : results.every((run) => run.status === "dry-run")
+          ? ("dry-run" as const)
+          : ("imported" as const);
+  const runErrors = results
+    .filter((run) => run.error)
+    .map((run) => `${run.workspace}: ${run.error}`);
+  return {
+    status,
+    workspaces,
+    results,
+    ...(flowError ? { error: flowError } : {}),
+    ...(runErrors.length > 0 ? { error: runErrors.join("; ") } : {}),
+  };
 }
