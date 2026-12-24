@@ -55,7 +55,7 @@ function ensureUiBuild(repoRoot: string) {
   // then fetch shared deps from a dev port nothing listens on. The host test
   // script runs NODE_ENV=production (production-mode host code paths), and the
   // inherited env gives the SSR dist the asset-less public path it needs.
-  // Framework sources resolve from src in tests (vite-tsconfig-paths), so no
+  // Framework sources resolve from src in tests (vitest's native tsconfigPaths resolution), so no
   // train prerequisites are required here.
   const result = spawnSync("pnpm", ["run", "build"], {
     cwd: uiDir,
