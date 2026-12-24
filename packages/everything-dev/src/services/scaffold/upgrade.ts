@@ -9,6 +9,7 @@ import { readJsonFile } from "../../utils/json-file";
 import { compareSemver, parsePlatformPin } from "../../utils/semver";
 import { executeClean } from "../clean";
 import { frameworkIssueUrl } from "../framework-home";
+import { CHILD_FRAMEWORK_PACKAGE_NAMES } from "../framework-packages";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { NodeIoLayer } from "../platform/node-io";
 import { releaseRefCandidates } from "../resolution/init-source";
@@ -34,7 +35,6 @@ import {
 import {
   diffCatalogEntries,
   ensureAuthCoreCatalogRef,
-  FRAMEWORK_PACKAGES,
   findWorkspacePackageJsons,
   packageFileNeedsCatalogRefs,
   packageObjectNeedsAuthCoreCatalogRef,
@@ -152,7 +152,7 @@ export const upgradeTemplateEffect = Effect.fn("upgrade.templateEffect")(functio
     async () => {
       const nextPackages: UpgradeResult["packages"] = [];
 
-      for (const name of FRAMEWORK_PACKAGES) {
+      for (const name of CHILD_FRAMEWORK_PACKAGE_NAMES) {
         const current = readCurrentPackageSpecifier(projectDir, name);
         const target = sourceRootCatalog[name] ?? current ?? "unknown";
 
@@ -375,7 +375,7 @@ export const upgradeTemplateEffect = Effect.fn("upgrade.templateEffect")(functio
     // KEEP (#659/#682): overrides and release-age excludes follow the synced
     // catalog — a literal override re-pinning an old version beats the new
     // catalog row at resolution time, so the build silently keeps running
-    // stale shared deps and the #546 skew gate blames the wrong fix.
+    // stale shared deps and the #546 conflict gate blames the wrong fix.
     await Effect.runPromise(
       Effect.provide(reconcileWorkspaceYamlFile(workspaceDirOf(projectDir)), NodeIoLayer),
     );

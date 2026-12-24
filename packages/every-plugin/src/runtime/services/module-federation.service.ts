@@ -278,7 +278,7 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
             }
             yield* Effect.logDebug(`[MF][${pluginId}] Registering as "${remoteName}"`);
 
-            // The shared-identity gate at REGISTRATION time — skew refuses to join.
+            // The shared-identity gate at REGISTRATION time — a version mismatch refuses to join.
             const identityError = yield* Effect.promise(() =>
               buildSharedIdentityError(pluginId, url),
             );

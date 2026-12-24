@@ -84,7 +84,7 @@ export const BuildEntryReportSchema = z.object({
    * building workspace's node_modules at config time and stamped by both the
    * rspack and rsbuild build paths. The deploy leg records it into the
    * workspace's version manifest, so a slot's pin carries shared-dep
-   * semantics and consumers can detect a build skew before loading (#546).
+   * semantics and consumers can detect a build mismatch before loading (#546).
    */
   shared: z.record(z.string(), z.string()).optional(),
 });

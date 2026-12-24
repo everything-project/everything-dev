@@ -17,7 +17,8 @@ const listFiles = () =>
   execFileSync("git", ["ls-files", "-z"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
     .split("\0")
     .filter(Boolean)
-    .filter(isRouteFile);
+    .filter(isRouteFile)
+    .filter((file) => existsSync(file));
 
 const lineIndex = (source) => {
   const starts = [0];

@@ -1,9 +1,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { glob } from "glob";
+import { CHILD_FRAMEWORK_PACKAGE_NAMES } from "../framework-packages";
 import { readWorkspaceCatalog } from "../workspace/catalog";
-
-const FRAMEWORK_PACKAGES = ["every-plugin", "everything-dev"] as const;
 
 const CATALOG_TOOL_PACKAGES = [
   "@rspack/core",
@@ -57,7 +56,7 @@ export function loadManifestNormalizationSpec(sourceRootDir: string): Normalizat
   const rootCatalog = readWorkspaceCatalog(sourceRootDir);
   const frameworkVersions: Record<string, string> = {};
 
-  for (const packageName of FRAMEWORK_PACKAGES) {
+  for (const packageName of CHILD_FRAMEWORK_PACKAGE_NAMES) {
     const sourcePackagePath = join(sourceRootDir, "packages", packageName, "package.json");
     const localPackagePath = join(import.meta.dirname, "..", "..", packageName, "package.json");
     const packageVersion = existsSync(localPackagePath)
@@ -82,7 +81,10 @@ function normalizeDependencyMap(
   spec: NormalizationSpec,
   options: NormalizeManifestOptions,
 ) {
-  const catalogPackages = new Set<string>([...FRAMEWORK_PACKAGES, ...CATALOG_TOOL_PACKAGES]);
+  const catalogPackages = new Set<string>([
+    ...CHILD_FRAMEWORK_PACKAGE_NAMES,
+    ...CATALOG_TOOL_PACKAGES,
+  ]);
 
   let modified = false;
 
@@ -155,7 +157,7 @@ function normalizePackageManifest(
 
     if (options.excludeFrameworkWorkspaces && Array.isArray(workspaces.packages)) {
       const nextPackages = workspaces.packages.filter(
-        (entry) => !FRAMEWORK_PACKAGES.some((name) => entry === `packages/${name}`),
+        (entry) => !CHILD_FRAMEWORK_PACKAGE_NAMES.some((name) => entry === `packages/${name}`),
       );
       if (nextPackages.length !== workspaces.packages.length) {
         workspaces.packages = nextPackages;
@@ -336,7 +338,7 @@ export function stageReleasePackages(opts: {
   outDir: string;
   packageNames?: string[];
 }) {
-  const packageNames = opts.packageNames ?? [...FRAMEWORK_PACKAGES];
+  const packageNames = opts.packageNames ?? [...CHILD_FRAMEWORK_PACKAGE_NAMES];
   rmSync(opts.outDir, { recursive: true, force: true });
   mkdirSync(opts.outDir, { recursive: true });
 

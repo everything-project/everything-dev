@@ -1,6 +1,12 @@
 import process from "node:process";
 import { Effect } from "effect";
 import type { DoctorResult } from "../contract";
+import {
+  type CompositionVerdict,
+  checkComposition,
+  declareChecker,
+} from "../services/composition/verdict";
+import { devUiCoherenceChecks, devVersionConflictChecks } from "../services/dev/coherence";
 import { doctorReport } from "../services/diagnostics/doctor";
 import { ResolutionSessionService } from "../services/resolution/session";
 import type { BosBuilder } from "./shared";
@@ -11,6 +17,19 @@ export function registerDoctor(builder: BosBuilder) {
       const session = yield* ResolutionSessionService;
       const projectDir = session?.root ?? process.cwd();
       const rawExtends = session?.rawConfig?.extends;
+      const runtime = session?.runtime;
+      const verdict = yield* runtime
+        ? checkComposition("audit", [
+            declareChecker(
+              "declared-version-coherence",
+              "boot",
+              Effect.sync(() => [
+                ...devUiCoherenceChecks(runtime),
+                ...devVersionConflictChecks(runtime),
+              ]),
+            ),
+          ])
+        : Effect.succeed<CompositionVerdict>({ coherent: true, checks: [] });
 
       return yield* Effect.tryPromise({
         try: async (): Promise<DoctorResult> => {
@@ -30,6 +49,7 @@ export function registerDoctor(builder: BosBuilder) {
             timeoutMs: input.timeoutMs,
             url: input.url,
             resolutionWarnings: session ? [...session.warnings] : [],
+            verdict,
           });
 
           const serving = report.serving;
@@ -97,6 +117,10 @@ export function registerDoctor(builder: BosBuilder) {
               kind: finding.kind,
               detail: finding.detail,
             })),
+            composition: {
+              coherent: report.composition.coherent,
+              checks: report.composition.checks.map((check) => ({ ...check })),
+            },
             ...(report.browser ? { browser: report.browser } : {}),
           } satisfies DoctorResult;
         },

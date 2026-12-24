@@ -16,7 +16,8 @@ const countPrints = () => {
     maxBuffer: 64 * 1024 * 1024,
   })
     .split("\0")
-    .filter((file) => SCOPE.test(file));
+    .filter((file) => SCOPE.test(file))
+    .filter((file) => existsSync(file));
   for (const file of files) {
     const source = readFileSync(file, "utf8");
     const count = (source.match(PRINT_RE) ?? []).length;

@@ -16,7 +16,12 @@ import {
   makeStandaloneSpine,
   type PinLedgerService,
 } from "every-plugin/remote-runtime";
-import type { SharedConfigInput } from "every-plugin/shared-deps-spec";
+import {
+  describeConflict,
+  findVersionConflicts,
+  type OriginVersions,
+  type SharedConfigInput,
+} from "every-plugin/shared-deps-spec";
 import { CORE_UI_PLUGIN_KEY, CORE_UI_REQUIRED_CAPABILITIES } from "every-plugin/ui/manifest";
 import { MF_MANIFEST_FILENAME } from "every-plugin/ui/manifest/contract";
 import type { BosConfig, BosPluginRef } from "../../types";
@@ -199,50 +204,52 @@ export async function checkUiCompositionCompat(
     }),
   );
 
-  const byName = new Map<string, Array<{ remote: string; version: string }>>();
-  for (const entry of resolved) {
-    for (const dep of entry.shared) {
-      if (typeof dep.version !== "string") continue;
-      const uses = byName.get(dep.name) ?? [];
-      uses.push({ remote: entry.remote, version: dep.version });
-      byName.set(dep.name, uses);
-    }
-  }
+  const declared: OriginVersions[] = resolved.flatMap((entry) =>
+    entry.reachable
+      ? [
+          {
+            origin: entry.remote,
+            versions: Object.fromEntries(
+              entry.shared.flatMap((dep) =>
+                typeof dep.version === "string" ? [[dep.name, dep.version] as const] : [],
+              ),
+            ),
+          },
+        ]
+      : [],
+  );
+
+  const conflicts = findVersionConflicts(declared);
+  const conflictReason =
+    conflicts.length === 0
+      ? null
+      : `shared dependency version conflict across UI remotes: ${conflicts.map(describeConflict).join("; ")}`;
 
   const remotes: UiCompositionRemote[] = resolved.map((entry) => {
+    const url = uiRemotes.find((s) => s.remote === entry.remote)!.url;
     if (!entry.reachable) {
       return {
         remote: entry.remote,
-        url: uiRemotes.find((s) => s.remote === entry.remote)!.url,
+        url,
         reachable: false,
         ok: false,
         reason: entry.reason,
       };
     }
-    const skewed = [...byName.entries()].flatMap(([name, uses]) => {
-      const first = uses[0]!;
-      const diverged = uses.find((use) => use.version !== first.version);
-      return diverged ? [name] : [];
-    });
-    if (skewed.length === 0) {
+    if (!conflictReason) {
       return {
         remote: entry.remote,
-        url: uiRemotes.find((s) => s.remote === entry.remote)!.url,
+        url,
         reachable: true,
         ok: true,
       };
     }
     return {
       remote: entry.remote,
-      url: uiRemotes.find((s) => s.remote === entry.remote)!.url,
+      url,
       reachable: true,
       ok: false,
-      reason: `shared singleton skew across UI remotes: ${skewed
-        .map((name) => {
-          const uses = byName.get(name)!;
-          return `${name} is ${uses.map((use) => `${use.remote}=${use.version}`).join(", ")}`;
-        })
-        .join("; ")}`,
+      reason: conflictReason,
     };
   });
 
@@ -452,7 +459,7 @@ export async function checkFederationCompat(
           const remoteVersion = remDep.version ?? "";
           if (remoteVersion && remoteVersion !== hostVersion) {
             mismatchedShared.push(
-              `${hostDep.name}: exact-version skew — remote=${remoteVersion} host=${hostVersion} — bundle was built against a different prerelease build; redeploy host and plugin together`,
+              `${hostDep.name}: exact-version mismatch — remote=${remoteVersion} host=${hostVersion} — bundle was built against a different prerelease build; redeploy host and plugin together`,
             );
           }
           const remoteRequired =
@@ -463,7 +470,7 @@ export async function checkFederationCompat(
             !satisfiesConstraint(hostVersion, remoteRequired)
           ) {
             mismatchedShared.push(
-              `${hostDep.name}: train skew — host=${hostVersion} vs remote requiredVersion=${remoteRequired}`,
+              `${hostDep.name}: train mismatch — host=${hostVersion} vs remote requiredVersion=${remoteRequired}`,
             );
           }
         }

@@ -173,7 +173,7 @@ image ref, the sync source, the compat contract); the field absent means the lat
 - Shared singletons are policed at every plane: each uploaded bundle's version manifest
   records the shared-singleton versions it embedded, the publish train refuses a build
   that disagrees with the release manifest, and the host raises
-  `SharedSingletonSkewError` (mirrored by `bos mf check`'s UI gate).
+  `SharedDependencyConflictError` (mirrored by `bos mf check`'s UI gate).
 
 ## Architecture
 

@@ -40,6 +40,7 @@ import {
   resolveSourceDir,
   runPnpmApproveAll,
   scaffoldMinimalProject,
+  skillApprovalNotice,
   starterPluginKeys,
   stripBrandAssets,
   writeDevOverlayTemplate,
@@ -613,9 +614,11 @@ export class InitFlowService extends Context.Service<
                     onNotice: flowWarn,
                   }),
                 );
-                await timePhase(timings, "approve pnpm permissions", () =>
+                const approved = await timePhase(timings, "approve pnpm permissions", () =>
                   runPnpmApproveAll(targetDir),
                 );
+                const approvalNotice = skillApprovalNotice(targetDir, approved);
+                if (approvalNotice) flowWarn(approvalNotice);
               }
 
               // One post-install resolution feeds types, migrations, and the

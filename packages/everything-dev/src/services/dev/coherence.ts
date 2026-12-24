@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { firstUiSingletonSkew, resolvedUiSharedVersions } from "every-plugin/shared-deps-spec";
+import {
+  describeConflict,
+  findVersionConflicts,
+  firstUiVersionMismatch,
+  type OriginVersions,
+  resolvedUiSharedVersions,
+} from "every-plugin/shared-deps-spec";
 import type { RuntimeConfig } from "../../types";
+import type { RequirementCheck } from "../composition/verdict";
 
 interface DevUiCoherenceOptions {
   resolveVersions?: (workspaceRoot: string) => Record<string, string>;
@@ -26,10 +33,18 @@ const servingUiSingletonVersions = (
   return null;
 };
 
-export const devUiCoherenceFailures = (
+/**
+ * The declared-version coherence checks (the requirement behind the dev
+ * boot gate's refusal): every local plugin ui resolves the shared singletons
+ * the serving core ui embeds, and the local origins agree with each other.
+ * Two relations, one requirement row: plugin-vs-serving is expected/actual
+ * (mismatch), plugin-vs-plugin is pairwise (conflict). Findings are data —
+ * the boot gate renders the detail strings, the walker carries the records.
+ */
+export const devUiCoherenceChecks = (
   runtimeConfig: RuntimeConfig,
   options: DevUiCoherenceOptions = {},
-): string[] => {
+): RequirementCheck[] => {
   const resolveVersions = options.resolveVersions ?? resolvedUiSharedVersions;
   let serving: Record<string, string> | null;
   try {
@@ -37,11 +52,17 @@ export const devUiCoherenceFailures = (
   } catch (error) {
     const message = error instanceof Error ? error.message.split("\n")[0] : String(error);
     return [
-      `the core ui cannot resolve its shared singletons (its build would fail too): ${message}`,
+      {
+        requirement: "Declared-version coherence",
+        plane: "boot",
+        verdict: "violated",
+        subject: { kind: "composition", id: "core-ui" },
+        detail: `the core ui cannot resolve its shared singletons (its build would fail too): ${message}`,
+      },
     ];
   }
   if (!serving) return [];
-  const failures: string[] = [];
+  const checks: RequirementCheck[] = [];
   for (const [id, plugin] of Object.entries(runtimeConfig.plugins ?? {})) {
     const ui = plugin?.ui;
     if (ui?.source !== "local" || !ui.localPath) continue;
@@ -50,20 +71,90 @@ export const devUiCoherenceFailures = (
       local = resolveVersions(ui.localPath);
     } catch (error) {
       const message = error instanceof Error ? error.message.split("\n")[0] : String(error);
-      failures.push(
-        `plugin ui "${id}" cannot resolve its shared singletons (its build would fail too): ${message}`,
-      );
+      checks.push({
+        requirement: "Declared-version coherence",
+        plane: "boot",
+        verdict: "violated",
+        subject: { kind: "remote", id },
+        detail: `plugin ui "${id}" cannot resolve its shared singletons (its build would fail too): ${message}`,
+      });
       continue;
     }
-    const skew = firstUiSingletonSkew(serving, local);
-    if (!skew) continue;
+    const mismatch = firstUiVersionMismatch(serving, local);
+    if (!mismatch) {
+      checks.push({
+        requirement: "Declared-version coherence",
+        plane: "boot",
+        verdict: "holds",
+        subject: { kind: "remote", id },
+      });
+      continue;
+    }
     const filter = uiPackageName(ui.localPath, id);
-    failures.push(
-      `plugin ui "${id}" resolves ${skew.name} ${skew.localVersion} but the serving core ui embeds ` +
-        `${skew.name} ${skew.servingVersion} — two copies of ${skew.name} crash the page at runtime. ` +
-        `Fix: align the plugin's ${skew.name} version with the catalog: ` +
-        `pnpm --filter ${filter} add ${skew.name}@${skew.servingVersion}`,
-    );
+    checks.push({
+      requirement: "Declared-version coherence",
+      plane: "boot",
+      verdict: "violated",
+      subject: { kind: "remote", id },
+      expected: `${mismatch.name} ${mismatch.expected}`,
+      actual: `${mismatch.name} ${mismatch.actual}`,
+      remediation: `pnpm --filter ${filter} add ${mismatch.name}@${mismatch.expected}`,
+      detail:
+        `plugin ui "${id}" resolves ${mismatch.name} ${mismatch.actual} but the serving core ui embeds ` +
+        `${mismatch.name} ${mismatch.expected} — two copies of ${mismatch.name} crash the page at runtime. ` +
+        `Fix: align the plugin's ${mismatch.name} version with the catalog: ` +
+        `pnpm --filter ${filter} add ${mismatch.name}@${mismatch.expected}`,
+    });
   }
-  return failures;
+  return checks;
 };
+
+/**
+ * The pairwise half: the local origins (plugin uis) against each other —
+ * the boot guard's conflict relation, over the same declarations. The core
+ * ui is the reference and stays out: plugin-vs-serving is the coherence
+ * check above, so a finding never reports twice.
+ */
+export const devVersionConflictChecks = (
+  runtimeConfig: RuntimeConfig,
+  options: DevUiCoherenceOptions = {},
+): RequirementCheck[] => {
+  const resolveVersions = options.resolveVersions ?? resolvedUiSharedVersions;
+  let serving: Record<string, string> | null;
+  try {
+    serving = servingUiSingletonVersions(runtimeConfig.ui, resolveVersions);
+  } catch {
+    return [];
+  }
+  if (!serving) return [];
+  const declared: OriginVersions[] = [];
+  for (const [id, plugin] of Object.entries(runtimeConfig.plugins ?? {})) {
+    const ui = plugin?.ui;
+    if (ui?.source !== "local" || !ui.localPath) continue;
+    try {
+      declared.push({ origin: id, versions: resolveVersions(ui.localPath) });
+    } catch {}
+  }
+  return findVersionConflicts(declared).map((conflict) => {
+    const reference = conflict.declaredBy[0]!;
+    return {
+      requirement: "Declared-version coherence",
+      plane: "boot" as const,
+      verdict: "violated" as const,
+      subject: { kind: "dependency" as const, id: conflict.name },
+      expected: `${reference.origin} ${reference.version}`,
+      actual: `${conflict.misaligned.origin} ${conflict.misaligned.version}`,
+      remediation: "`bos upgrade` realigns the platform pin; `bos deploy` rebuilds against it",
+      detail: describeConflict(conflict),
+    };
+  });
+};
+
+export const devUiCoherenceFailures = (
+  runtimeConfig: RuntimeConfig,
+  options: DevUiCoherenceOptions = {},
+): string[] =>
+  devUiCoherenceChecks(runtimeConfig, options)
+    .filter((check) => check.verdict === "violated")
+    .map((check) => check.detail)
+    .filter((detail): detail is string => detail !== undefined);

@@ -7,7 +7,7 @@
 // so the `any` hole stays closed. See docs/agents/effect-patterns.md.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseSync } from "oxc-parser";
@@ -25,7 +25,8 @@ const listFiles = () =>
   execFileSync("git", ["ls-files", "-z"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
     .split("\0")
     .filter(Boolean)
-    .filter(isScoped);
+    .filter(isScoped)
+    .filter((file) => existsSync(file));
 
 const lineIndex = (source) => {
   const starts = [0];

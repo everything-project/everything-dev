@@ -46,7 +46,7 @@ const nodeEnvProduction = (): boolean => process.env.NODE_ENV === "production";
  * The mf-check gate's summation — the one place deciding `bos mf check`'s
  * exit status. Every side gate rides the conjunction: a red ui-compat report
  * (#546) fails the command exactly like an incompatible plugin manifest,
- * so CI drift gates and the deploy smoke cannot pass a skewed composition.
+ * so CI drift gates and the deploy smoke cannot pass a version-conflicted composition.
  */
 export function mfCheckGateStatus(parts: {
   reportOk: boolean;

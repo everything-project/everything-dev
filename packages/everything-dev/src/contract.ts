@@ -1602,6 +1602,27 @@ const DoctorOptionsSchema = Schema.Struct({
   ),
 });
 
+const RequirementCheckSchema = Schema.Struct({
+  requirement: Schema.String,
+  plane: Schema.Literals(["boot", "load", "publish", "serve", "audit"]),
+  verdict: Schema.Literals(["holds", "violated", "skipped"]),
+  subject: Schema.optional(
+    Schema.Struct({
+      kind: Schema.Literals(["composition", "slot", "remote", "dependency", "route", "file"]),
+      id: Schema.String,
+    }),
+  ),
+  expected: Schema.optional(Schema.String),
+  actual: Schema.optional(Schema.String),
+  remediation: Schema.optional(Schema.String),
+  detail: Schema.optional(Schema.String),
+});
+
+const CompositionVerdictSchema = Schema.Struct({
+  coherent: Schema.Boolean,
+  checks: Schema.Array(RequirementCheckSchema),
+});
+
 const DoctorResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "error"]),
   error: Schema.optional(Schema.String),
@@ -1687,6 +1708,7 @@ const DoctorResultSchema = Schema.Struct({
       detail: Schema.String,
     }),
   ),
+  composition: Schema.optional(CompositionVerdictSchema),
   browser: Schema.optional(
     Schema.Struct({
       status: Schema.Literals(["passed", "failed", "skipped"]),
@@ -1904,28 +1926,6 @@ export type InfoOptions = DeepMutable<(typeof InfoOptionsSchema)["Type"]>;
 export type InfoResult = DeepMutable<(typeof InfoResultSchema)["Type"]>;
 
 export type InstallResult = DeepMutable<(typeof InstallResultSchema)["Type"]>;
-export type CheckGateResult = DeepMutable<(typeof CheckGateResultSchema)["Type"]>;
-export type CheckResult = DeepMutable<(typeof CheckResultSchema)["Type"]>;
-
-const CheckOptionsSchema = Schema.Struct({
-  timeoutMs: defaulted(
-    described(Schema.Finite, "Per-gate network timeout for remote checks"),
-    15_000,
-  ),
-});
-
-const CheckGateResultSchema = Schema.Struct({
-  gate: Schema.Literals(["install", "lock", "manifest", "mf", "routes"]),
-  status: Schema.Literals(["ok", "red", "error"]),
-  detail: Schema.optional(Schema.Array(Schema.String)),
-});
-
-const CheckResultSchema = Schema.Struct({
-  status: Schema.Literals(["ok", "red", "error"]),
-  gates: Schema.Array(CheckGateResultSchema),
-  error: Schema.optional(Schema.String),
-});
-
 const ManifestOptionsSchema = Schema.Struct({
   check: defaulted(
     described(Schema.Boolean, "Also run the release compat check against the local workspace"),
@@ -1994,8 +1994,10 @@ const VerifyResultSchema = Schema.Struct({
   remotes: Schema.Array(VerifyRemoteResultSchema),
   entries: Schema.optional(Schema.Array(VerifyChainEntryResultSchema)),
   freshness: Schema.optional(VerifyFreshnessSchema),
+  composition: Schema.optional(CompositionVerdictSchema),
   error: Schema.optional(Schema.String),
 });
+export type VerifyResult = DeepMutable<(typeof VerifyResultSchema)["Type"]>;
 
 const ManifestResultSchema = Schema.Struct({
   status: Schema.Literals(["ok", "absent", "fail"]),
@@ -2121,6 +2123,12 @@ const StageDeployOptionsSchema = Schema.Struct({
   ),
   substrate: defaulted(StageSubstrateSchema, "docker"),
   region: Schema.optional(described(Schema.String, "Fly region (default: FLY_REGION, else iad)")),
+  org: Schema.optional(
+    described(
+      Schema.String,
+      "Fly organization slug for the stage app (default: the org the FLY_API_TOKEN was minted for; fly-replay tenant routing needs the stage and the host app in one org)",
+    ),
+  ),
   domain: Schema.optional(
     described(
       Schema.String,
@@ -2275,7 +2283,6 @@ export const commandOptionSchemas = {
   build: BuildOptionsSchema,
   config: ConfigOptionsSchema,
   install: InstallOptionsSchema,
-  check: CheckOptionsSchema,
   registryUse: RegistryUseOptionsSchema,
   pluginAdd: PluginAddOptionsSchema,
   pluginRemove: PluginRemoveOptionsSchema,
@@ -2339,10 +2346,6 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/install" })
     .input(standardSchema(InstallOptionsSchema))
     .output(standardSchema(InstallResultSchema)),
-  check: oc
-    .route({ method: "POST", path: "/check" })
-    .input(standardSchema(CheckOptionsSchema))
-    .output(standardSchema(CheckResultSchema)),
   config: oc
     .route({ method: "GET", path: "/config" })
     .input(standardSchema(ConfigOptionsSchema))
@@ -2639,13 +2642,6 @@ export const cliCommandMeta = {
     summary:
       "Checkout front door: render the bos-owned package surfaces (authored shared pins, workspace catalog), pnpm install, run prepare, regenerate types (--check reports hand-edited drift, exits 1, installs nothing)",
     interactive: false,
-  },
-  check: {
-    commandPath: ["check"],
-    summary:
-      "Run every local gate in one pass — install (package-surface drift), lock (composition freeze), manifest (release compat), mf (federation + facade capability pins) — one report, exit 1 on any red. Serving parity is compose status; served bytes are verify",
-    interactive: false,
-    frontDoor: "One gate: install drift, lock, manifest, federation",
   },
   config: {
     commandPath: ["config"],

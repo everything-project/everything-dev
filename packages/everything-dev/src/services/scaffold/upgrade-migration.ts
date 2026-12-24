@@ -4,6 +4,7 @@ import { type Duration, Effect } from "effect";
 import { MISSING_CONFIG_MESSAGE, readAuthoredConfigInput } from "../../config";
 import type { PhaseTiming, UpgradeOptions, UpgradeResult } from "../../contract";
 import { formatUnknownError } from "../../utils/errors";
+import { CHILD_FRAMEWORK_PACKAGE_NAMES } from "../framework-packages";
 import { readNodeModulesVersion } from "../framework-version";
 import { NodeIoLayer } from "../platform/node-io";
 import { openResolution } from "../resolution/session";
@@ -14,11 +15,7 @@ import { runTypesGen } from "./init";
 import { convertLegacyJsonConfig } from "./json-config-migration";
 import { declareInheritedPlugins } from "./plugin-composition-migration";
 import { syncTemplate } from "./sync";
-import {
-  FRAMEWORK_PACKAGES,
-  installDriftError,
-  migrateChildRootPackageJson,
-} from "./upgrade-packages";
+import { installDriftError, migrateChildRootPackageJson } from "./upgrade-packages";
 import {
   DEFAULT_UPGRADE_PHASE_DEADLINES,
   runTimedDeadlinePhase,
@@ -186,9 +183,14 @@ export const runMigrationPhaseEffect = Effect.fn("upgrade.migrationPhase")(funct
   yield* runUpgradeSyncPhase("migrate", () => {
     const drift = installDriftError(
       Object.fromEntries(
-        FRAMEWORK_PACKAGES.map((name) => [name, readNodeModulesVersion(projectDir, name)]),
+        CHILD_FRAMEWORK_PACKAGE_NAMES.map((name) => [
+          name,
+          readNodeModulesVersion(projectDir, name),
+        ]),
       ),
-      Object.fromEntries(FRAMEWORK_PACKAGES.map((name) => [name, parentSource.catalog[name]])),
+      Object.fromEntries(
+        CHILD_FRAMEWORK_PACKAGE_NAMES.map((name) => [name, parentSource.catalog[name]]),
+      ),
     );
     if (drift) throw new Error(drift);
     return undefined;

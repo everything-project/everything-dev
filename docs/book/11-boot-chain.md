@@ -123,7 +123,7 @@ Module Federation, in-process
    transient-only retry budget; a failed fetch fails loud with the URL and status.
 3. Register and load. The boot reconciles through the `ProcessFederation`
    service — `registerRemote({ name: "host", … })`, then `loadRemote("host/Server")` —
-   under a 60 s deadline. A shared-singleton skew
+   under a 60 s deadline. A shared-singleton version conflict
    between the host bundle and the image fails here, named, with the two-plane
    identities and the remediation (`bos upgrade && bos deploy`) in the error detail,
    the same disagreement `bos mf check` reports.

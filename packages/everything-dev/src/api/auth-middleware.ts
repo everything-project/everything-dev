@@ -307,7 +307,16 @@ export function createAuthMiddleware<
   };
 }
 
-function parseNamespaceScope(metadata: unknown): { account: string; gateway: string } | null {
+/**
+ * API-key namespace scope parser — the strict copy: an empty account or
+ * gateway string is unscooped, not blank-scoped. The api shell's lenient
+ * variant (empty accepted) drifted and folded here in #1853; a blank scope
+ * can never match a real namespace, so strictness is behavior-neutral at
+ * every compare site.
+ */
+export function parseNamespaceScope(
+  metadata: unknown,
+): { account: string; gateway: string } | null {
   const candidate = typeof metadata === "string" ? tryParseJson(metadata) : metadata;
   if (typeof candidate !== "object" || candidate === null) return null;
   const record = candidate as Record<string, unknown>;

@@ -6,7 +6,7 @@
  *   publishes vB (the pointer serves vB, but the vA pin resolves forever
  *   from the immutable versions/<v>.json record, provenance "record") → a
  *   never-published pin fails loud → C2 re-pins the latest release → #546
- *   replay (drifted-react republish names the skewed remotes) → mixed-tree
+ *   replay (drifted-react republish names the conflicted remotes) → mixed-tree
  *   replay → #874 replay (a republish cannot move a pinned child's bytes).
  *
  * The deploy legs are proxies for the real train: composition of the
@@ -201,7 +201,7 @@ const upgradeSourceOptions: ExtendedRootSourceOptions = {
   },
 };
 
-describe("platform upgrade e2e — publish, pin, stale, re-pin, skew", () => {
+describe("platform upgrade e2e — publish, pin, stale, re-pin, version conflicts", () => {
   beforeAll(() => {
     rootDir = frameworkRootFixture("2.0.0-rc.1", "19.2.4");
     childDir = childFixture();
@@ -523,14 +523,14 @@ describe("#546 replay — drifted-react republish after the child stayed pinned"
   /** The child's ui bundle still builds against react 19.2.4 while the
    * root's published ui remote serves 19.3.0 — the composition negotiation
    * fails with the federation runtime's cryptic error at `mf.loadRemote`.
-   * The host boot guard raises SharedSingletonSkewError; here the same skew
+   * The host boot guard raises SharedDependencyConflictError; here the same conflict
    * surfaces through the two pre-flight mirrors. */
   let server: Server;
   let baseUrl: string;
   let childDir: string;
 
   beforeAll(async () => {
-    childDir = mkdtempSync(join(tmpdir(), "platform-e2e-skew-"));
+    childDir = mkdtempSync(join(tmpdir(), "platform-e2e-conflict-"));
     server = createServer((req, res) => {
       const manifests: Record<string, unknown> = {
         "/root-ui-manifest.json": { shared: [{ name: "react", version: "19.3.0" }] },
@@ -594,7 +594,7 @@ describe("#546 replay — drifted-react republish after the child stayed pinned"
     rmSync(childDir, { recursive: true, force: true });
   });
 
-  it("mf check's ui gate names the skewed remotes and versions", async () => {
+  it("mf check's ui gate names the conflicted remotes and versions", async () => {
     const config = JSON.parse(readFileSync(join(childDir, "bos.config.json"), "utf-8"));
     const report = await checkUiCompositionCompat(config);
     expect(report.ok).toBe(false);
@@ -609,7 +609,7 @@ describe("#546 replay — drifted-react republish after the child stayed pinned"
     expect(rootRemote.reason).toContain("19.3.0");
   });
 
-  it("platform manifest --check flags the pin drift and the compat skew", async () => {
+  it("platform manifest --check flags the pin drift and the compat mismatch", async () => {
     const localConfig = JSON.parse(
       readFileSync(join(childDir, "bos.config.json"), "utf-8"),
     ) as Record<string, unknown>;
@@ -647,9 +647,9 @@ describe("#546 replay — drifted-react republish after the child stayed pinned"
     // the release's compat floor (post-cutover: the cutover rc) — the old
     // comparator could not order prereleases and let this pass silently.
     expect(violations).toHaveLength(2);
-    const skew = violations.find((v) => v.kind === "shared-dep");
-    expect(skew).toMatchObject({ kind: "shared-dep", name: "react" });
-    expect(skew!.message).toContain("the release pins 19.3.0");
+    const conflict = violations.find((v) => v.kind === "shared-dep");
+    expect(conflict).toMatchObject({ kind: "shared-dep", name: "react" });
+    expect(conflict!.message).toContain("the release pins 19.3.0");
     expect(violations.some((v) => v.kind === "minChild")).toBe(true);
   });
 });
@@ -665,7 +665,7 @@ describe("#546 replay — drifted-react republish after the child stayed pinned"
  *   release's remotes map, the extends-merged shape composes rc.1 auth against
  *   rc.1 ui, and the composition gate is green. The same deploy WITHOUT the
  *   stamps (a pre-remotes release) composes live rc.2 auth against rc.1 ui —
- *   the #546 skew — and the gate blocks publish with the remediation named.
+ *   the #546 version conflict — and the gate blocks publish with the remediation named.
  */
 describe("release-scoped inheritance — a pinned child deploy survives the root's newer publish", () => {
   const ACCOUNT = "root.near";
@@ -892,7 +892,7 @@ describe("release-scoped inheritance — a pinned child deploy survives the root
     expect(ok).toBe(true);
   });
 
-  it("without the stamps (a pre-remotes release) the deploy gate blocks with the #546 skew and the remediation", async () => {
+  it("without the stamps (a pre-remotes release) the deploy gate blocks with the #546 version conflict and the remediation", async () => {
     const authoredConfig = {
       extends: `bos://${ACCOUNT}/${GATEWAY}`,
       account: "child.near",
@@ -912,7 +912,7 @@ describe("release-scoped inheritance — a pinned child deploy survives the root
     expect(bootOk).toBe(true);
     expect(ok).toBe(false);
     const combined = violations.join("\n");
-    expect(combined).toContain("Shared singleton");
+    expect(combined).toContain("Shared dependency");
     expect(combined).toContain("19.2.4");
     expect(combined).toContain("19.3.0");
     expect(combined).toContain("bos upgrade");

@@ -148,7 +148,7 @@ describe("checkFederationCompat", () => {
     expect(api?.reason).toMatch(/effect.*remote=3\.10\.0/);
   });
 
-  it("flags exact-version skew on a critical dep even when the semver range is satisfied", async () => {
+  it("flags an exact-version mismatch on a critical dep even when the semver range is satisfied", async () => {
     const hostRcManifest = {
       metaData: { pluginVersion: "2.8.2" },
       shared: [
@@ -203,7 +203,7 @@ describe("checkFederationCompat", () => {
     expect(report.ok).toBe(false);
     const auth = report.remotes.find((r) => r.role === "auth");
     expect(auth?.ok).toBe(false);
-    expect(auth?.reason).toMatch(/effect[\s\S]*exact-version skew/i);
+    expect(auth?.reason).toMatch(/effect[\s\S]*exact-version mismatch/i);
   });
 
   it("passes when critical shared versions match exactly", async () => {
@@ -344,7 +344,7 @@ describe("checkUiCompositionCompat", () => {
     expect(report.remotes.map((s) => s.remote).toSorted()).toEqual(["app.ui", "plugins.votes.ui"]);
   });
 
-  it("names the remotes and versions of a react singleton skew — the #546 shape", async () => {
+  it("names the remotes and versions of a react version conflict — the #546 shape", async () => {
     mockManifests([
       [/ui\.example/, UI_MANIFEST],
       [

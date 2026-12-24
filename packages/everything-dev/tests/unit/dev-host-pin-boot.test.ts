@@ -296,7 +296,7 @@ describe("spawnRemoteHost — the #874 replay: a root publish must not move a pi
     expect(registerRemoteCalls).toEqual([]);
   });
 
-  it("names the release skew when the pinned host's shared singletons cannot resolve in the image", async () => {
+  it("names the release mismatch when the pinned host's shared singletons cannot resolve in the image", async () => {
     fetchVersionDocument();
     loadRemoteFailure = new Error(
       `Could not resolve shared dependency "effect". Looked in:\n  - require.resolve("effect")`,
@@ -319,7 +319,7 @@ describe("spawnRemoteHost — the #874 replay: a root publish must not move a pi
     const failure = failureOf(exit);
     const message = failure?.message ?? "";
     expect(message, dumpCause(exit)).toContain("Could not resolve shared dependency");
-    expect(message).toContain("Host release skew");
+    expect(message).toContain("Host release mismatch");
     expect(message).toContain("2.0.0-rc.42");
     expect(message).toContain("versions/v1.json");
     expect(message).toContain("bos upgrade && bos deploy");
