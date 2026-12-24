@@ -113,3 +113,21 @@ describe("claimWorkspace — the one claim primitive (plan 125)", () => {
     expect(pkg.scripts?.["dev:api"]).toBe("bos dev --ui remote --api local");
   });
 });
+
+describe("claimWorkspace — plugin workspaces", () => {
+  it("routes plugins/<key> to the plugins section and preserves authored plugin keys", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bos-claim-plugin-"));
+    pendingCleanup.push(dir);
+    writeAuthoredConfig(dir, {});
+    const upstream = fakeUpstream();
+
+    const notices = await claimWorkspace(dir, "plugins/docs", upstream);
+
+    const config = (await loadInProcessDescriptor(
+      readFileSync(join(dir, "bos.app.ts"), "utf-8"),
+      "bos.app.ts",
+    )) as { plugins?: Record<string, Record<string, unknown>> };
+    expect(config.plugins?.docs?.development).toBe("local:plugins/docs");
+    expect(notices.some((notice) => notice.includes("plugins.docs"))).toBe(true);
+  });
+});
