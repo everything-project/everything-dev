@@ -1,6 +1,7 @@
 import { Effect, Result } from "effect";
 import { MISSING_CONFIG_MESSAGE } from "../config";
 import type { LockResult } from "../contract";
+import { applyRuntimeIdentity } from "../services/deploy/identity";
 import { checkCompositionLock } from "../services/lockfile/freeze";
 import {
   type LockWriteResult,
@@ -42,15 +43,23 @@ export function registerLock(builder: BosBuilder) {
       if (!session?.config) {
         return { status: "error" as const, path: "", error: MISSING_CONFIG_MESSAGE };
       }
-      const resolved = session.config;
-      if (!resolved.domain) {
+      // Identity-aware freeze (#1899): a domainless child locks under the
+      // domain derived from its login-stamped account — never the parent's
+      // inherited gateway. No identity → refuse with the remedies.
+      const identity = applyRuntimeIdentity(session);
+      if ("error" in identity) {
         return {
           status: "error" as const,
           path: "",
-          error: `authored config for ${resolved.account} has no domain — the lockfile freezes a runtime ref (bos://<account>/<gateway>)`,
+          error: `${identity.error} — the lockfile freezes a runtime ref (bos://<account>/<gateway>)`,
+          ...(input.check ? { code: 1 as const } : {}),
         };
       }
-      const composition = { ...resolved, domain: resolved.domain };
+      const derivedDomain = (identity.config as { domain: string }).domain;
+      const composition = {
+        ...session.config,
+        domain: derivedDomain,
+      } as NonNullable<typeof session.config> & { domain: string };
       if (input.check) {
         return yield* lockWrite(() =>
           checkCompositionLock(composition, session.chain, session.root),
@@ -76,7 +85,8 @@ export function registerLock(builder: BosBuilder) {
         release: composition.release ?? null,
         types: pinned.success,
       });
-      return yield* lockWrite(() => writeLockfile(lock, session.root));
+      const result = yield* lockWrite(() => writeLockfile(lock, session.root));
+      return { ...result, notices: identity.notices };
     }),
   };
 }
