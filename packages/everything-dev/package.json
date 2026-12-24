@@ -650,7 +650,6 @@
     "react-dom": "catalog:",
     "tsdown": "^0.22.0",
     "typescript": "^7.0.2",
-    "vite-tsconfig-paths": "^5.1.4",
     "vitest": "catalog:",
     "@alchemy.run/acme": "catalog:",
     "@testing-library/dom": "^10.4.1",

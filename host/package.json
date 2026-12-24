@@ -55,7 +55,6 @@
     "every-plugin": "workspace:^",
     "tsx": "^4.21.0",
     "typescript": "catalog:",
-    "vite-tsconfig-paths": "^6.0.4",
     "vitest": "catalog:"
   }
 }

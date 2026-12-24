@@ -85,7 +85,6 @@
     "shadcn": "^4.21.0",
     "tailwindcss": "^4.1.17",
     "typescript": "catalog:",
-    "vite-tsconfig-paths": "^5.1.4",
     "vitest": "^4.0.17"
   },
   "scripts": {

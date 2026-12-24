@@ -108,7 +108,6 @@
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
     "tsx": "^4.21.0",
-    "vite-tsconfig-paths": "^6.1.1",
     "vitest": "catalog:"
   },
   "peerDependencies": {
