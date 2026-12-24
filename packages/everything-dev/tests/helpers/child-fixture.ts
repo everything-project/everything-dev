@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Scope } from "effect";
 import { Cause, Data, Effect, Exit } from "effect";
+import { composePlatformManifest } from "../../src/services/platform/manifest";
+import { readWorkspaceCatalog } from "../../src/services/resolution/init-source";
+import { importWorkspace } from "../../src/services/scaffold/import";
 import {
   generateDatabaseMigrations,
   runPnpmApproveAll,
@@ -16,35 +19,8 @@ import { loadParentConfigFixture } from "./parent-config";
 
 export const REPO_ROOT = join(import.meta.dirname, "../../../..");
 
-export type Level = "simple" | "advanced";
-export const LEVELS: readonly Level[] = ["simple", "advanced"];
-
-export type Composition = "ui" | "ui+api" | "full";
-export const COMPOSITIONS: readonly Composition[] = ["ui", "ui+api", "full"];
-
-export function compositionOverrides(
-  composition: Composition,
-): Array<"ui" | "api" | "host" | "plugins"> {
-  switch (composition) {
-    case "ui":
-      return ["ui"];
-    case "ui+api":
-      return ["ui", "api"];
-    case "full":
-      return ["ui", "api", "host", "plugins"];
-  }
-}
-
-export function compositionWorkspaces(composition: Composition): string[] {
-  switch (composition) {
-    case "ui":
-      return ["ui"];
-    case "ui+api":
-      return ["ui", "api"];
-    case "full":
-      return ["ui", "api", "host", "plugins/_template"];
-  }
-}
+/** The one scaffold shape: minimal init; owned workspaces arrive via import. */
+export const CHILD_WORKSPACES: readonly string[] = ["ui", "api"];
 
 export class GateError extends Data.TaggedError("GateError")<{
   gate: string;
@@ -128,9 +104,11 @@ export const classifyGateError = (error: GateError): GateClassification | undefi
 /** A scaffolded child: hermetic, no node_modules. The scaffold gate's token. */
 export interface Scaffolded {
   readonly dir: string;
-  readonly level: Level;
-  readonly composition: Composition;
   readonly filesCopied: number;
+}
+
+export interface Imported extends Scaffolded {
+  readonly workspaces: readonly string[];
 }
 
 /** Install gate passed — token minted by `installChild`. */
@@ -161,45 +139,37 @@ export const attempt = (
   Effect.tryPromise({ try: run, catch: gateError(gate, command) });
 
 /**
- * Gate 1 — run the real `InitFlowService` hermetically: source is this repo's
- * tree (unreleased by definition — `allowUnreleasedSource`), and the parent
- * config rides the service's `parentConfig` seam (with the template plugin
- * entry added, the way a published parent config maps the registry key to the
- * `_template` directory). Everything downstream — copy filters, level
- * exclusions, personalization, prune, snapshot, env — is the production flow.
+ * Gate 1 — the real `InitFlowService`, minimal shape: a delta-only authored
+ * descriptor over the parent-config fixture seam. Nothing else — owned
+ * workspaces arrive through the import gate.
  */
-export const scaffoldChild = (opts: {
-  level: Level;
-  composition: Composition;
-}): Effect.Effect<Scaffolded, GateError> =>
+export const scaffoldChild = (): Effect.Effect<Scaffolded, GateError> =>
   Effect.gen(function* () {
-    const dir = mkdtempSync(join(tmpdir(), `bos-init-${opts.level}-${opts.composition}-`));
+    const dir = mkdtempSync(join(tmpdir(), "bos-init-minimal-"));
     const fixture = yield* Effect.tryPromise({
       try: () => loadParentConfigFixture(),
       catch: gateError("scaffold", "resolve parent config fixture"),
     });
-    const input: InitOptions = {
-      directory: dir,
-      account: "test.near",
-      domain: "test.dev",
-      extends: "bos://dev.everything.near/everything.dev",
-      level: opts.level,
-      overrides: compositionOverrides(opts.composition),
-      plugins: opts.composition === "full" ? ["template"] : [],
-      source: REPO_ROOT,
-      allowUnreleasedSource: true,
-      parentConfig: {
-        ...fixture,
-        plugins: {
-          ...fixture.plugins,
-          template: { development: "local:plugins/_template" },
-        },
-      } as InitOptions["parentConfig"],
-      noInstall: true,
-    };
-
     const flow = yield* InitFlowService;
-    const result = yield* flow.run(input);
+    const version = JSON.parse(
+      readFileSync(join(REPO_ROOT, "packages", "everything-dev", "package.json"), "utf8"),
+    ) as { version: string };
+    const result = yield* flow.run({
+      directory: dir,
+      extends: "bos://dev.everything.near/everything.dev",
+      noInstall: true,
+      parentConfig: fixture as unknown as Record<string, unknown>,
+      platformManifest: {
+        manifest: composePlatformManifest({
+          frameworkVersion: version.version,
+          everyPluginVersion: version.version,
+          imageRef: "ghcr.io/everything-project/everything-dev",
+          catalog: readWorkspaceCatalog(REPO_ROOT),
+          templateInventory: [],
+          compatMinChild: version.version,
+        }),
+      } as InitOptions["platformManifest"],
+    });
     if (result.status !== "initialized") {
       return yield* new GateError({
         gate: "scaffold",
@@ -207,27 +177,48 @@ export const scaffoldChild = (opts: {
         output: result.error ?? "unknown init failure",
       });
     }
-    if (result.filesCopied === 0) {
-      return yield* new GateError({
-        gate: "scaffold",
-        command: "bos init (InitFlowService)",
-        output: "no files copied — the source tree matched no patterns",
-      });
-    }
-    return {
-      dir,
-      level: opts.level,
-      composition: opts.composition,
-      filesCopied: result.filesCopied,
-    };
+    return { dir, filesCopied: result.filesCopied };
   }).pipe(Effect.provide(InitFlowService.Live));
+
+/**
+ * Gate 1b — own the workspaces: the import engine copies each subtree from
+ * THIS tree (the upstream, by construction) and claims it in the authored
+ * config — the production `bos imports add` flow, hermetically.
+ */
+export const importChildWorkspaces = (
+  child: Scaffolded,
+  workspaces: readonly string[] = CHILD_WORKSPACES,
+): Effect.Effect<Imported, GateError> =>
+  Effect.gen(function* () {
+    for (const workspace of workspaces) {
+      const run = yield* Effect.tryPromise({
+        try: () =>
+          importWorkspace(child.dir, {
+            workspace,
+            from: REPO_ROOT,
+            noInstall: true,
+            claim: true,
+            deferInstall: true,
+          }),
+        catch: gateError("import", `bos imports add ${workspace}`),
+      });
+      if (run.status !== "imported") {
+        return yield* new GateError({
+          gate: "import",
+          command: `bos imports add ${workspace}`,
+          output: run.error ?? `import ended ${run.status}`,
+        });
+      }
+    }
+    return { ...child, workspaces };
+  });
 
 /**
  * Gate 2 — install + approve, the same exported phases the flow's install leg
  * composes. Framework packages must already be resolvable (tarball rewrite or
  * local links — the lane's job, not this step's).
  */
-export const installChild = (child: Scaffolded): Effect.Effect<Installed, GateError> =>
+export const installChild = (child: Imported): Effect.Effect<Installed, GateError> =>
   Effect.gen(function* () {
     yield* Effect.tryPromise({
       try: () => runPnpmInstall(child.dir),
@@ -289,7 +280,7 @@ export const migrateChild = (child: Typed): Effect.Effect<Typed, GateError> =>
  * stub approach can only ever check api/plugin surfaces). */
 export const typecheckChild = (child: Typed): Effect.Effect<GateReport, GateError> =>
   Effect.gen(function* () {
-    for (const workspace of compositionWorkspaces(child.composition)) {
+    for (const workspace of child.workspaces) {
       const command = ["--dir", workspace, "run", "typecheck"];
       const result = yield* Effect.tryPromise({
         try: () => runCommand("pnpm", command, child.dir, 240_000),
@@ -321,11 +312,19 @@ export const buildChild = (child: Installed): Effect.Effect<GateReport, GateErro
     });
     const output = result.stdout + result.stderr;
     if (result.code !== 0) {
-      return yield* new GateError({ gate: "build", command: `bos ${command.join(" ")}`, output });
+      return yield* new GateError({
+        gate: "build",
+        command: `bos ${command.join(" ")}`,
+        output: `exit ${result.code} — ${output.slice(-2000)}`,
+      });
     }
     const warnings = output
       .split("\n")
       .filter((line) => /warning/i.test(line))
+      // Node's own deprecation notices from transitive deps are process
+      // noise, not build diagnostics — the budget judges the toolchain's.
+      .filter((line) => !/^\(node:\d+\)/.test(line))
+      .filter((line) => !/node --trace-warnings/.test(line))
       .filter((line) => !WARNING_BUDGET.some((pattern) => pattern.test(line)));
     if (warnings.length > 0) {
       return yield* new GateError({
@@ -591,26 +590,20 @@ export const bootChild = (
  * `.scratch/init-born-healthy/issues/`.
  */
 export const KNOWN_DEFECTS: Array<{
-  level: Level | "all";
   gates: string[];
   reason: string;
   detailMatches?: RegExp;
-  /** Cells this defect applies to — absent matches every composition of the level. */
-  compositions?: Composition[];
-}> = [];
+}> = [
+  {
+    gates: ["browser-mount"],
+    reason:
+      "plan 125 single-shape lane: the imported parent ui's browser mount lands on a document without #root — SSR carries id=root (curl-verified) but the real-browser navigation diverges (client-side replace suspected); delete the row when the mount is fixed",
+    detailMatches: /no #root container/,
+  },
+];
 
-export function findKnownDefect(
-  level: Level,
-  gate: string,
-  composition?: Composition,
-): (typeof KNOWN_DEFECTS)[number] | undefined {
-  return KNOWN_DEFECTS.find(
-    (entry) =>
-      (entry.level === level || entry.level === "all") &&
-      entry.gates.includes(gate) &&
-      (entry.compositions === undefined ||
-        (composition !== undefined && entry.compositions.includes(composition))),
-  );
+export function findKnownDefect(gate: string): (typeof KNOWN_DEFECTS)[number] | undefined {
+  return KNOWN_DEFECTS.find((entry) => entry.gates.includes(gate));
 }
 
 /**

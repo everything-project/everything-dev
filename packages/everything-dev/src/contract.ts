@@ -5,7 +5,7 @@ import { DEFAULT_HOST_PORT } from "./infra/ports";
 import { isValidImageDigest } from "./services/deploy/image";
 import type { DevSessionData, StartSummary } from "./services/dev/session";
 import { bosConfigInputView, bosConfigView } from "./services/resolution/parse";
-import { type DeepMutable, SourceModeSchema, StarterLevelSchema } from "./types";
+import { type DeepMutable, SourceModeSchema } from "./types";
 import { defaulted, described, opaque, standardSchema } from "./utils/standard-schema";
 import { PhaseTimingSchema } from "./utils/timing";
 
@@ -793,8 +793,6 @@ const SmokeResultSchema = Schema.Struct({
   notices: Schema.optional(Schema.Array(Schema.String)),
 });
 
-const OverrideSectionSchema = Schema.Literals(["ui", "api", "host", "plugins"]);
-
 export const DEFAULT_LOGIN_EXPIRES_IN_SECONDS = 90 * 24 * 60 * 60;
 export const DEFAULT_DEPLOY_KEY_EXPIRES_IN_SECONDS = 365 * 24 * 60 * 60;
 
@@ -905,97 +903,27 @@ const InitOptionsSchema = Schema.Struct({
   extends: Schema.optional(
     described(
       Schema.String,
-      "Parent to extend from (e.g. bos://account/gateway or account/gateway)",
+      "Parent to extend from (e.g. bos://account/gateway or account/gateway) — defaults to the platform",
     ),
   ),
-  directory: Schema.optional(
-    described(Schema.String, "Target directory (auto-derived from domain)"),
-  ),
-
-  account: Schema.optional(
-    described(Schema.String, "New project NEAR account (auto-derived from extends)"),
-  ),
-
-  domain: Schema.optional(
-    described(Schema.String, "New project domain (e.g. myapp.everything.dev)"),
-  ),
-  source: Schema.optional(described(Schema.String, "Local source dir (skips GitHub download)")),
-  allowUnreleasedSource: defaulted(
-    described(
-      Schema.Boolean,
-      "With --source: scaffold from an unverified local tree with NO release pin — skips the release-record coherence check",
-    ),
-    false,
-  ),
-
-  plugins: Schema.optional(
-    described(
-      Schema.Array(Schema.String),
-      "Repeatable: pass --plugins <key> per plugin (requires --overrides plugins)",
-    ),
-  ),
-  compose: Schema.optional(
-    described(
-      Schema.Array(Schema.String),
-      "Repeatable: pass --compose <key> per plugin the child composes, written as the declared plugins map (ADR 0057); omit to use the level default (simple: none, advanced: the starter set)",
-    ),
-  ),
-  overrides: Schema.optional(
-    described(
-      Schema.Array(OverrideSectionSchema),
-      "Repeatable: pass --overrides <section> per section (ui, api, host, plugins)",
-    ),
-  ),
-  level: Schema.optional(
-    described(
-      StarterLevelSchema,
-      "Starter complexity: simple (public shell) or advanced (adds dashboard, orgs, admin)",
-    ),
-  ),
-
-  yes: defaulted(
-    described(
-      Schema.Boolean,
-      "Skip prompts and accept the defaults — extends the platform parent and derives account + directory",
-    ),
-    false,
-  ),
-  noInteractive: defaulted(described(Schema.Boolean, "Skip prompts, use flags only"), false),
+  directory: Schema.optional(described(Schema.String, "Target directory — also the app name")),
 
   noInstall: defaulted(described(Schema.Boolean, "Skip pnpm install"), false),
 
   json: defaulted(described(Schema.Boolean, "Print the result as JSON"), false),
 });
 
-const InitCompositionEntrySchema = Schema.Struct({
-  key: Schema.String,
-  source: Schema.Literals(["local", "extends"]),
-  mounts: Schema.Array(Schema.String),
-  secrets: Schema.Array(Schema.String),
-});
-
-const InitCompositionSchema = Schema.Struct({
-  inherited: Schema.Array(Schema.String),
-  declared: Schema.Array(InitCompositionEntrySchema),
-});
-
 const InitResultSchema = Schema.Struct({
   status: Schema.Literals(["initialized", "error"]),
   directory: Schema.String,
   extendsRef: Schema.String,
-  account: Schema.optional(Schema.String),
-  domain: Schema.optional(Schema.String),
-  extends: Schema.String,
-  plugins: Schema.optional(Schema.Array(Schema.String)),
-  overrides: Schema.optional(Schema.Array(OverrideSectionSchema)),
+  /** The stamped release pin (ADR 0034) — absent when the source could not be stamped. */
+  release: Schema.optional(Schema.String),
   filesCopied: Schema.Finite,
   timings: Schema.optional(Schema.Array(PhaseTimingSchema)),
   targetDir: Schema.optional(Schema.String),
-  composition: Schema.optional(InitCompositionSchema),
   error: Schema.optional(Schema.String),
 });
-
-export type InitComposition = DeepMutable<(typeof InitCompositionSchema)["Type"]>;
 
 const SyncResultSchema = Schema.Struct({
   status: Schema.Literals(["synced", "dry-run", "conflicted", "error"]),
@@ -1008,7 +936,13 @@ const SyncResultSchema = Schema.Struct({
 });
 
 const ImportOptionsSchema = Schema.Struct({
-  workspace: described(Schema.String, "Workspace subtree path (e.g. plugins/auth)"),
+  /** omitted → the defaults: ui and api */
+  workspaces: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
+      "Repeatable: workspace subtrees to own locally (e.g. --workspaces ui) — defaults to ui and api",
+    ),
+  ),
   /** omitted → resolve the upstream from the authored config's extends chain */
   from: Schema.optional(
     described(
@@ -1060,7 +994,7 @@ const ImportMigrationReconciliationSchema = Schema.Struct({
   contentMatched: Schema.Array(Schema.String),
 });
 
-const ImportResultSchema = Schema.Struct({
+const ImportRunResultSchema = Schema.Struct({
   status: Schema.Literals(["imported", "dry-run", "conflicts", "error"]),
   workspace: Schema.String,
   from: Schema.String,
@@ -1082,6 +1016,14 @@ const ImportResultSchema = Schema.Struct({
   migrationReconciliation: Schema.optional(ImportMigrationReconciliationSchema),
   backupDir: Schema.optional(Schema.String),
   reportPath: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
+});
+
+/** One `bos imports add` run — the per-workspace runs, aggregated. */
+const ImportResultSchema = Schema.Struct({
+  status: Schema.Literals(["imported", "dry-run", "conflicts", "error"]),
+  workspaces: Schema.Array(Schema.String),
+  results: Schema.Array(ImportRunResultSchema),
   error: Schema.optional(Schema.String),
 });
 
@@ -2568,10 +2510,10 @@ export type LoginResult = DeepMutable<(typeof LoginResultSchema)["Type"]>;
 export type LogoutResult = DeepMutable<(typeof LogoutResultSchema)["Type"]>;
 export type InitOptions = DeepMutable<(typeof InitOptionsSchema)["Type"]>;
 export type InitResult = DeepMutable<(typeof InitResultSchema)["Type"]>;
-export type OverrideSection = DeepMutable<(typeof OverrideSectionSchema)["Type"]>;
 export type PhaseTiming = DeepMutable<(typeof PhaseTimingSchema)["Type"]>;
 export type SyncResult = DeepMutable<(typeof SyncResultSchema)["Type"]>;
 export type ImportOptions = DeepMutable<(typeof ImportOptionsSchema)["Type"]>;
+export type ImportRunResult = DeepMutable<(typeof ImportRunResultSchema)["Type"]>;
 export type ImportResult = DeepMutable<(typeof ImportResultSchema)["Type"]>;
 export type ImportRouteDelta = DeepMutable<(typeof ImportRouteDeltaSchema)["Type"]>;
 export type ImportMigrationCollision = DeepMutable<(typeof ImportMigrationCollisionSchema)["Type"]>;
@@ -2759,20 +2701,21 @@ export const cliCommandMeta = {
   },
   init: {
     commandPath: ["init"],
-    summary: "Scaffold a new project by extending a deployed app or template",
-    interactive: true,
+    summary:
+      "Create a minimal app that extends a published runtime — an authored descriptor plus the workspace scaffolding, no identity, no prompts",
+    interactive: false,
     fields: {
-      domain: { positional: true },
-      yes: { alias: "y" },
+      directory: { positional: true },
     },
-    frontDoor: "Scaffold a new project that extends a published runtime",
+    frontDoor: "Create a minimal app that extends a published runtime",
   },
   import: {
-    commandPath: ["import"],
-    summary: "Import a workspace subtree from an upstream repo without cloning",
+    commandPath: ["imports", "add"],
+    summary:
+      "Own workspaces locally: copy the upstream subtree, claim it in the authored config, bring the root scaffold — defaults to ui and api",
     interactive: true,
     fields: {
-      workspace: { positional: true },
+      workspaces: { positional: true },
     },
   },
   upgrade: {

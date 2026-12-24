@@ -62,7 +62,9 @@ export default App({
     });
   });
 
-  const options = (overrides: Partial<ImportOptions> = {}): ImportOptions => ({
+  const options = (
+    overrides: Partial<ImportOptions> = {},
+  ): ImportOptions & { workspace: string } => ({
     workspace: WS,
     from: undefined,
     yes: false,
@@ -72,10 +74,11 @@ export default App({
     ...overrides,
   });
 
-  it("errors when the child itself declares the workspace locally", async () => {
+  it("a local-only claim needs an explicit --from to update from upstream", async () => {
     const result = await importWorkspace(localChildDir, options());
     expect(result.status).toBe("error");
-    expect(result.error).toContain("is declared locally in your authored config");
+    expect(result.error).toContain("only declared in your own authored config");
+    expect(result.error).toContain("--from");
   });
 
   it("errors when nothing in the chain declares the workspace", async () => {

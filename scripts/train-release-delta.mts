@@ -13,7 +13,6 @@ import {
   DEFAULT_PARENT_ACCOUNT,
   DEFAULT_PARENT_GATEWAY,
 } from "../packages/everything-dev/src/services/scaffold/init-flow";
-import { STARTER_LOCK_MATRIX } from "../packages/everything-dev/src/services/scaffold/starter-composition";
 
 const NPM_REGISTRY = "https://registry.npmjs.org";
 
@@ -77,7 +76,7 @@ export async function probeReleaseArtifacts(
   fetchImpl: typeof fetch,
   token?: string,
 ): Promise<ReleaseArtifactsProbe | undefined> {
-  const expected = STARTER_LOCK_MATRIX.map((entry) => `${entry.key}.pnpm-lock.yaml`);
+  const expected: string[] = [];
   let response: Response;
   try {
     response = await fetchImpl(`${GITHUB_API}/repos/${repository}/releases/tags/v${version}`, {

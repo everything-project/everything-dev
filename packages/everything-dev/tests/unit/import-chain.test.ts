@@ -518,16 +518,19 @@ describe("bos import — resolveImportChain", () => {
     expect(resolved.provenance.sourceArchive).toBeDefined();
   });
 
-  it("errors when the child itself declares the workspace locally", async () => {
+  it("resolves through a local child claim — the ancestor above still declares the workspace", async () => {
     const localChild = writeChild({ extendsRef: "bos://base.near/base", localAuth: true });
     try {
-      await expect(
-        resolveImportChain({
-          workspace: WS,
-          projectDir: localChild,
-          io: ioWithChain({ "bos://base.near/base": baseConfig() }),
+      const resolved = await resolveImportChain({
+        workspace: WS,
+        projectDir: localChild,
+        io: ioWithChain({
+          "bos://base.near/base": baseConfig({
+            repository: "https://github.com/example/base",
+          }),
         }),
-      ).rejects.toThrow("is declared locally in your authored config");
+      });
+      expect(resolved.provenance.ancestorRef).toContain("base.near/base");
     } finally {
       rmSync(localChild, { recursive: true, force: true });
     }

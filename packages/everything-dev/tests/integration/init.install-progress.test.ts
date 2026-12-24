@@ -6,10 +6,10 @@ import { parse as parseYaml } from "yaml";
 import {
   PNPM_PACKAGE_MANAGER,
   removeStrayLockfiles,
-  scaffoldMinimalProject,
   skillApprovalNotice,
   writeChildWorkspaceYaml,
 } from "../../src/services/scaffold/init";
+import { scaffoldMinimalProject } from "../../src/services/scaffold/init-flow";
 
 vi.mock("../../src/utils/http-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/utils/http-client")>();
@@ -22,8 +22,6 @@ vi.mock("../../src/utils/http-client", async (importOriginal) => {
   };
 });
 
-const REPO_ROOT = join(import.meta.dirname, "../../../../");
-
 describe("scaffoldMinimalProject — pnpm workspace synthesis", () => {
   let testDir: string;
 
@@ -35,22 +33,15 @@ describe("scaffoldMinimalProject — pnpm workspace synthesis", () => {
     rmSync(testDir, { recursive: true, force: true });
   });
 
-  it("writes pnpm-workspace.yaml with child globs + catalog, package.json stays pnpm-native", async () => {
-    const parentConfig = {
-      extends: "bos://dev.everything.near/everything.dev",
-      app: {
-        ui: { name: "ui", development: "http://localhost:3003" },
-        api: { name: "api", development: "http://localhost:3001" },
+  it("writes pnpm-workspace.yaml (no globs until a workspace is claimed) + a pnpm-native package.json", async () => {
+    await scaffoldMinimalProject(testDir, {
+      config: {
+        name: "test",
+        extends: "bos://dev.everything.near/everything.dev",
+        release: "2.0.0-rc.52",
+        seed: { version: 1, auth: { ownerAdmin: true } },
       },
-    };
-
-    await scaffoldMinimalProject(testDir, parentConfig, {
-      extendsAccount: "dev.everything.near",
-      extendsGateway: "everything.dev",
-      account: "test.near",
-      domain: "test.dev",
-      overrides: ["ui", "api"],
-      catalogSourceDir: REPO_ROOT,
+      catalog: { "everything-dev": "^2.0.0-rc.52", "every-plugin": "^2.0.0" },
     });
 
     const pkgPath = join(testDir, "package.json");
@@ -70,12 +61,10 @@ describe("scaffoldMinimalProject — pnpm workspace synthesis", () => {
       packages?: string[];
       catalog?: Record<string, string>;
     };
-    expect(doc.packages).toContain("ui");
-    expect(doc.packages).toContain("api");
+    expect(doc.packages ?? []).toEqual([]);
     const catalog = doc.catalog ?? {};
-    expect(Object.keys(catalog).length).toBeGreaterThan(0);
-    expect(catalog["everything-dev"]).toMatch(/^\^\d+\.\d+\.\d+/);
-    expect(catalog["every-plugin"]).toMatch(/^\^?\d+/);
+    expect(catalog["everything-dev"]).toBe("^2.0.0-rc.52");
+    expect(catalog["every-plugin"]).toBe("^2.0.0");
   });
 });
 
