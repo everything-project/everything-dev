@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { MISSING_CONFIG_MESSAGE } from "../config";
 import { generateCodeArtifacts } from "../services/codegen/artifacts";
+import { composeAppManifest, writeAppManifest } from "../services/manifest/app-manifest";
 import type { BosEnv } from "../services/resolution/merge";
 import { ResolutionSessionService } from "../services/resolution/session";
 import {
@@ -97,6 +98,25 @@ export function registerBuild(builder: BosBuilder) {
 
       if (input.dryRun) {
         return { status: "success" as const, built: [], skipped, notices };
+      }
+
+      // bos.manifest.json (plan 125): every verification reads this file —
+      // written here, where the resolved composition and the build outputs
+      // are both in hand. Best-effort: a manifest failure is a notice.
+      try {
+        writeAppManifest(
+          session.root,
+          composeAppManifest({
+            configDir: session.root,
+            config: bosConfig as unknown as Parameters<typeof composeAppManifest>[0]["config"],
+            leafConfig: session.rawConfig as { domain?: string } | null,
+            built,
+          }),
+        );
+      } catch (error) {
+        notices.push(
+          `bos.manifest.json not written: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
 
       if (built.length === 0) {
