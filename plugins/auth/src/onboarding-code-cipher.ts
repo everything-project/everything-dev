@@ -1,4 +1,4 @@
-import { createSealedBox } from "./sealed-box";
+import { createSealedBox } from "everything-dev/crypto";
 
 const KEY_SALT = "citynode-onboarding-code";
 

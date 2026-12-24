@@ -94,6 +94,7 @@ export {
   parseCosePublicKey,
 } from "./passkey.js";
 export {
+  isUniqueViolation,
   linkPasskeyWalletFromCredential,
   PASSKEY_WALLET_UNAVAILABLE,
   type PasskeyWalletLink,
@@ -101,12 +102,8 @@ export {
 export { getImageUrl } from "./profile.js";
 export * from "./types.js";
 
-import {
-  bytesToHex,
-  decryptPrivateKey,
-  encryptPrivateKey,
-  formatErrorCauseChain,
-} from "./utils.js";
+import { decryptPrivateKey, encryptPrivateKey } from "./crypto.js";
+import { bytesToHex, formatErrorCauseChain } from "./utils.js";
 
 async function hashNonce(nonce: Uint8Array): Promise<string> {
   const data = new TextEncoder().encode(hex.encode(nonce));

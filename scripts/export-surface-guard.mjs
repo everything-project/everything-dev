@@ -16,7 +16,8 @@ const tracked = execFileSync("git", ["ls-files", "-z"], {
   maxBuffer: 64 * 1024 * 1024,
 })
   .split("\0")
-  .filter(Boolean);
+  .filter(Boolean)
+  .filter((file) => existsSync(file));
 const genFiles = tracked.length
   ? execFileSync(
       "find",

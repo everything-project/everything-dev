@@ -2,8 +2,9 @@ import { base58 } from "@scure/base";
 import type { DBAdapter } from "better-auth/types";
 import { generateKey } from "near-kit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { encryptPrivateKey } from "./crypto.js";
 import { initRelayer } from "./index.js";
-import { bytesToHex, encryptPrivateKey } from "./utils.js";
+import { bytesToHex } from "./utils.js";
 
 const NETWORK = "testnet" as const;
 const RELAYER_CONFIG = {

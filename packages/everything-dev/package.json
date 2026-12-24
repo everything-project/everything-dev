@@ -73,6 +73,15 @@
       "import": "./dist/db/index.mjs",
       "require": "./dist/db/index.cjs"
     },
+    "./crypto": {
+      "development": {
+        "types": "./src/crypto.ts",
+        "import": "./src/crypto.ts"
+      },
+      "types": "./dist/crypto.d.mts",
+      "import": "./dist/crypto.mjs",
+      "require": "./dist/crypto.cjs"
+    },
     "./deploy/integrity": {
       "development": {
         "types": "./src/services/deploy/integrity.ts",
