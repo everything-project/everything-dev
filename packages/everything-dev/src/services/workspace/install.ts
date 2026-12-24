@@ -1,7 +1,10 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import process from "node:process";
 import { Effect, Result } from "effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import { declaredLocalWorkspaces } from "../../descriptor/resolve";
 import { run } from "../../utils/run";
 import { generateCodeArtifacts } from "../codegen/artifacts";
 import { NodeIoLayer } from "../platform/node-io";
@@ -24,6 +27,31 @@ interface InstallWorkspaceResult {
 }
 
 const TRACKED_PACKAGE_SURFACES = ["pnpm-workspace.yaml", "package.json"] as const;
+
+/**
+ * Fail-fast preflight (#1900): the two checkout states where install would
+ * otherwise run blind — a directory with no package.json (pnpm dies mid-run
+ * with a raw manifest error) and authored slots claiming local workspaces
+ * that don't exist on disk (install reported deps=clean, then types
+ * generation hit ENOENT). Each error names its remedy.
+ */
+export function installPreflightErrors(configDir: string, config: unknown): string[] {
+  const root = findWorkspaceRoot(configDir)?.dir ?? configDir;
+  if (!existsSync(join(root, "package.json"))) {
+    return [
+      `no package.json in ${root} — this isn't a scaffolded project; run \`bos init <dir>\` to scaffold one, or run from a project directory`,
+    ];
+  }
+  const errors: string[] = [];
+  for (const { slot, path } of declaredLocalWorkspaces(config)) {
+    if (!existsSync(join(configDir, path))) {
+      errors.push(
+        `"${path}" is declared local (${slot}) but the directory doesn't exist — run \`bos import ${path}\` to bring it into this project, or remove the local override`,
+      );
+    }
+  }
+  return errors;
+}
 
 const snapshotPackageSurfaces = (workspaceRoot: string) =>
   Effect.gen(function* () {

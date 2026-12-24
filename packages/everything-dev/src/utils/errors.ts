@@ -14,6 +14,16 @@ export function formatUnknownError(error: unknown): string {
   if (error instanceof Error) {
     const primary = error.message || error.name;
     const parts = [primary];
+    // oRPC request-validation failures carry the schema issues on the error
+    // (data.issues) and its cause — surface them, or the operator sees only
+    // "Input validation failed" with no field named (#1900).
+    const issues =
+      formatSchemaIssues((error as { data?: { issues?: unknown } }).data?.issues) ??
+      formatSchemaIssues((error.cause as { issues?: unknown } | undefined)?.issues);
+    if (issues) {
+      parts.push(issues);
+      return parts.join(" — ");
+    }
     if (error.cause !== undefined && error.cause !== null) {
       const causeText = formatUnknownError(error.cause);
       if (!primary.includes(causeText)) parts.push(`(cause: ${causeText})`);
