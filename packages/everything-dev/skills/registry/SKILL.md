@@ -56,18 +56,14 @@ The thin tag names `versions/<v>.json`, which carries the platform release manif
 
 Mint the scoped signing key with `bos login --key` (function-call key restricted to `__fastdata_kv` with an allowance — the allowance bounds leak damage; exported to the near-cli-rs keystore, never printed).
 
-## Reading / composing another composition (bos registry use)
+## Reading / composing another composition
 
-```bash
-bos registry use v1.citynode.near/citynode.app --sections app.ui,app.host --dry-run
-bos registry use v1.citynode.near/citynode.app --sections app.ui,plugins.apps
-```
+`bos registry use` has retired (plan 125): à-la-carte composition is covered by two mechanisms —
 
-- Composable sections: `app.ui`, `app.host`, `app.api`, `app.auth`, `plugins.<key>` — taken verbatim (production URL + integrity) from the published config.
-- Everything else in the local authored config (account, domain, extends, other sections) is preserved.
-- `--dry-run` previews; after writing, run `bos types gen` to refresh generated types.
+- **`extends`** inherits the whole composition lineage at resolution time (pick this for inheritance — the empty-identity init is pure extends);
+- **`bos imports add <workspace>`** claims a workspace locally: copies the upstream subtree, three-way merges, and stamps `app.<ws>.development: local:<ws>` in your authored config (pick this to own and edit a section).
 
-`extends` (inherit a whole composition lineage) vs `registry use` (attach specific sections): extends merges the parent's config at resolution time; registry use copies concrete sections into your own config — pick extends for inheritance, registry use for à-la-carte composition.
+To read a published composition without composing it: `bos manifest <account>/<gateway>` and `bos compose status/log/explain` show the resolved slots, versions, and adopted pointers.
 
 ## Common mistakes
 
@@ -77,7 +73,7 @@ bos registry use v1.citynode.near/citynode.app --sections app.ui,plugins.apps
 
 ## The tasks you will actually be given
 
-**"Attach a section from another runtime."** `bos registry use <account>/<gateway> --sections app.ui,plugins.apps --dry-run` first, then the real run, then `bos types gen` to refresh generated types.
+**"Attach a section from another runtime."** If you want the whole lineage, author `extends`. If you want to own one workspace, `bos imports add <workspace> --dry-run` first, then the real run — the claim stamps your authored config and one install covers everything.
 
 **"Debug: my publish isn't visible."** Fetch the exact read URL (`https://kv.main.fastnear.com/v0/latest/dev.everything.near/<account>/apps%2F<account>%2F<gateway>%2Fbos.config.json`) and compare the response's `predecessor_id` to the account you signed with.
 

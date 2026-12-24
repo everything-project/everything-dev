@@ -113,11 +113,11 @@ Command dispositions:
 
 | command | disposition |
 |---|---|
-| `registry use` | delete — `imports add` + extends inheritance cover it |
-| `capability add` | fold into `imports add` kinds (auth = claim auth plugin + sign-in affordance recipe) |
-| `plugin add` / `plugin remove` | fold into `imports add` / claim-removal (same engine, `plugins.<key>` slot) |
+| `registry use` | **deleted** (this PR) — `imports add` + extends inheritance cover it |
+| `capability add` | **stays until `imports add` grows kinds** — the auth/i18n recipes move only when the replacement exists (never delete before the replacement lands) |
+| `plugin add` / `plugin remove` | **stay until the imports-kinds fold** — plugin-add's registry resolution and MF wiring are a superset of the claim; the fold re-homes them, it does not delete them |
 | `plugin publish` | deploy-train internal |
-| `doctor` | loop-internal — dev boot reports the same verdict; command removed |
+| `doctor` | **stays a command** (operator override) AND reports in the dev loop — the verdict lives in both places |
 | `mf check` | deploy/smoke gate internal; check leg |
 | `stage *`, `compose status/log/explain`, `secrets`, `db`, `smoke`, `ps/kill/logs` | ops tier — not front door, code unchanged this plan |
 | `types gen` | internal (check leg) |
