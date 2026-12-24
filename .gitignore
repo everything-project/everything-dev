@@ -108,3 +108,4 @@ infra/.alchemy/
 # matching `!apps/ejlbraem.com` exclusion in pnpm-workspace.yaml keeps the
 # lockfile deterministic whether or not the directory exists on disk.
 apps/ejlbraem.com/
+bos.manifest.json
