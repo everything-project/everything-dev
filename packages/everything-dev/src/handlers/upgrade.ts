@@ -1,27 +1,11 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { Effect } from "effect";
-import { generateUiManifest } from "every-plugin/ui/manifest-generator";
 import { planUpgradeInteraction } from "../cli/upgrade-plan";
 import { findConfigPath, MISSING_CONFIG_MESSAGE, readAuthoredConfigInput } from "../config";
 import type { UpgradeOptions, UpgradeResult } from "../contract";
-import { generateCodeArtifacts } from "../services/codegen/artifacts";
-import {
-  checkConsumerUiCapabilities,
-  checkFederationCompat,
-  checkUiCapabilities,
-  checkUiCompositionCompat,
-} from "../services/federation/service";
 import { readInstalledFrameworkVersion } from "../services/framework-version";
-import {
-  ManifestService,
-  type PlatformCompatViolation,
-  type ResolvedPlatformManifest,
-} from "../services/platform/manifest";
-import { resolvePublishedConfig } from "../services/registry/published";
-import { openResolution } from "../services/resolution/session";
+import { ManifestService, type ResolvedPlatformManifest } from "../services/platform/manifest";
 import { upgradeTemplateEffect } from "../services/scaffold/upgrade";
 import {
   applyV1Tree,
@@ -32,15 +16,11 @@ import {
   toPlainFinding,
 } from "../services/scaffold/upgrade-audit";
 import { renderCause, UpgradePhaseFailure } from "../services/scaffold/upgrade-phases";
-import { selectWorkspaceTargets } from "../services/workspace/build";
 import { readWorkspaceCatalog } from "../services/workspace/catalog";
 import { findWorkspaceRoot } from "../services/workspace/workspace";
-import type { BosConfig, RuntimeConfig } from "../types";
-import { regenerationRemedy } from "../utils/checkout-bootstrap";
-import { colors } from "../utils/theme";
 import type { BosBuilder } from "./shared";
 
-const nodeEnvProduction = (): boolean => process.env.NODE_ENV === "production";
+const _nodeEnvProduction = (): boolean => process.env.NODE_ENV === "production";
 
 /**
  * The mf-check gate's summation — the one place deciding `bos mf check`'s
@@ -64,12 +44,12 @@ export function mfCheckGateStatus(parts: {
     : "fail";
 }
 
-const envOf = (name: string): string | undefined => process.env[name];
+const _envOf = (name: string): string | undefined => process.env[name];
 /**
  * Progress printed mid-flow on purpose: each `Checking …` line precedes a
  * blocking per-workspace typecheck, so it cannot ride the result (#1635).
  */
-const stageLog = (message: string): void => {
+const _stageLog = (message: string): void => {
   console.log(message);
 };
 
@@ -83,80 +63,6 @@ const gateBlockResult = (gate: GateBlocked): UpgradeResult => ({
   packages: [],
   blockers: gate.findings.map(toPlainFinding),
 });
-
-interface TypecheckWorkspaceEntry {
-  key: string;
-  label: string;
-  dir: string;
-  ui?: boolean;
-}
-
-interface TypecheckSkippedEntry {
-  key: string;
-  label: string;
-  reason: string;
-}
-
-export const formatTypecheckSkip = (entry: TypecheckSkippedEntry): string =>
-  `${entry.label} (${entry.reason})`;
-
-const typecheckSkipReason = (
-  target: { source?: string; localPath?: string } | undefined,
-): string => {
-  if (!target || target.source !== "local") return "no authored local target";
-  if (!target.localPath) return "localPath missing on disk";
-  if (!existsSync(join(target.localPath, "tsconfig.json"))) return "no tsconfig.json";
-  return "";
-};
-
-export function selectTypecheckWorkspaces(runtime: RuntimeConfig): {
-  workspaces: TypecheckWorkspaceEntry[];
-  skipped: TypecheckSkippedEntry[];
-} {
-  const workspaces: TypecheckWorkspaceEntry[] = [];
-  const skipped: TypecheckSkippedEntry[] = [];
-  const appTargets: Array<{
-    key: string;
-    label: string;
-    target: { source?: string; localPath?: string };
-  }> = [
-    { key: "host", label: "host", target: runtime.host },
-    { key: "ui", label: "ui", target: runtime.ui },
-    { key: "api", label: "api", target: runtime.api },
-  ];
-  if (runtime.auth) {
-    appTargets.push({ key: "auth", label: "auth", target: runtime.auth });
-  }
-  for (const entry of appTargets) {
-    const reason = typecheckSkipReason(entry.target);
-    const localPath = reason ? undefined : entry.target?.localPath;
-    if (reason || !localPath) {
-      skipped.push({
-        key: entry.key,
-        label: entry.label,
-        reason: reason || "localPath missing on disk",
-      });
-    } else {
-      workspaces.push({ key: entry.key, label: entry.label, dir: localPath });
-    }
-  }
-  for (const [key, plugin] of Object.entries(runtime.plugins ?? {})) {
-    const label = `plugins/${key}`;
-    const localPath = plugin.source === "local" ? plugin.localPath : undefined;
-    const reason = typecheckSkipReason(plugin);
-    if (reason || !localPath) {
-      skipped.push({ key, label, reason: reason || "localPath missing on disk" });
-    } else {
-      workspaces.push({ key, label, dir: localPath });
-    }
-    // Plugin UIs are not in the plugin root tsconfig — they typecheck
-    // through their own ui/tsconfig.json (the typecheck:ui script).
-    if (localPath && existsSync(join(localPath, "ui", "tsconfig.json"))) {
-      workspaces.push({ key, label: `${label}/ui`, dir: localPath, ui: true });
-    }
-  }
-  return { workspaces, skipped };
-}
 
 const v1Train = Effect.fn("upgrade.v1Train")(function* (
   projectDir: string,
@@ -263,288 +169,6 @@ export function registerUpgrade(builder: BosBuilder) {
       return yield* upgradeTemplateEffect(projectDir, { ...input, ...decision }).pipe(
         Effect.catch((error) => Effect.succeed(toErrorResult(renderCause(error)))),
       );
-    }),
-
-    typecheck: builder.typecheck.effect(function* (_opts, input) {
-      return yield* Effect.tryPromise({
-        try: async () => {
-          const configPath = findConfigPath();
-          if (!configPath) {
-            return {
-              status: "error" as const,
-              checked: [],
-              skipped: [],
-              results: [],
-              error: `${MISSING_CONFIG_MESSAGE} in current directory`,
-            };
-          }
-
-          const projectDir = resolve(dirname(configPath));
-          const failWithRemedy = (error: unknown) => {
-            const remedy = regenerationRemedy(projectDir, error);
-            if (remedy === null) throw error;
-            return {
-              status: "error" as const,
-              checked: [],
-              skipped: [],
-              results: [],
-              error: remedy,
-            };
-          };
-
-          let refreshed: Awaited<ReturnType<typeof openResolution>>;
-          try {
-            refreshed = await openResolution({ cwd: projectDir });
-          } catch (error) {
-            return failWithRemedy(error);
-          }
-          if (!refreshed?.config || !refreshed.runtime) {
-            return {
-              status: "error" as const,
-              checked: [],
-              skipped: [],
-              results: [],
-              error: "Failed to load the authored config",
-            };
-          }
-
-          const runtime = refreshed.runtime;
-          const resolvedConfig = refreshed.config;
-
-          try {
-            await generateCodeArtifacts(projectDir, resolvedConfig, {
-              env: nodeEnvProduction() ? "production" : "development",
-              extendsChain: [...refreshed.chain],
-              runtimeConfig: runtime,
-            });
-          } catch (error) {
-            return failWithRemedy(error);
-          }
-          const { workspaces: workspaceEntries, skipped } = selectTypecheckWorkspaces(runtime);
-
-          const selected = selectWorkspaceTargets(input.packages, resolvedConfig);
-          const targets =
-            input.packages === "all"
-              ? workspaceEntries
-              : workspaceEntries.filter((entry) => selected.includes(entry.key));
-          const skippedEntries =
-            input.packages === "all"
-              ? skipped
-              : skipped.filter((entry) => selected.includes(entry.key));
-
-          if (targets.length === 0) {
-            const listing = skippedEntries
-              .map((entry) => `  ${entry.label} (${entry.reason})`)
-              .join("\n");
-            return {
-              status: "error" as const,
-              checked: [],
-              skipped: skippedEntries.map(formatTypecheckSkip),
-              results: [],
-              error: `No workspace was typechecked — every candidate was skipped:\n${listing}\nAuthored local workspaces must resolve as local: check the authored ui:/plugins.<id> entries (path/development) and re-run.`,
-            };
-          }
-
-          const checked: string[] = [];
-          const results: Array<{
-            workspace: string;
-            passed: boolean;
-            error?: string;
-          }> = [];
-
-          for (const entry of targets) {
-            // Builds keep the plugin ui's routeTree write on a scratch path
-            // (the router plugin owns the build-time tree), so typechecking a
-            // plugin ui first materializes ui/src/routeTree.gen.ts on disk —
-            // without it every createFileRoute call types as `undefined`.
-            if (entry.ui && !existsSync(join(entry.dir, "ui", "src", "routeTree.gen.ts"))) {
-              try {
-                await generateUiManifest({
-                  workspaceRoot: join(entry.dir, "ui"),
-                  pluginName: entry.key,
-                  emitRouteTree: true,
-                });
-              } catch (error) {
-                checked.push(entry.label);
-                results.push({
-                  workspace: entry.label,
-                  passed: false,
-                  error: `routeTree materialization failed: ${
-                    error instanceof Error ? error.message : String(error)
-                  }`,
-                });
-                continue;
-              }
-            }
-
-            const packageJsonPath = join(entry.dir, "package.json");
-            let args: string[] = entry.ui
-              ? ["exec", "tsc", "--noEmit", "-p", "ui/tsconfig.json"]
-              : ["exec", "tsc", "--noEmit"];
-            if (existsSync(packageJsonPath)) {
-              try {
-                const pkg = JSON.parse(readFileSync(packageJsonPath, "utf-8")) as {
-                  scripts?: Record<string, string>;
-                };
-                const scriptName = entry.ui ? "typecheck:ui" : "typecheck";
-                if (pkg.scripts?.[scriptName]) {
-                  args = ["run", scriptName];
-                }
-              } catch {}
-            }
-
-            stageLog(`\n  ${colors.dim("Checking")} ${colors.cyan(entry.label)}`);
-            const child = spawnSync("pnpm", args, {
-              cwd: entry.dir,
-              stdio: "inherit",
-            });
-            const passed = child.status === 0;
-            checked.push(entry.label);
-            results.push({
-              workspace: entry.label,
-              passed,
-              error: passed ? undefined : `typecheck failed (exit code ${child.status ?? "n/a"})`,
-            });
-          }
-
-          return {
-            status: "success" as const,
-            checked,
-            skipped: skippedEntries.map(formatTypecheckSkip),
-            results,
-          };
-        },
-        catch: (error) => ({
-          status: "error" as const,
-          checked: [],
-          skipped: [],
-          results: [],
-          error: renderCause(error),
-        }),
-      });
-    }),
-
-    mfCheck: builder.mfCheck.effect(function* (_opts, input) {
-      const manifestService = yield* ManifestService;
-      return yield* Effect.promise(async () => {
-        let authored: BosConfig | null = null;
-        try {
-          authored = (await readAuthoredConfigInput()) as BosConfig | null;
-        } catch (e) {
-          return {
-            status: "fail" as const,
-            hostVersion: null,
-            hostReachable: false,
-            hostReason: e instanceof Error ? e.message : String(e),
-            remotes: [],
-          };
-        }
-        if (!authored) {
-          // No local authored config (the universal image carries none): fall
-          // back to the registry identity — the same source `bos start` boots
-          // from in a runtime container.
-          const account = envOf("BOS_ACCOUNT");
-          const gateway = envOf("BOS_GATEWAY");
-          if (!account || !gateway) {
-            return {
-              status: "fail" as const,
-              hostVersion: null,
-              hostReachable: false,
-              hostReason: MISSING_CONFIG_MESSAGE,
-              remotes: [],
-            };
-          }
-          try {
-            authored = await resolvePublishedConfig(account, gateway);
-          } catch (e) {
-            return {
-              status: "fail" as const,
-              hostVersion: null,
-              hostReachable: false,
-              hostReason: e instanceof Error ? e.message : String(e),
-              remotes: [],
-            };
-          }
-          if (!authored) {
-            return {
-              status: "fail" as const,
-              hostVersion: null,
-              hostReachable: false,
-              hostReason: `No config found at bos://${account}/${gateway} — verify BOS_ACCOUNT/BOS_GATEWAY and that the config has been published.`,
-              remotes: [],
-            };
-          }
-        }
-
-        const report = await checkFederationCompat(authored, {
-          timeoutMs: input.timeoutMs,
-        });
-
-        // #546: the UI composition compat gate — sibling UI manifests must
-        // agree on named shared singletons (the mf-check mirror of the
-        // host's boot guard). Absent when no UI remotes exist.
-        const ui = await checkUiCompositionCompat(authored, { timeoutMs: input.timeoutMs });
-
-        const capabilities = await checkUiCapabilities(authored, { timeoutMs: input.timeoutMs });
-
-        // Per-consumer facade capability gate (#1265).
-        const consumerConfigPath = findConfigPath();
-        const consumerCapabilities = consumerConfigPath
-          ? checkConsumerUiCapabilities(resolve(dirname(consumerConfigPath)), authored)
-          : null;
-
-        // ADR 0034 pt 5 — the release compat gate, additive to the
-        // federation check. Absent when no manifest resolves (in-image
-        // hosts self-describe; the smoke gate covers them).
-        let manifest: { ok: boolean; violations: PlatformCompatViolation[] } | undefined;
-        try {
-          const configPath = findConfigPath();
-          if (configPath) {
-            const projectDir = resolve(dirname(configPath));
-            const resolved = await manifestService.resolvePlatformManifest({
-              configDir: projectDir,
-              localConfig: authored as Record<string, unknown>,
-              platformVersion: readInstalledFrameworkVersion(projectDir, "everything-dev"),
-            });
-            if (resolved) {
-              const root = findWorkspaceRoot(projectDir)?.dir ?? projectDir;
-              const violations = manifestService.checkPlatformCompat(resolved.manifest, {
-                platformVersion: readInstalledFrameworkVersion(projectDir, "everything-dev"),
-                catalog: readWorkspaceCatalog(root),
-              });
-              manifest = { ok: violations.length === 0, violations };
-            }
-          }
-        } catch (e) {
-          manifest = {
-            ok: false,
-            violations: [
-              {
-                kind: "minChild",
-                message: `release manifest resolution failed: ${e instanceof Error ? e.message : String(e)}`,
-              },
-            ],
-          };
-        }
-
-        return {
-          status: mfCheckGateStatus({
-            reportOk: report.ok,
-            uiOk: ui.ok,
-            manifestOk: manifest?.ok,
-            capabilitiesOk: capabilities?.ok,
-            consumerCapabilitiesOk: consumerCapabilities?.ok,
-          }),
-          hostVersion: report.hostVersion,
-          hostReachable: report.hostReachable,
-          hostReason: report.hostReason,
-          remotes: report.remotes,
-          ...(ui.remotes.length > 0 ? { ui: { ok: ui.ok, remotes: ui.remotes } } : {}),
-          ...(manifest ? { manifest } : {}),
-          ...(capabilities ? { capabilities } : {}),
-          ...(consumerCapabilities ? { consumerCapabilities } : {}),
-        };
-      });
     }),
 
     manifest: builder.manifest.effect(function* (_opts, input) {

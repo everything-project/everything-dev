@@ -21,7 +21,7 @@
     "infra:plan": "cd infra && pnpm exec alchemy plan",
     "publish": "node --import tsx --conditions=development packages/everything-dev/src/cli.ts publish",
     "bos": "node --import tsx --conditions=development packages/everything-dev/src/cli.ts",
-    "typecheck": "node scripts/ensure-effect-toolchain.mjs --verify && BOS_NO_BANNER=1 pnpm run bos typecheck && pnpm run typecheck:packages",
+    "typecheck": "node scripts/ensure-effect-toolchain.mjs --verify && BOS_NO_BANNER=1 pnpm run bos check --leg types && pnpm run typecheck:packages",
     "typecheck:packages": "pnpm --filter everything-dev --filter every-plugin --filter better-near-auth run typecheck",
     "lint": "biome check . && pnpm run lint:effect && pnpm run lint:comments && pnpm run lint:handlers && pnpm run lint:exports && pnpm run lint:handler-prints && pnpm run lint:service-types && pnpm run lint:context",
     "lint:effect": "node scripts/ensure-effect-toolchain.mjs --verify && oxlint --type-aware --ignore-pattern=repos .",
