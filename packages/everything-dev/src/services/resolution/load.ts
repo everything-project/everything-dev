@@ -158,6 +158,9 @@ export async function loadAppDescriptorConfig(resolvedPath: string): Promise<Bos
       // No node_modules → the DSL import cannot resolve; the in-process
       // evaluation reads the same descriptor without an install.
       if (!isModuleResolutionError(error)) throw error;
+      emitConfigWarning(
+        "[config] everything-dev isn't installed in this checkout — bos.app.ts evaluated in-process; run `pnpm install` for full resolution",
+      );
       return loadInProcessDescriptor(readFileSync(resolvedPath, "utf8"), resolvedPath);
     }
   }

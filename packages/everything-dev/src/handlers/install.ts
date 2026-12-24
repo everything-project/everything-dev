@@ -3,7 +3,7 @@ import { MISSING_CONFIG_MESSAGE } from "../config";
 import type { InstallResult } from "../contract";
 import { NodeIoLayer } from "../services/platform/node-io";
 import { ResolutionSessionService } from "../services/resolution/session";
-import { installWorkspace } from "../services/workspace/install";
+import { installPreflightErrors, installWorkspace } from "../services/workspace/install";
 import type { BosBuilder } from "./shared";
 
 export function registerInstall(builder: BosBuilder) {
@@ -19,6 +19,14 @@ export function registerInstall(builder: BosBuilder) {
         } satisfies InstallResult;
       }
       const config = session.config;
+      const preflight = installPreflightErrors(session.root, config);
+      if (preflight.length > 0) {
+        return {
+          status: "error" as const,
+          mode,
+          error: preflight.join("\n"),
+        } satisfies InstallResult;
+      }
       return yield* Effect.tryPromise({
         try: async (): Promise<InstallResult> => {
           const result = await Effect.runPromise(

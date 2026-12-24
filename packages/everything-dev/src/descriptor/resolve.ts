@@ -67,6 +67,50 @@ const ENTRY_ONLY_FIELDS = ["name", "extends"] as const;
 
 export const LOCAL_PREFIX = "local:";
 
+interface DeclaredLocalWorkspace {
+  /** The authored slot claiming the workspace, e.g. `app.ui` or `plugins.auth`. */
+  slot: string;
+  /** The workspace directory path relative to the app root. */
+  path: string;
+}
+
+const localWorkspacePathOf = (entry: unknown): string | null => {
+  if (!isPlainObject(entry)) return null;
+  const development = entry.development;
+  if (typeof development === "string" && development.startsWith(LOCAL_PREFIX)) {
+    const path = development.slice(LOCAL_PREFIX.length);
+    return path === "" ? null : path;
+  }
+  const path = entry.path;
+  return typeof path === "string" && path !== "" ? path : null;
+};
+
+/**
+ * Every workspace the authored config claims as local — app slots and plugin
+ * entries, in both authored forms (`development: "local:<path>"` and the
+ * descriptor's `path: "<path>"`). The checkout-existence callers (install
+ * preflight, resolution warnings) decide whether a claim is satisfiable.
+ */
+export function declaredLocalWorkspaces(config: unknown): DeclaredLocalWorkspace[] {
+  if (!isPlainObject(config)) return [];
+  const out: DeclaredLocalWorkspace[] = [];
+  const app = config.app;
+  if (isPlainObject(app)) {
+    for (const key of ["host", "ui", "api", "auth"]) {
+      const path = localWorkspacePathOf(app[key]);
+      if (path) out.push({ slot: `app.${key}`, path });
+    }
+  }
+  const plugins = config.plugins;
+  if (isPlainObject(plugins)) {
+    for (const key of Object.keys(plugins)) {
+      const path = localWorkspacePathOf(plugins[key]);
+      if (path) out.push({ slot: `plugins.${key}`, path });
+    }
+  }
+  return out;
+}
+
 function stripLocal(development: string | undefined): string | undefined {
   return development?.startsWith(LOCAL_PREFIX) ? development.slice(LOCAL_PREFIX.length) : undefined;
 }

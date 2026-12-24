@@ -15,7 +15,6 @@ import {
 import {
   type VerifyFreshness,
   type VerifyRemoteResult,
-  type VerifyReport,
   verifyReleaseFreshness,
 } from "../services/deploy/verify";
 import { devUiCoherenceChecks, devVersionConflictChecks } from "../services/dev/coherence";
