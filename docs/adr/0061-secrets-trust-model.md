@@ -84,3 +84,32 @@ ownership primitive deploy keys mint from). The rules per surface:
 
 The organization/team role refinement narrows these grants; it never widens
 them.
+
+## Amendment (2026-12-22): the stage plane guards on the recorded owner
+
+The surface audit above recorded that `hosting.stages.deploy/destroy` carry
+the guard; the code only half-delivered it — `deploy` guarded the caller's
+input namespace but not the stage name, and `destroy`/`status`/`list` carried
+no namespace check at all (the namespace-guard tests exercised deploy only).
+Worse, the stage ledger's deploy write never existed (`stage_deployments`
+rows were written only by destroy, blanking the ownership), so there was no
+server-side record to guard against. The completed model:
+
+- **Deploy** records the deploying namespace as the stage's owner (the
+  ledger write plan 079 intended) and refuses a stage name already owned by
+  another namespace.
+- **Destroy and status** derive the namespace from the stage's recorded owner
+  and apply the guard to it — the input carries only `{ stage }`, so the
+  middleware form cannot reach them; the guard is now callable from handlers
+  (`assertNamespaceAccess`, `callerNamespaceGrants` from `everything-dev/api`
+  — the same rules as `requireNamespace`). A stage with no owner record
+  reports `not-found` without touching the substrate (no existence leak), and
+  destroy no longer blanks the ownership record.
+- **List** is scoped to the caller's namespaces (own, linked, custody, or the
+  API key's scope; a scopeless key is refused, per the rule above).
+
+The runtime-DB provisioning call (`PLATFORM_DATABASE_URL`) that rode the
+same deploy route is deleted (#1845) — it was never set anywhere, making the
+path a silent no-op. When database-per-runtime provisioning returns, it goes
+through per-tenant database roles, not the platform's own login (#1011) —
+ADR 0035's credentials model forbids handing children platform credentials.
