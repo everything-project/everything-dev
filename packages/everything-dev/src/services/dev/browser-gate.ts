@@ -103,9 +103,13 @@ export async function runBrowserMountGate(
 
     const mount = (await page.evaluate(mountStateInPage)) as MountState;
     if (mount.state === "no-root") {
+      const finalUrl = page.url();
+      const docHead = await page
+        .evaluate(() => document.documentElement.outerHTML.slice(0, 600))
+        .catch(() => "(eval failed)");
       return {
         status: "failed",
-        detail: "the document carries no #root container",
+        detail: `the document carries no #root container — final URL: ${finalUrl}, document head: ${docHead}`,
         consoleErrors,
       };
     }
