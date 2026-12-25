@@ -14,6 +14,7 @@ vi.mock("../../src/infra/materializer", async () => {
 
 import { createHash } from "node:crypto";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -24,7 +25,8 @@ import {
 } from "node:fs";
 // eslint-disable
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { glob } from "glob";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml } from "yaml";
 import * as platformManifestModule from "../../src/services/platform/manifest";
@@ -32,26 +34,17 @@ import * as initSourceModule from "../../src/services/resolution/init-source";
 import { loadInProcessDescriptor } from "../../src/services/resolution/load";
 import * as sessionModule from "../../src/services/resolution/session";
 import * as scaffoldInitModule from "../../src/services/scaffold/init";
-import {
-  buildInitPatterns,
-  copyFilteredFiles,
-  personalizeConfig,
-  writeInitSnapshot,
-} from "../../src/services/scaffold/init";
-import { readSnapshot } from "../../src/services/scaffold/snapshot";
+import { INIT_ROOT_PATTERNS } from "../../src/services/scaffold/init";
+import { readSnapshot, writeSnapshot } from "../../src/services/scaffold/snapshot";
 import { syncTemplate } from "../../src/services/scaffold/sync";
+import { saveBosConfig } from "../../src/utils/save-config";
+import { computeSnapshotHash } from "../../src/utils/snapshot-hash";
 import { loadParentConfigFixture, writeChildAppDescriptorFixture } from "../helpers/parent-config";
 
 const REPO_ROOT = join(import.meta.dirname, "../../../../");
 const ROOT_CONFIG = (await loadParentConfigFixture()) as {
   plugins?: Record<string, { routes?: string[] }>;
 };
-
-function pluginRoutesFromRoot(): Record<string, string[]> {
-  return Object.fromEntries(
-    Object.entries(ROOT_CONFIG.plugins ?? {}).map(([key, value]) => [key, value.routes ?? []]),
-  );
-}
 
 function runtimePluginsFromRoot(): Record<string, { routes: string[] }> {
   return Object.fromEntries(
@@ -66,48 +59,85 @@ function fileHash(content: string): string {
   return createHash("sha256").update(content).digest("hex").substring(0, 16);
 }
 
+const SYNC_COPY_IGNORE = [
+  "**/node_modules/**",
+  "**/.git/**",
+  "**/dist/**",
+  "**/.bos/**",
+  "**/*.gen.ts",
+];
+
+const syncDestinationPath = (filePath: string): string =>
+  filePath.startsWith(".github/templates/api/")
+    ? filePath.replace(/^\.github\/templates\/api\//, "api/")
+    : filePath.startsWith(".github/templates/")
+      ? filePath.replace(/^\.github\/templates\//, ".github/")
+      : filePath;
+
+/**
+ * The sync fixture's tree: the template surfaces sync manages, copied
+ * straight from this repo (the api workspace ships under
+ * `.github/templates/api` and lands at `api/`).
+ */
+async function copyTemplateSurfaces(projectDir: string, patterns: string[]): Promise<string[]> {
+  const copied: string[] = [];
+  for (const pattern of patterns) {
+    const matches = await glob(pattern, {
+      cwd: REPO_ROOT,
+      nodir: true,
+      dot: true,
+      ignore: SYNC_COPY_IGNORE,
+    });
+    for (const match of matches.sort()) {
+      const dest = join(projectDir, syncDestinationPath(match));
+      mkdirSync(dirname(dest), { recursive: true });
+      copyFileSync(join(REPO_ROOT, match), dest);
+      copied.push(syncDestinationPath(match));
+    }
+  }
+  return copied;
+}
+
 async function scaffoldProject(
   overrides: Array<"ui" | "api" | "host" | "plugins">,
   plugins?: string[],
 ): Promise<string> {
   const projectDir = mkdtempSync(join(tmpdir(), "bos-sync-template-"));
-  const patterns = buildInitPatterns(overrides, plugins);
-  const pluginRoutes = pluginRoutesFromRoot();
+  const patterns = [
+    ...INIT_ROOT_PATTERNS,
+    "ui/**",
+    ".github/templates/api/**",
+    ...(plugins ?? []).map((plugin) => `plugins/${plugin}/**`),
+  ];
+  const copied = await copyTemplateSurfaces(projectDir, patterns);
 
-  await copyFilteredFiles(REPO_ROOT, projectDir, patterns, {
-    overrides,
-    plugins,
-    pluginRoutes,
-  });
-
+  const selectedPlugins = Object.fromEntries(
+    (plugins ?? []).map((plugin) => [plugin, { development: `local:plugins/${plugin}` }]),
+  );
   writeChildAppDescriptorFixture(
     projectDir,
     overrides.filter((o) => o !== "plugins") as Array<"host" | "ui" | "api">,
+    selectedPlugins,
   );
 
-  await personalizeConfig(projectDir, {
-    extendsAccount: "dev.everything.near",
-    extendsGateway: "everything.dev",
-    account: "test.near",
-    domain: "test.dev",
-    overrides,
-    plugins,
-    pluginRoutes,
-    workspaceOpts: { sourceDir: REPO_ROOT },
+  const config = (await loadInProcessDescriptor(
+    readFileSync(join(projectDir, "bos.app.ts"), "utf8"),
+    join(projectDir, "bos.app.ts"),
+  )) as Record<string, unknown>;
+  config.account = "test.near";
+  config.domain = "test.dev";
+  await saveBosConfig(projectDir, config);
+
+  scaffoldInitModule.writeChildWorkspaceYaml(projectDir, {
+    packages: overrides.includes("plugins") ? ["plugins/*"] : [],
+    catalog: {},
   });
 
-  await writeInitSnapshot(
-    projectDir,
-    "dev.everything.near",
-    "everything.dev",
-    REPO_ROOT,
-    patterns,
-    {
-      overrides,
-      plugins,
-      pluginRoutes,
-    },
-  );
+  const files: Record<string, string> = {};
+  for (const match of copied) {
+    files[match] = computeSnapshotHash(readFileSync(join(projectDir, match)));
+  }
+  await writeSnapshot(projectDir, { files });
 
   return projectDir;
 }

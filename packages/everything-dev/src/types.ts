@@ -178,21 +178,6 @@ const cdnConfigSchema = Schema.Struct({
   upload: Schema.optional(Schema.String),
 });
 
-const starterLevelConfigSchema = Schema.Struct({
-  include: Schema.optional(Schema.Array(Schema.String)),
-  exclude: Schema.optional(Schema.Array(Schema.String)),
-});
-
-const parentStarterConfigSchema = Schema.Struct({
-  levels: Schema.optional(Schema.Record(Schema.String, starterLevelConfigSchema)),
-  exclude: Schema.optional(Schema.Array(Schema.String)),
-});
-
-const starterSchema = Schema.Union([
-  parentStarterConfigSchema,
-  Schema.Literals(["simple", "advanced"]),
-]);
-
 const pluginUiSchema = Schema.Struct({
   name: Schema.optional(Schema.String),
   development: Schema.optional(Schema.String),
@@ -588,19 +573,20 @@ export const BosConfigInputSchema = Schema.Struct({
   cdn: nullOr(cdnConfigSchema),
 });
 
-export const StarterLevelSchema = Schema.Literals(["simple", "advanced"]);
-export type StarterLevel = (typeof StarterLevelSchema)["Type"];
+const StarterLevelSchema = Schema.Literals(["simple", "advanced"]);
 
-interface StarterLevelConfig {
-  include?: string[];
-  exclude?: string[];
-}
+const starterLevelConfigSchema = Schema.Struct({
+  include: Schema.optional(Schema.Array(Schema.String)),
+  exclude: Schema.optional(Schema.Array(Schema.String)),
+});
 
-/** Authoring metadata a parent publishes so `bos init` can prune its starter. */
-export interface ParentStarterConfig {
-  levels?: Record<string, StarterLevelConfig>;
-  exclude?: string[];
-}
+const parentStarterConfigSchema = Schema.Struct({
+  levels: Schema.optional(Schema.Record(Schema.String, starterLevelConfigSchema)),
+  exclude: Schema.optional(Schema.Array(Schema.String)),
+});
+
+const starterSchema = Schema.Union([parentStarterConfigSchema, StarterLevelSchema]);
+type StarterLevel = (typeof StarterLevelSchema)["Type"];
 
 export interface BosConfigInput {
   extends?: string | ExtendsConfig;
@@ -637,9 +623,14 @@ export interface BosConfigInput {
   ci?: CiConfig;
   cdn?: CdnConfig;
   rolledBackFrom?: string;
-  /** Parent-published starter-pruning metadata — or the child's own
-   * authoring-only starter level (descriptor `starter`, #565). */
-  starter?: ParentStarterConfig | StarterLevel;
+  /** The child's authoring-only starter level — or parent-published pruning
+   * metadata inherited into authored configs (descriptor `starter`, #565). */
+  starter?:
+    | StarterLevel
+    | {
+        levels?: Record<string, { include?: string[]; exclude?: string[] }>;
+        exclude?: string[];
+      };
 }
 
 type CiConfig = DeepMutable<(typeof ciConfigSchema)["Type"]>;

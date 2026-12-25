@@ -111,108 +111,36 @@ Serving parity is `bos compose status`; served bytes are `bos verify`.
 
 ### `bos init`
 
-Scaffold a new project from a deployed app or template. Interactive by default.
+Create a minimal app that extends a published runtime. No prompts, no identity: the authored descriptor is delta-only (name, extends, release) and the app inherits everything else until you claim it.
 
-**Flags:** `--extends <ref>` `--directory <dir>` `--account <id>` `--domain <d>` `--source <dir>` `--plugins <list>` `--compose <list>` `--overrides <sections>` `--level <simple|advanced>` `--yes`/`-y` `--no-interactive` `--no-install` `--json`
-
-```bash
-bos init                                       # interactive wizard
-bos init mysite.everything.dev                 # quick scaffold (positional = domain)
-bos init --extends bos://account/gateway       # from a specific parent
-bos init --overrides ui --overrides api --overrides host --overrides plugins  # customise local sections
-bos init --source ./my-app --no-interactive    # from local source, skip prompts
-bos init --level simple --compose docs         # declare the composed plugin set (ADR 0057)
-bos init --directory ./my-app --json   # machine-readable result + timings
-```
-
-The first positional is the **domain**, not a directory — directories go to
-`--directory`. With `--json` the only stdout line is the result JSON
-(status, timings per phase, composition), so a harness can parse it.
-
-Init writes the child's declared `plugins` map per starter level — `simple` an
-empty map (pure static shell), `advanced` the parent's starter set (`ai`,
-`docs`) — and `--compose` names the exact set when given. Spawn output prints
-the composition: inherited app-level slots (core, host, ui, api, auth), the
-declared plugins, their mounts, and their declared secret names. See ADR 0057:
-plugin maps never inherit across `extends` — the declared map is the whole
-composition; delete lines to slim it.
-
-The scaffold is **born green**: the install leg ends by freezing the resolved
-composition into `bos.lock.json` (ADR 0047), so the first `bos check` passes
-without a manual `bos lock`. `--no-install` skips the freeze — run `bos lock`
-after installing.
-
-→ [`init-upgrade`](.) skill for template download, file selection, snapshots, and conflict wiring.
-
-### `bos upgrade`
-
-Upgrade a child behind a pinned parent to the parent's latest platform release, moving the authored release pin (`release:`, ADR 0034). Fails out on unresolvable local conflicts — the template wins; conflicting copies are backed up to `.bos/sync-backup/` only with `--force`.
-
-**Flags:** `--dry-run` `--check` `--no-install` `--no-sync` `--force` (`--from <version>` is passed internally by the scheduled re-exec, not user-facing)
+**Flags:** `--extends <ref>` `--directory <dir>` (also the positional, and the app name) `--no-install` `--json`
 
 ```bash
-bos upgrade
-bos upgrade --dry-run       # preview version bumps
-bos upgrade --check         # Manual drift alarm (ADR 0034): exit 1 when updates are available, prints what drifted
-bos upgrade --no-sync       # only upgrade packages, skip the template sync
-bos upgrade --force         # accept the template, back up conflicting local edits, continue
+bos init                                # delta-only bos.app.ts + scaffolding, then install
+bos init my-app                         # positional = directory (and the app name)
+bos init --extends bos://account/gateway my-app   # from a specific parent
+bos init --no-install --json            # machine-readable result + timings
 ```
 
-When a platform release manifest resolves, its catalog is the version source (one registry read); `--check` diffs the recorded release pin (`release:`) against the latest published manifest and exits nonzero on drift. The pre-flight runs the staged `dryRun` `dry-run` sync first: any file the child hand-edited past its init snapshot aborts the whole run with the conflicted list and the upstream-issue URL — re-run with `--force` to back up the forks and take the template. Framework-owned files are reconciled only when the framework version actually changes (ADR 0032).
-
+Identity is deferred: `bos login` stamps `account` into the authored config; the first `bos deploy` derives the domain from it. Workspaces come from `bos imports add`.
 → [`init-upgrade`](.) skill for catalog strategy, snapshot conflict gates, and upgrade+publish flow.
 
-### `bos import`
+### `bos imports add`
 
-Import a workspace subtree (e.g. `plugins/auth`) from an upstream — a GitHub repo, a local directory, a `bos://` published runtime, or (default) the authored config's extends chain. Chain-resolved sources walk outward to the nearest ancestor declaring the workspace; when the ancestor publishes source archives (`publish.sourcePublish`, ADR 0030) the import byte-sources from the pinned, SRI-verified archive (no GitHub needed, `repository` optional) and falls back to the chain's `repository` (pinned to the manifest's git sha, HEAD otherwise) only when no archive exists. Per-file classification is snapshot-baselined; diverging migration chains are reconciled — applied local entries are kept verbatim, colliding upstream migrations are renumbered and appended, journal rebuilt. Unresolvable conflicts (content drift on an applied migration, unreadable journal) hold the chain and gate the run (exit 1) unless `--yes` or an interactive confirmation.
+Own workspaces locally — the one extension verb. Each named workspace (defaults: **ui** and **api**) copies the upstream subtree, three-way merges with snapshot-baselined classification, **claims** it in the authored config (`app.<ws>.development: local:<ws>`), registers the workspace glob, brings the root scaffold files only-if-absent (biome, tsconfig base, AGENTS.md, CI templates), and extends the root scripts. Sources: a GitHub repo, a local directory, a `bos://` published runtime, or (default) the authored config's extends chain. Chain-resolved sources walk outward to the nearest ancestor **above** the authored config declaring the workspace (a local claim does not shadow it); when the ancestor publishes source archives (`publish.sourcePublish`, ADR 0030) the import byte-sources from the pinned, SRI-verified archive and falls back to the chain's `repository` only when no archive exists. Diverging migration chains are reconciled — applied local entries kept verbatim, colliding upstream migrations renumbered and appended, journal rebuilt. Unresolvable conflicts hold the chain and gate the run (exit 1) unless `--yes` or an interactive confirmation. One install + one types pass covers the whole run.
 
-**Flags:** `--from <bos://<account>/<gateway> | owner/repo[@ref] | url | dir>` (optional — extends chain when omitted) `--yes` `--dry-run` `--no-install` `--json`
+**Flags:** positional `workspaces…` (variadic; defaults `ui api`) `--from <bos://<account>/<gateway> | owner/repo[@ref] | url | dir>` `--yes` `--dry-run` `--no-install` `--json`
 
 ```bash
-bos import plugins/auth                                    # resolved through the extends chain
-bos import plugins/auth --from bos://base.near/base        # chain of a published runtime
-bos import plugins/auth --from everything-project/everything-dev@v2.1.0
-bos import plugins/auth --from ./local-checkout --dry-run
-bos import plugins/auth --from owner/repo --yes
+bos imports add                                           # own ui + api through the extends chain
+bos imports add ui --dry-run                              # preview the conflict report
+bos imports add plugins/auth --from bos://base.near/base  # chain of a published runtime
+bos imports add ui --from everything-project/everything-dev@v2.1.0 --yes
+bos imports add plugins/auth --from ./local-checkout --dry-run
 ```
 
 → [`init-upgrade`](.) skill for source resolution, classification buckets, migration-chain reconciliation, route deltas, and the `.bos/import-report.md` report.
 
-### `bos status`
-
-Show project health: package versions, parent reachability, last sync, env file status, and update availability.
-
-```bash
-bos status
-```
-
-Output includes installed vs latest versions for each workspace package, whether the parent extends reference is reachable, whether `.env` exists, and when the last sync ran. No flags.
-
-### `bos info <domain>`
-
-Tenant health for a *deployed* runtime — the published FastKV pointer (account, gateway, pointer digest, release) beside what the gateway actually serves at `/.well-known/version` (deployment digest, framework/image generation, bootId + startedAt, `restartRequired[]`, `watch.lastOutcome`). One verdict line: `lockstep` (green), `RESTART PENDING` (`restartRequired` non-empty), `ADOPT FAILING` (`watch.lastOutcome: "swap-failed"` — **exit 1**, the restart-crash-loop precursor), or `UNREACHABLE` (exit 0 — read-only probe).
-
-**Flags:** `<domain>` (positional) `--json` (every field, banner suppressed) `--timeout-ms <n>`
-
-```bash
-bos info citynode.app             # verdict table for a deployed tenant
-bos info everything.dev --json    # machine-readable, all fields incl. served pointer digest
-```
-
-→ [`publish-sync`](.) for what a deploy changes per plane; `docs/agents/mixed-generation-ssr.md` for the trigger pair this command surfaces.
-
-### `bos manifest`
-
-Show the resolved platform release manifest (ADR 0034) — the contract of the framework release this runtime is pinned to.
-
-**Flags:** `--check`
-
-```bash
-bos manifest                   # print the resolved manifest + its source
-bos manifest --check           # also run the compat gate; exit 1 on violations
-```
-
-Resolution order: the in-image manifest first (the booted host self-describes from the release bytes it runs on), registry resolution through the extends chain otherwise (`.bos/manifest.json` is the offline cache, 24h TTL — it stands in only when a registry read fails, never to satisfy an absent record). `--check` verifies the workspace's strict-singleton pins against the manifest's `sharedDeps` and the framework version against the release's compat floor — the same check the deploy smoke gate runs. When the authored release names a version behind the chain's published pointer (the root released past your pin — not a resolution failure; old pins resolve forever from the immutable `versions/<v>.json` record), the report fails with a **drift** field: `parent release is <published> (published at bos://…), you target <pinned> — run \`bos upgrade\` to realign`. Status is `absent` (no manifest resolves — pre-0034 behavior applies) or `fail` (unresolvable/error) with diagnostics.
 
 ## Publishing
 

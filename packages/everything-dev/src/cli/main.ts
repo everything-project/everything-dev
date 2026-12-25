@@ -66,7 +66,7 @@ const CliLive = Layer.mergeAll(
 /** One `[CLI]` line per parse error, then a `--help` pointer. A retired
  * `--deploy` flag gets the migration pointer instead of the generic
  * unrecognized-option line (#1735). */
-export const renderCliParseErrors = (errors: ReadonlyArray<unknown>): string[] => {
+const renderCliParseErrors = (errors: ReadonlyArray<unknown>): string[] => {
   const lines: string[] = [];
   for (const error of errors) {
     if (!(error instanceof Object)) continue;

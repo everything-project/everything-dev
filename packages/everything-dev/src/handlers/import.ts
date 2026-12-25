@@ -3,7 +3,7 @@ import process from "node:process";
 import * as p from "@clack/prompts";
 import { Effect } from "effect";
 import type { ImportDeps } from "../cli/import";
-import { importWorkspace } from "../cli/import";
+import { runImports } from "../cli/import";
 import { findConfigPath, MISSING_CONFIG_MESSAGE } from "../config";
 import type { ImportOptions } from "../contract";
 import type { BosBuilder } from "./shared";
@@ -14,19 +14,9 @@ export function registerImport(builder: BosBuilder) {
       const configPath = findConfigPath();
       if (!configPath) {
         return {
-          status: "error",
-          workspace: input.workspace,
-          from: input.from ?? "",
-          ref: "",
-          added: [],
-          updated: [],
-          unchanged: [],
-          preservedLocal: [],
-          merged: [],
-          conflicts: [],
-          heldBackMigrations: [],
-          migrationCollisions: [],
-          warnings: [],
+          status: "error" as const,
+          workspaces: input.workspaces ?? [],
+          results: [],
           error: `${MISSING_CONFIG_MESSAGE} in current directory`,
         };
       }
@@ -62,7 +52,7 @@ export function registerImport(builder: BosBuilder) {
           }
         : undefined;
 
-      return yield* Effect.tryPromise(() => importWorkspace(projectDir, options, { confirm }));
+      return yield* Effect.tryPromise(() => runImports(projectDir, options, { confirm }));
     }),
   };
 }
