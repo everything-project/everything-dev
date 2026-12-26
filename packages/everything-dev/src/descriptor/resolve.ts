@@ -67,6 +67,19 @@ const ENTRY_ONLY_FIELDS = ["name", "extends"] as const;
 
 export const LOCAL_PREFIX = "local:";
 
+/**
+ * The production root the scaffold extends when the operator names none —
+ * the ONLY default gateway in the codebase (the gateway incident's permanent
+ * lesson). Identity consumers derive a domainless child's ingress here.
+ */
+export const DEFAULT_PARENT_ACCOUNT = "dev.everything.near";
+export const DEFAULT_PARENT_GATEWAY = "everything.dev";
+
+/** The derived ingress for a domainless child: `<account>.<default gateway>`. */
+export function deriveDomainFor(account: string): string {
+  return `${account}.${DEFAULT_PARENT_GATEWAY}`;
+}
+
 interface DeclaredLocalWorkspace {
   /** The authored slot claiming the workspace, e.g. `app.ui` or `plugins.auth`. */
   slot: string;

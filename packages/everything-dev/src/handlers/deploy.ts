@@ -8,6 +8,7 @@ import type {
 } from "../contract";
 import { DeployService } from "../services/deploy/deploy";
 import type { PublishError, PublishOk } from "../services/deploy/errors";
+import { applyRuntimeIdentity } from "../services/deploy/identity";
 import {
   type PublishBridge,
   PublishService,
@@ -75,9 +76,18 @@ export function registerDeploy(builder: BosBuilder) {
         } satisfies PublishResult;
       }
 
+      const identity = applyRuntimeIdentity(session);
+      if ("error" in identity) {
+        return {
+          status: "error" as const,
+          registryUrl: "",
+          error: identity.error,
+        } satisfies PublishResult;
+      }
+
       const result: PublishTrainOutcome = yield* publish
         .publish({
-          bosConfig: session.config,
+          bosConfig: identity.config as BosConfig,
           runtimeConfig: session.runtime,
           configDir: session.root,
           env: input.env,
@@ -101,6 +111,7 @@ export function registerDeploy(builder: BosBuilder) {
         built: result.built,
         skipped: result.skipped,
         deployResults: result.deployResults,
+        notices: identity.notices,
       } satisfies PublishResult;
     }),
 
@@ -178,7 +189,15 @@ export function registerDeploy(builder: BosBuilder) {
           error: unknownAuthoredKeysError(retiredKeys),
         } satisfies DeployResult;
       }
-      const config = session.config;
+      const identity = applyRuntimeIdentity(session);
+      if ("error" in identity) {
+        return {
+          status: "error" as const,
+          registryUrl: "",
+          error: identity.error,
+        } satisfies DeployResult;
+      }
+      const config = identity.config as BosConfig;
       const deploySession = {
         config,
         runtime: session.runtime,
@@ -187,14 +206,7 @@ export function registerDeploy(builder: BosBuilder) {
       };
 
       if (input.statusList) {
-        const { account, domain } = session.config;
-        if (!account || !domain) {
-          return {
-            status: "error" as const,
-            registryUrl: "",
-            error: "authored config must define account and domain to list deploy manifests",
-          } satisfies DeployResult;
-        }
+        const { account, domain } = identity.config as { account: string; domain: string };
         const manifests = yield* Effect.tryPromise({
           try: () =>
             fetchDeployManifests({
@@ -222,14 +234,20 @@ export function registerDeploy(builder: BosBuilder) {
         } satisfies DeployResult;
       }
 
-      return yield* deploy.deploy(deploySession, input);
+      const result = yield* deploy.deploy(deploySession, input);
+      return { ...result, notices: identity.notices };
     }),
   };
 }
 
 async function rollbackBody(
   publish: PublishBridge,
-  session: { config: BosConfig | null; runtime: RuntimeConfig | null; root: string },
+  session: {
+    config: BosConfig | null;
+    runtime: RuntimeConfig | null;
+    root: string;
+    rawConfig?: unknown;
+  },
   input: {
     registry?: string;
     limit: number;
@@ -249,14 +267,15 @@ async function rollbackBody(
     promote?: boolean;
   },
 ): Promise<RollbackResult> {
-  const { account, domain } = session.config ?? {};
-  if (!account || !domain) {
+  const identity = applyRuntimeIdentity(session);
+  if ("error" in identity) {
     return {
       status: "error",
       registryUrl: "",
-      error: "authored config must define account and domain to roll back",
+      error: identity.error,
     };
   }
+  const { account, domain } = identity.config as { account: string; domain: string };
 
   let history: Awaited<ReturnType<typeof fetchRollbackHistory>>;
   try {
