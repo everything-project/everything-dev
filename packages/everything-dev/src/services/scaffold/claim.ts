@@ -2,6 +2,10 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { glob } from "glob";
 import { findConfigPath, loadAppDescriptorConfig } from "../../config";
+import {
+  scaffoldAuthenticatedMount,
+  scaffoldSignInAffordance,
+} from "../../services/capability-recipes";
 import { normalizePackageManifestsInTree } from "../../services/release/manifest-normalizer";
 import type { BosConfigInput } from "../../types";
 import { saveBosConfig } from "../../utils/save-config";
@@ -36,14 +40,30 @@ export async function claimWorkspace(
   const configPath = findConfigPath(projectDir);
   if (!configPath) throw new Error(`No authored config (bos.app.ts) in ${projectDir}`);
   const config = (await loadAppDescriptorConfig(configPath)) as Record<string, unknown>;
-  const app = isRecord(config.app) ? { ...config.app } : {};
-  const existing = isRecord(app[workspace]) ? { ...app[workspace] } : {};
-  stripProductionFields(existing);
-  existing.development = `local:${workspace}`;
-  app[workspace] = existing;
-  config.app = app;
+
+  // Plugin workspaces (plugins/<key>) stamp the plugins section; app slots
+  // (ui/api/host) stamp the app section.
+  const isPluginWorkspace = workspace.startsWith("plugins/");
+  const pluginKey = isPluginWorkspace ? workspace.replace(/^plugins\//, "") : null;
+  const slotKey = isPluginWorkspace ? `plugins.${pluginKey}` : `app.${workspace}`;
+
+  if (isPluginWorkspace && pluginKey) {
+    const plugins = isRecord(config.plugins) ? { ...config.plugins } : {};
+    const existing = isRecord(plugins[pluginKey]) ? { ...plugins[pluginKey] } : {};
+    stripProductionFields(existing);
+    existing.development = `local:${workspace}`;
+    plugins[pluginKey] = existing;
+    config.plugins = plugins;
+  } else {
+    const app = isRecord(config.app) ? { ...config.app } : {};
+    const existing = isRecord(app[workspace]) ? { ...app[workspace] } : {};
+    stripProductionFields(existing);
+    existing.development = `local:${workspace}`;
+    app[workspace] = existing;
+    config.app = app;
+  }
   await saveBosConfig(projectDir, config as BosConfigInput);
-  notices.push(`claimed ${workspace} in the authored config (app.${workspace})`);
+  notices.push(`claimed ${workspace} in the authored config (${slotKey})`);
 
   const globOutcome = ensureWorkspacePackageGlob(projectDir, workspace);
   if (globOutcome === "added") notices.push(`registered ${workspace} in pnpm-workspace.yaml`);
@@ -76,6 +96,23 @@ export async function claimWorkspace(
   if (existsSync(join(projectDir, "AGENTS.md"))) {
     await personalizeAgentsMd(projectDir);
   }
+
+  // Auth recipe (#1898): claiming the auth plugin triggers the sign-in
+  // affordance + authenticated mount scaffolds — the capability-add recipe,
+  // now riding the claim.
+  if (workspace === "plugins/auth" || workspace === "auth" || workspace === "plugins/auth/ui") {
+    if (existsSync(join(projectDir, "ui", "src"))) {
+      const affordance = scaffoldSignInAffordance(projectDir);
+      notices.push(...affordance.notes);
+      const mount = scaffoldAuthenticatedMount(projectDir);
+      notices.push(...mount.notes);
+    }
+    notices.push(
+      "auth secrets are per-environment: .env in development, the deploy vault (`bos secrets set`) in production",
+      "deep-dive skill: everything-dev#api-and-auth",
+    );
+  }
+
   return notices;
 }
 

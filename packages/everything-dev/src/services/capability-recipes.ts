@@ -299,7 +299,9 @@ const renderAuthenticatedDashboard = (): string =>
     "",
   ].join("\n");
 
-const scaffoldAuthenticatedMount = (
+// Exported for the claim flow's post-claim auth recipe (plan 125's
+// imports-kinds fold) — the authenticated mount scaffold is pure file-writing.
+export const scaffoldAuthenticatedMount = (
   projectDir: string,
 ): { status: "present" | "scaffolded" | "none"; files: string[]; notes: string[] } => {
   const notes: string[] = [];
@@ -336,7 +338,9 @@ export const detectSignInAffordance = (projectDir: string): string | null => {
   );
 };
 
-const scaffoldSignInAffordance = (
+// Exported for the claim flow's post-claim auth recipe (plan 125's
+// imports-kinds fold) — the affordance scaffold is pure file-writing.
+export const scaffoldSignInAffordance = (
   projectDir: string,
 ): { status: "present" | "scaffolded" | "none"; files: string[]; notes: string[] } => {
   const notes: string[] = [];

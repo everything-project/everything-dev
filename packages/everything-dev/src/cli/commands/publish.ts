@@ -160,30 +160,6 @@ export const publishRenderers: Record<string, ResultRenderer> = {
     return;
   },
 
-  registryUse: async (result, _ctx) => {
-    console.log();
-    if (exitCodeFor(result) === 1) {
-      console.error(colors.error(`${icons.err} ${result.error || "Unknown error"}`));
-      process.exit(1);
-    }
-    console.log(
-      colors.green(
-        `${icons.ok} ${result.status === "dry-run" ? "Dry run" : "Composed"} from ${result.from}`,
-      ),
-    );
-    for (const section of result.applied) {
-      console.log(`  ${colors.green("+")} ${section}`);
-    }
-    if (result.configPath) {
-      console.log(`  ${colors.dim("Config:")} ${result.configPath}`);
-    }
-    if (result.status === "updated") {
-      console.log(colors.dim("  Run bos types gen to refresh generated types."));
-    }
-    console.log();
-    return;
-  },
-
   publish: async (result, _ctx) => {
     if (result.status === "dry-run") {
       console.log();

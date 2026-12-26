@@ -50,24 +50,9 @@ describe.skipIf(process.env.CI !== "true")("standalone install gates", () => {
     it("scaffolds a real project: bos init --no-install exits 0", async () => {
       const childDir = mkdtempSync(join(tmpdir(), "bos-standalone-init-child-"));
       try {
-        await execa(
-          bosBin(projectDir),
-          [
-            "init",
-            "--no-interactive",
-            "--no-install",
-            "--allow-unreleased-source",
-            "--source",
-            REPO_ROOT,
-            "--account",
-            "test.near",
-            "--domain",
-            "test.dev",
-            "--directory",
-            childDir,
-          ],
-          { cwd: projectDir },
-        );
+        await execa(bosBin(projectDir), ["init", "--no-install", "--directory", childDir], {
+          cwd: projectDir,
+        });
         if (!existsSync(join(childDir, "bos.app.ts"))) {
           throw new Error(`bos init --no-install produced no bos.app.ts in ${childDir}`);
         }
