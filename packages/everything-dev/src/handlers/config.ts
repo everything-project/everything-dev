@@ -8,8 +8,6 @@ import {
   resolveConfigComposableEntries,
 } from "../config";
 import type { BosConfigResult } from "../contract";
-import { fetchBosConfigFromFastKv } from "../services/registry/fastkv";
-import { applyRegistrySections } from "../services/registry/use";
 import { decodeBosConfig } from "../services/resolution/parse";
 import { ResolutionSessionService, walkExtendsChain } from "../services/resolution/session";
 import type { BosConfig, BosConfigInput } from "../types";
@@ -26,55 +24,6 @@ export function registerConfig(builder: BosBuilder) {
 
       const localConfig = yield* Effect.promise(() => readAuthoredConfigInput(session?.root));
       return buildConfigResult(localConfig, false);
-    }),
-
-    registryUse: builder.registryUse.effect(function* (_opts, input) {
-      const session = yield* ResolutionSessionService;
-      const root = session?.root ?? process.cwd();
-      const configPath = localConfigEntryPath(root) ?? join(root, "bos.app.ts");
-      const normalizedFrom = input.from.startsWith("bos://") ? input.from : `bos://${input.from}`;
-
-      return yield* Effect.tryPromise({
-        try: async () => {
-          const remote = await fetchBosConfigFromFastKv<Record<string, unknown>>(normalizedFrom);
-          const local = (await readLocalAuthoredConfigInput(root)) as Record<
-            string,
-            unknown
-          > | null;
-          if (!local) {
-            throw new Error(`No authored configuration found in ${root} — create bos.app.ts first`);
-          }
-          const { config: merged, applied } = applyRegistrySections(
-            local as never,
-            remote as never,
-            input.sections,
-          );
-
-          if (input.dryRun) {
-            return {
-              status: "dry-run" as const,
-              from: normalizedFrom,
-              applied,
-              configPath,
-            };
-          }
-
-          await saveBosConfig(root, merged);
-
-          return {
-            status: "updated" as const,
-            from: normalizedFrom,
-            applied,
-            configPath,
-          };
-        },
-        catch: (error) => ({
-          status: "error" as const,
-          from: normalizedFrom,
-          applied: [],
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      });
     }),
   };
 }
