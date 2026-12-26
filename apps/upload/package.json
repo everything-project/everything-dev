@@ -45,7 +45,6 @@
     "@types/node": "catalog:",
     "dotenv": "^17.2.3",
     "typescript": "catalog:",
-    "vite-tsconfig-paths": "^5.1.4",
     "vitest": "catalog:"
   },
   "scripts": {
