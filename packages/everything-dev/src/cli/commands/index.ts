@@ -2,6 +2,7 @@ import { Command } from "effect/cli";
 import { cliCommandMeta } from "../../contract";
 import { type BosCommandWiring, bosCommand } from "../command";
 
+import { checkRenderers } from "./check";
 import { cleanRenderers } from "./clean";
 import { composeRenderers } from "./compose";
 import { configRenderers } from "./config";
@@ -19,10 +20,9 @@ import { secretsRenderers } from "./secrets";
 import { seedPreCall, seedRenderers } from "./seed";
 import { stageRenderers } from "./stage";
 import { statusRenderers } from "./status";
-import { typecheckPreCall, typesRenderers } from "./types";
-import { verifyRenderers } from "./verify";
+import { typesRenderers } from "./types";
 
-export const frontDoorOrder = ["init", "import", "dev", "deploy"] as const;
+export const frontDoorOrder = ["init", "import", "dev", "check", "deploy"] as const;
 
 const specialWiring: Record<string, BosCommandWiring> = {
   dev: { key: "dev", runner: runDev },
@@ -30,20 +30,18 @@ const specialWiring: Record<string, BosCommandWiring> = {
   init: { key: "init", runner: runInit },
   rollback: { key: "rollback", preCall: rollbackPreCall, exitOnResultError: false },
   seed: { key: "seed", preCall: seedPreCall },
-  typecheck: { key: "typecheck", preCall: typecheckPreCall },
   publish: { key: "publish", exitOnResultError: false },
   deploy: { key: "deploy", exitOnResultError: false },
 };
 
 const rendererFor = (key: string) =>
+  checkRenderers[key] ??
   cleanRenderers[key] ??
   composeRenderers[key] ??
   dbRenderers[key] ??
   doctorRenderers[key] ??
   configRenderers[key] ??
   statusRenderers[key] ??
-  typesRenderers[key] ??
-  verifyRenderers[key] ??
   infoRenderers[key] ??
   installRenderers[key] ??
   lifecycleRenderers[key] ??
@@ -52,6 +50,7 @@ const rendererFor = (key: string) =>
   scaffoldRenderers[key] ??
   seedRenderers[key] ??
   stageRenderers[key] ??
+  typesRenderers[key] ??
   secretsRenderers[key];
 
 const splitCamelCase = (value: string): string[] =>
@@ -120,10 +119,11 @@ export const bosCommands = () => {
     singles.get("init"),
     groupByName.get("imports"),
     singles.get("dev"),
+    singles.get("check"),
     singles.get("deploy"),
   ].filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
   const advanced = [...singles.entries()]
-    .filter(([key]) => !["init", "dev", "deploy"].includes(key))
+    .filter(([key]) => !["init", "dev", "check", "deploy"].includes(key))
     .map(([, command]) => command);
 
   return [
