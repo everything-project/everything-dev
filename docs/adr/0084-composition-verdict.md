@@ -110,6 +110,18 @@ guarantee in prose while the runtime produces none of it in data.
    gate — and renders them for humans; it never re-implements a check. `bos
    mf check` renders the `load` ceiling; `bos check` retires — its pure
    gates live as checkers and the spawn loop's gate leg is `bos verify`.
+
+   **Amended (plan 125, #1910): decision 6's retirement clause is reversed.**
+   The dogfood and the phase-2 boot lane showed the retirement front-loaded
+   decisions into a step that doesn't need them: `bos check` returns as the
+   ONE verdict command — seven legs (manifest refresh, install, lock,
+   composition, pins, routes, types) all reading `bos.manifest.json`, with
+   `verify`'s spine as the pins leg and `mf check`'s gate as the composition
+   leg — and `verify`, `mf check`, `typecheck`, and `types gen` retire as
+   commands. Decision 6's "no command owns a check" stands; what reverses is
+   the porcelain conclusion: one command for the loop, not four. Evidence:
+   the phase-2 lane passed all four consolidated gates through the rc.50
+   CLI's `bos check` before this tree restored it.
    `bos compose explain` reads the same records. Doctor is the largest
    *surface* and the likeliest god-surface — the discipline that prevents it
    is owning zero checks.
