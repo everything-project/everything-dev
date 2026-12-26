@@ -189,26 +189,6 @@ const ConfigResultSchema = Schema.Struct({
   full: defaulted(Schema.Boolean, false),
 });
 
-const RegistryUseOptionsSchema = Schema.Struct({
-  from: described(
-    Schema.String,
-    "Published runtime to compose from (account/gateway or bos:// URL)",
-  ),
-  sections: described(
-    Schema.Array(Schema.String).check(Schema.isMinLength(1)),
-    "Sections to compose: app.ui, app.host, app.api, app.auth, plugins.<key>",
-  ),
-  dryRun: defaulted(described(Schema.Boolean, "Preview the merged config without writing"), false),
-});
-
-const RegistryUseResultSchema = Schema.Struct({
-  status: Schema.Literals(["updated", "dry-run", "error"]),
-  from: Schema.String,
-  applied: Schema.Array(Schema.String),
-  configPath: Schema.optional(Schema.String),
-  error: Schema.optional(Schema.String),
-});
-
 const PluginCompositionDeltaSchema = Schema.Struct({
   event: Schema.Literals(["added", "removed", "unchanged"]),
   key: Schema.String,
@@ -2071,7 +2051,6 @@ export const commandOptionSchemas = {
   build: BuildOptionsSchema,
   config: ConfigOptionsSchema,
   install: InstallOptionsSchema,
-  registryUse: RegistryUseOptionsSchema,
   pluginAdd: PluginAddOptionsSchema,
   pluginRemove: PluginRemoveOptionsSchema,
   pluginPublish: PluginPublishOptionsSchema,
@@ -2138,10 +2117,6 @@ export const bosContract = oc.router({
     .route({ method: "GET", path: "/config" })
     .input(standardSchema(ConfigOptionsSchema))
     .output(standardSchema(ConfigResultSchema)),
-  registryUse: oc
-    .route({ method: "POST", path: "/registry/use" })
-    .input(standardSchema(RegistryUseOptionsSchema))
-    .output(standardSchema(RegistryUseResultSchema)),
   pluginAdd: oc
     .route({ method: "POST", path: "/plugin/add" })
     .input(standardSchema(PluginAddOptionsSchema))
@@ -2414,15 +2389,6 @@ export const cliCommandMeta = {
     commandPath: ["config"],
     summary: "Print the loaded BOS configuration",
     interactive: false,
-  },
-  registryUse: {
-    commandPath: ["registry", "use"],
-    summary:
-      "Compose app.ui/app.host/app.api/plugins.<key> sections from a published runtime into bos.config.json",
-    interactive: false,
-    fields: {
-      from: { positional: true },
-    },
   },
   pluginAdd: {
     commandPath: ["plugin", "add"],

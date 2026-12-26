@@ -19,7 +19,7 @@ The front door is five commands, in loop order: spawn, compose, run, gate, ship.
 | Spawn | `bos init`: scaffold a project that extends a published runtime |
 | Compose | `bos plugin add <key>`: a plugin joins; types regenerate, the delta prints |
 | Run | `bos dev`: the app serves locally |
-| Gate | `bos verify`: the integrity chain walk plus the composition verdict (release-manifest compat, route-tree parity, federated-remotes compat, declared-version coherence); one exit code |
+| Gate | `bos check`: the integrity chain walk, the composition verdict, workspace typecheck, and the manifest refresh as legs of one verdict (`--leg` narrows); one exit code |
 | Ship | `bos deploy`: build, publish, and deploy |
 
 Everything else is advanced, grouped under **Advanced** in `bos --help`:
@@ -33,7 +33,7 @@ Everything else is advanced, grouped under **Advanced** in `bos --help`:
 | Freeze and inspect | `bos lock` (`--check`) · `bos manifest` (`--check`) · `bos status` |
 | Inspect composition | `bos compose status` (session-aware) · `bos compose log` · `bos compose explain` |
 | Publish | `bos login` · `bos secrets set\|list\|remove` · `bos publish` · `bos deploy` · `bos plugin publish` |
-| Verify | `bos verify` · `bos mf check` · `bos upgrade --check` |
+| Check | `bos check` (consolidates verify + mf check + typecheck + types gen) · `bos upgrade --check` |
 | Types and data | `bos types gen` · `bos db studio\|doctor\|repair` · `bos seed` |
 
 Flags and options for each are in the

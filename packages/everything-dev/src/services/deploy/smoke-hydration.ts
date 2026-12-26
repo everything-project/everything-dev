@@ -24,6 +24,7 @@ export interface HydrationPage {
   onPageError(listener: (error: Error) => void): void;
   onConsole(listener: (message: HydrationConsoleMessage) => void): void;
   evaluate<T>(fn: (arg: unknown) => T, arg?: unknown): Promise<T>;
+  url(): string;
   close(): Promise<void>;
 }
 
@@ -296,6 +297,7 @@ const playwrightBrowser: HydrationBrowser = {
       onPageError: (listener) => raw.on("pageerror", listener),
       onConsole: (listener) => raw.on("console", listener),
       evaluate: (fn, arg) => raw.evaluate(fn, arg),
+      url: () => raw.url(),
       close: () => raw.close(),
     }));
     return { page, close: () => browser.close() };
