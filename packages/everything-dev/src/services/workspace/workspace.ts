@@ -8,7 +8,7 @@ import { globSync, hasMagic } from "glob";
 import { parse } from "yaml";
 import { BUILD_REPORT_FILENAME } from "../../infra/filenames";
 import { run } from "../../utils/run";
-import { NodeIoLayer } from "../platform/node-io";
+import { type Io, NodeIoLayer, runIo } from "../platform/node-io";
 import type {
   RemoteBuildCache,
   RemoteBuildCacheDistRecord,
@@ -23,11 +23,10 @@ import type {
  * resolution, and the handlers, so they keep node's sync APIs (the
  * documented carve-out from #1844). Everything async — the hash walkers,
  * the dist-integrity checks, the build-cache I/O — rides the platform
- * `FileSystem`/`Path` services (#1471), closed with `NodeIoLayer` at the
+ * `FileSystem`/`Path` services (#1471), closed with the shared layer at the
  * promise edges; `contentHashStalenessOracle` takes an `io` layer so tests
  * can inject an in-memory `FileSystem`.
  */
-type Io = FileSystem.FileSystem | Path.Path;
 
 export interface WorkspaceMember {
   readonly name: string;
@@ -832,8 +831,7 @@ export function contentHashStalenessOracle(
   const remote = opts?.remote ?? null;
   const onWarn = opts?.onWarn ?? ((message: string) => console.warn(message));
   const ioLayer = opts?.io ?? NodeIoLayer;
-  const runIo = <A>(effect: Effect.Effect<A, unknown, Io>): Promise<A> =>
-    Effect.runPromise(Effect.provide(effect, ioLayer));
+  const runOn = <A>(effect: Effect.Effect<A, unknown, Io>): Promise<A> => runIo(effect, ioLayer);
   const remoteRestores = remote ? new Map<string, Promise<boolean>>() : null;
   const writeChain: { promise: Promise<void> } = { promise: Promise.resolve() };
 
@@ -872,7 +870,7 @@ export function contentHashStalenessOracle(
 
   const enqueueWriteThrough = (name: string, entry: BuildCacheEntry): Promise<void> => {
     const task = writeChain.promise.then(() =>
-      runIo(
+      runOn(
         Effect.gen(function* () {
           const cacheNow = yield* readCacheEffect;
           cacheNow.members[name] = entry;
@@ -898,11 +896,11 @@ export function contentHashStalenessOracle(
       entry: BuildCacheEntry | undefined,
     ): Promise<{ selfHash: string; files: FileStatsManifest }> => {
       if (entry?.selfHash && entry.envKey === envKey && entry.files) {
-        if (statsManifestEquals(entry.files, await runIo(inputStatsManifest(member.dir)))) {
+        if (statsManifestEquals(entry.files, await runOn(inputStatsManifest(member.dir)))) {
           return { selfHash: entry.selfHash, files: entry.files };
         }
       }
-      return runIo(computeSelfHash(member, envKey));
+      return runOn(computeSelfHash(member, envKey));
     };
 
     const judgeVerdict = async (
@@ -914,7 +912,7 @@ export function contentHashStalenessOracle(
       const distEntry = distOracle(member.dir);
       const distOnDisk =
         distEntry &&
-        (await runIo(
+        (await runOn(
           Effect.gen(function* () {
             const fs = yield* FileSystem.FileSystem;
             const path = yield* Path.Path;
@@ -935,13 +933,13 @@ export function contentHashStalenessOracle(
       if (entry.hash !== inputHash) {
         return { stale: true, reason: "input-hash-mismatch", oracle: "content-hash" };
       }
-      const distReason = await runIo(distIntegrityReason(member.dir, distEntry, entry.dist));
+      const distReason = await runOn(distIntegrityReason(member.dir, distEntry, entry.dist));
       if (distReason) return { stale: true, reason: distReason, oracle: "content-hash" };
       return { stale: false, reason: null, oracle: "content-hash" };
     };
 
     const discardRestoredDist = (memberDir: string, distEntry: string): Promise<void> =>
-      runIo(
+      runOn(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
@@ -968,7 +966,7 @@ export function contentHashStalenessOracle(
         const hit = await remote.restore(key);
         if (!hit || hit.dist.entry !== distEntry) return false;
         await discardRestoredDist(member.dir, distEntry);
-        await runIo(
+        await runOn(
           Effect.gen(function* () {
             const fs = yield* FileSystem.FileSystem;
             const path = yield* Path.Path;
@@ -979,7 +977,7 @@ export function contentHashStalenessOracle(
             }
           }),
         );
-        const recomputed: RemoteBuildCacheDistRecord = await runIo(
+        const recomputed: RemoteBuildCacheDistRecord = await runOn(
           hashDistOutput(member.dir, distEntry),
         );
         if (recomputed.hash !== hit.dist.hash || recomputed.anchorHash !== hit.dist.anchorHash) {
@@ -1043,7 +1041,7 @@ export function contentHashStalenessOracle(
 
   const judge = async (member: WorkspaceMember): Promise<StalenessVerdict> => {
     try {
-      const cache = await runIo(readCacheEffect);
+      const cache = await runOn(readCacheEffect);
       const judgeMember = createJudgementPass(cache.members);
       return (await judgeMember(member)).verdict;
     } catch {
@@ -1070,7 +1068,7 @@ export function contentHashStalenessOracle(
           }
         | undefined;
       try {
-        const cache = await runIo(readCacheEffect);
+        const cache = await runOn(readCacheEffect);
         const judgeMember = createJudgementPass(cache.members);
         const depEntries: [string, string][] = [];
         for (const dep of member.localDeps) {
@@ -1078,11 +1076,11 @@ export function contentHashStalenessOracle(
           if (!depMember) continue;
           depEntries.push([dep, (await judgeMember(depMember)).inputHash]);
         }
-        const { selfHash, files } = await runIo(computeSelfHash(member, envKey));
+        const { selfHash, files } = await runOn(computeSelfHash(member, envKey));
         const distEntry = distOracle(member.dir);
         const distOnDisk =
           distEntry &&
-          (await runIo(
+          (await runOn(
             Effect.gen(function* () {
               const fs = yield* FileSystem.FileSystem;
               const path = yield* Path.Path;
@@ -1090,7 +1088,7 @@ export function contentHashStalenessOracle(
             }),
           ));
         const dist =
-          distEntry && distOnDisk ? await runIo(hashDistOutput(member.dir, distEntry)) : undefined;
+          distEntry && distOnDisk ? await runOn(hashDistOutput(member.dir, distEntry)) : undefined;
         const inputHash = composeInputHash(selfHash, depEntries);
         cache.members[member.name] = {
           hash: inputHash,
@@ -1100,7 +1098,7 @@ export function contentHashStalenessOracle(
           deps: Object.fromEntries(depEntries),
           ...(dist ? { dist } : {}),
         };
-        await runIo(writeCacheEffect(cache));
+        await runOn(writeCacheEffect(cache));
         if (remote && dist) {
           publishPlan = {
             key: { member: member.name, inputHash, envKey },
@@ -1118,7 +1116,7 @@ export function contentHashStalenessOracle(
         try {
           const payload: RemoteBuildCacheFile[] = await Promise.all(
             publishPlan.fileKeys.map((path) =>
-              runIo(
+              runOn(
                 Effect.gen(function* () {
                   const fs = yield* FileSystem.FileSystem;
                   const pathSvc = yield* Path.Path;

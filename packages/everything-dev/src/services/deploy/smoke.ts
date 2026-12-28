@@ -3,11 +3,10 @@ import { join } from "node:path";
 import process from "node:process";
 import { Effect } from "effect";
 import * as FileSystem from "effect/FileSystem";
-import type * as Path from "effect/Path";
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
 import { pgliteDefaultUrlForSlug } from "../../db/binding";
 import { DEFAULT_HOST_PORT } from "../../infra/ports";
-import { NodeIoLayer } from "../platform/node-io";
+import { runIo } from "../platform/node-io";
 import { REGISTRY_NAMESPACE_MAINNET } from "../registry/client";
 import { formatElapsed, stepFail, stepOk } from "./output";
 import {
@@ -205,8 +204,6 @@ const captureContainerLogs = async (
   dockerLogs: string[],
   docker: DockerAdapter,
 ): Promise<void> => {
-  const runIo = <A>(effect: Effect.Effect<A, unknown, FileSystem.FileSystem | Path.Path>) =>
-    Effect.runPromise(Effect.provide(effect, NodeIoLayer));
   const target = join(".bos", "logs", "smoke");
   await runIo(
     Effect.gen(function* () {

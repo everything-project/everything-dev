@@ -1,6 +1,5 @@
 import { basename, dirname, join } from "node:path";
 import { Effect } from "effect";
-import * as FileSystem from "effect/FileSystem";
 import type { BuildEntryReport } from "every-plugin/build/artifact-names";
 import type {
   ManifestSignature,
@@ -9,7 +8,7 @@ import type {
 } from "every-plugin/version-manifest";
 import { signaturePayloadOf, versionDirPath } from "every-plugin/version-manifest";
 import { MISSING_MANIFEST } from "../../constants";
-import { NodeIoLayer } from "../platform/node-io";
+import { NodeIoLayer, readBytes, removePath, runIo } from "../platform/node-io";
 import { diffWorkspaceFiles, localSriMap, mergedFileIntegrity, type PreviousPin } from "./diff";
 import { buildSourceArchive, makeSourceArchiveTempDir } from "./source-archive";
 import {
@@ -268,15 +267,7 @@ async function resolveSourceReference(
       files: [
         {
           path: archive.file,
-          bytes: await Effect.runPromise(
-            Effect.provide(
-              Effect.gen(function* () {
-                const fs = yield* FileSystem.FileSystem;
-                return yield* fs.readFile(archive.path);
-              }),
-              NodeIoLayer,
-            ),
-          ),
+          bytes: await runIo(readBytes(archive.path)),
         },
       ],
     });
@@ -290,15 +281,7 @@ async function resolveSourceReference(
     notes.push(`source archive ${archive.file}`);
     return { source: { file: archive.file, integrity } };
   } finally {
-    await Effect.runPromise(
-      Effect.provide(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          yield* fs.remove(outDir, { recursive: true, force: true });
-        }),
-        NodeIoLayer,
-      ),
-    ).catch(() => {});
+    await runIo(removePath(outDir, { recursive: true, force: true })).catch(() => {});
   }
 }
 

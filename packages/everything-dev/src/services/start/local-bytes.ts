@@ -3,14 +3,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { Effect } from "effect";
-import * as FileSystem from "effect/FileSystem";
 import { hasFolderFormUi } from "every-plugin/build/ui";
 import { containerName, containerNameFromKey } from "every-plugin/identity";
 import { composeVersionManifest } from "every-plugin/version-manifest";
 import { resolveLocalDevelopmentPath } from "../../config";
 import type { BosConfig, RemoteDigest } from "../../types";
 import { readBuildReport } from "../deploy/version-manifest";
-import { NodeIoLayer } from "../platform/node-io";
+import { NodeIoLayer, readBytes, runIo } from "../platform/node-io";
 
 type UiSurfaceKind = "none" | "workspace" | "folder";
 
@@ -127,30 +126,20 @@ export async function digestSlotDist(
   const ssrReport = ssrDistDir
     ? await Effect.runPromise(Effect.provide(readBuildReport(ssrDistDir), NodeIoLayer))
     : null;
-  const readDistBytes = (file: string) =>
-    Effect.runPromise(
-      Effect.provide(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          return new Uint8Array(yield* fs.readFile(file));
-        }),
-        NodeIoLayer,
-      ),
-    );
   const integrityMap: Record<string, string> = {
-    [report.entry]: sri384(await readDistBytes(path.join(distDir, report.entry))),
+    [report.entry]: sri384(await runIo(readBytes(path.join(distDir, report.entry)))),
   };
   if (report.browserManifest) {
     integrityMap[report.browserManifest] = sri384(
-      await readDistBytes(path.join(distDir, report.browserManifest)),
+      await runIo(readBytes(path.join(distDir, report.browserManifest))),
     );
   }
   if (report.css) {
-    integrityMap[report.css] = sri384(await readDistBytes(path.join(distDir, report.css)));
+    integrityMap[report.css] = sri384(await runIo(readBytes(path.join(distDir, report.css))));
   }
   if (ssrReport && ssrDistDir) {
     integrityMap[`ssr/${ssrReport.entry}`] = sri384(
-      await readDistBytes(path.join(ssrDistDir, ssrReport.entry)),
+      await runIo(readBytes(path.join(ssrDistDir, ssrReport.entry))),
     );
   }
   const manifest = composeVersionManifest({

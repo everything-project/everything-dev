@@ -1,11 +1,9 @@
 import process from "node:process";
 import { Context, Effect, Layer, Option } from "effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
 import type { DeployResult } from "../../contract";
 import type { BosConfig, BosConfigInput, RuntimeConfig } from "../../types";
 import { colors } from "../../utils/theme";
-import { NodeIoLayer } from "../platform/node-io";
+import { NodeIoLayer, pathExists } from "../platform/node-io";
 import { openResolution } from "../resolution/session";
 import type { PublishError, PublishOk } from "./errors";
 import { hasDocker, isValidImageDigest } from "./image";
@@ -77,13 +75,9 @@ const deployStage = (
 
     const railwayService = input.service ?? session.config?.ci?.railway?.service;
     const hasDockerfile = yield* Effect.provide(
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        return yield* fs.exists(path.join(session.root, "Dockerfile"));
-      }),
+      pathExists(session.root, "Dockerfile"),
       NodeIoLayer,
-    ).pipe(Effect.catch(() => Effect.succeed(false)));
+    );
     const executionTier = resolveExecutionTier({
       railwayService,
       imageEnv: process.env.BOS_IMAGE,

@@ -8,7 +8,7 @@ import type { WorkspaceDeployResult } from "../../contract";
 import type { BosConfig, BosPluginRef, RuntimeConfig } from "../../types";
 import { run } from "../../utils/run";
 import { readInstalledFrameworkVersion } from "../framework-version";
-import { NodeIoLayer } from "../platform/node-io";
+import { NodeIoLayer, runIo } from "../platform/node-io";
 import { type RemoteBuildCache, remoteBuildCacheFromEnv } from "./remote-build-cache";
 import { syncResolvedSharedDeps } from "./shared-deps";
 import {
@@ -40,20 +40,11 @@ export function getPluginRef(entry: string | BosPluginRef | undefined | null): B
 }
 
 export const fileExists = (path: string): Promise<boolean> =>
-  Effect.runPromise(
+  runIo(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       return yield* fs.exists(path).pipe(Effect.orElseSucceed(() => false));
-    }).pipe(Effect.provide(NodeIoLayer)),
-  );
-
-export const readJsonFile = <T>(path: string): Promise<T> =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const raw = yield* fs.readFileString(path, "utf8");
-      return JSON.parse(raw) as T;
-    }).pipe(Effect.provide(NodeIoLayer)),
+    }),
   );
 
 export function resolveWorkspaceTarget(

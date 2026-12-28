@@ -5,7 +5,7 @@ import * as Path from "effect/Path";
 import { declaredLocalWorkspaces } from "../../descriptor/resolve";
 import { run } from "../../utils/run";
 import { generateCodeArtifacts } from "../codegen/artifacts";
-import { NodeIoLayer } from "../platform/node-io";
+import { NodeIoLayer, pathExists } from "../platform/node-io";
 import { openResolution } from "../resolution/session";
 import { syncResolvedSharedDeps } from "./shared-deps";
 import { findWorkspaceRoot } from "./workspace";
@@ -38,22 +38,15 @@ export const installPreflightErrors = (
   config: unknown,
 ): Effect.Effect<string[], never, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
     const root = findWorkspaceRoot(configDir)?.dir ?? configDir;
-    if (
-      !(yield* fs.exists(path.join(root, "package.json")).pipe(Effect.orElseSucceed(() => false)))
-    ) {
+    if (!(yield* pathExists(root, "package.json"))) {
       return [
         `no package.json in ${root} — this isn't a scaffolded project; run \`bos init <dir>\` to scaffold one, or run from a project directory`,
       ];
     }
     const errors: string[] = [];
     for (const { slot, path: workspacePath } of declaredLocalWorkspaces(config)) {
-      const onDisk = yield* fs
-        .exists(path.join(configDir, workspacePath))
-        .pipe(Effect.orElseSucceed(() => false));
-      if (!onDisk) {
+      if (!(yield* pathExists(configDir, workspacePath))) {
         errors.push(
           `"${workspacePath}" is declared local (${slot}) but the directory doesn't exist — run \`bos import ${workspacePath}\` to bring it into this project, or remove the local override`,
         );

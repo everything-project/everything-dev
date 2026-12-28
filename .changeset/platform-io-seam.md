@@ -1,0 +1,5 @@
+---
+"everything-dev": minor
+---
+
+refactor(everything-dev): the platform I/O seam deepens — `services/platform/node-io` becomes the one place that knows the bridging (issue #1471 review follow-up). New exports: `Io` (the `FileSystem | Path` requirement, previously re-declared per module), `runIo(effect, layer?)` (the promise-world bridge, layer-parametrized so injectable seams like the content-hash oracle share it), `pathExists(dir, ...segments)` and `readTextIfExists(filePath)` (the never-failing optional reads, `existsSync`-shaped), `readBytes` (plain-`Uint8Array` file read), and `removePath` (recursive-forced removal). The per-module bridging ceremony collapses onto it: the duplicated `runIo` definitions in the workspace oracle and the smoke log capture, the inline `runPromise(provide(...))` blocks in the deploy train, the publish pipeline, the source-archive upload, the lockfile, boot metrics, the digest integrity reads, the install preflight, and the typecheck plane. Deletes the dead `readJsonFile` from `workspace/build` (zero callers) and the no-op capture block the typecheck runner carried.
