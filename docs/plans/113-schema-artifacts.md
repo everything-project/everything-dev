@@ -35,8 +35,9 @@ export const Profile = Schema.Struct({
 ```
 
 Each type is stored as its own record, with `Link` left as a `Reference` to its ID,
-not copied in. `bos types gen` reassembles the pinned records and emits a `Profile`
-type and validator; `link` resolves through its own pin. Homes follow #1440's
+not copied in. Types generation (the refresh leg — `bos check --leg manifest`, install,
+dev, build; the `types gen` command retired per plan 125) reassembles the pinned records
+and emits a `Profile` type and validator; `link` resolves through its own pin. Homes follow #1440's
 mapping and [ADR 0072](../adr/0072-building-blocks-three-packages.md) §5's format/source split:
 
 | concern | home | until `every-remote` exists |
@@ -118,7 +119,7 @@ L1–L3 are the usable slice: a composition compiles its own and its inherited t
    `bos lock` carries pins forward and resolves only new IDs; `bos lock --check`
    fails when declared and pinned sets differ. A minor bump is an explicit
    `bos upgrade` step.
-3. `bos types gen` reads the pinned set through the pin, as plugin contracts are
+3. Types generation reads the pinned set through the pin, as plugin contracts are
    (#1505), and writes `.bos/generated/types/` with Effect's own compilers:
    `fromRepresentation` for validators, `toCodeDocument` for TypeScript, and
    `toJsonSchemaDocument` for non-TypeScript readers, plus one discriminated union
@@ -141,7 +142,7 @@ is the first caller: #1498 types the call, this types the items it returns.
 
 **L5 — later.** Once a second publisher exists: `bos types search`, ranked by
 adoption (D4) with canonical prefixes first, and `supersededBy` on a record, which
-`bos types gen` warns about and `bos upgrade` offers to migrate. Canonical is
+types generation warns about and `bos upgrade` offers to migrate. Canonical is
 per composition, not registry-wide: a composition declares the prefixes it treats
 as canonical in a prefix-keyed map beside `types`, layered down `extends` the same
 way (a child drops an inherited prefix with `null`), and search ranks the prefixes
@@ -166,7 +167,7 @@ steward picks for everyone.
 - L2: a forged record, a moved tag, a non-additive minor (including one the caller's
   pin skipped), and a short ID whose gateway maps to more than one account are each
   refused at resolution.
-- L3: `bos types gen` is idempotent (the init matrix's `born-green:types-idempotent`
+- L3: types generation is idempotent (the init matrix's `born-green:types-idempotent`
   gate) and emits no `unknown` or `any`; a child's `null` omits one inherited type
   and a grandchild doesn't bring it back; an `@x.0` payload decodes under the `@x.1`
   validator and the reverse; a local type compiles before publishing and

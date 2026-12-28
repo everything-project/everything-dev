@@ -459,7 +459,7 @@ function describeBackend(
       location: base,
       // the host ships no plugin manifest asset (it is not an every-plugin
       // module) — probing it 404s on every real host and, in strict mode,
-      // fails types gen in every scaffolded child
+      // fails types generation in every scaffolded child
       ...(kind !== "host" ? { pluginManifestUrl: pluginManifestUrlFor(base) } : {}),
       ...(digest ? { digest } : {}),
       ...(remote.integrity ? { integrity: remote.integrity } : {}),
@@ -871,7 +871,7 @@ export const generateCompositionMapEffect = Effect.fn("generateCompositionMap")(
       );
     }
     if (opts?.strict) {
-      // the reasons ride in the error — the wire (e.g. the typesGen JSON)
+      // the reasons ride in the error — the wire (e.g. the refresh report)
       // only sees this message, never the console.error lines above
       return yield* new CompositionMapError({
         message: `composition map is incomplete — ${unresolved.map((entry) => `${entry.key} (${entry.kind}): ${entry.reason}`).join("; ")} — fix the source or set BOS_MAP_ALLOW_UNRESOLVED=1 for offline work`,

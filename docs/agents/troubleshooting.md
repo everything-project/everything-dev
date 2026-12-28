@@ -19,8 +19,7 @@ dependency versions match in package.json, browser cache cleared.
 
 Read [the composition map](composition-map.md) **first** — the failure message
 attributes itself by route id and mount (`/deploys (_public/deploys, mount public): …`),
-and both facts come from `.bos/generated/composition-map.json` (regenerate with `bos types
-gen`). Compare the map's mount against the route's `beforeLoad` gate: the recurring cause
+and both facts come from `.bos/generated/composition-map.json` (regenerate with `bos check --leg manifest`). Compare the map's mount against the route's `beforeLoad` gate: the recurring cause
 is a mismatch — a route mounted under a public layout but gated `requireSession`, which
 the explorer's public-route expectations treat as a failure. Route owners live in the core
 ui **or** `plugins/<id>/ui/src/routes/`, so a grep over `ui/src` alone can come back empty.
