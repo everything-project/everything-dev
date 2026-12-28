@@ -10,43 +10,30 @@ export function declaredTypeIds(config: {
   return Object.keys(config.types ?? {}).sort();
 }
 
-export function localTypeSources(composition: {
-  readonly account: string;
-  readonly domain: string;
-  readonly types?: Readonly<Record<string, unknown>> | null;
-}): ReadonlyMap<string, string> {
-  const sources = new Map<string, string>();
-  for (const [id, declaration] of Object.entries(composition.types ?? {})) {
-    const source = (declaration as { readonly source?: unknown } | null)?.source;
-    const parsed = parseTypeId(id);
-    if (typeof source !== "string" || Option.isNone(parsed)) continue;
-    const { account, gateway } = parsed.value;
-    if (gateway !== composition.domain) continue;
-    if (account !== undefined && account !== composition.account) continue;
-    sources.set(id, source);
-  }
-  return sources;
-}
-
 interface DeclaredTypeProblem {
   readonly id: string;
   readonly detail: string;
 }
 
 /**
- * A declaration carrying a local `source` claims ownership of the type: its
- * gateway must be the composition's `domain` and an explicit account the
- * composition's own. Ownership without a `domain` used to skip silently
- * (#1913) — the empty-identity app's every declaration dropped and `bos
- * types gen` reported success with nothing emitted. Declarations without a
- * local source consume the type remotely (pins/bindings) and stay with the
- * drift machinery, as do the local entries themselves once ownership holds.
+ * One walk over the declared types, splitting local-source ownership from
+ * remote consumption. A declaration carrying a local `source` claims
+ * ownership of the type: its gateway must be the composition's `domain` and
+ * an explicit account the composition's own — anything else is a named
+ * problem, not a silent skip (#1913: the empty-identity app's every
+ * declaration used to drop and types generation reported success with
+ * nothing emitted). Declarations without a local source consume the type
+ * remotely (pins/bindings) and stay with the drift machinery.
  */
-export function declaredTypeProblems(composition: {
+export function classifyDeclaredTypes(composition: {
   readonly account: string;
   readonly domain: string;
   readonly types?: Readonly<Record<string, unknown>> | null;
-}): DeclaredTypeProblem[] {
+}): {
+  readonly sources: ReadonlyMap<string, string>;
+  readonly problems: readonly DeclaredTypeProblem[];
+} {
+  const sources = new Map<string, string>();
   const problems: DeclaredTypeProblem[] = [];
   for (const [id, declaration] of Object.entries(composition.types ?? {})) {
     const source = (declaration as { readonly source?: unknown } | null)?.source;
@@ -75,10 +62,20 @@ export function declaredTypeProblems(composition: {
         id,
         detail: `account ≠ this app's \`account\` (${composition.account}) — a local source may only own the app's own types`,
       });
+      continue;
     }
+    sources.set(id, source);
   }
-  return problems;
+  return { sources, problems };
 }
+
+/** The local-source view the lock/freeze path consumes: ownership problems
+ * are gen's concern — here they simply don't count as local. */
+export const localTypeSources = (composition: {
+  readonly account: string;
+  readonly domain: string;
+  readonly types?: Readonly<Record<string, unknown>> | null;
+}): ReadonlyMap<string, string> => classifyDeclaredTypes(composition).sources;
 
 export function typeBindingsOf(
   composition: { readonly account: string; readonly domain: string },

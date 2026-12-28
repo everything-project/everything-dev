@@ -19,7 +19,7 @@ import {
 import { compositionRefOf, keyPathOf, type RegistryKey } from "../../src/services/registry/keys";
 import { TYPES_DIR, writeTypeArtifacts } from "../../src/services/schema-artifacts/gen";
 import {
-  declaredTypeProblems,
+  classifyDeclaredTypes,
   localTypeSources,
   pinDeclaredTypes,
   typeBindingsOf,
@@ -793,7 +793,7 @@ describe("a composition's own terms", () => {
       [`someone-else.near/${GATEWAY}/theirs@1`]: { source: "c.ts" },
       [`${GATEWAY}/pinned@1`]: {},
     };
-    expect(declaredTypeProblems({ account: ACCOUNT, domain: GATEWAY, types })).toEqual([
+    expect(classifyDeclaredTypes({ account: ACCOUNT, domain: GATEWAY, types }).problems).toEqual([
       {
         id: "other.dev/foreign@1",
         detail: expect.stringContaining("gateway ≠ this app's `domain`"),
@@ -808,14 +808,16 @@ describe("a composition's own terms", () => {
 
   it("the empty-identity app owns nothing — the no-domain case names the remedy (#1913)", () => {
     const types = { [ID]: { source: "a.ts" } };
-    expect(declaredTypeProblems({ account: ACCOUNT, domain: "", types })).toEqual([
+    expect(classifyDeclaredTypes({ account: ACCOUNT, domain: "", types }).problems).toEqual([
       { id: ID, detail: expect.stringContaining("authors no `domain`") },
     ]);
   });
 
   it("declarations without a local source stay with the drift machinery", () => {
     const types = { "other.dev/foreign@1": {} };
-    expect(declaredTypeProblems({ account: ACCOUNT, domain: GATEWAY, types })).toEqual([]);
+    expect(classifyDeclaredTypes({ account: ACCOUNT, domain: GATEWAY, types }).problems).toEqual(
+      [],
+    );
   });
 
   it("gen fails with the named remedy instead of reporting success on nothing (#1913)", async () => {

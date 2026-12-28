@@ -359,7 +359,7 @@ The authored `plugins` map of a composition — the explicit list of plugins it 
 _Avoid_: inheritance (declared plugins never inherit), denylist (composition is explicit, not a list of banned things)
 
 ## Type ownership
-A declared type entry carrying a local `source` claims the type as the composition's own: the id's gateway must equal the composition's `domain`, an explicit account its `account`. Owning a type is the first operation that genuinely requires identity — the empty-identity app (no `domain` authored) cannot own types, and `bos types gen` fails naming the remedy instead of emitting nothing (#1913). A declaration without a `source` consumes the type remotely via pins and the extends-chain bindings and needs no ownership.
+A declared type entry carrying a local `source` claims the type as the composition's own: the id's gateway must equal the composition's `domain`, an explicit account its `account`. Owning a type is the first operation that genuinely requires identity — the empty-identity app (no `domain` authored) cannot own types, and types generation (`bos check --leg manifest`, install, dev, build) fails naming the remedy instead of emitting nothing (#1913). A declaration without a `source` consumes the type remotely via pins and the extends-chain bindings and needs no ownership.
 _Avoid_: declaring (consuming someone else's type is also a declaration — say owning when a local source is involved), gateway (the id's namespace, not the ownership proof)
 
 ## Capability recipe

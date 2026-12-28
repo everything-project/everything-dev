@@ -442,13 +442,14 @@ export async function fetchApiPluginManifest(apiBaseUrl: string): Promise<ApiPlu
 function localContractSource(opts: {
   configDir: string;
   key: string;
-  sourcePath: string;
+  workspaceRoot: string;
   importName: string;
 }): ContractSource {
-  const displayPath = relative(opts.configDir, opts.sourcePath);
+  const sourcePath = join(opts.workspaceRoot, "src", "contract.ts");
+  const displayPath = relative(opts.configDir, sourcePath);
   let source: string;
   try {
-    source = readFileSync(opts.sourcePath, "utf8");
+    source = readFileSync(sourcePath, "utf8");
   } catch {
     throw new Error(
       `local ${opts.key} contract not found at ${displayPath} — restore the file or configure a reachable ${opts.key} URL`,
@@ -460,14 +461,14 @@ function localContractSource(opts: {
         `the generated types re-export it; add \`export type ContractType = typeof contract;\` to ${displayPath}`,
     );
   }
-  return { key: opts.key, importName: opts.importName, sourceFilePath: opts.sourcePath };
+  return { key: opts.key, importName: opts.importName, sourceFilePath: sourcePath };
 }
 
 function localApiContractSource(configDir: string): ContractSource {
   return localContractSource({
     configDir,
     key: "api",
-    sourcePath: join(configDir, "api", "src", "contract.ts"),
+    workspaceRoot: join(configDir, "api"),
     importName: "BaseApiContract",
   });
 }
@@ -476,7 +477,7 @@ function localAuthContractSource(configDir: string): ContractSource {
   return localContractSource({
     configDir,
     key: "auth",
-    sourcePath: join(configDir, "plugins", "auth", "src", "contract.ts"),
+    workspaceRoot: join(configDir, "plugins", "auth"),
     importName: "authContract",
   });
 }
@@ -532,13 +533,14 @@ async function resolveContractSource(opts: {
   generatedSubdir: string;
   localSourceFactory?: (configDir: string) => ContractSource;
 }): Promise<ContractSource> {
+  const localPath = opts.source && "localPath" in opts.source ? opts.source.localPath : undefined;
+
   if (opts.key === "api") {
-    const localPath = opts.source && "localPath" in opts.source ? opts.source.localPath : undefined;
     if (localPath != null && localPath !== "") {
       return localContractSource({
         configDir: opts.configDir,
         key: opts.key,
-        sourcePath: join(localPath, "src", "contract.ts"),
+        workspaceRoot: localPath,
         importName: "BaseApiContract",
       });
     }
@@ -549,12 +551,11 @@ async function resolveContractSource(opts: {
   }
 
   if (opts.key === "auth" && opts.localSourceFactory) {
-    const localPath = opts.source && "localPath" in opts.source ? opts.source.localPath : undefined;
     if (localPath != null && localPath !== "") {
       return localContractSource({
         configDir: opts.configDir,
         key: opts.key,
-        sourcePath: join(localPath, "src", "contract.ts"),
+        workspaceRoot: localPath,
         importName: "authContract",
       });
     }
@@ -564,16 +565,11 @@ async function resolveContractSource(opts: {
     }
   }
 
-  if (
-    opts.source &&
-    "localPath" in opts.source &&
-    opts.source.localPath != null &&
-    opts.source.localPath !== ""
-  ) {
+  if (localPath != null && localPath !== "") {
     return localContractSource({
       configDir: opts.configDir,
       key: opts.key,
-      sourcePath: join(opts.source.localPath, "src", "contract.ts"),
+      workspaceRoot: localPath,
       importName: `${sanitizeIdentifier(opts.key)}Contract`,
     });
   }
