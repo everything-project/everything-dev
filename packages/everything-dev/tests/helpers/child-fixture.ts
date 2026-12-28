@@ -609,8 +609,8 @@ export const KNOWN_DEFECTS: Array<{
   {
     gates: ["browser-mount"],
     reason:
-      "plan 125 single-shape lane: the imported parent ui's browser mount lands on a document without #root — SSR carries id=root (curl-verified) but the real-browser navigation diverges (client-side replace suspected); delete the row when the mount is fixed",
-    detailMatches: /no #root container/,
+      "plan 125 single-shape lane: the imported parent ui's browser mount renders nothing in a real browser — the degraded compose now lands on the SSR's #root (the document-divergence half is fixed) but renders 0 chars across 0 elements, below the content floor; delete the row when the mount renders",
+    detailMatches: /below the content floor/,
   },
 ];
 

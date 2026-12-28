@@ -420,11 +420,11 @@ export async function hydrate(options: CoreHydrateOptions) {
       );
       watchHydrationConsumed();
     } else {
+      // Degraded compose: render into the SSR's #root, not the document (#1906).
       const { createRoot } = await import("react-dom/client");
       const { RouterProvider } = await import("@tanstack/react-router");
-
-      console.log("[Hydrate] Calling createRoot...");
-      createRoot(document).render(
+      const rootContainer = document.getElementById("root") ?? document;
+      createRoot(rootContainer).render(
         <QueryClientProvider client={providerClient}>
           <RouterProvider router={router} />
         </QueryClientProvider>,
