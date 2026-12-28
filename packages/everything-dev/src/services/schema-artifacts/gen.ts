@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect, Option, Result, SchemaRepresentation } from "effect";
 import { readLockfileIfExists } from "../lockfile/schema";
-import { declaredTypeIds, localTypeSources, typeBindingsOf, typePinDrift } from "./pins";
+import { classifyDeclaredTypes, declaredTypeIds, typeBindingsOf, typePinDrift } from "./pins";
 import { documentOf, type TypeRecord } from "./record";
 import { readPinnedType } from "./resolve";
 import { readLocalTypes } from "./source";
@@ -132,11 +132,17 @@ export const writeTypeArtifacts = Effect.fn("writeTypeArtifacts")(function* (inp
   if (declared.length === 0) return { generated: [], failed: [] } satisfies TypeArtifactsResult;
   const shared = sharedShortIds(declared);
   if (shared.length > 0) return { generated: [], failed: shared } satisfies TypeArtifactsResult;
+  const { sources, problems } = classifyDeclaredTypes(input.composition);
+  if (problems.length > 0) {
+    return {
+      generated: [],
+      failed: problems.map((problem) => `${problem.id}: ${problem.detail}`),
+    } satisfies TypeArtifactsResult;
+  }
   const files = [MODULE_FILE, JSON_SCHEMA_FILE].map((file) => `${TYPES_DIR}/${file}`);
   if (input.dryRun) return { generated: files, failed: [] } satisfies TypeArtifactsResult;
 
   const pins = (yield* Effect.promise(() => readLockfileIfExists(input.root)))?.types;
-  const sources = localTypeSources(input.composition);
   const unpublished = new Map([...sources].filter(([id]) => !pins?.[id]));
   const drift = typePinDrift(
     declared.filter((id) => !unpublished.has(id)),

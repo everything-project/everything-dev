@@ -524,10 +524,10 @@ export const upgradeTemplateEffect = Effect.fn("upgrade.templateEffect")(functio
   }
 
   // KEEP (ADR 0032): no framework version change runs migrations inline
-  // (same-package, no re-exec needed; runMigrationPhase handles types gen
-  // internally). Template sync rides the framework version delta — with no
-  // delta the framework-owned files are never reconciled; the release tag
-  // they target moves only through this pathway.
+  // (same-package, no re-exec needed; runMigrationPhase handles types
+  // regeneration internally). Template sync rides the framework version
+  // delta — with no delta the framework-owned files are never reconciled;
+  // the release tag they target moves only through this pathway.
   const migrationResult = yield* runUpgradePhase("migrate", () =>
     runMigrationPhase(projectDir, options, parentSource, {
       versionDelta,

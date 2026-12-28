@@ -10,23 +10,72 @@ export function declaredTypeIds(config: {
   return Object.keys(config.types ?? {}).sort();
 }
 
-export function localTypeSources(composition: {
+interface DeclaredTypeProblem {
+  readonly id: string;
+  readonly detail: string;
+}
+
+/**
+ * One walk over the declared types, splitting local-source ownership from
+ * remote consumption. A declaration carrying a local `source` claims
+ * ownership of the type: its gateway must be the composition's `domain` and
+ * an explicit account the composition's own — anything else is a named
+ * problem, not a silent skip (#1913: the empty-identity app's every
+ * declaration used to drop and types generation reported success with
+ * nothing emitted). Declarations without a local source consume the type
+ * remotely (pins/bindings) and stay with the drift machinery.
+ */
+export function classifyDeclaredTypes(composition: {
   readonly account: string;
   readonly domain: string;
   readonly types?: Readonly<Record<string, unknown>> | null;
-}): ReadonlyMap<string, string> {
+}): {
+  readonly sources: ReadonlyMap<string, string>;
+  readonly problems: readonly DeclaredTypeProblem[];
+} {
   const sources = new Map<string, string>();
+  const problems: DeclaredTypeProblem[] = [];
   for (const [id, declaration] of Object.entries(composition.types ?? {})) {
     const source = (declaration as { readonly source?: unknown } | null)?.source;
+    if (typeof source !== "string") continue;
     const parsed = parseTypeId(id);
-    if (typeof source !== "string" || Option.isNone(parsed)) continue;
+    if (Option.isNone(parsed)) {
+      problems.push({
+        id,
+        detail: "not a type id — declare it as `[account/]gateway/name@major`",
+      });
+      continue;
+    }
     const { account, gateway } = parsed.value;
-    if (gateway !== composition.domain) continue;
-    if (account !== undefined && account !== composition.account) continue;
+    if (gateway !== composition.domain) {
+      problems.push({
+        id,
+        detail:
+          composition.domain === ""
+            ? "the app authors no `domain`, so it cannot own types — set `domain` to the type's gateway"
+            : `gateway ≠ this app's \`domain\` (${composition.domain}) — owning a type requires the type to live on the app's own gateway`,
+      });
+      continue;
+    }
+    if (account !== undefined && account !== composition.account) {
+      problems.push({
+        id,
+        detail: `account ≠ this app's \`account\` (${composition.account}) — a local source may only own the app's own types`,
+      });
+      continue;
+    }
     sources.set(id, source);
   }
-  return sources;
+  return { sources, problems };
 }
+
+/** The local-source view the lock/freeze path consumes: ownership problems
+ * are gen's concern — here they simply don't count as local. */
+export const localTypeSources = (composition: {
+  readonly account: string;
+  readonly domain: string;
+  readonly types?: Readonly<Record<string, unknown>> | null;
+}): ReadonlyMap<string, string> => classifyDeclaredTypes(composition).sources;
 
 export function typeBindingsOf(
   composition: { readonly account: string; readonly domain: string },

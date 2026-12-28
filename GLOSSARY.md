@@ -358,6 +358,10 @@ _Avoid_: core plugin (there is no marker flag — placement is the taxonomy), de
 The authored `plugins` map of a composition — the explicit list of plugins it composes. Under ADR 0057 it never merges across `extends`: the declaring composition's map is the whole composition. Authored by `bos init` per starter level, editable by `bos plugin add/remove` (ADR 0058), preserved verbatim by the upgrade migration. The resolved config and composition map are the inspection surface for what a composition actually loads.
 _Avoid_: inheritance (declared plugins never inherit), denylist (composition is explicit, not a list of banned things)
 
+## Type ownership
+A declared type entry carrying a local `source` claims the type as the composition's own: the id's gateway must equal the composition's `domain`, an explicit account its `account`. Owning a type is the first operation that genuinely requires identity — the empty-identity app (no `domain` authored) cannot own types, and types generation (`bos check --leg manifest`, install, dev, build) fails naming the remedy instead of emitting nothing (#1913). A declaration without a `source` consumes the type remotely via pins and the extends-chain bindings and needs no ownership.
+_Avoid_: declaring (consuming someone else's type is also a declaration — say owning when a local source is involved), gateway (the id's namespace, not the ownership proof)
+
 ## Capability recipe
 A one-command onboarding flow that wraps plugin composition with the authored-surface affordance, secrets printout, and intent skill a capability needs (ADR 0058): `auth` (plugin + sign-in affordance + env), `i18n` (lingui catalogs + selector — a ui primitive, not a plugin), `docs` (plugin + content-source reminder). Recipes run non-interactively by default and print machine-parsable deltas.
 _Avoid_: capability export (a ui source's published component surface — ADR 0059's sense, not an onboarding flow), plugin add (the raw command a recipe wraps), template (recipes write authored surface only, never framework-owned files)
