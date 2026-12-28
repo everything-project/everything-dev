@@ -55,7 +55,11 @@ async function writeFixtureFile(name: string, body: string, file: string): Promi
 function removeContainer(name: string): void {
   try {
     execFileSync("docker", ["rm", "-f", name], { stdio: "pipe" });
-  } catch {}
+  } catch (cause) {
+    console.warn(
+      `fixture teardown: docker rm -f ${name} failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+    );
+  }
 }
 
 const stateDir = mkdtempSync(join(tmpdir(), "bos-hosting-secrets-"));

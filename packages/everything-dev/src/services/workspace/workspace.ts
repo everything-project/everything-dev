@@ -866,7 +866,15 @@ export function contentHashStalenessOracle(
         path.join(rootDir, ".bos", "build-cache.json"),
         `${JSON.stringify(cache, null, 2)}\n`,
       );
-    }).pipe(Effect.orElseSucceed(() => undefined));
+    }).pipe(
+      Effect.tapError((cause) =>
+        Effect.logWarning(
+          `[build-cache] write failed for ${join(rootDir, ".bos", "build-cache.json")}: ` +
+            `${cause instanceof Error ? cause.message : String(cause)}`,
+        ),
+      ),
+      Effect.ignore,
+    );
 
   const enqueueWriteThrough = (name: string, entry: BuildCacheEntry): Promise<void> => {
     const task = writeChain.promise.then(() =>
@@ -1111,7 +1119,12 @@ export function contentHashStalenessOracle(
             fileKeys: Object.keys(dist.files),
           };
         }
-      } catch {}
+      } catch (error) {
+        onWarn(
+          `[build-cache] cache record skipped for ${member.name}: ` +
+            `${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
       if (publishPlan) {
         try {
           const payload: RemoteBuildCacheFile[] = await Promise.all(

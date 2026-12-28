@@ -211,7 +211,11 @@ describe("runDevSession process-death contract (real children)", () => {
     for (const pid of targets) {
       try {
         reapGroup(pid);
-      } catch {}
+      } catch (cause) {
+        console.warn(
+          `teardown: reap ${pid} failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+        );
+      }
     }
   });
 
@@ -221,7 +225,11 @@ describe("runDevSession process-death contract (real children)", () => {
     for (const dir of tmpDirs.splice(0)) {
       try {
         rmSync(dir, { recursive: true, force: true });
-      } catch {}
+      } catch (cause) {
+        console.warn(
+          `teardown: rm ${dir} failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+        );
+      }
     }
   });
 

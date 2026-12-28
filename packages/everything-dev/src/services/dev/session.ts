@@ -20,6 +20,7 @@ import { ShellEnvLive } from "../../env/project-env";
 import { ownerOfPort } from "../../infra/port-ownership";
 import { probePortBindable } from "../../infra/ports";
 import type { RuntimeConfig } from "../../types";
+import { formatUnknownError } from "../../utils/errors";
 import { formatDuration } from "../../utils/timing";
 import { SupervisorLive } from "../boot/adapters";
 import {
@@ -175,7 +176,9 @@ const adoptOrphanedChildren = (configDir: string): void => {
     }
     const deadPids = new Set(entries.map((entry) => entry.pid));
     writeRegistry(readRegistry().filter((entry) => !deadPids.has(entry.pid)));
-  } catch {}
+  } catch (cause) {
+    console.error(`[Dev] orphan adoption skipped: ${formatUnknownError(cause)}`);
+  }
 };
 
 const isInteractiveSupported = (): boolean => {
@@ -412,7 +415,9 @@ export const runDevSession = (
       }
       try {
         unregisterPid(process.pid);
-      } catch {}
+      } catch (cause) {
+        console.error(`[Dev] pid registry unregister failed: ${formatUnknownError(cause)}`);
+      }
       void Effect.runPromiseWith(effectContext)(Deferred.succeed(shutdown, undefined));
       exitWhenDrained(0);
     };
@@ -862,7 +867,9 @@ export const runDevSession = (
       if (childPids.length === 0) return;
       try {
         updateChildPids(process.pid, childPids);
-      } catch {}
+      } catch (cause) {
+        console.error(`[Dev] child pid registry update failed: ${formatUnknownError(cause)}`);
+      }
     };
 
     const startUnit = (pkg: string): Effect.Effect<void, never, Scope.Scope> =>

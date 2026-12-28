@@ -63,6 +63,14 @@ const UNAVAILABLE_STACK_CODES = new Set(["EADDRNOTAVAIL", "EAFNOSUPPORT", "ENOPR
 const classifyBindError = (cause: NodeJS.ErrnoException): PortStackState =>
   cause.code !== undefined && UNAVAILABLE_STACK_CODES.has(cause.code) ? "unavailable" : "occupied";
 
+const closeProbeServer = (server: ReturnType<typeof createServer>): void => {
+  try {
+    server.close();
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "ERR_SERVER_NOT_RUNNING") throw cause;
+  }
+};
+
 const probeStack = (port: number, host: string): Effect.Effect<PortStackState> =>
   Effect.callback((resume) => {
     const server = createServer();
@@ -87,9 +95,7 @@ const probeStack = (port: number, host: string): Effect.Effect<PortStackState> =
 
     timer = scheduleTimeout(PROBE_TIMEOUT_MS, () => {
       server.removeAllListeners();
-      try {
-        server.close();
-      } catch {}
+      closeProbeServer(server);
       finish("occupied");
     });
   });

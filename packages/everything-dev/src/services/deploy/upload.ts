@@ -256,7 +256,12 @@ async function resolveSourceReference(
             source: { file: resolved.source.file, integrity: resolved.source.integrity },
           };
         }
-      } catch {}
+      } catch (cause) {
+        notes.push(
+          `source-diff probe failed — uploading ${archive.file} anyway: ` +
+            `${cause instanceof Error ? cause.message : String(cause)}`,
+        );
+      }
     }
     const upload = await deps.uploadBundle({
       origin: input.origin,

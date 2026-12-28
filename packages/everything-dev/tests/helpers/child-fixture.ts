@@ -474,17 +474,26 @@ interface DevHandle {
  */
 const killStaleBootPorts = (ports: Record<string, number> = BOOT_PORTS): void => {
   for (const port of Object.values(ports)) {
-    try {
-      const result = spawnSync("lsof", ["-ti", `:${port}`], { encoding: "utf-8" });
-      for (const pid of (result.stdout ?? "").split("\n")) {
-        const trimmed = pid.trim();
-        if (/^\d+$/.test(trimmed)) {
-          try {
-            process.kill(Number(trimmed), "SIGKILL");
-          } catch {}
+    const result = spawnSync("lsof", ["-ti", `:${port}`], { encoding: "utf-8" });
+    if (result.error) {
+      console.warn(
+        `boot-lane prep: lsof probe failed — skipping stale-port clear for :${port}: ${result.error.message}`,
+      );
+      continue;
+    }
+    for (const pid of (result.stdout ?? "").split("\n")) {
+      const trimmed = pid.trim();
+      if (!/^\d+$/.test(trimmed)) continue;
+      try {
+        process.kill(Number(trimmed), "SIGKILL");
+      } catch (cause) {
+        if ((cause as NodeJS.ErrnoException).code !== "ESRCH") {
+          console.warn(
+            `boot-lane prep: SIGKILL ${trimmed} on :${port} failed: ${(cause as Error).message}`,
+          );
         }
       }
-    } catch {}
+    }
   }
 };
 

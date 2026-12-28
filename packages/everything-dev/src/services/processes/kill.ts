@@ -16,7 +16,11 @@ const groupKill = (pid: number, signal: NodeJS.Signals): void => {
   } catch {
     try {
       process.kill(pid, signal);
-    } catch {}
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== "ESRCH") {
+        console.warn(`[processes] kill ${pid} (${signal}) failed: ${(cause as Error).message}`);
+      }
+    }
   }
 };
 

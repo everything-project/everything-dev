@@ -45,7 +45,9 @@ export function formatUnknownError(error: unknown): string {
     try {
       const serialized = JSON.stringify(error, null, 2);
       if (serialized && serialized !== "{}" && serialized !== "[]") return serialized;
-    } catch {}
+    } catch (cause) {
+      if (!(cause instanceof TypeError)) throw cause;
+    }
     return Object.prototype.toString.call(error);
   }
   return Object.prototype.toString.call(error);

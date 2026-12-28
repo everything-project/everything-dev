@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse as parseDotenv } from "dotenv";
+import { formatUnknownError } from "../utils/errors";
 import { normalizeSlug } from "./core";
 import defaults from "./defaults.json";
 import type { WorkspaceIdentity } from "./identity";
@@ -91,7 +92,13 @@ export function resolveDatabaseUrl(
       const parsed = parseDotenv(readFileSync(envFile, "utf-8"));
       const fromFile = parsed[identity.secretName];
       if (fromFile) return fromFile;
-    } catch {}
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== "ENOENT") {
+        console.warn(
+          `[db] unreadable ${envFile} — falling back to the default database URL: ${formatUnknownError(cause)}`,
+        );
+      }
+    }
   }
 
   return pgliteDefaultUrlForSlug(identity.slug);
