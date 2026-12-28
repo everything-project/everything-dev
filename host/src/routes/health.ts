@@ -2,11 +2,8 @@ import type { PluginResult } from "../services/plugins";
 
 const MB = 1048576;
 
-export interface HealthLoadingState {
-  status: string;
+export interface HealthBootInfo {
   startTime: number;
-  milestones: string[];
-  error: Error | null;
   ssrEnabled: boolean;
 }
 
@@ -70,17 +67,12 @@ function getPluginDetail(plugins: PluginResult) {
   return detail;
 }
 
-export function getHealthStatus(plugins: PluginResult, loadingState: HealthLoadingState) {
-  const elapsed = Date.now() - loadingState.startTime;
-  const status =
-    loadingState.status === "failed"
-      ? "failed"
-      : plugins.api?.router && plugins.status.available
-        ? "ready"
-        : "degraded";
+export function getHealthStatus(plugins: PluginResult, boot: HealthBootInfo) {
+  const elapsed = Date.now() - boot.startTime;
+  const status = plugins.api?.router && plugins.status.available ? "ready" : "degraded";
   return {
     status,
-    ssr: loadingState.ssrEnabled ? (status === "ready" ? "available" : "unavailable") : "disabled",
+    ssr: boot.ssrEnabled ? (status === "ready" ? "available" : "unavailable") : "disabled",
     auth: plugins.auth
       ? { mounted: true, name: plugins.auth.name }
       : { mounted: false, name: null },
@@ -95,8 +87,6 @@ export function getHealthStatus(plugins: PluginResult, loadingState: HealthLoadi
     },
     memory: getMemorySnapshot(),
     uptime: elapsed,
-    milestones: loadingState.milestones,
-    ...(loadingState.error ? { error: loadingState.error.message } : {}),
   };
 }
 

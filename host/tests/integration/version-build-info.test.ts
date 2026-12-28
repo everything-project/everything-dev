@@ -47,7 +47,6 @@ describe("GET /.well-known/version build identity (#537)", () => {
   beforeEach(async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("HOST", "127.0.0.1");
-    process.argv.push("--proxy");
     vi.stubEnv("PORT", String(port));
   });
 
@@ -57,7 +56,6 @@ describe("GET /.well-known/version build identity (#537)", () => {
       await close(proxy);
     }
     proxies = [];
-    process.argv.pop();
     vi.unstubAllEnvs();
   });
 

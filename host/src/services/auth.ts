@@ -29,18 +29,7 @@ function getAuthServices(plugins: PluginResult): AuthServices | null {
  * underlying call keeps running — its DB work stays bounded by the pool's
  * connection-level timeouts instead.
  */
-function parseAuthTimeoutMs(rawValue: string | undefined): number {
-  if (rawValue === undefined || rawValue.trim() === "") return 30_000;
-  const parsed = Number(rawValue);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    throw new Error(
-      `[Auth] Invalid AUTH_TIMEOUT_MS="${rawValue}" — must be a positive number of milliseconds. Unset it to use the 30s default.`,
-    );
-  }
-  return parsed;
-}
-
-const AUTH_TIMEOUT_MS = parseAuthTimeoutMs(process.env.AUTH_TIMEOUT_MS);
+const AUTH_TIMEOUT_MS = 30_000;
 
 const authTimeoutResponse = () =>
   new Response(JSON.stringify({ error: "auth request timed out" }), {

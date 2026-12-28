@@ -12,14 +12,12 @@ import { logger } from "../utils/logger";
 import { resolveDomain } from "../utils/normalize";
 import { originMatches } from "../utils/origin-match";
 
-export const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS) || 900_000;
 export const RATE_LIMIT_MAX = Number(process.env.RATE_LIMIT_MAX) || 2000;
 export const RATE_LIMIT_MUTATION_MAX = Number(process.env.RATE_LIMIT_MUTATION_MAX) || 60;
 export const RATE_LIMIT_AGENT_MAX = Number(process.env.RATE_LIMIT_AGENT_MAX) || 600;
-export const RATE_LIMIT_STORE_MAX_ENTRIES =
-  Number(process.env.RATE_LIMIT_STORE_MAX_ENTRIES) || 10_000;
-export const BODY_LIMIT_MAX = Number(process.env.BODY_LIMIT_MAX) || 10 * 1024 * 1024;
-export const API_TIMEOUT_MS = Number(process.env.API_TIMEOUT_MS) || 30_000;
+const DEFAULT_RATE_LIMIT_WINDOW_MS = 900_000;
+export const RATE_LIMIT_STORE_MAX_ENTRIES = 10_000;
+export const API_TIMEOUT_MS = 30_000;
 
 export const STATIC_ASSET_PATTERN =
   /\.(js|css|png|jpg|jpeg|gif|svg|ico|json|md|webmanifest|woff2?|ttf|eot|webp|avif|map|txt|xml)$/i;
@@ -121,7 +119,10 @@ export function clientKeyOf(c: HonoContext, trustedHeader: string): string {
 export class CappedStore implements Store {
   private readonly hits = new Map<string, ClientRateLimitInfo>();
 
-  constructor(private readonly maxEntries: number) {}
+  constructor(
+    private readonly maxEntries: number,
+    private readonly windowMs: number = DEFAULT_RATE_LIMIT_WINDOW_MS,
+  ) {}
 
   localKeys = true;
 
@@ -132,7 +133,7 @@ export class CappedStore implements Store {
       this.hits.delete(key);
       const fresh: ClientRateLimitInfo = {
         totalHits: 1,
-        resetTime: new Date(now + RATE_LIMIT_WINDOW_MS),
+        resetTime: new Date(now + this.windowMs),
       };
       this.hits.set(key, fresh);
       this.enforceCap();
@@ -341,6 +342,10 @@ export class SecurityMiddleware extends Context.Service<
       );
       const nodeEnv = yield* Config.String("NODE_ENV").pipe(Config.withDefault("development"));
       const isDev = nodeEnv !== "production";
+      // Boot-time read (not module-load): the regression plane arms this by
+      // spawn env; a documented operator knob — see .env.example.
+      const rateLimitWindowMs =
+        Number(process.env.RATE_LIMIT_WINDOW_MS) || DEFAULT_RATE_LIMIT_WINDOW_MS;
       const corsOrigins = yield* readCorsOrigins;
       const uiConfig = config.ui!;
 
@@ -397,34 +402,34 @@ export class SecurityMiddleware extends Context.Service<
       });
 
       const rateLimit: MiddlewareHandler = rateLimiter({
-        windowMs: RATE_LIMIT_WINDOW_MS,
+        windowMs: rateLimitWindowMs,
         limit: RATE_LIMIT_MAX,
         keyGenerator: (c) => clientKeyOf(c, trustedIpHeader),
         skip: (c) =>
           isProbeOrStatic(c) || isSensitiveMutation(c) || isAgentSurface(c) || isSessionRead(c),
         handler: (c) => rateLimitExceededResponse(c),
         message: { error: "Too many requests, please try again later." },
-        store: new CappedStore(RATE_LIMIT_STORE_MAX_ENTRIES),
+        store: new CappedStore(RATE_LIMIT_STORE_MAX_ENTRIES, rateLimitWindowMs),
       });
 
       const rateLimitMutation: MiddlewareHandler = rateLimiter({
-        windowMs: RATE_LIMIT_WINDOW_MS,
+        windowMs: rateLimitWindowMs,
         limit: RATE_LIMIT_MUTATION_MAX,
         keyGenerator: (c) => clientKeyOf(c, trustedIpHeader),
         skip: (c) => isProbeOrStatic(c) || !isSensitiveMutation(c),
         handler: (c) => rateLimitExceededResponse(c),
         message: { error: "Too many requests, please try again later." },
-        store: new CappedStore(RATE_LIMIT_STORE_MAX_ENTRIES),
+        store: new CappedStore(RATE_LIMIT_STORE_MAX_ENTRIES, rateLimitWindowMs),
       });
 
       const rateLimitAgent: MiddlewareHandler = rateLimiter({
-        windowMs: RATE_LIMIT_WINDOW_MS,
+        windowMs: rateLimitWindowMs,
         limit: RATE_LIMIT_AGENT_MAX,
         keyGenerator: (c) => agentKeyOf(c.req.header(), clientKeyOf(c, trustedIpHeader)),
         skip: (c) => isProbeOrStatic(c) || !isAgentSurface(c),
         handler: (c) => rateLimitExceededResponse(c),
         message: { error: "Too many requests, please try again later." },
-        store: new CappedStore(RATE_LIMIT_STORE_MAX_ENTRIES),
+        store: new CappedStore(RATE_LIMIT_STORE_MAX_ENTRIES, rateLimitWindowMs),
       });
 
       const remoteOrigins = [
