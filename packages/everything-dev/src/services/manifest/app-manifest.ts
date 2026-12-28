@@ -45,8 +45,8 @@ interface AppManifestInput {
   config: {
     release?: string;
     domain?: string;
-    app?: Record<string, { development?: string; production?: string; path?: string } | null>;
-    plugins?: Record<string, { development?: string; production?: string; path?: string }>;
+    app?: Record<string, unknown>;
+    plugins?: Record<string, unknown>;
   };
   /** The LEAF authored config — only a domain authored here is this checkout's. */
   leafConfig?: { domain?: string } | null;

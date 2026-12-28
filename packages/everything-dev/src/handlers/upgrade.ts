@@ -28,22 +28,6 @@ const _nodeEnvProduction = (): boolean => process.env.NODE_ENV === "production";
  * (#546) fails the command exactly like an incompatible plugin manifest,
  * so CI drift gates and the deploy smoke cannot pass a version-conflicted composition.
  */
-export function mfCheckGateStatus(parts: {
-  reportOk: boolean;
-  uiOk: boolean;
-  manifestOk?: boolean;
-  capabilitiesOk?: boolean;
-  consumerCapabilitiesOk?: boolean;
-}): "ok" | "fail" {
-  return parts.reportOk &&
-    parts.uiOk &&
-    (parts.manifestOk ?? true) &&
-    (parts.capabilitiesOk ?? true) &&
-    (parts.consumerCapabilitiesOk ?? true)
-    ? "ok"
-    : "fail";
-}
-
 const _envOf = (name: string): string | undefined => process.env[name];
 /**
  * Progress printed mid-flow on purpose: each `Checking …` line precedes a
