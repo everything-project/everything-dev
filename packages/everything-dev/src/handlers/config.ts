@@ -1,13 +1,11 @@
-import { join } from "node:path";
 import process from "node:process";
 import { Effect } from "effect";
-import { localConfigEntryPath, readAuthoredConfigInput } from "../config";
+import { readAuthoredConfigInput } from "../config";
 import type { BosConfigResult } from "../contract";
-import { decodeBosConfig } from "../services/resolution/parse";
 import { resolveConfigComposableEntries } from "../services/resolution/load";
+import { decodeBosConfig } from "../services/resolution/parse";
 import { ResolutionSessionService, walkExtendsChain } from "../services/resolution/session";
 import type { BosConfig, BosConfigInput } from "../types";
-import { saveBosConfig } from "../utils/save-config";
 import type { BosBuilder } from "./shared";
 
 export function registerConfig(builder: BosBuilder) {
