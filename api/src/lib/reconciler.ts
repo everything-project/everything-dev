@@ -1,4 +1,4 @@
-import { Context, Data, Effect, Layer } from "effect";
+import { Data, Effect, Layer } from "effect";
 import {
   HostingAdapter,
   type InstanceSnapshot,
@@ -10,13 +10,24 @@ import {
   DeployHistoryService,
   type DeploySummary,
 } from "./deploy-history";
-import { ReconcilerStatusSchema } from "./reconciler-schema";
+import {
+  DEFAULT_POLL_INTERVAL_MS,
+  type NamespaceReconcileState,
+  ReconcilerService,
+  ReconcilerStatusSchema,
+  type ReconcilerStatusSnapshot,
+} from "./reconciler-schema";
 
 import { SecretsStore, type SecretsStoreError } from "./secrets-store";
 
-export { ReconcilerStatusSchema };
+export {
+  DEFAULT_POLL_INTERVAL_MS,
+  type NamespaceReconcileState,
+  ReconcilerService,
+  ReconcilerStatusSchema,
+  type ReconcilerStatusSnapshot,
+};
 
-export const DEFAULT_POLL_INTERVAL_MS = 15000;
 const MIN_POLL_INTERVAL_MS = 1000;
 
 const clampPollInterval = (pollIntervalMs: number): number =>
@@ -35,28 +46,6 @@ export interface ReconcilerConfig {
   readonly watch: readonly ReconcilerWatchEntry[];
   readonly pollIntervalMs: number;
   readonly ringSoakMs?: number | undefined;
-}
-
-export interface NamespaceReconcileState {
-  readonly account: string;
-  readonly gateway: string;
-  readonly stage: string;
-  ring?: number | undefined;
-  lastSeenDigest: string | undefined;
-  convergedDigest: string | undefined;
-  bootAssumed: boolean;
-  drift: { reason: string; at: string } | undefined;
-  stageUrl: string | undefined;
-  lastCheckedAt: string | undefined;
-  lastConvergedAt: string | undefined;
-  healthySince: string | undefined;
-  waitingOnRing: number | undefined;
-}
-
-export interface ReconcilerStatusSnapshot {
-  readonly enabled: boolean;
-  readonly pollIntervalMs: number;
-  readonly namespaces: NamespaceReconcileState[];
 }
 
 export type ReconcileDecision =
@@ -152,6 +141,7 @@ export function buildReconciler(
       lastConvergedAt: undefined,
       healthySince: undefined,
       waitingOnRing: undefined,
+      convergingSince: undefined,
     });
   }
 
@@ -269,6 +259,7 @@ export function buildReconciler(
           gateway: entry.gateway,
         });
         const descriptor = withSecrets(baseDescriptor, stored);
+        state.convergingSince = now();
         const deployed = yield* Effect.withSpan(
           deps.adapter.deploy(descriptor),
           "reconciler.converge.deploy",
@@ -279,6 +270,12 @@ export function buildReconciler(
               "bos.converge.reason": decision.reason,
             },
           },
+        ).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              state.convergingSince = undefined;
+            }),
+          ),
         );
         state.convergedDigest = pointerDigestValue;
         state.bootAssumed = false;
@@ -324,15 +321,6 @@ export function buildReconciler(
 
   return { status: () => Effect.succeed(snapshot()), tick: () => tick };
 }
-
-// eslint-disable-next-line effecttsgo/lazy-effect -- status/tick Effects rebuild per call over captured reconciler state; static members cannot express that
-export class ReconcilerService extends Context.Service<
-  ReconcilerService,
-  {
-    status: () => Effect.Effect<ReconcilerStatusSnapshot>;
-    tick: () => Effect.Effect<ReconcilerStatusSnapshot>;
-  }
->()("api/ReconcilerService") {}
 
 export const ReconcilerDisabled: Layer.Layer<ReconcilerService> = Layer.succeed(
   ReconcilerService,

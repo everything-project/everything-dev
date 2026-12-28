@@ -109,6 +109,15 @@
       "import": "./dist/services/deploy/version-manifest.mjs",
       "require": "./dist/services/deploy/version-manifest.cjs"
     },
+    "./platform/manifest": {
+      "development": {
+        "types": "./src/services/platform/manifest.ts",
+        "import": "./src/services/platform/manifest.ts"
+      },
+      "types": "./dist/services/platform/manifest.d.mts",
+      "import": "./dist/services/platform/manifest.mjs",
+      "require": "./dist/services/platform/manifest.cjs"
+    },
     "./descriptor": {
       "development": {
         "types": "./src/descriptor/index.ts",

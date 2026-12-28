@@ -6,6 +6,7 @@ import { getAccount, getGatewayId, useApiClient } from "@/app";
 import { ConfirmDialog, EmptyState, LocalDate, Skeleton } from "@/components";
 import { PageContainer, PageHeader, SectionHeader } from "@/components/app-components";
 import { CustodySection } from "@/components/deploys/custody";
+import { FleetSection } from "@/components/deploys/fleet";
 import { YourDomainsSection } from "@/components/deploys/your-domains";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -235,6 +236,7 @@ function DeploysPage() {
       </section>
 
       <StagesSection account={account} gateway={gateway} latestImage={rows[0]?.imageRef} />
+      <FleetSection />
       <CustodySection gateway={gateway} image={rows[0]?.imageRef} />
       <YourDomainsSection gateway={gateway} nearAccountId={nearAccountId} />
       <SecretsSection
