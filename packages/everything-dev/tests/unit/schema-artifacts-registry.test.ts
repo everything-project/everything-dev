@@ -19,6 +19,7 @@ import {
 import { compositionRefOf, keyPathOf, type RegistryKey } from "../../src/services/registry/keys";
 import { TYPES_DIR, writeTypeArtifacts } from "../../src/services/schema-artifacts/gen";
 import {
+  declaredTypeProblems,
   localTypeSources,
   pinDeclaredTypes,
   typeBindingsOf,
@@ -111,11 +112,12 @@ function fakeRegistry() {
     gen: (
       input: Omit<Parameters<typeof writeTypeArtifacts>[0], "chain" | "composition">,
       types: Record<string, object> = { [ID]: {} },
+      composition?: Parameters<typeof writeTypeArtifacts>[0]["composition"],
     ) =>
       Effect.runPromise(
         writeTypeArtifacts({
           chain: [],
-          composition: { account: ACCOUNT, domain: GATEWAY, types },
+          composition: composition ?? { account: ACCOUNT, domain: GATEWAY, types },
           ...input,
         }).pipe(Effect.provide(layer)),
       ),
@@ -754,7 +756,7 @@ describe("a composition's own terms", () => {
     });
   });
 
-  it("ignores a source on another composition's type, which still needs a pin", async () => {
+  it("fails loud when a source claims another composition's type (#1913)", async () => {
     const root = project(profileWith("name: Schema.String"));
     const foreign = "other.dev/profile@1";
     await inProject(root, async () => {
@@ -762,7 +764,9 @@ describe("a composition's own terms", () => {
         await fakeRegistry().gen({ root, dryRun: false }, { [foreign]: { source: SOURCE } }),
       ).toEqual({
         generated: [],
-        failed: [`declared but not pinned: ${foreign} — run \`bos lock\` and commit the result`],
+        failed: [
+          `${foreign}: gateway ≠ this app's \`domain\` (everything.dev) — owning a type requires the type to live on the app's own gateway`,
+        ],
       });
     });
   });
@@ -779,6 +783,57 @@ describe("a composition's own terms", () => {
       [ID, "a.ts"],
       [`${ACCOUNT}/${GATEWAY}/own@1`, "b.ts"],
     ]);
+  });
+
+  it("names every local-source declaration that cannot be owned (#1913)", () => {
+    const types = {
+      [ID]: { source: "a.ts" },
+      "other.dev/foreign@1": { source: "d.ts" },
+      "malformed id": { source: "e.ts" },
+      [`someone-else.near/${GATEWAY}/theirs@1`]: { source: "c.ts" },
+      [`${GATEWAY}/pinned@1`]: {},
+    };
+    expect(declaredTypeProblems({ account: ACCOUNT, domain: GATEWAY, types })).toEqual([
+      {
+        id: "other.dev/foreign@1",
+        detail: expect.stringContaining("gateway ≠ this app's `domain`"),
+      },
+      { id: "malformed id", detail: expect.stringContaining("not a type id") },
+      {
+        id: `someone-else.near/${GATEWAY}/theirs@1`,
+        detail: expect.stringContaining("account ≠ this app's `account`"),
+      },
+    ]);
+  });
+
+  it("the empty-identity app owns nothing — the no-domain case names the remedy (#1913)", () => {
+    const types = { [ID]: { source: "a.ts" } };
+    expect(declaredTypeProblems({ account: ACCOUNT, domain: "", types })).toEqual([
+      { id: ID, detail: expect.stringContaining("authors no `domain`") },
+    ]);
+  });
+
+  it("declarations without a local source stay with the drift machinery", () => {
+    const types = { "other.dev/foreign@1": {} };
+    expect(declaredTypeProblems({ account: ACCOUNT, domain: GATEWAY, types })).toEqual([]);
+  });
+
+  it("gen fails with the named remedy instead of reporting success on nothing (#1913)", async () => {
+    const registry = fakeRegistry();
+    const root = mkdtempSync(join(tmpdir(), "types-no-domain-"));
+    try {
+      const result = await registry.gen(
+        { root, dryRun: false },
+        { [ID]: { source: "a.ts" } },
+        { account: ACCOUNT, domain: "", types: { [ID]: { source: "a.ts" } } },
+      );
+      expect(result.failed).toEqual([
+        `${ID}: the app authors no \`domain\`, so it cannot own types — set \`domain\` to the type's gateway`,
+      ]);
+      expect(result.generated).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("lets bos lock leave an unpublished local term unpinned, but not a remote one", async () => {

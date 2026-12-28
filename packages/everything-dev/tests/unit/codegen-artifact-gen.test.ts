@@ -60,7 +60,10 @@ function fixtureRuntime(tempDir: string, opts?: { withPluginUiRoutes?: boolean }
     writePluginUiRoutes(uiDir);
   }
   mkdirSync(join(tempDir, "api", "src"), { recursive: true });
-  writeFileSync(join(tempDir, "api", "src", "contract.ts"), "export {};\n");
+  writeFileSync(
+    join(tempDir, "api", "src", "contract.ts"),
+    "export {};\nexport type ContractType = {};\n",
+  );
   return {
     env: "development",
     account: "child.near",

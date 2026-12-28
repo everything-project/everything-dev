@@ -51,6 +51,7 @@ import { z } from "zod";
 export const ${name}Contract = {
   ping: oc.route({ method: "GET", path: "/ping" }).output(z.object({ ok: z.boolean() })),
 };
+export type ContractType = typeof ${name}Contract;
 `,
   );
 }

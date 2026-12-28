@@ -31,7 +31,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
 });
 ```
 
-Fields: `variables` (public config), `secrets` (private env), `context` (per-request host context), `contract` (oRPC router), `initialize` (startup — build a Layer and let the runtime scope it), `createRouter` (maps procedures to handlers; `(builder, plugins)`). `plugins` in `initialize` gives typed factories for all other plugins. Use `buildScoped(tag, layer)` from `"every-plugin"` for DB-backed services, caches, and other scoped resources — teardown lives in Layer finalizers (there is no `shutdown`).
+Fields: `variables` (public config), `secrets` (private env), `context` (per-request host context), `contract` (oRPC router), `initialize` (startup — build a Layer and let the runtime scope it), `createRouter` (maps procedures to handlers; `(builder, plugins)`). `plugins` in `initialize` gives typed factories for all other plugins. Scoped resources (DB pools, caches) build there too — `buildScoped(tag, layer)`, covered under [Effect and DB Lifecycle](#effect-and-db-lifecycle).
 
 ## oRPC Contract Design
 
@@ -249,11 +249,7 @@ export const Route = createFileRoute("/_layout/_authenticated")({
 
 ## Plugin Client Composition
 
-The host uses **two-phase loading** so API plugins can call other plugins in-process:
-
-1. **Phase 0**: Auth plugin → `authClient` factory
-2. **Phase 1**: All non-API plugins → `pluginsClient` map of `createClient` factories
-3. **Phase 2**: API plugin with all plugin factories merged
+The two-phase loading above (`pluginsClient` merges the auth factory with every plugin's) is what lets the API call other plugins in-process:
 
 ```ts
 // host/src/services/plugins.ts
@@ -409,11 +405,13 @@ for await (const event of iterator) {
 
 The host (`host/src/program.ts`) creates RPC and OpenAPI handlers from each plugin's router, mounted at `/api/rpc/<plugin-namespace>`. The session middleware runs on `/api/*` before the RPC handlers, ensuring context is set.
 
+**Calling a procedure over HTTP**: the wire addresses procedures by **name**, not the contract's REST path — `POST /api/rpc/<pluginKey>/<procedureName>` (API shell procedures: `/api/rpc/<procedureName>`) with a `{"json": <input>}` body. The `oc.route({ method, path })` paths belong to the OpenAPI surface under `/api` (spec at `/api/spec.json`); a REST-shaped call to an RPC path 404s with a hint.
+
 ## The tasks you will actually be given
 
 **"Add an admin-only route."** Contract declares `.errors({ UNAUTHORIZED, FORBIDDEN })`; handler is `.effect(function* ...)` and guards with `return yield* Effect.fail(errors.UNAUTHORIZED({ apiKeyProvided: !!context.apiKey }))` — note all-optional error shapes still need an explicit `data: {}`. For shared middleware shapes, see `packages/everything-dev/src/api/auth-middleware.ts`.
 
-**"Call the auth plugin from my route."** The API request context carries the host-resolved auth state (`context.user`, `context.session`, `context.reqHeaders`), not a client. For checks, use the shared middleware (`requireAuth`, `requireOrgRole` from `everything-dev/api`). To act as the caller on the auth plugin, derive the client: `plugins.auth.client({ reqHeaders: context.reqHeaders, ...context })` from the factory captured in `initialize`. See `packages/everything-dev/src/api/auth-middleware.ts` for the middleware pattern and `context.userId`/`context.user` narrowing with `requireAuth`.
+**"Call the auth plugin from my route."** As above: shared middleware for checks; `plugins.auth.client({ reqHeaders: context.reqHeaders, ...context })` to act as the caller.
 
 **"Wire an SSE route."** Contract: `.output(eventIterator(Schema))`. Handler: async generator that subscribes to the publisher and yields per event, filtering server-side on `pluginId`/query params.
 

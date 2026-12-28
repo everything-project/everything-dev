@@ -344,6 +344,45 @@ import type { InferOutput } from "../../../auth/src/contract.d.ts";
   });
 });
 
+describe("syncApiContractBridge — local contract export gate (#1911)", () => {
+  it("fails types gen with a named remedy when the local api contract lacks ContractType", async () => {
+    const { syncApiContractBridge } = await import("../../src/services/codegen/api-contract");
+    testDir = mkdtempSync(join(tmpdir(), "api-contract-gate-test-"));
+
+    writeFile(join(testDir, "api", "src", "contract.ts"), "export const contract = oc.router({});");
+
+    await expect(
+      syncApiContractBridge({
+        configDir: testDir,
+        runtimeConfig: {
+          api: { name: "api", url: "", entry: "/mf-manifest.json", source: "local" },
+        } as any,
+        apiBaseUrl: "",
+      }),
+    ).rejects.toThrow(/does not export `ContractType`/);
+  });
+
+  it("passes when the local api contract exports ContractType", async () => {
+    const { syncApiContractBridge } = await import("../../src/services/codegen/api-contract");
+    testDir = mkdtempSync(join(tmpdir(), "api-contract-gate-ok-test-"));
+
+    writeFile(
+      join(testDir, "api", "src", "contract.ts"),
+      "export const contract = oc.router({});\nexport type ContractType = typeof contract;",
+    );
+
+    await expect(
+      syncApiContractBridge({
+        configDir: testDir,
+        runtimeConfig: {
+          api: { name: "api", url: "", entry: "/mf-manifest.json", source: "local" },
+        } as any,
+        apiBaseUrl: "",
+      }),
+    ).resolves.toBeDefined();
+  });
+});
+
 describe("syncApiContractBridge — call-only plugin entries (#848)", () => {
   const CONTRACT_SOURCE =
     "export type ContractType = { getProjectBySlug(input: { slug: string }): { slug: string } };";

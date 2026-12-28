@@ -430,34 +430,55 @@ export async function fetchApiPluginManifest(apiBaseUrl: string): Promise<ApiPlu
     });
 }
 
-function localApiContractSource(configDir: string): ContractSource {
-  const sourcePath = join(configDir, "api", "src", "contract.ts");
-  if (!existsSync(sourcePath)) {
-    // Never emit an import to a missing file — fail loudly so the caller
-    // marks this source failed instead of generating a broken typecheck.
+/**
+ * A local contract source becomes a type-only re-export in the generated
+ * files (`import type { ContractType as … }`), so the alias must exist — a
+ * contract without it emits a file that fails TS2724 while generation
+ * reports ok (#1911). Source collection is where that gets caught: a missing
+ * file and a missing export both fail their source with a named remedy. The
+ * api source failure aborts generation outright; auth/plugin failures keep
+ * the degraded stub/exclusion posture with the message in their warnings.
+ */
+function localContractSource(opts: {
+  configDir: string;
+  key: string;
+  sourcePath: string;
+  importName: string;
+}): ContractSource {
+  const displayPath = relative(opts.configDir, opts.sourcePath);
+  let source: string;
+  try {
+    source = readFileSync(opts.sourcePath, "utf8");
+  } catch {
     throw new Error(
-      `local api contract not found at api/src/contract.ts — restore the file or configure a reachable api URL`,
+      `local ${opts.key} contract not found at ${displayPath} — restore the file or configure a reachable ${opts.key} URL`,
     );
   }
-  return {
+  if (!/(^|\n)\s*export\b[^\n]*\bContractType\b/.test(source)) {
+    throw new Error(
+      `local ${opts.key} contract at ${displayPath} does not export \`ContractType\` — ` +
+        `the generated types re-export it; add \`export type ContractType = typeof contract;\` to ${displayPath}`,
+    );
+  }
+  return { key: opts.key, importName: opts.importName, sourceFilePath: opts.sourcePath };
+}
+
+function localApiContractSource(configDir: string): ContractSource {
+  return localContractSource({
+    configDir,
     key: "api",
+    sourcePath: join(configDir, "api", "src", "contract.ts"),
     importName: "BaseApiContract",
-    sourceFilePath: sourcePath,
-  };
+  });
 }
 
 function localAuthContractSource(configDir: string): ContractSource {
-  const sourcePath = join(configDir, "plugins", "auth", "src", "contract.ts");
-  if (!existsSync(sourcePath)) {
-    throw new Error(
-      `local auth contract not found at plugins/auth/src/contract.ts — restore the file or configure a reachable auth URL`,
-    );
-  }
-  return {
+  return localContractSource({
+    configDir,
     key: "auth",
+    sourcePath: join(configDir, "plugins", "auth", "src", "contract.ts"),
     importName: "authContract",
-    sourceFilePath: sourcePath,
-  };
+  });
 }
 
 async function remoteContractSource(opts: {
@@ -514,11 +535,12 @@ async function resolveContractSource(opts: {
   if (opts.key === "api") {
     const localPath = opts.source && "localPath" in opts.source ? opts.source.localPath : undefined;
     if (localPath != null && localPath !== "") {
-      return {
+      return localContractSource({
+        configDir: opts.configDir,
         key: opts.key,
+        sourcePath: join(localPath, "src", "contract.ts"),
         importName: "BaseApiContract",
-        sourceFilePath: join(localPath, "src", "contract.ts"),
-      };
+      });
     }
 
     if (!opts.baseUrl) {
@@ -529,11 +551,12 @@ async function resolveContractSource(opts: {
   if (opts.key === "auth" && opts.localSourceFactory) {
     const localPath = opts.source && "localPath" in opts.source ? opts.source.localPath : undefined;
     if (localPath != null && localPath !== "") {
-      return {
+      return localContractSource({
+        configDir: opts.configDir,
         key: opts.key,
+        sourcePath: join(localPath, "src", "contract.ts"),
         importName: "authContract",
-        sourceFilePath: join(localPath, "src", "contract.ts"),
-      };
+      });
     }
 
     if (!opts.baseUrl) {
@@ -547,11 +570,12 @@ async function resolveContractSource(opts: {
     opts.source.localPath != null &&
     opts.source.localPath !== ""
   ) {
-    return {
+    return localContractSource({
+      configDir: opts.configDir,
       key: opts.key,
+      sourcePath: join(opts.source.localPath, "src", "contract.ts"),
       importName: `${sanitizeIdentifier(opts.key)}Contract`,
-      sourceFilePath: join(opts.source.localPath, "src", "contract.ts"),
-    };
+    });
   }
 
   return remoteContractSource({
