@@ -15,10 +15,13 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { z } from "zod";
 import type { BosConfig } from "../../types";
+import { NodeIoLayer } from "../platform/node-io";
 import { digestOfParts, pointerDigest } from "../registry/digest";
 import { walkRemotes } from "../remotes";
 
@@ -248,7 +251,16 @@ export async function readLockfileIfExists(
   configDir?: string,
 ): Promise<CompositionLockfile | null> {
   try {
-    return parseLockfile(await readFile(lockfilePath(configDir), "utf8"));
+    const parsed = await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          return yield* fs.readFileString(lockfilePath(configDir), "utf8");
+        }),
+        NodeIoLayer,
+      ),
+    );
+    return parseLockfile(parsed);
   } catch {
     return null;
   }
@@ -271,7 +283,15 @@ export async function writeLockfile(
   opts?: { check?: boolean; typeDrift?: readonly string[] },
 ): Promise<LockWriteResult> {
   const target = lockfilePath(configDir);
-  const existing = await readFile(target, "utf8").catch(() => null);
+  const existing = await Effect.runPromise(
+    Effect.provide(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        return yield* fs.readFileString(target, "utf8");
+      }),
+      NodeIoLayer,
+    ),
+  ).catch(() => null);
   const serialized = serializeLockfile(carriedTemplate(lock, existing));
   if (opts?.check) {
     if (existing === null) {
@@ -317,10 +337,19 @@ export async function writeLockfile(
     }
     return { status: "unchanged", path: target, pointerDigest: lock.pointerDigest, drift: [] };
   }
-  await mkdir(path.dirname(target), { recursive: true });
   const temp = `${target}.tmp`;
-  await writeFile(temp, serialized);
-  await rename(temp, target);
+  await Effect.runPromise(
+    Effect.provide(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathSvc = yield* Path.Path;
+        yield* fs.makeDirectory(pathSvc.dirname(target), { recursive: true });
+        yield* fs.writeFileString(temp, serialized);
+        yield* fs.rename(temp, target);
+      }),
+      NodeIoLayer,
+    ),
+  );
   return {
     status: existing === serialized ? "unchanged" : "written",
     path: target,
