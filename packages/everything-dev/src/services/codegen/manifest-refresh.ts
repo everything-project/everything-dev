@@ -165,7 +165,7 @@ export class ManifestRefresh extends Context.Service<
 
         const manifest = composeAppManifest({
           configDir: projectDir,
-          config: resolvedConfig as unknown as Parameters<typeof composeAppManifest>[0]["config"],
+          config: resolvedConfig,
           leafConfig: null,
         });
         const manifestPath = yield* Effect.try({
