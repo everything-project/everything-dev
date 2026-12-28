@@ -10,9 +10,11 @@
  * `bos.config.json` and is for pre-upgrade trees only.
  */
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import { NodeIoLayer } from "../../platform/node-io";
 import { apply } from "./apply";
 import { audit } from "./audit";
 import {
@@ -62,10 +64,19 @@ export const toPlainFinding = (finding: RuntimeFinding): PlainFinding => ({
 export const isV2Tree = (projectDir: string): boolean => existsSync(join(projectDir, "bos.app.ts"));
 
 const writeManifestFile = async (projectDir: string, manifest: UpgradeManifest): Promise<void> => {
-  await mkdir(join(projectDir, ".bos"), { recursive: true });
-  await writeFile(
-    join(projectDir, ".bos/v2-upgrade-manifest.json"),
-    `${JSON.stringify(manifest, null, 2)}\n`,
+  await Effect.runPromise(
+    Effect.provide(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        yield* fs.makeDirectory(path.join(projectDir, ".bos"), { recursive: true });
+        yield* fs.writeFileString(
+          path.join(projectDir, ".bos", "v2-upgrade-manifest.json"),
+          `${JSON.stringify(manifest, null, 2)}\n`,
+        );
+      }),
+      NodeIoLayer,
+    ),
   );
 };
 

@@ -1,0 +1,5 @@
+---
+"everything-dev": minor
+---
+
+refactor(everything-dev): the scaffold subsystem's Effect seams ride the platform FileSystem/Path services (issue #1471, subsystem 4 remainder). The upgrade-audit seam module (`fileExists`/`readText`/`writeText`/`removePath`) converts to service-backed Effects closed with the shared `NodeIoLayer` inside each seam — the R channel stays `never` and the typed `AuditFileError` channel is unchanged, so the checks compose exactly as before. The audit runner's manifest write, the compose-seam fixture/version reads, the upgrade train's auth-core write-back, and the install remediation's lockfile reset convert at their async contexts. Documented end-state: the scaffold subsystem's sync CLI readers/writers (claim, import, snapshot, init, the config/overlay migrations, cleanout, child-agent surfaces, workspace packages, and the sync package reconcilers) keep node's sync APIs — they are the scaffolded-once CLI plane whose callers span handlers, the CLI, and the tests; converting their signatures is the sync-surface sweep the issue's own gates scope out.

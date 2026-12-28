@@ -1,6 +1,7 @@
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { FRAMEWORK_PACKAGE_NAMES } from "../framework-packages";
 import { NodeIoLayer } from "../platform/node-io";
 import { reconcileWorkspaceYamlFile } from "../workspace/catalog-overrides";
@@ -94,7 +95,16 @@ export async function installWithReleaseAgeRemediation(
   await Effect.runPromise(
     Effect.provide(reconcileWorkspaceYamlFile(opts.workspaceDir), NodeIoLayer),
   );
-  rmSync(join(opts.workspaceDir, "pnpm-lock.yaml"), { force: true });
+  await Effect.runPromise(
+    Effect.provide(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        yield* fs.remove(path.join(opts.workspaceDir, "pnpm-lock.yaml"), { force: true });
+      }),
+      NodeIoLayer,
+    ),
+  );
   opts.log?.(
     "a stale lockfile entry carries a release younger than the supply-chain holdback — regenerating the lockfile and retrying",
   );

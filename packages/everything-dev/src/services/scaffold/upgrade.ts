@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
 import type { PhaseTiming, UpgradeOptions, UpgradeResult } from "../../contract";
 import { formatUnknownError } from "../../utils/errors";
 import { readJsonFile } from "../../utils/json-file";
@@ -402,7 +403,15 @@ export const upgradeTemplateEffect = Effect.fn("upgrade.templateEffect")(functio
     const rootPkgPath = join(workspaceDirOf(projectDir), "package.json");
     const rootPkg = readJsonFile<Record<string, unknown>>(rootPkgPath);
     if (ensureAuthCoreCatalogRef(rootPkg)) {
-      writeFileSync(rootPkgPath, `${JSON.stringify(rootPkg, null, 2)}\n`);
+      await Effect.runPromise(
+        Effect.provide(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            yield* fs.writeFileString(rootPkgPath, `${JSON.stringify(rootPkg, null, 2)}\n`);
+          }),
+          NodeIoLayer,
+        ),
+      );
     }
     for (const pkgPath of workspacePkgPaths) {
       updatePackageFileAuthCoreRef(pkgPath);
