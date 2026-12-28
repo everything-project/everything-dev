@@ -110,6 +110,13 @@ server-side record to guard against. The completed model:
 
 The runtime-DB provisioning call (`PLATFORM_DATABASE_URL`) that rode the
 same deploy route is deleted (#1845) — it was never set anywhere, making the
-path a silent no-op. When database-per-runtime provisioning returns, it goes
-through per-tenant database roles, not the platform's own login (#1011) —
-ADR 0035's credentials model forbids handing children platform credentials.
+path a silent no-op. The reconciler-side twin (per-runtime URLs minted from
+the api's own `API_DATABASE_URL` and spread into the converge descriptor) is
+deleted with it: **a stage descriptor never carries database URLs** — data
+provisioning is the adapter's job (per-stage Neon branches with
+provider-minted connection URIs on Fly; embedded pglite defaults otherwise),
+so no platform database login can reach a tenant image through the deploy
+path. If per-runtime provisioning on a raw Postgres substrate is ever needed,
+it goes through per-tenant database roles minted for exactly that namespace
+(#1011) — ADR 0035's credentials model forbids handing children platform
+credentials.
