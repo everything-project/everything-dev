@@ -22,6 +22,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { probeAnonymousPull } from "../packages/everything-dev/src/services/deploy/registry-visibility";
 import {
   digestOfManifest,
@@ -117,12 +118,14 @@ const cacheDir = mkdtempSync(join(tmpdir(), "registry-sentinel-"));
 const neverCached = { state: "miss" as const };
 const localConfig = { extends: REF };
 for (const query of [{ kind: "Latest" }, { kind: "Pinned", release: pinnedRelease }] as const) {
-  const outcome = await resolveRelease({
-    query: query as never,
-    localConfig,
-    configDir: cacheDir,
-    seams: { cacheRead: () => neverCached },
-  });
+  const outcome = await Effect.runPromise(
+    resolveRelease({
+      query: query as never,
+      localConfig,
+      configDir: cacheDir,
+      seams: { cacheRead: () => Effect.succeed(neverCached) },
+    }),
+  );
   check(
     outcome.state === "Resolved",
     `cold ${query.kind} resolution did not resolve: ${outcome.state === "Unresolved" ? `${outcome.reason}${outcome.detail ? ` — ${outcome.detail}` : ""}` : "unexpected"}`,
