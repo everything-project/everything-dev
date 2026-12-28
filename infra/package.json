@@ -1,5 +1,5 @@
 {
-  "name": "infra",
+  "name": "everything-dev-infra",
   "private": true,
   "type": "module",
   "dependencies": {
@@ -11,3 +11,7 @@
   },
   "pnpm": {
     "ignoredBuiltDependencies": [
+      "workerd"
+    ]
+  }
+}
