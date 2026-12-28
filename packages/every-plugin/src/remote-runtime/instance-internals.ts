@@ -32,6 +32,18 @@ export const purgeInstanceRemotes = (instance: MfInstance, only?: readonly strin
       handler?.removeRemote?.(registered);
       instance.moduleCache?.delete(name);
     }
+    // Drop the process-global container slot (`CurrentGlobal[entryGlobalName]`,
+    // runtime-core's `getRemoteEntryExports`): `loadEntryNode` returns it
+    // BEFORE consulting the registered entry, so a surviving slot makes every
+    // later load — including a rebuilt container's fresh entry — run old bytes.
+    const globalName =
+      (registered as { entryGlobalName?: string }).entryGlobalName ?? registered.name;
+    try {
+      delete (globalThis as Record<string, unknown>)[globalName];
+    } catch {}
+    try {
+      delete (globalThis as Record<string, unknown>)[`__FEDERATION_${name}:custom__`];
+    } catch {}
   }
 };
 

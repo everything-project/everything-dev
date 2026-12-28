@@ -85,7 +85,7 @@ describe("CompositionRuntime.ensureSession — lineage retirement (#973)", () =>
     expect(createdInstances.at(-1)!.removed).toEqual([]);
   });
 
-  it("a lineage-declared drop removes the remote and retires the generation", async () => {
+  it("a lineage-declared drop retires the generation and purges its containers", async () => {
     const runtime = await build();
     const first = Effect.runSync(
       runtime.ensureSession(
@@ -103,7 +103,11 @@ describe("CompositionRuntime.ensureSession — lineage retirement (#973)", () =>
     expect(second.generation).toBe(first.generation + 1);
     expect(second.mf).not.toBe(first.mf);
     expect(namesOf(createdInstances.at(-1)!)).toEqual(["core-ui"]);
-    expect(createdInstances.at(-2)!.removed).toEqual(["votes"]);
+    // The flip purges the whole retiring generation's containers — any
+    // container surviving through MF's process-global slots stays initialized
+    // against the retired share scope, and the fresh generation's tree then
+    // mixes module copies (#1884). Same contract as the entry-change flip.
+    expect(createdInstances.at(-2)!.removed.sort()).toEqual(["core-ui", "votes"]);
   });
 
   it("an entry change and a declared drop retire together in one flip", async () => {

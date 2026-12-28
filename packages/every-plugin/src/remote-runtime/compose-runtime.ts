@@ -192,7 +192,11 @@ export class ComposeRemoteRuntime extends Context.Service<
                     !remotes.some((remote) => remote.name === name),
                 );
           if (changedNames.length > 0 || removedNames.length > 0) {
-            purgeInstanceRemotes(instance, [...changedNames, ...removedNames]);
+            // Purge every remote's process-global slots, not just the changed
+            // ones: containers surviving the swap through MF's global slots
+            // stay initialized against the retired share scope, and the fresh
+            // generation's tree mixes module copies (#1884).
+            purgeInstanceRemotes(instance, [...registeredEntries.keys()]);
             const desired = new Map(registeredEntries);
             for (const { name, entry } of remotes) desired.set(name, entry);
             for (const name of removedNames) desired.delete(name);
