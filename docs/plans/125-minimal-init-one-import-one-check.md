@@ -169,4 +169,4 @@ Filed against this plan (see the tracker conventions in `docs/agents/issue-track
 - #1899 — Deploy derives domain + account from the login session (never flags)
 - #1900 — **URGENT, blocks #1891's flag deletion**: error surfacing precedes flag deletion (silent help + exit 0; remedy pointers)
 - #1901 — Remove `vite-tsconfig-paths` (catalog pin + ui placebo key → explicit `resolve.alias`)
-- #1902 — Book §05 plugin example predates Effect 4 / rc.52 — does not typecheck
+- #1902 — CLOSED not-repro: the book §05 example mirrors the shipped rc.52 template's idioms (verified line-for-line; see the issue comment)
