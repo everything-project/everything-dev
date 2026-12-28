@@ -30,15 +30,14 @@ import {
   writeDevOverlayTemplate,
 } from "./init";
 
-/**
- * The production root the scaffold extends when the operator names none —
- * the ONLY default gateway in the codebase. The dead-end
- * `dev.everything.dev` gateway must never reappear here (the gateway
- * incident's permanent lesson); `tests/unit/scaffold-root.test.ts` locks
- * the constants and their registry-key shape.
- */
-export const DEFAULT_PARENT_ACCOUNT = "dev.everything.near";
-export const DEFAULT_PARENT_GATEWAY = "everything.dev";
+/** The canonical parent constants live in the descriptor module (the
+ * identity derivation point); re-exported here for the scaffold surface. */
+export {
+  DEFAULT_PARENT_ACCOUNT,
+  DEFAULT_PARENT_GATEWAY,
+} from "../../descriptor/resolve";
+
+import { DEFAULT_PARENT_ACCOUNT, DEFAULT_PARENT_GATEWAY } from "../../descriptor/resolve";
 
 /**
  * Entries that never make a directory "occupied" for init: VCS metadata and

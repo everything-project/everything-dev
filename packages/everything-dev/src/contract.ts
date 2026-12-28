@@ -518,6 +518,7 @@ const PublishResultSchema = Schema.Struct({
   built: Schema.optional(Schema.Array(Schema.String)),
   skipped: Schema.optional(Schema.Array(Schema.String)),
   deployResults: Schema.optional(Schema.Array(WorkspaceDeployResultSchema)),
+  notices: Schema.optional(Schema.Array(Schema.String)),
 });
 
 const LockOptionsSchema = Schema.Struct({
@@ -537,6 +538,7 @@ const LockResultSchema = Schema.Struct({
   drift: Schema.optional(Schema.Array(Schema.String)),
   error: Schema.optional(Schema.String),
   code: Schema.optional(Schema.Finite),
+  notices: Schema.optional(Schema.Array(Schema.String)),
 });
 
 const CleanOptionsSchema = Schema.Struct({
@@ -738,6 +740,7 @@ export const DeployResultSchema = Schema.Struct({
       adoption: Schema.optional(DeployLegOutcomeSchema),
     }),
   ),
+  notices: Schema.optional(Schema.Array(Schema.String)),
   error: Schema.optional(Schema.String),
   deployResults: Schema.optional(Schema.Array(WorkspaceDeployResultSchema)),
 });
