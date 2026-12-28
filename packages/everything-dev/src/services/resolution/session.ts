@@ -1,6 +1,7 @@
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Context } from "effect";
-import { applyDevOverlay } from "../../descriptor/resolve";
+import { applyDevOverlay, declaredLocalWorkspaces } from "../../descriptor/resolve";
 import type { BosConfig, BosConfigInput, RuntimeConfig, RuntimePluginConfig } from "../../types";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { type Manifest, resolvePlatformManifest } from "../platform/manifest";
@@ -9,6 +10,7 @@ import {
   ConfigNotfoundError,
   DEV_OVERLAY_FILENAME,
   defaultConfigEnv,
+  emitConfigWarning,
   parseDevOverlayModule,
   resolveConfigComposableEntries,
   runWithConfigWarningSink,
@@ -268,6 +270,24 @@ export async function openResolution(
         const runtime = await buildRuntimeConfig(config, dispatch.baseDir, runtimeEnv, {
           plugins: pluginRuntime,
         });
+
+        // Unsatisfiable local claims fail downstream as bare ENOENT — the
+        // remedy surfaces here, where the claim is visible (#1900).
+        if (env === "development") {
+          const missing = declaredLocalWorkspaces(overlayMerged).filter(
+            ({ path }) => !existsSync(join(dispatch.root, path)),
+          );
+          if (missing.length > 0) {
+            emitConfigWarning(
+              `[config] ${missing
+                .map(
+                  ({ slot, path }) =>
+                    `"${path}" is declared local (${slot}) but the directory doesn't exist — run \`bos import ${path}\`, or remove the override`,
+                )
+                .join("; ")}`,
+            );
+          }
+        }
 
         return {
           config,
