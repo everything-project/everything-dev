@@ -2,8 +2,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { afterAll, describe, expect, it } from "vitest";
 import { declaredLocalWorkspaces } from "../../src/descriptor/resolve";
+import { NodeIoLayer } from "../../src/services/platform/node-io";
 import { installPreflightErrors } from "../../src/services/workspace/install";
 import { formatUnknownError } from "../../src/utils/errors";
 
@@ -102,16 +104,21 @@ describe("declaredLocalWorkspaces reads both authored forms", () => {
 });
 
 describe("install preflight names the remedy", () => {
-  it("a checkout without package.json is told to scaffold", () => {
+  const runPreflight = (dir: string, config: unknown) =>
+    Effect.runPromise(Effect.provide(installPreflightErrors(dir, config), NodeIoLayer)) as Promise<
+      string[]
+    >;
+
+  it("a checkout without package.json is told to scaffold", async () => {
     const dir = scratchDir("no-pkg");
     writeFileSync(join(dir, "bos.app.ts"), "export default {};\n");
-    const errors = installPreflightErrors(dir, {});
+    const errors = await runPreflight(dir, {});
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("no package.json");
     expect(errors[0]).toContain("`bos init <dir>`");
   });
 
-  it("a claimed-but-missing workspace names the import remedy", () => {
+  it("a claimed-but-missing workspace names the import remedy", async () => {
     const dir = scratchDir("missing-ws");
     writeFileSync(join(dir, "package.json"), "{}\n");
     mkdirSync(join(dir, "api"), { recursive: true });
@@ -121,17 +128,17 @@ describe("install preflight names the remedy", () => {
         api: { development: "local:api" },
       },
     };
-    const errors = installPreflightErrors(dir, config);
+    const errors = await runPreflight(dir, config);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain('"ui" is declared local (app.ui)');
     expect(errors[0]).toContain("`bos import ui`");
     expect(existsSync(join(dir, "api"))).toBe(true);
   });
 
-  it("a satisfied checkout passes silently", () => {
+  it("a satisfied checkout passes silently", async () => {
     const dir = scratchDir("ok");
     writeFileSync(join(dir, "package.json"), "{}\n");
     mkdirSync(join(dir, "ui"), { recursive: true });
-    expect(installPreflightErrors(dir, { app: { ui: { path: "ui" } } })).toEqual([]);
+    await expect(runPreflight(dir, { app: { ui: { path: "ui" } } })).resolves.toEqual([]);
   });
 });

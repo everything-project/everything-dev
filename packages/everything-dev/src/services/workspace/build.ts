@@ -1,8 +1,8 @@
-import { access, readFile } from "node:fs/promises";
 import os from "node:os";
 import { resolve } from "node:path";
 import process from "node:process";
 import { Context, Effect, Layer, Option } from "effect";
+import * as FileSystem from "effect/FileSystem";
 import { resolveLocalDevelopmentPath } from "../../config";
 import type { WorkspaceDeployResult } from "../../contract";
 import type { BosConfig, BosPluginRef, RuntimeConfig } from "../../types";
@@ -39,18 +39,22 @@ export function getPluginRef(entry: string | BosPluginRef | undefined | null): B
   return entry;
 }
 
-export async function fileExists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
+export const fileExists = (path: string): Promise<boolean> =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      return yield* fs.exists(path).pipe(Effect.orElseSucceed(() => false));
+    }).pipe(Effect.provide(NodeIoLayer)),
+  );
 
-export async function readJsonFile<T>(path: string): Promise<T> {
-  return JSON.parse(await readFile(path, "utf8")) as T;
-}
+export const readJsonFile = <T>(path: string): Promise<T> =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const raw = yield* fs.readFileString(path, "utf8");
+      return JSON.parse(raw) as T;
+    }).pipe(Effect.provide(NodeIoLayer)),
+  );
 
 export function resolveWorkspaceTarget(
   key: string,
