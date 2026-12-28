@@ -160,10 +160,6 @@ export const publishRenderers: Record<string, ResultRenderer> = {
     return;
   },
 
-<<<<<<< HEAD
-
-=======
->>>>>>> 577e0d159 (feat(everything-dev): retire bos registry use — imports add + extends cover it (#1898 partial))
   publish: async (result, _ctx) => {
     if (result.status === "dry-run") {
       console.log();
