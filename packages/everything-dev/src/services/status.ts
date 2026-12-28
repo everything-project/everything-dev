@@ -5,13 +5,12 @@ import type { StalenessFinding, StatusResult } from "../contract";
 import { checkEnvironmentStaleness } from "../infra/staleness";
 import { fetchJsonOrNull } from "../utils/http-client";
 import { compareSemver } from "../utils/semver";
+import { CHILD_FRAMEWORK_PACKAGE_NAMES } from "./framework-packages";
 import { readInstalledFrameworkVersion, resolveFrameworkPackage } from "./framework-version";
 import { fetchBosConfigFromFastKv } from "./registry/fastkv";
 import { recommendableRelease } from "./release/recommendable";
 import { readSnapshot } from "./scaffold/snapshot";
 import { findWorkspaceRoot } from "./workspace/workspace";
-
-const FRAMEWORK_PACKAGES = ["everything-dev", "every-plugin"];
 
 const CATALOG_TOOL_PACKAGES = [
   "@rspack/core",
@@ -114,7 +113,7 @@ export async function getStatus(projectDir: string): Promise<StatusResult> {
 
   const config = authored as Record<string, unknown>;
 
-  const packageNames = [...FRAMEWORK_PACKAGES];
+  const packageNames: string[] = [...CHILD_FRAMEWORK_PACKAGE_NAMES];
   for (const name of CATALOG_TOOL_PACKAGES) {
     if (readInstalledVersion(projectDir, name)) {
       packageNames.push(name);
@@ -124,7 +123,7 @@ export async function getStatus(projectDir: string): Promise<StatusResult> {
   const packages = await Promise.all(
     packageNames.map(async (name) => {
       const resolved = resolveFrameworkPackage(projectDir, name);
-      const tag = FRAMEWORK_PACKAGES.includes(name)
+      const tag = (CHILD_FRAMEWORK_PACKAGE_NAMES as readonly string[]).includes(name)
         ? resolveUpdateDistTag(resolved.installedVersion)
         : "latest";
       const latest = await fetchLatestNpmVersion(name, tag);
@@ -142,7 +141,7 @@ export async function getStatus(projectDir: string): Promise<StatusResult> {
 
   const behindFramework = packages.filter(
     (p) =>
-      FRAMEWORK_PACKAGES.includes(p.name) &&
+      (CHILD_FRAMEWORK_PACKAGE_NAMES as readonly string[]).includes(p.name) &&
       !p.isLinked &&
       p.installed !== undefined &&
       p.latest !== undefined &&

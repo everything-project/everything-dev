@@ -53,7 +53,7 @@ interface AllocateServicesResult {
   };
 }
 
-export interface ServiceSources {
+interface ServiceSources {
   host?: "local" | "remote";
   api?: "local" | "remote";
   auth?: "local" | "remote";

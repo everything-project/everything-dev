@@ -1,12 +1,12 @@
 import { fetchResponse } from "../../utils/http-client";
 
-export type ImagePullVisibility =
+type ImagePullVisibility =
   | { kind: "pullable" }
   | { kind: "private"; detail: string }
   | { kind: "absent"; detail: string }
   | { kind: "unverifiable"; detail: string };
 
-export interface GhcrImageRef {
+interface GhcrImageRef {
   owner: string;
   name: string;
   reference: string;

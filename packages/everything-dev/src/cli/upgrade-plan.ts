@@ -14,7 +14,7 @@ import { colors } from "../utils/theme";
  * behavior.
  */
 
-export interface UpgradeInteractionDecision {
+interface UpgradeInteractionDecision {
   overwrite?: string[];
   cleanAfter?: boolean;
 }

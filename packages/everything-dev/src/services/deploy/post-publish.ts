@@ -38,7 +38,6 @@ import {
 } from "./tier";
 
 export type { DeployLegOutcome };
-export type DeployLegStatus = DeployLegOutcome["status"];
 
 export interface PostPublishSteps {
   image?: DeployLegOutcome;
@@ -57,7 +56,7 @@ export interface PostPublishSteps {
  * pin, or boot — its image ref derives from the platform release manifest
  * (ADR 0034).
  */
-export type RuntimeTier = "root" | "child";
+type RuntimeTier = "root" | "child";
 
 export function resolveRuntimeTier(input: {
   imageEnv?: string;
@@ -112,7 +111,7 @@ export async function resolveChildImagePin(input: {
  * on the image step's execution outcome (the captured digest).
  */
 
-export type ImageStep =
+type ImageStep =
   | { action: "pinned"; image: string; tag: string; digest: string }
   | { action: "prebuilt"; image: string; digest: string }
   | { action: "build"; image: string }
@@ -123,7 +122,7 @@ export type SmokeStep =
    * boots `image` and the interpreter appends the captured digest. */
   { action: "boot"; image: string; ref?: string } | { action: "skip"; reason: string };
 
-export interface DeployPlan {
+interface DeployPlan {
   tier: RuntimeTier;
   image: ImageStep;
   /** Absent when `--smoke` was not requested. */
@@ -198,7 +197,7 @@ export function resolveDeployPlan(input: {
   return { tier: input.tier, image, ...(smoke ? { smoke } : {}) };
 }
 
-export type RailwayStep =
+type RailwayStep =
   | { action: "repoint-and-redeploy"; service: string; image: string }
   | { action: "redeploy"; service: string; notice?: string }
   | { action: "fail"; detail: string }
@@ -319,7 +318,7 @@ export function resolveRailwayStep(input: {
  * result mechanically.
  */
 
-export interface PostPublishInput {
+interface PostPublishInput {
   render?: DeployRender;
   sessionRoot: string;
   env: "production" | "staging";
@@ -363,7 +362,7 @@ export interface PostPublishInput {
   probeBaseUrl?: string;
 }
 
-export interface PostPublishOutcome {
+interface PostPublishOutcome {
   tier: ExecutionTier;
   image?: string;
   imageDigest?: string;
@@ -374,7 +373,7 @@ export interface PostPublishOutcome {
 }
 
 /** The seams the steps need — injectable for tests; `publish` arrives resolved from `PublishService`. */
-export interface PostPublishDeps {
+interface PostPublishDeps {
   publish: PublishBridge;
   buildAndPushImage: typeof buildAndPushImage;
   hasDocker: typeof hasDocker;

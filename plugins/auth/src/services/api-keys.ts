@@ -191,4 +191,5 @@ export const buildApiKeysService = ({ auth, db }: { auth: Auth; db: Db }) =>
       attemptAuth(() => verifyKeyWithPermissionFallback(auth, headers, input)),
   });
 
-const DEPLOY_KEY_PERMISSIONS = { bundles: ["write"] };
+// The scoped publish delegate (plan 125 §9.1): bundles + FastKV-write on one revocable key.
+const DEPLOY_KEY_PERMISSIONS = { bundles: ["write"], publish: ["write"] };

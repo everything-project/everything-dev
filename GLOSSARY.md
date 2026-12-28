@@ -1,6 +1,6 @@
 # everything.dev
 
-The open runtime for composable apps on NEAR — apps publish a composition (`bos.app.ts`), and a shared host, UI, and API load it.
+The open runtime for composable apps — apps publish a composition (`bos.app.ts`), and a shared host, UI, and API load it.
 
 ## Language
 
@@ -315,6 +315,10 @@ _Avoid_: checked value, SRI'd value (informal — the brand is the term)
 **Attribution**:
 The cryptographic "published by the composition's identity" property signatures add on top of integrity (ADR 0057): the deploy train signs each slot's version manifest with the existing publish identity, and the verifying key record publishes inside the on-chain config — so the record inherits chain authenticity and rotation is a config publish, never a silent key swap.
 _Avoid_: authentication of bytes (overloaded — sessions authenticate, bytes are attributed), trust (the property exists so you don't need it)
+
+**Conflict**:
+Two origins in one composition declare different versions of the same dependency (`findVersionConflicts`) — the composition would run two copies, so the guards refuse it at boot, load, and publish. The fix is realignment: `bos upgrade` re-pins, `bos deploy` rebuilds. The comparator is `every-plugin/shared-deps-spec`'s, shared by the host boot guard, `bos mf check`'s UI gate, and the deploy train's composition gate (ADR 0084 registers it as the `declared-version-coherence` requirement).
+_Avoid_: skew (reserved for generation mixing inside one load — the compose digest parity check)
 
 **Drift**:
 The served/live state diverging from a published pin — the umbrella term whose byte-level form is **rot** (a served object no longer hashes to its pin) and whose release-level form is **staleness** (the served generation behind the published pointer). The pointer watch converges it; the smoke gate, the adopt comparison, and `bos verify` detect it.

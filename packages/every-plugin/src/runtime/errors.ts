@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { Cause, Data } from "effect";
 import type { z } from "zod";
+import { describeNodeError } from "../remote-runtime/errors";
 
 export class PluginRuntimeError extends Data.TaggedError("PluginRuntimeError")<{
   readonly pluginId?: string;
@@ -17,27 +18,15 @@ export class ModuleFederationError extends Data.TaggedError("ModuleFederationErr
   readonly pluginId: string;
   readonly remoteUrl: string;
   readonly cause?: Error;
-}> {}
-
-export type RemoteReconcileTag = "pin-conflict" | "loaded-under-other-pin" | "identity-skew";
-
-/**
- * The registration-time reconciliation failures (plan 124's taxonomy): a
- * remote that cannot join this process under the requested pin refuses with
- * a named tag — `pin-conflict` (another live runtime holds a different pin),
- * `loaded-under-other-pin` (this process already runs the remote's bytes
- * under a different pin), `identity-skew` (the remote's embedded
- * Effect-critical singleton versions disagree with this runtime's). The
- * message carries the repair; the tag is the machine-readable discriminator.
- */
-export class RemoteReconcileError extends Data.TaggedError("RemoteReconcileError")<{
-  readonly tag: RemoteReconcileTag;
-  readonly detail: string;
 }> {
   override get message() {
-    return this.detail;
+    return this.cause === undefined
+      ? `plugin "${this.pluginId}" failed to load from ${this.remoteUrl}`
+      : describeNodeError(this.cause);
   }
 }
+
+export { RemoteReconcileError, type RemoteReconcileTag } from "../remote-runtime/errors";
 
 export class RemoteCandidatesExhausted extends Data.TaggedError("RemoteCandidatesExhausted")<{
   readonly candidates: ReadonlyArray<string>;
@@ -387,7 +376,7 @@ export const classifyPluginFailure = (error: unknown): PluginFailureClassificati
         retryable: false,
         message: extractErrorMessage(current),
         suggestion:
-          "Run bos mf check — the deployed plugin bundle is likely stale (sharedDep / pluginVersion skew), then redeploy the plugin and run bos deploy --packages local",
+          "Run bos mf check — the deployed plugin bundle is likely stale (sharedDep / pluginVersion mismatch), then redeploy the plugin and run bos deploy --packages local",
       };
     }
     if (current instanceof ValidationError) {

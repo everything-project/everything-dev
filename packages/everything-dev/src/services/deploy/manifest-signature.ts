@@ -13,8 +13,6 @@ import { SignatureInvalid } from "../verify/engine";
  * bytes without depending on the stored document's whitespace.
  */
 
-export type ManifestSigner = (payload: string) => Promise<ManifestSignature>;
-
 /** The payload's signature, made by the explicit publish identity (the
  * NEAR-format secret key the registry write also signs with — env-provided
  * or the keychain credentials file). */
@@ -97,7 +95,7 @@ function ed25519PublicKeyObject(nearKey: string) {
 
 /** Accept the key record in either NEAR format (`ed25519:<base58>`) or bare
  * base58 — the config is hand-authored. */
-export function nearKeyString(key: string): string {
+function nearKeyString(key: string): string {
   return key.includes(":") ? key : `ed25519:${key}`;
 }
 

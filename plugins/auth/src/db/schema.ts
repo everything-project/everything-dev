@@ -323,6 +323,26 @@ export const deviceLinkClaim = pgTable(
   (table) => [uniqueIndex("deviceLinkClaim_tokenHash_uidx").on(table.tokenHash)],
 );
 
+/** A delegate-key leg that failed (or was skipped) while the device grant still
+ * approved (#1736) — the approval page records it so the CLI's claim surfaces
+ * the reason instead of a silently missing publish key. Keyed by the hashed
+ * user code; consumed on first claim read. */
+export const deviceApprovalOutcome = pgTable(
+  "device_approval_outcome",
+  {
+    id: text("id").primaryKey(),
+    userCodeHash: text("user_code_hash").notNull(),
+    clientId: text("client_id").notNull(),
+    status: text("status").notNull(),
+    reason: text("reason"),
+    detail: text("detail"),
+    expiresAt: timestamp("expires_at", { mode: "date", withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { mode: "date", withTimezone: true }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("deviceApprovalOutcome_userCodeHash_uidx").on(table.userCodeHash)],
+);
+
 export const onboardingCode = pgTable(
   "onboarding_code",
   {

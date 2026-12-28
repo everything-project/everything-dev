@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDeployResults } from "../../src/services/deploy/integrity";
 import { mergeAuthoredOverPublished } from "../../src/services/resolution/merge";
@@ -178,7 +179,7 @@ function setupPublishPipeline(): void {
     integrity: { "remoteEntry.8f3ac1d2.js": "sha384-entry" },
     storage: "s3",
   });
-  readBuildReportMock.mockReturnValue({ entry: "remoteEntry.8f3ac1d2.js" });
+  readBuildReportMock.mockReturnValue(Effect.succeed({ entry: "remoteEntry.8f3ac1d2.js" }));
   uploadBundleMock.mockImplementation(async (input: { files: Array<{ path: string }> }) => ({
     stored: 1,
     totalBytes: 3,
@@ -192,7 +193,7 @@ describe("runPublish preflight ordering", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     probeStorageOriginMock.mockResolvedValue(undefined);
-    readBuildReportMock.mockReturnValue(null);
+    readBuildReportMock.mockReturnValue(Effect.succeed(null));
     configDir = mkdtempSync(join(tmpdir(), "bos-preflight-"));
     savedEnv = {
       BOS_BUNDLE_CDN_ORIGIN: process.env.BOS_BUNDLE_CDN_ORIGIN,
@@ -247,7 +248,7 @@ describe("runPublish preflight ordering", () => {
       integrity: { "remoteEntry.8f3ac1d2.js": "sha384-entry" },
       storage: "s3",
     });
-    readBuildReportMock.mockReturnValue({ entry: "remoteEntry.8f3ac1d2.js" });
+    readBuildReportMock.mockReturnValue(Effect.succeed({ entry: "remoteEntry.8f3ac1d2.js" }));
     uploadBundleMock.mockImplementation(async (input: { files: Array<{ path: string }> }) => ({
       stored: 1,
       totalBytes: 3,
@@ -416,7 +417,7 @@ describe("runPublish preflight ordering", () => {
       integrity: { "remoteEntry.8f3ac1d2.js": "sha384-entry" },
       storage: "s3",
     });
-    readBuildReportMock.mockReturnValue({ entry: "remoteEntry.8f3ac1d2.js" });
+    readBuildReportMock.mockReturnValue(Effect.succeed({ entry: "remoteEntry.8f3ac1d2.js" }));
     uploadBundleMock.mockImplementation(async (input: { files: Array<{ path: string }> }) => ({
       stored: 1,
       totalBytes: 3,
@@ -462,7 +463,7 @@ describe("runPublish preflight ordering", () => {
       integrity: { "remoteEntry.8f3ac1d2.js": "sha384-entry" },
       storage: "s3",
     });
-    readBuildReportMock.mockReturnValue({ entry: "remoteEntry.8f3ac1d2.js" });
+    readBuildReportMock.mockReturnValue(Effect.succeed({ entry: "remoteEntry.8f3ac1d2.js" }));
     uploadBundleMock.mockImplementation(async (input: { files: Array<{ path: string }> }) => ({
       stored: 1,
       totalBytes: 3,
@@ -506,7 +507,7 @@ describe("runPublish preflight ordering", () => {
       integrity: { "remoteEntry.8f3ac1d2.js": "sha384-entry" },
       storage: "memory",
     });
-    readBuildReportMock.mockReturnValue({ entry: "remoteEntry.8f3ac1d2.js" });
+    readBuildReportMock.mockReturnValue(Effect.succeed({ entry: "remoteEntry.8f3ac1d2.js" }));
     uploadBundleMock.mockImplementation(async (input: { files: Array<{ path: string }> }) => ({
       stored: 1,
       totalBytes: 3,
@@ -569,7 +570,7 @@ describe("runPublish preflight ordering", () => {
       integrity: { "remoteEntry.8f3ac1d2.js": "sha384-entry" },
       storage: "s3",
     });
-    readBuildReportMock.mockReturnValue({ entry: "remoteEntry.8f3ac1d2.js" });
+    readBuildReportMock.mockReturnValue(Effect.succeed({ entry: "remoteEntry.8f3ac1d2.js" }));
     uploadBundleMock.mockImplementation(async (input: { files: Array<{ path: string }> }) => ({
       stored: 1,
       totalBytes: 3,

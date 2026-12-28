@@ -5,7 +5,6 @@
  */
 
 export { AddEmailDialog } from "./add-email-dialog";
-export { Bulletin } from "./bulletin";
 export { AppHeader } from "./layout/app-header";
 export { AppShell } from "./layout/app-shell";
 export { AppSidebar } from "./layout/app-sidebar";
@@ -17,7 +16,6 @@ export {
   type SidebarRole,
 } from "./layout/nav-items";
 export { NetworkToggle } from "./layout/network-toggle";
-export { OrgSwitcher } from "./layout/org-switcher";
 export { PageContainer } from "./layout/page-container";
 export { PageHeader } from "./layout/page-header";
 export { PublicHeader } from "./layout/public-header";

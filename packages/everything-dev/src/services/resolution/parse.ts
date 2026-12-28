@@ -104,7 +104,7 @@ export function bosConfigUnknownKeys(value: unknown): readonly string[] {
   return [...paths].sort();
 }
 
-export type BosConfigDecodeReport =
+type BosConfigDecodeReport =
   | { ok: true; config: BosConfig }
   | { ok: false; issues: Array<{ path: string; message: string }> };
 

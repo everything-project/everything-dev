@@ -286,7 +286,7 @@ function journalRef(s: MigrationStorage): ReturnType<typeof sql> {
  * on statement boundaries, so the disk loader must agree with what the
  * bundled instance executes.
  */
-export function splitMigrationSql(raw: string): string[] {
+function splitMigrationSql(raw: string): string[] {
   const statements = raw
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .split(/(?:--> statement-breakpoint|\r?\n\s*\r?\n)+/g)

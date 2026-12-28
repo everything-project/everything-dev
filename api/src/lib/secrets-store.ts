@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Context, Data, Effect, Layer, Result } from "effect";
+import { createSealedBox } from "everything-dev/crypto";
 import {
   isReservedSecretName,
   isValidSecretName,
@@ -7,7 +8,6 @@ import {
 } from "everything-dev/hosting/secrets";
 import { type Database, DatabaseTag } from "../db/layer";
 import { runtimeSecrets } from "../db/schema";
-import { createSealedBox } from "./sealed-box";
 
 export class SecretsStoreError extends Data.TaggedError("SecretsStoreError")<{
   message: string;

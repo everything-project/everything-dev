@@ -62,17 +62,3 @@ export const audit = (projectDir: string): Effect.Effect<AuditReport, Error> =>
 
     return { tier, findings, manifest } satisfies AuditReport;
   });
-
-const formatFinding = (finding: Finding): string =>
-  `  [${finding.severity}] ${finding.check} ${finding.path}: ${finding.message}`;
-
-export const printReport = (report: AuditReport): void => {
-  const blockers = report.findings.filter((f) => f.severity === "blocker");
-  const warns = report.findings.filter((f) => f.severity === "warn");
-  console.log(`\nv2 upgrade audit — Tier ${report.tier}`);
-  console.log(`  blockers: ${blockers.length}, warns: ${warns.length}`);
-  for (const blocker of blockers) console.log(formatFinding(blocker));
-  for (const warn of warns) console.log(formatFinding(warn));
-  console.log("\nmanifest:");
-  console.log(JSON.stringify(report.manifest, null, 2));
-};

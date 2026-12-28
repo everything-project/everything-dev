@@ -30,7 +30,7 @@ export interface PublishedProduction {
   pins: Record<string, PublishedSlotPin>;
 }
 
-export interface PublishedSlotPin {
+interface PublishedSlotPin {
   url?: string;
   digest?: { manifest: string; integrity: string };
 }
@@ -44,7 +44,7 @@ interface ReleaseRemoteDescriptor {
 const productionCache = new WeakMap<object, Promise<PublishedProduction | null>>();
 
 /** The registry ref the published config lives at, null without a pointer. */
-export function publishedConfigRef(config: BosConfig): string | null {
+function publishedConfigRef(config: BosConfig): string | null {
   if (typeof config.account !== "string" || !config.account) return null;
   if (typeof config.domain !== "string" || !config.domain) return null;
   return `bos://${config.account}/${config.domain}`;
@@ -95,7 +95,7 @@ const fetchProduction = async (config: BosConfig): Promise<PublishedProduction |
 };
 
 /** Pin spec for "the last released composition" — derived from the registry's release tag (#1668). */
-export const RELEASE_TAG_PIN = "latest-release";
+const RELEASE_TAG_PIN = "latest-release";
 
 const isRemoteDescriptor = (value: unknown): value is ReleaseRemoteDescriptor => {
   if (!value || typeof value !== "object") return false;
@@ -199,7 +199,7 @@ const fetchPinnedProduction = async (
  * no registry pointer or nothing is published — forced-remote resolution
  * fails loud naming the ref; unforced boots keep their local-only behavior.
  */
-export function publishedProduction(config: BosConfig): Promise<PublishedProduction | null> {
+function publishedProduction(config: BosConfig): Promise<PublishedProduction | null> {
   let cached = productionCache.get(config);
   if (!cached) {
     cached = fetchProduction(config);

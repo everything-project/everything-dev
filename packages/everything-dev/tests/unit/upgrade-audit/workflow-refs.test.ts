@@ -252,17 +252,19 @@ const makeManifest = (frameworkVersion: string, catalog: Record<string, string>)
 
 describe("upgradeTemplate dry-run workflow-ref drift surfacing", () => {
   beforeEach(() => {
-    vi.spyOn(resolutionModule, "resolveRelease").mockResolvedValue({
-      state: "Resolved",
-      manifest: makeManifest("2.0.0", {
-        "everything-dev": "^2.0.0",
-        "every-plugin": "^2.0.0",
-      }).manifest,
-      source: { account: "dev.everything.near", gateway: "everything.dev" },
-      from: "manifest",
-      provenance: "pointer",
-      fromCache: false,
-    } as never);
+    vi.spyOn(resolutionModule, "resolveRelease").mockReturnValue(
+      Effect.succeed({
+        state: "Resolved",
+        manifest: makeManifest("2.0.0", {
+          "everything-dev": "^2.0.0",
+          "every-plugin": "^2.0.0",
+        }).manifest,
+        source: { account: "dev.everything.near", gateway: "everything.dev" },
+        from: "manifest",
+        provenance: "pointer",
+        fromCache: false,
+      } as never),
+    );
     vi.spyOn(initSourceModule, "fetchParentConfig").mockResolvedValue({
       repository: "https://github.com/everything-project/everything-dev",
     } as never);

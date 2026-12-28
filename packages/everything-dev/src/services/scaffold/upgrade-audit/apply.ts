@@ -10,7 +10,7 @@ import { migrateUiSeam } from "./steps/migrate-ui-seam";
 import { retireV1Shell } from "./steps/retire-v1-shell";
 import { retireZephyr } from "./steps/retire-zephyr";
 
-export interface ApplyStepLog {
+interface ApplyStepLog {
   readonly name: string;
   readonly result: StepResult;
 }

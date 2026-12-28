@@ -277,16 +277,24 @@ export const startBootstrap = (deps: BootstrapDeps, input: StartOptions) =>
 
         const digests: LocalSlotDigest[] = [];
         for (const slot of localSlots) {
-          const backend = digestSlotDist(
-            path.join(slot.workspace, "dist"),
-            slot.ui === "workspace" ? path.join(slot.workspace, "dist", "ssr") : undefined,
-          );
+          const backend = yield* Effect.tryPromise({
+            try: () =>
+              digestSlotDist(
+                path.join(slot.workspace, "dist"),
+                slot.ui === "workspace" ? path.join(slot.workspace, "dist", "ssr") : undefined,
+              ),
+            catch: (cause) => new StartBuildFailed({ phase: "digest local workspaces", cause }),
+          });
           digests.push({ key: slot.key, surface: "backend", ...backend });
           if (slot.ui === "folder") {
-            const ui = digestSlotDist(
-              path.join(slot.workspace, "ui", "dist"),
-              path.join(slot.workspace, "ui", "dist", "ssr"),
-            );
+            const ui = yield* Effect.tryPromise({
+              try: () =>
+                digestSlotDist(
+                  path.join(slot.workspace, "ui", "dist"),
+                  path.join(slot.workspace, "ui", "dist", "ssr"),
+                ),
+              catch: (cause) => new StartBuildFailed({ phase: "digest local workspaces", cause }),
+            });
             digests.push({ key: slot.key, surface: "ui", ...ui });
           }
         }

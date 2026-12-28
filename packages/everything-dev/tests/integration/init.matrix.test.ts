@@ -154,7 +154,6 @@ describe.each(LEVELS)("init %s — structure matrix", (level: Level) => {
             join("api", "src", "db", "schema.ts"),
             join("api", "src", "db", "layer.ts"),
             join("api", "src", "lib", "context.ts"),
-            join("api", "src", "lib", "errors.ts"),
             join("api", "src", "global.d.ts"),
             join("api", "drizzle.config.ts"),
             join("api", "package.json"),

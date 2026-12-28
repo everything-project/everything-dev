@@ -13,6 +13,7 @@ import { timePhase } from "../dev/progress";
 import { freezeCompositionLock } from "../lockfile/freeze";
 import type { ResolvedPlatformManifest } from "../platform/manifest";
 import { resolvePlatformManifest } from "../platform/manifest";
+import { NodeIoLayer } from "../platform/node-io";
 import { parseCompositionRef } from "../registry/keys";
 import type { ResolutionSeams } from "../registry/resolution";
 import { recommendableRelease } from "../release/recommendable";
@@ -39,6 +40,7 @@ import {
   resolveSourceDir,
   runPnpmApproveAll,
   scaffoldMinimalProject,
+  skillApprovalNotice,
   starterPluginKeys,
   stripBrandAssets,
   writeDevOverlayTemplate,
@@ -88,7 +90,7 @@ export async function fetchInitParent(
   return { parentConfig, parentPluginKeys };
 }
 
-export interface SourceReleaseGate {
+interface SourceReleaseGate {
   stamp?: string;
   refusal?: string;
   warning?: string;
@@ -98,7 +100,7 @@ export async function resolveSourceReleaseStamp(input: {
   sourceDir: string;
   parentConfig?: Record<string, unknown> | null;
   allowUnreleasedSource?: boolean;
-  fetchParent?: (account: string, gateway: string) => Promise<Record<string, unknown> | null>;
+  fetchParent?: (account: string, gateway: string) => Effect.Effect<Record<string, unknown> | null>;
   seams?: Partial<ResolutionSeams>;
 }): Promise<SourceReleaseGate> {
   if (input.allowUnreleasedSource) {
@@ -579,13 +581,18 @@ export class InitFlowService extends Context.Service<
               }
 
               await timePhase(timings, "sync shared deps", () =>
-                syncResolvedSharedDeps({
-                  configDir: targetDir,
-                  hostMode: "local",
-                  bosConfig: childBosConfig
-                    ? (childBosConfig as unknown as Record<string, unknown>)
-                    : undefined,
-                }),
+                Effect.runPromise(
+                  Effect.provide(
+                    syncResolvedSharedDeps({
+                      configDir: targetDir,
+                      hostMode: "local",
+                      bosConfig: childBosConfig
+                        ? (childBosConfig as unknown as Record<string, unknown>)
+                        : undefined,
+                    }),
+                    NodeIoLayer,
+                  ),
+                ),
               );
 
               // A stray lockfile (copied or left from a previous run) would pin
@@ -607,9 +614,11 @@ export class InitFlowService extends Context.Service<
                     onNotice: flowWarn,
                   }),
                 );
-                await timePhase(timings, "approve pnpm permissions", () =>
+                const approved = await timePhase(timings, "approve pnpm permissions", () =>
                   runPnpmApproveAll(targetDir),
                 );
+                const approvalNotice = skillApprovalNotice(targetDir, approved);
+                if (approvalNotice) flowWarn(approvalNotice);
               }
 
               // One post-install resolution feeds types, migrations, and the

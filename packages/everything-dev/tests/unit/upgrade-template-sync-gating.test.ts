@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as platformManifestModule from "../../src/services/platform/manifest";
 import * as resolutionModule from "../../src/services/registry/resolution";
@@ -40,14 +41,16 @@ function makeManifest(frameworkVersion: string, catalog: Record<string, string>)
 /** The upgrade source speaks to the resolution machine directly — the seam
  * mock answers both queries it makes (Latest target + record verification). */
 function mockRelease(composed: ReturnType<typeof makeManifest>) {
-  return vi.spyOn(resolutionModule, "resolveRelease").mockResolvedValue({
-    state: "Resolved",
-    manifest: composed.manifest,
-    source: composed.source,
-    from: "manifest",
-    provenance: "pointer",
-    fromCache: false,
-  } as never);
+  return vi.spyOn(resolutionModule, "resolveRelease").mockReturnValue(
+    Effect.succeed({
+      state: "Resolved",
+      manifest: composed.manifest,
+      source: composed.source,
+      from: "manifest",
+      provenance: "pointer",
+      fromCache: false,
+    } as never),
+  );
 }
 
 beforeEach(() => {
@@ -68,14 +71,16 @@ beforeEach(() => {
   vi.spyOn(sessionModule, "openResolution").mockResolvedValue({
     config: { account: "test.near", domain: "test.dev" },
   } as never);
-  vi.spyOn(sharedDepsModule, "syncResolvedSharedDeps").mockResolvedValue({
-    mode: "bos->catalog",
-    hostMode: "local",
-    bosConfigChanged: false,
-    catalogChanged: false,
-    generatedChanged: false,
-    resolved: { deps: {}, generatedDigest: "" },
-  } as never);
+  vi.spyOn(sharedDepsModule, "syncResolvedSharedDeps").mockReturnValue(
+    Effect.succeed({
+      mode: "bos->catalog",
+      hostMode: "local",
+      bosConfigChanged: false,
+      catalogChanged: false,
+      generatedChanged: false,
+      resolved: { deps: {}, generatedDigest: "" },
+    }) as never,
+  );
   vi.spyOn(initModule, "runPnpmInstallForUpgrade").mockResolvedValue();
   vi.spyOn(initModule, "runTypesGen").mockResolvedValue();
   const spawnSyncMock = vi.mocked(spawnSync);

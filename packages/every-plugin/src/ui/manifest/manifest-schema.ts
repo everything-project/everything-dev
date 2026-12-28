@@ -9,7 +9,7 @@ import { MOUNTS } from "./mount-registry";
 
 /**
  * The manifest contract major this code speaks. Enforced at every load —
- * a skewed major degrades to the core-only tree instead of silently
+ * a mismatched major degrades to the core-only tree instead of silently
  * mis-constructing.
  */
 export const MANIFEST_VERSION = 2;

@@ -1,7 +1,9 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { parse, stringify } from "yaml";
 import { compareSemver } from "../../utils/semver";
+import { FRAMEWORK_PACKAGE_NAMES } from "../framework-packages";
 
 /** The pnpm pin stamped into every generated and migrated child workspace.
  * Drift-guarded against the parent's own `packageManager` pin by
@@ -12,7 +14,7 @@ export const PNPM_PACKAGE_MANAGER = "pnpm@12.16.1";
  * Workspace keys whose `overrides:` row must equal the catalog row. An
  * override that re-pins a version literal drifts the moment the catalog
  * moves (#659/#682): the next build resolves the old version while the
- * upgrade reports success, and the #546 skew gate fails with a message
+ * upgrade reports success, and the #546 conflict gate fails with a message
  * pointing at the wrong fix. Reconciliation (init, sync, upgrade) rewrites
  * these rows from the catalog on every run; keys absent from the catalog are
  * left unpinned.
@@ -58,13 +60,10 @@ export const CATALOG_PINNED_OVERRIDE_KEYS = [
  * so each current version is excluded by exact `name@version` — derived from
  * the catalog on every write, never frozen. `minimumReleaseAgeExcludePrune`
  * makes pnpm drop entries the lockfile no longer resolves, so the list
- * replaces instead of accumulating (#659's append trap).
+ * replaces instead of accumulating (#659's append trap). The excluded set is
+ * the full release train (`FRAMEWORK_PACKAGE_NAMES`), not just the pair
+ * children install directly — better-near-auth ships on the same train.
  */
-export const FRAMEWORK_EXCLUDE_PACKAGES = [
-  "better-near-auth",
-  "every-plugin",
-  "everything-dev",
-] as const;
 
 export interface WorkspaceYamlDoc {
   catalog?: Record<string, string>;
@@ -83,7 +82,7 @@ const EXACT_VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
  * strip the operator. A specifier that doesn't reduce to an exact version is
  * skipped rather than emitted invalid.
  */
-export function exactReleaseAgeExclude(name: string, specifier: string): string | undefined {
+function exactReleaseAgeExclude(name: string, specifier: string): string | undefined {
   const exact = specifier
     .trim()
     .replace(/^[~^=]+/, "")
@@ -92,7 +91,7 @@ export function exactReleaseAgeExclude(name: string, specifier: string): string 
 }
 
 export function frameworkReleaseAgeExcludes(catalog: Record<string, string>): string[] {
-  return FRAMEWORK_EXCLUDE_PACKAGES.flatMap((name) => {
+  return FRAMEWORK_PACKAGE_NAMES.flatMap((name) => {
     const specifier = catalog[name];
     if (!specifier) return [];
     const entry = exactReleaseAgeExclude(name, specifier);
@@ -107,7 +106,7 @@ export function frameworkReleaseAgeExcludes(catalog: Record<string, string>): st
  * stranded-rc incident). Returns the uncovered `name@version` rows; empty
  * when covered (or when the catalog carries no exact framework rows).
  */
-export function releaseAgeExcludesCoverageGaps(doc: WorkspaceYamlDoc): string[] {
+function releaseAgeExcludesCoverageGaps(doc: WorkspaceYamlDoc): string[] {
   const excludes = new Set(doc.minimumReleaseAgeExclude ?? []);
   return frameworkReleaseAgeExcludes(doc.catalog ?? {}).filter((entry) => !excludes.has(entry));
 }
@@ -117,21 +116,22 @@ export function releaseAgeExcludesCoverageGaps(doc: WorkspaceYamlDoc): string[] 
  * uncovered release-age exclude rows. Unparseable or catalog-less files yield
  * no gaps (nothing to cover); reconciliation is what repairs real gaps.
  */
-export function verifyReleaseAgeExcludes(root: string): string[] {
-  const yamlPath = join(root, "pnpm-workspace.yaml");
-  if (!existsSync(yamlPath)) return [];
-
-  let doc: WorkspaceYamlDoc;
-  try {
-    const parsed = parse(readFileSync(yamlPath, "utf8")) as WorkspaceYamlDoc | null;
-    if (!parsed || typeof parsed !== "object") return [];
-    doc = parsed;
-  } catch {
-    return [];
-  }
-
-  return releaseAgeExcludesCoverageGaps(doc);
-}
+export const verifyReleaseAgeExcludes = (
+  root: string,
+): Effect.Effect<string[], never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const yamlPath = path.join(root, "pnpm-workspace.yaml");
+    if (!(yield* fs.exists(yamlPath))) return [];
+    const raw = yield* fs.readFileString(yamlPath, "utf8");
+    const doc = yield* Effect.try({
+      try: () => parse(raw) as WorkspaceYamlDoc | null,
+      catch: () => null,
+    }).pipe(Effect.orElseSucceed((): WorkspaceYamlDoc | null => null));
+    if (!doc || typeof doc !== "object") return [];
+    return releaseAgeExcludesCoverageGaps(doc);
+  }).pipe(Effect.orElseSucceed(() => []));
 
 /**
  * Mutates the parsed workspace doc: overrides for the catalog-pinned keys
@@ -162,7 +162,7 @@ export function reconcileWorkspacePosture(doc: WorkspaceYamlDoc): boolean {
   const excludes = frameworkReleaseAgeExcludes(catalog);
   if (excludes.length > 0) {
     const retained = (doc.minimumReleaseAgeExclude ?? []).filter(
-      (entry) => !FRAMEWORK_EXCLUDE_PACKAGES.some((name) => entry.startsWith(`${name}@`)),
+      (entry) => !FRAMEWORK_PACKAGE_NAMES.some((name) => entry.startsWith(`${name}@`)),
     );
     const merged = [...new Set([...retained, ...excludes])].sort();
     if (JSON.stringify(merged) !== JSON.stringify(doc.minimumReleaseAgeExclude ?? [])) {
@@ -185,24 +185,25 @@ export function reconcileWorkspacePosture(doc: WorkspaceYamlDoc): boolean {
  * the child's overrides and release-age excludes land with the versions they
  * must agree with.
  */
-export function reconcileWorkspaceYamlFile(root: string): boolean {
-  const yamlPath = join(root, "pnpm-workspace.yaml");
-  if (!existsSync(yamlPath)) return false;
+export const reconcileWorkspaceYamlFile = (
+  root: string,
+): Effect.Effect<boolean, never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const yamlPath = path.join(root, "pnpm-workspace.yaml");
+    if (!(yield* fs.exists(yamlPath))) return false;
+    const raw = yield* fs.readFileString(yamlPath, "utf8");
+    const doc = yield* Effect.try({
+      try: () => parse(raw) as WorkspaceYamlDoc | null,
+      catch: () => null,
+    }).pipe(Effect.orElseSucceed((): WorkspaceYamlDoc | null => null));
+    if (!doc || typeof doc !== "object" || !doc.catalog) return false;
 
-  let doc: WorkspaceYamlDoc;
-  try {
-    const parsed = parse(readFileSync(yamlPath, "utf8")) as WorkspaceYamlDoc | null;
-    if (!parsed || typeof parsed !== "object") return false;
-    doc = parsed;
-  } catch {
-    return false;
-  }
-  if (!doc.catalog) return false;
-
-  if (!reconcileWorkspacePosture(doc)) return false;
-  writeFileSync(yamlPath, `${stringify(doc, { lineWidth: 0 }).trimEnd()}\n`);
-  return true;
-}
+    if (!reconcileWorkspacePosture(doc)) return false;
+    yield* fs.writeFileString(yamlPath, `${stringify(doc, { lineWidth: 0 }).trimEnd()}\n`);
+    return true;
+  }).pipe(Effect.orElseSucceed(() => false));
 
 /**
  * Forward-only pnpm pin propagation for existing children: `migrate-pnpm` is
@@ -211,26 +212,30 @@ export function reconcileWorkspaceYamlFile(root: string): boolean {
  * downgrades (a child pinning newer than the parent keeps its pin) and never
  * touches non-pnpm managers (the bun cutover is migrate-pnpm's job).
  */
-export function reconcilePackageManagerPin(pkgPath: string): boolean {
-  if (!existsSync(pkgPath)) return false;
+export const reconcilePackageManagerPin = (
+  pkgPath: string,
+): Effect.Effect<boolean, never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    if (!(yield* fs.exists(pkgPath))) return false;
 
-  let pkg: Record<string, unknown>;
-  try {
-    pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as Record<string, unknown>;
-  } catch {
-    return false;
-  }
+    const raw = yield* fs.readFileString(pkgPath, "utf8");
+    const pkg = yield* Effect.try({
+      try: () => JSON.parse(raw) as Record<string, unknown>,
+      catch: () => null,
+    }).pipe(Effect.orElseSucceed((): Record<string, unknown> | null => null));
+    if (!pkg) return false;
 
-  const current = typeof pkg.packageManager === "string" ? pkg.packageManager : undefined;
-  if (current !== undefined && !current.startsWith("pnpm@")) return false;
+    const current = typeof pkg.packageManager === "string" ? pkg.packageManager : undefined;
+    if (current !== undefined && !current.startsWith("pnpm@")) return false;
 
-  const currentVersion = current?.slice("pnpm@".length).split("+")[0];
-  const targetVersion = PNPM_PACKAGE_MANAGER.slice("pnpm@".length).split("+")[0];
-  if (currentVersion !== undefined && compareSemver(currentVersion, targetVersion) >= 0) {
-    return false;
-  }
+    const currentVersion = current?.slice("pnpm@".length).split("+")[0];
+    const targetVersion = PNPM_PACKAGE_MANAGER.slice("pnpm@".length).split("+")[0];
+    if (currentVersion !== undefined && compareSemver(currentVersion, targetVersion) >= 0) {
+      return false;
+    }
 
-  pkg.packageManager = PNPM_PACKAGE_MANAGER;
-  writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
-  return true;
-}
+    pkg.packageManager = PNPM_PACKAGE_MANAGER;
+    yield* fs.writeFileString(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+    return true;
+  }).pipe(Effect.orElseSucceed(() => false));

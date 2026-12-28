@@ -68,10 +68,6 @@ export function watchIntervalMs(): number {
   return Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_WATCH_INTERVAL_MS;
 }
 
-/** The published pointer's version identity: a hash over every remote's `pin`,
- * stable exactly when the deployed set is — a change triggers the adopt. */
-export { pointerDigest } from "everything-dev/digest";
-
 export type WatchTickOutcome =
   | "clean"
   | "swapped"

@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { Effect } from "effect";
 import { glob } from "glob";
 import { parse as parseYaml } from "yaml";
 import type { SyncResult } from "../../contract";
@@ -15,6 +16,7 @@ import { materializeViaLayer } from "../../infra/materializer";
 import { computeSnapshotHash as computeHash } from "../../utils/snapshot-hash";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { type ResolvedPlatformManifest, resolvePlatformManifest } from "../platform/manifest";
+import { NodeIoLayer } from "../platform/node-io";
 import { loadInProcessDescriptor } from "../resolution/load";
 import { isPlainObject as isPlainObjectFromMerge, resolveExtendsRef } from "../resolution/merge";
 import { openResolution } from "../resolution/session";
@@ -51,7 +53,7 @@ export * from "./ownership";
  * SyncOptionsSchema: `json` is a terminal-rendering concern and never crosses
  * this seam.
  */
-export interface TemplateSyncOptions {
+interface TemplateSyncOptions {
   dryRun?: boolean;
   /** Overwrite conflicted files anyway (with a backup). Without it, anything
    * the three-way comparison cannot resolve aborts the whole run — nothing is
@@ -877,10 +879,15 @@ export async function syncTemplate(
     // remote-only attachments). The child's extends/account/domain come from
     // its own config read above, so there is nothing to personalize.
 
-    await syncResolvedSharedDeps({
-      configDir: projectDir,
-      hostMode: "local",
-    });
+    await Effect.runPromise(
+      Effect.provide(
+        syncResolvedSharedDeps({
+          configDir: projectDir,
+          hostMode: "local",
+        }),
+        NodeIoLayer,
+      ),
+    );
 
     const syncedConfig = await openResolution({ cwd: projectDir });
     if (syncedConfig?.runtime) {

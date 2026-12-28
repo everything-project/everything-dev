@@ -185,6 +185,13 @@ Full NEAR Protocol integration:
 | `GET /v1/near/relay-history` | Yes | Get user's relayed transaction history |
 | `POST /v1/near/view` | Yes | Call a NEAR contract view method |
 
+### Device Flow (CLI login)
+`bos login` pairs through the OAuth 2.0 device flow (`/device/code` → `/login/device` → `/device/token` → `/device-link/claim`):
+
+| Endpoint | Auth | Description |
+|----------|------|-------------|
+| `POST /device/approval-outcome` | Yes | Record a failed/skipped delegate-key add (#1736) — the claim then carries the reason so the CLI degrades loudly instead of polling forever |
+
 ### Organizations
 - Multi-tenant with personal orgs (auto-created on user creation)
 - Member roles: `owner`, `admin`, `member`

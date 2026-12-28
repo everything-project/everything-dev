@@ -10,7 +10,7 @@ export class WaitForAbandoned extends Data.TaggedError("WaitForAbandoned")<{
   readonly attempts: number;
 }> {}
 
-export interface WaitForOptions<S, V> {
+interface WaitForOptions<S, V> {
   readonly sample: Effect.Effect<S, unknown>;
   readonly decide: (sample: S, attempt: number) => Option.Option<V>;
   readonly delay: (lastSample: S | undefined, attempt: number) => Duration.Duration;

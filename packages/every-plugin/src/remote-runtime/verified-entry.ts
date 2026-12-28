@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 import vm from "node:vm";
+import type { types as MF } from "@module-federation/runtime-core";
 import { Effect } from "effect";
 import { isManifestDocumentUrl } from "../ui/manifest/contract";
 import type { IntegritySpine } from "./integrity-spine";
@@ -54,11 +55,6 @@ export const evaluateEntryBytes = (
  * loopback has no digest, by design). ESM entries also fall through — their
  * module loader has no verified path here yet.
  */
-export interface ContainerEntryExports {
-  get: (id: string) => () => Promise<unknown>;
-  init: (shareScope: unknown, initScope?: unknown, options?: unknown) => void | Promise<void>;
-}
-
 export const verifiedEntryLoader = (
   spine: IntegritySpine["Service"],
   resolvePin: (url: string) => string | undefined,
@@ -70,7 +66,7 @@ export const verifiedEntryLoader = (
       entryGlobalName?: string;
       type?: string;
     };
-  }): Promise<ContainerEntryExports | undefined> => {
+  }): Promise<MF.RemoteEntryExports | undefined> => {
     const { remoteInfo } = args;
     if (remoteInfo.type === "esm" || remoteInfo.type === "module") return undefined;
     const url = remoteInfo.entry;
@@ -83,6 +79,6 @@ export const verifiedEntryLoader = (
     const res = await spine.hookHandler(url, {});
     if (!res) return undefined;
     const code = await res.text();
-    return evaluateEntryBytes(code, url, remoteInfo) as ContainerEntryExports | undefined;
+    return evaluateEntryBytes(code, url, remoteInfo) as MF.RemoteEntryExports | undefined;
   };
 };

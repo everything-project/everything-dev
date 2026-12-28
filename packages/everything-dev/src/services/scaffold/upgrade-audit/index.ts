@@ -28,25 +28,26 @@ import type { StepResult } from "./steps/author-config";
 import { migrateI18nSeam } from "./steps/migrate-i18n-seam";
 import { migrateRouteMounts } from "./steps/migrate-route-mounts";
 import { portRouteGuards } from "./steps/port-route-guards";
-export type UpgradeAuditStep = "route-mounts" | "port-route-guards" | "i18n-seam" | "compose-seam";
 
-export type PlainFinding = {
+type UpgradeAuditStep = "route-mounts" | "port-route-guards" | "i18n-seam" | "compose-seam";
+
+type PlainFinding = {
   readonly check: string;
   readonly path: string;
   readonly severity: "blocker" | "warn";
   readonly message: string;
 };
 
-export type AuditManifest = UpgradeManifest;
+type AuditManifest = UpgradeManifest;
 
-export type AuditOutcome = {
+type AuditOutcome = {
   readonly tier: "A" | "B";
   readonly gateBlocked: boolean;
   readonly findings: readonly PlainFinding[];
   readonly manifest: AuditManifest;
 };
 
-export type ApplyOutcome = {
+type ApplyOutcome = {
   readonly migrated: string[];
   readonly notes: string[];
 };
@@ -140,7 +141,7 @@ export const maintainV1Tree = async (
   }
 };
 
-export const describeComposeProbe = (probe: ComposeProbe): string => {
+const describeComposeProbe = (probe: ComposeProbe): string => {
   switch (probe.seam) {
     case "ok":
       return probe.composeLog.some((line) => line.includes("core ui wins"))

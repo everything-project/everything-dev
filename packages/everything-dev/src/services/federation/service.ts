@@ -1,8 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
-import { createInstance } from "@module-federation/enhanced/runtime";
-import { setGlobalFederationInstance } from "@module-federation/runtime-core";
 import { Effect } from "effect";
 import {
   createPluginRuntime as createManagedPluginRuntime,
@@ -18,31 +16,21 @@ import {
   makeStandaloneSpine,
   type PinLedgerService,
 } from "every-plugin/remote-runtime";
-import type { SharedConfigInput } from "every-plugin/shared-deps-spec";
+import {
+  describeConflict,
+  findVersionConflicts,
+  type OriginVersions,
+  type SharedConfigInput,
+} from "every-plugin/shared-deps-spec";
 import { CORE_UI_PLUGIN_KEY, CORE_UI_REQUIRED_CAPABILITIES } from "every-plugin/ui/manifest";
-import { isManifestDocumentUrl, MF_MANIFEST_FILENAME } from "every-plugin/ui/manifest/contract";
+import { MF_MANIFEST_FILENAME } from "every-plugin/ui/manifest/contract";
 import type { BosConfig, BosPluginRef } from "../../types";
 import { fetchRaw } from "../../utils/http-client";
 import { satisfiesConstraint } from "../../utils/semver";
 import type { IntegrityRegistry } from "../deploy/integrity";
 import { pinnedManifestDocumentUrl, resolveRemoteVersion } from "../deploy/version-manifest";
 import { bundleCacheService } from "../registry/bundle-cache";
-
-type FederationInstance = ReturnType<typeof createInstance>;
-
-let mfInstance: FederationInstance | null = null;
-
-/**
- * The boot plane's spine — self-provisioned so the instance the getter
- * creates ALWAYS carries the fetch hook, in every mode, before anything
- * else runs (the START plane's boot loads the host module before the plugin
- * runtime exists; without the hook, the manifest snapshot composes relative
- * entry URLs and MF's node path prefixes the blind `https:` — the DNS-death
- * the normalization exists to prevent). The wrapper's registry-backed spine
- * chains AFTER this one (MF's hook: first non-undefined result wins — this
- * spine passes unpinned URLs through, so the registry-backed pins verify).
- */
-let bootSpine: IntegritySpine["Service"] | null = null;
+import { getFederationInstance } from "./process-federation";
 
 const assertAppSharedResolvable = (names: readonly string[]): void => {
   const require = createRequire(join(process.cwd(), "__mf_require_base__.js"));
@@ -57,34 +45,6 @@ const assertAppSharedResolvable = (names: readonly string[]): void => {
     }
   }
 };
-
-/**
- * The boot plane's instance owner — keyed on THIS module's own state, never
- * on MF's mutable last-instance pointer (the compose plane's
- * `createInstance` calls pollute that pointer; adopting whatever it holds
- * would graft the boot plane onto a foreign generation). The one
- * `setGlobalFederationInstance` claim on this plane: MF's node path routes
- * global entry/chunk state through the slot, and the boot plane's
- * `loadRemoteModule` is what the orchestrator's host load rides.
- */
-export function getFederationInstance(): FederationInstance {
-  if (!mfInstance) {
-    const instance = createInstance({
-      name: "host",
-      remotes: [],
-    }) as FederationInstance | null;
-    if (!instance) {
-      throw new Error(
-        "Module Federation's createInstance returned no instance — the runtime core failed to initialize, so the boot plane cannot own its instance",
-      );
-    }
-    bootSpine = makeStandaloneSpine({ cache: bundleCacheService });
-    installFetchHook(instance, bootSpine.hookHandler);
-    mfInstance = instance;
-    setGlobalFederationInstance(mfInstance as any);
-  }
-  return mfInstance;
-}
 
 interface HostPluginRuntimeOptions {
   /** The pin ledger the boot plane's fetch hook consults — chunk and entry
@@ -101,6 +61,14 @@ interface HostPluginRuntimeOptions {
   readonly spine?: IntegritySpine["Service"];
 }
 
+/**
+ * The boot plane's instance owner — `ProcessFederationLive` in
+ * `./process-federation` owns the instance; the wrapper installs its
+ * registry-backed spine hook on that same instance here, at the wrapper
+ * that owns the spine and the deploy flow's ledger — not by adoption-order
+ * luck (the orchestrator's host load rides this instance's hook for every
+ * entry and chunk fetch).
+ */
 export function createPluginRuntime<TRegistry extends Record<string, PluginRegistryEntry>>(
   config: PluginRuntimeConfig<TRegistry>,
   options?: HostPluginRuntimeOptions,
@@ -119,55 +87,12 @@ export function createPluginRuntime<TRegistry extends Record<string, PluginRegis
   if (options?.appShared) {
     assertAppSharedResolvable(Object.keys(options.appShared));
   }
-  // The boot plane's integrity by construction: the spine's fetch hook is
-  // installed on the boot instance HERE, at the wrapper that owns the spine
-  // and the deploy flow's ledger — not by adoption-order luck (the
-  // orchestrator's `loadRemoteModule("host/Server")` rides this instance's
-  // hook for every entry and chunk fetch).
   installFetchHook(getFederationInstance(), spine.hookHandler);
   return createManagedPluginRuntime(config, {
     spine,
     appShared: options?.appShared,
     loadNamed: options?.loadNamed,
   });
-}
-
-export async function registerRemote(opts: {
-  name: string;
-  entry: string;
-  type?: "manifest" | "script";
-}): Promise<void> {
-  const instance = getFederationInstance();
-
-  const inferType = (): "manifest" | "script" => {
-    if (opts.type) return opts.type;
-    if (isManifestDocumentUrl(opts.entry)) return "manifest";
-    if (/\/remoteEntry(\.[a-f0-9]{8,})?\.js$/.test(opts.entry)) return "script";
-    return typeof window === "undefined" ? "script" : "manifest";
-  };
-
-  const remoteType = inferType();
-
-  instance.registerRemotes([
-    {
-      name: opts.name,
-      entry: opts.entry,
-      type: remoteType,
-    },
-  ]);
-}
-
-export async function loadRemoteModule<T>(
-  specifier: string,
-  options?: { loadFactory?: boolean; from?: "build" | "runtime" },
-): Promise<T> {
-  const instance = getFederationInstance();
-
-  const mod = await instance.loadRemote<T>(specifier, options as any);
-  if (!mod) {
-    throw new Error(`Failed to load remote module: ${specifier}`);
-  }
-  return mod;
 }
 
 interface FederationCompatRemote {
@@ -279,50 +204,52 @@ export async function checkUiCompositionCompat(
     }),
   );
 
-  const byName = new Map<string, Array<{ remote: string; version: string }>>();
-  for (const entry of resolved) {
-    for (const dep of entry.shared) {
-      if (typeof dep.version !== "string") continue;
-      const uses = byName.get(dep.name) ?? [];
-      uses.push({ remote: entry.remote, version: dep.version });
-      byName.set(dep.name, uses);
-    }
-  }
+  const declared: OriginVersions[] = resolved.flatMap((entry) =>
+    entry.reachable
+      ? [
+          {
+            origin: entry.remote,
+            versions: Object.fromEntries(
+              entry.shared.flatMap((dep) =>
+                typeof dep.version === "string" ? [[dep.name, dep.version] as const] : [],
+              ),
+            ),
+          },
+        ]
+      : [],
+  );
+
+  const conflicts = findVersionConflicts(declared);
+  const conflictReason =
+    conflicts.length === 0
+      ? null
+      : `shared dependency version conflict across UI remotes: ${conflicts.map(describeConflict).join("; ")}`;
 
   const remotes: UiCompositionRemote[] = resolved.map((entry) => {
+    const url = uiRemotes.find((s) => s.remote === entry.remote)!.url;
     if (!entry.reachable) {
       return {
         remote: entry.remote,
-        url: uiRemotes.find((s) => s.remote === entry.remote)!.url,
+        url,
         reachable: false,
         ok: false,
         reason: entry.reason,
       };
     }
-    const skewed = [...byName.entries()].flatMap(([name, uses]) => {
-      const first = uses[0]!;
-      const diverged = uses.find((use) => use.version !== first.version);
-      return diverged ? [name] : [];
-    });
-    if (skewed.length === 0) {
+    if (!conflictReason) {
       return {
         remote: entry.remote,
-        url: uiRemotes.find((s) => s.remote === entry.remote)!.url,
+        url,
         reachable: true,
         ok: true,
       };
     }
     return {
       remote: entry.remote,
-      url: uiRemotes.find((s) => s.remote === entry.remote)!.url,
+      url,
       reachable: true,
       ok: false,
-      reason: `shared singleton skew across UI remotes: ${skewed
-        .map((name) => {
-          const uses = byName.get(name)!;
-          return `${name} is ${uses.map((use) => `${use.remote}=${use.version}`).join(", ")}`;
-        })
-        .join("; ")}`,
+      reason: conflictReason,
     };
   });
 
@@ -532,7 +459,7 @@ export async function checkFederationCompat(
           const remoteVersion = remDep.version ?? "";
           if (remoteVersion && remoteVersion !== hostVersion) {
             mismatchedShared.push(
-              `${hostDep.name}: exact-version skew — remote=${remoteVersion} host=${hostVersion} — bundle was built against a different prerelease build; redeploy host and plugin together`,
+              `${hostDep.name}: exact-version mismatch — remote=${remoteVersion} host=${hostVersion} — bundle was built against a different prerelease build; redeploy host and plugin together`,
             );
           }
           const remoteRequired =
@@ -543,7 +470,7 @@ export async function checkFederationCompat(
             !satisfiesConstraint(hostVersion, remoteRequired)
           ) {
             mismatchedShared.push(
-              `${hostDep.name}: train skew — host=${hostVersion} vs remote requiredVersion=${remoteRequired}`,
+              `${hostDep.name}: train mismatch — host=${hostVersion} vs remote requiredVersion=${remoteRequired}`,
             );
           }
         }

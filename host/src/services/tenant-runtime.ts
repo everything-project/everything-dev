@@ -567,7 +567,8 @@ export async function resolveRequestRuntime(
     throw new TenantRuntimeError("Tenant has been deleted", 410);
   }
   if (binding.status !== "active") {
-    // KEEP: CORS and TLS-ask honor only `active` — pending serves the base runtime (#1121).
+    // KEEP: statuses outside the known union (registry fetch) serve the base
+    // runtime — CORS and TLS-ask honor only `active`.
     return {
       config: baseConfig,
       tenantAccountId: null,

@@ -1,6 +1,6 @@
 import { Data } from "effect";
+import type { MISSING_MANIFEST } from "../../constants";
 import type { WorkspaceDeployResult } from "../../contract";
-import type { MISSING_MANIFEST } from "../../contract-strings";
 import type { BosConfigInput } from "../../types";
 import type { PublishedDiff } from "./changed-slots";
 
@@ -38,7 +38,7 @@ export type PublishReason =
     };
 
 /** How far the stage got — snapshotted at the failure boundary for the wire result. */
-export interface PublishProgress {
+interface PublishProgress {
   built?: string[];
   skipped?: string[];
   deployResults?: WorkspaceDeployResult[];

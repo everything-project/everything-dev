@@ -12,7 +12,7 @@ import { documentOf, type TypeRecord, typeRecordIntegrity, typeRecords } from ".
 import { resolveType, typeTagOf } from "./resolve";
 import { parseTypeId } from "./type-id";
 
-export interface PlannedType {
+interface PlannedType {
   readonly id: string;
   readonly minor: number;
   readonly integrity: string;
@@ -24,7 +24,7 @@ export interface TypeWrite {
   readonly value: unknown;
 }
 
-export interface TypePublishPlan {
+interface TypePublishPlan {
   readonly types: ReadonlyArray<PlannedType>;
   readonly writes: ReadonlyArray<TypeWrite>;
 }
@@ -57,7 +57,7 @@ export const describeTypePublishError = (error: TypePublishError): string =>
     ...(error.violations ?? []).map((v) => `  ${v.path}: ${v.reason}`),
   ].join("\n");
 
-export interface PlanTypePublishInput {
+interface PlanTypePublishInput {
   readonly schemas: ReadonlyArray<Schema.Top>;
   readonly account: string;
   readonly gateway: string;
@@ -190,7 +190,7 @@ export const planTypePublish = Effect.fn("planTypePublish")(function* (
   return { types, writes } satisfies TypePublishPlan;
 });
 
-export interface SubmitTypeWritesInput {
+interface SubmitTypeWritesInput {
   readonly writes: ReadonlyArray<TypeWrite>;
   readonly signing: PublishSigning;
   readonly account: string;

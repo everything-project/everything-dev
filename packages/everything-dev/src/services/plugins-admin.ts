@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { builtinModules } from "node:module";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Context, Data, Effect, Layer } from "effect";
@@ -45,7 +46,7 @@ const persisted = <A>(thunk: () => Promise<A>): Effect.Effect<A, PluginAdminErro
     catch: (cause) => new PluginAdminError({ message: formatUnknownError(cause), cause }),
   });
 
-/** Re-freeze the composition lock after a deliberate change (ADR 0047) — best-effort: a skip surfaces as a notice and `bos check` names the drift. */
+/** Re-freeze the composition lock after a deliberate change (ADR 0047) — best-effort: a skip surfaces as a notice and `bos verify` names the drift. */
 const refreezeLock = (root: string, resolved?: BosConfig | null): Effect.Effect<string[], never> =>
   Effect.promise(async () => {
     const lock = await freezeCompositionLock(root, resolved ?? undefined).catch(() => ({
@@ -338,6 +339,12 @@ export class PluginAdminService extends Context.Service<
             }
             const notices: string[] = [];
             if (isLocal && localDir) {
+              const shadowed = shadowsNodeBuiltin(localDir);
+              if (shadowed) {
+                notices.push(
+                  `the workspace package is named "${shadowed}", a Node builtin — @types/node resolves that bare specifier to this plugin, which breaks \`bos types gen\` for the whole app; rename the package (for example "${key}-${shadowed}" or "@scope/${shadowed}") and add it again (#1815)`,
+                );
+              }
               const packageGlob = sourceInput.slice("local:".length).replace(/\/+$/, "");
               const renamedOverlay = yield* persisted(async () =>
                 renameLegacyDevOverlay(root, packageGlob),
@@ -653,6 +660,20 @@ async function readAuthoredEntryAfterWrite(
 }
 
 const AUTHORED_REF_FIELDS = ["development", "extends", "production", "proxy"] as const;
+
+/** An unscoped workspace package named after a Node builtin: TypeScript
+ * resolves the bare specifier to the workspace, not to the builtin (#1815). */
+function shadowsNodeBuiltin(pluginDir: string): string | null {
+  try {
+    const pkg = JSON.parse(readFileSync(join(pluginDir, "package.json"), "utf-8")) as {
+      name?: unknown;
+    };
+    const name = typeof pkg.name === "string" ? pkg.name : "";
+    return name && !name.startsWith("@") && builtinModules.includes(name) ? name : null;
+  } catch {
+    return null;
+  }
+}
 
 function readManifestSecretNames(pluginDir: string): { names: string[]; present: boolean } {
   const manifestPath = join(pluginDir, "dist", "plugin.manifest.json");

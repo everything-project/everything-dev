@@ -44,7 +44,7 @@ import { type ResolutionIo, walkExtendsChain } from "./session";
  * - `chain` is diagnostic display only — callers never branch on it.
  */
 
-export interface BootCheckIssue {
+interface BootCheckIssue {
   /** "chain" — the extends walk itself failed (nothing to parse);
    *  "schema" — BosConfigSchema rejected the effective (merged) shape. */
   code: "schema" | "chain";
@@ -58,7 +58,7 @@ export interface BootCheckIssue {
   message: string;
 }
 
-export interface BootCheckReport {
+interface BootCheckReport {
   /** Strictly mirrors what a consumer boot would accept — no false greens,
    *  no false reds relative to boot (against observed parent state). */
   ok: boolean;
@@ -69,7 +69,7 @@ export interface BootCheckReport {
   chain: readonly string[];
 }
 
-export interface BootCheckOptions {
+interface BootCheckOptions {
   /** Registry override, threaded to parent fetches exactly as
    *  resolvePublishedConfig threads it. */
   registry?: string;

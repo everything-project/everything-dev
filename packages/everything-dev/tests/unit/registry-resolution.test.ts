@@ -1,4 +1,8 @@
 import { createHash } from "node:crypto";
+import * as NodePath from "@effect/platform-node/NodePath";
+import { Effect, Layer } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
 import { describe, expect, it } from "vitest";
 import {
   type Manifest,
@@ -9,9 +13,17 @@ import {
   type ResolutionQuery,
   type ResolutionSeams,
   resolveRelease,
+  SeamError,
 } from "../../src/services/registry/resolution";
 
 const ROOT = "bos://dev.everything.near/everything.dev";
+
+/** The machine's R channel — the default seams are I/O-backed even when the
+ * tests stub every seam, so a no-op FileSystem/Path pair satisfies the
+ * static requirement without touching disk. */
+const ioLayer = Layer.mergeAll(FileSystem.layerNoop({}), NodePath.layer);
+const run = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>): Promise<A> =>
+  Effect.runPromise(Effect.provide(effect, ioLayer));
 
 function manifest(frameworkVersion: string): Manifest {
   return ManifestSchema.parse({
@@ -29,31 +41,34 @@ function manifest(frameworkVersion: string): Manifest {
 
 /** A seam set over in-memory homes: one runtime (ROOT) with an optional tag
  * and version records; the extends chain is a single-node config pointing at
- * it. `throwOnRecord`/`throwOnTag` simulate an unreachable registry. */
+ * it. `failOnRecord`/`failOnTag` simulate an unreachable registry — the
+ * stubs fail with the typed `SeamError`, exactly what the production seams
+ * emit. */
 function harness(opts?: {
   tag?: unknown;
   records?: Record<string, Manifest>;
-  throwOnTag?: Error;
-  throwOnRecord?: Error;
+  failOnTag?: Error;
+  failOnRecord?: Error;
   cache?: { pin?: string; fresh?: boolean };
 }) {
   const recordTexts: Record<string, string> = {};
   for (const [version, record] of Object.entries(opts?.records ?? {})) {
     recordTexts[version] = JSON.stringify(record);
   }
+  const fail = (error?: Error) =>
+    error ? Effect.fail(new SeamError({ detail: error.message })) : undefined;
   const seams: Partial<ResolutionSeams> = {
-    readManifestTag: async () => {
-      if (opts?.throwOnTag) throw opts.throwOnTag;
-      return opts?.tag ?? null;
-    },
-    readVersionRecord: async (_ref, release) => {
-      if (opts?.throwOnRecord) throw opts.throwOnRecord;
-      return recordTexts[release] ?? null;
-    },
-    parseManifest: (value) => ManifestSchema.parse(value),
-    fetchParent: async () => null,
+    readManifestTag: () => fail(opts?.failOnTag) ?? Effect.succeed(opts?.tag ?? null),
+    readVersionRecord: (_ref, release) =>
+      fail(opts?.failOnRecord) ?? Effect.succeed(recordTexts[release] ?? null),
+    parseManifest: (value) =>
+      Effect.try({
+        try: () => ManifestSchema.parse(value),
+        catch: (cause) => new SeamError({ detail: String(cause) }),
+      }),
+    fetchParent: () => Effect.succeed(null),
     cacheRead: (pin) => {
-      if (!opts?.cache) return { state: "miss" };
+      if (!opts?.cache) return Effect.succeed({ state: "miss" as const });
       const record = {
         schemaVersion: 1,
         kind: "everything-dev/platform-manifest-cache" as const,
@@ -63,11 +78,15 @@ function harness(opts?: {
         provenance: "record" as const,
       };
       const pinMatch = pin === undefined || record.manifest.frameworkVersion === pin;
-      if (!pinMatch) return { state: "stale", record };
-      return opts.cache.fresh === false ? { state: "stale", record } : { state: "hit", record };
+      if (!pinMatch) return Effect.succeed({ state: "stale" as const, record });
+      return Effect.succeed(
+        opts.cache.fresh === false
+          ? { state: "stale" as const, record }
+          : { state: "hit" as const, record },
+      );
     },
-    cacheWrite: () => {},
-    lastWriteAt: async () => "2026-08-20T00:00:00.000Z",
+    cacheWrite: () => Effect.void,
+    lastWriteAt: () => Effect.succeed("2026-08-20T00:00:00.000Z"),
   };
   const localConfig = { extends: "bos://dev.everything.near/everything.dev" };
   return { seams, localConfig };
@@ -78,12 +97,13 @@ const pinned = (release: string): ResolutionQuery => ({ kind: "Pinned", release 
 describe("resolveRelease — the resolution state machine (ticket 03)", () => {
   it("Pinned, version record serves on the root → Resolved(from: version)", async () => {
     const h = harness({ records: { "2.0.0": manifest("2.0.0") } });
-    const outcome = await resolveRelease({
-      query: pinned("2.0.0"),
-      localConfig: h.localConfig,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: pinned("2.0.0"),
+        localConfig: h.localConfig,
+        seams: h.seams,
+      }),
+    );
     expect(outcome).toMatchObject({
       state: "Resolved",
       from: "version",
@@ -100,11 +120,13 @@ describe("resolveRelease — the resolution state machine (ticket 03)", () => {
       tag: { version: "3.0.0", digest },
       records: { "3.0.0": record },
     });
-    const resolved = await resolveRelease({
-      query: { kind: "Latest" },
-      localConfig: good.localConfig,
-      seams: good.seams,
-    });
+    const resolved = await run(
+      resolveRelease({
+        query: { kind: "Latest" },
+        localConfig: good.localConfig,
+        seams: good.seams,
+      }),
+    );
     expect(resolved).toMatchObject({
       state: "Resolved",
       from: "manifest",
@@ -115,22 +137,25 @@ describe("resolveRelease — the resolution state machine (ticket 03)", () => {
       tag: { version: "3.0.0", digest },
       records: { "3.0.0": manifest("3.0.1") }, // different bytes, same claimed digest
     });
-    const outcome = await resolveRelease({
-      query: { kind: "Latest" },
-      localConfig: tampered.localConfig,
-      seams: tampered.seams,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Latest" },
+        localConfig: tampered.localConfig,
+        seams: tampered.seams,
+      }),
+    );
     expect(outcome).toMatchObject({ state: "Unresolved", reason: "integrityFailure" });
   });
 
   it("a thin tag whose record is absent is Unresolved(absent), not a pass", async () => {
     const h = harness({ tag: { version: "3.0.0", digest: "beef" } });
-    const outcome = await resolveRelease({
-      query: { kind: "Latest" },
-      localConfig: h.localConfig,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Latest" },
+        localConfig: h.localConfig,
+        seams: h.seams,
+      }),
+    );
     expect(outcome).toMatchObject({ state: "Unresolved", reason: "absent" });
     if (outcome.state === "Unresolved") {
       expect(outcome.detail).toContain("3.0.0");
@@ -139,30 +164,32 @@ describe("resolveRelease — the resolution state machine (ticket 03)", () => {
 
   it("a pinned record read failure with a fresh pin-matched cache → the cache stand-in", async () => {
     const h = harness({
-      throwOnRecord: new Error("registry unreachable"),
+      failOnRecord: new Error("registry unreachable"),
       cache: { pin: "2.0.0", fresh: true },
     });
     // the cached manifest must BE the pinned release — harness builds it from cache.pin
-    const outcome = await resolveRelease({
-      query: pinned("2.0.0"),
-      localConfig: h.localConfig,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: pinned("2.0.0"),
+        localConfig: h.localConfig,
+        seams: h.seams,
+      }),
+    );
     expect(outcome).toMatchObject({ state: "Resolved", from: "cache", fromCache: true });
   });
 
   it("a pinned record read failure with a cache that is NOT the pin → Unresolved(unreachable)", async () => {
     const h = harness({
-      throwOnRecord: new Error("registry unreachable"),
+      failOnRecord: new Error("registry unreachable"),
       cache: { pin: "1.0.0", fresh: true },
     });
-    const outcome = await resolveRelease({
-      query: pinned("2.0.0"),
-      localConfig: h.localConfig,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: pinned("2.0.0"),
+        localConfig: h.localConfig,
+        seams: h.seams,
+      }),
+    );
     expect(outcome).toMatchObject({
       state: "Unresolved",
       reason: "unreachable",
@@ -172,12 +199,13 @@ describe("resolveRelease — the resolution state machine (ticket 03)", () => {
 
   it("a pinned record miss across the chain is Unresolved(absent) — the cache never stands in for a clean miss", async () => {
     const h = harness({ records: {}, cache: { pin: "2.0.0", fresh: true } });
-    const outcome = await resolveRelease({
-      query: pinned("2.0.0"),
-      localConfig: h.localConfig,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: pinned("2.0.0"),
+        localConfig: h.localConfig,
+        seams: h.seams,
+      }),
+    );
     // #574 semantics: absence means the release leg never published — the
     // actionable error, not a masked stand-in.
     expect(outcome).toMatchObject({ state: "Unresolved", reason: "absent" });
@@ -188,12 +216,13 @@ describe("resolveRelease — the resolution state machine (ticket 03)", () => {
 
   it("cold cache + absent → Unresolved naming the chain and the dead end", async () => {
     const h = harness({ tag: null, records: {} });
-    const outcome = await resolveRelease({
-      query: { kind: "Latest" },
-      localConfig: h.localConfig,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Latest" },
+        localConfig: h.localConfig,
+        seams: h.seams,
+      }),
+    );
     expect(outcome).toMatchObject({
       state: "Unresolved",
       reason: "absent",
@@ -207,12 +236,13 @@ describe("resolveRelease — the resolution state machine (ticket 03)", () => {
 
   it("Latest, tag absent + fresh cache → the cache stand-in", async () => {
     const h = harness({ tag: null, cache: { fresh: true } });
-    const outcome = await resolveRelease({
-      query: { kind: "Latest" },
-      localConfig: h.localConfig,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Latest" },
+        localConfig: h.localConfig,
+        seams: h.seams,
+      }),
+    );
     expect(outcome).toMatchObject({
       state: "Resolved",
       from: "cache",
@@ -223,12 +253,13 @@ describe("resolveRelease — the resolution state machine (ticket 03)", () => {
 
   it("Latest, tag absent + stale cache → Unresolved", async () => {
     const h = harness({ tag: null, cache: { fresh: false } });
-    const outcome = await resolveRelease({
-      query: { kind: "Latest" },
-      localConfig: h.localConfig,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Latest" },
+        localConfig: h.localConfig,
+        seams: h.seams,
+      }),
+    );
     expect(outcome).toMatchObject({
       state: "Unresolved",
       reason: "absent",
@@ -237,13 +268,14 @@ describe("resolveRelease — the resolution state machine (ticket 03)", () => {
   });
 
   it("Latest + unreachable tag home → Unresolved(unreachable) with the failure node named", async () => {
-    const h = harness({ throwOnTag: new Error("FastKV request failed") });
-    const outcome = await resolveRelease({
-      query: { kind: "Latest" },
-      localConfig: h.localConfig,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const h = harness({ failOnTag: new Error("FastKV request failed") });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Latest" },
+        localConfig: h.localConfig,
+        seams: h.seams,
+      }),
+    );
     expect(outcome).toMatchObject({
       state: "Unresolved",
       reason: "unreachable",
@@ -256,12 +288,13 @@ describe("resolveRelease — the resolution state machine (ticket 03)", () => {
 
   it("a full (pre-cutover) tag → strict rejection: Unresolved(absent) naming the redeploy floor", async () => {
     const h = harness({ tag: manifest("1.5.0") });
-    const outcome = await resolveRelease({
-      query: { kind: "Latest" },
-      localConfig: h.localConfig,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Latest" },
+        localConfig: h.localConfig,
+        seams: h.seams,
+      }),
+    );
     expect(outcome).toMatchObject({
       state: "Unresolved",
       reason: "absent",
@@ -277,12 +310,13 @@ describe("resolveRelease — the resolution state machine (ticket 03)", () => {
       tag: { schemaVersion: 1, version: "2.0.0-rc.37", digest: "deadbeef" },
       records: { "2.0.0-rc.37": record },
     });
-    const outcome = await resolveRelease({
-      query: { kind: "Latest" },
-      localConfig: h.localConfig,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Latest" },
+        localConfig: h.localConfig,
+        seams: h.seams,
+      }),
+    );
     expect(outcome).toMatchObject({
       state: "Unresolved",
       reason: "integrityFailure",
@@ -297,12 +331,13 @@ describe("resolveRelease — the resolution state machine (ticket 03)", () => {
       tag,
       records: { "2.0.0-rc.37": record },
     });
-    const outcome = await resolveRelease({
-      query: { kind: "Latest" },
-      localConfig: h.localConfig,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Latest" },
+        localConfig: h.localConfig,
+        seams: h.seams,
+      }),
+    );
     expect(outcome).toMatchObject({
       state: "Resolved",
       from: "manifest",
@@ -333,22 +368,30 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
       }
       recordTexts.set(`${node.account}/${node.gateway}`, texts);
     }
-    const walkParent = async (account: string, gateway: string) =>
-      byNode.get(`${account}/${gateway}`)?.config ?? null;
+    const walkParent = (account: string, gateway: string) =>
+      Effect.succeed(byNode.get(`${account}/${gateway}`)?.config ?? null);
     const seams: Partial<ResolutionSeams> = {
-      readManifestTag: async () => null,
-      readVersionRecord: async (ref, release) => {
+      readManifestTag: () => Effect.succeed(null),
+      readVersionRecord: (ref, release) => {
         const node = byNode.get(`${parseRefAccount(ref)}/${parseRefGateway(ref)}`);
-        if (node?.failRecordReads) throw node.failRecordReads;
-        return (
-          recordTexts.get(`${parseRefAccount(ref)}/${parseRefGateway(ref)}`)?.get(release) ?? null
+        if (node?.failRecordReads) {
+          return Effect.fail(new SeamError({ detail: node.failRecordReads.message }));
+        }
+        return Effect.succeed(
+          recordTexts.get(`${parseRefAccount(ref)}/${parseRefGateway(ref)}`)?.get(release) ?? null,
         );
       },
-      listVersionRecords: async (ref) =>
-        byNode.get(`${parseRefAccount(ref)}/${parseRefGateway(ref)}`)?.versions ?? [],
-      parseManifest: (value) => ManifestSchema.parse(value),
+      listVersionRecords: (ref) =>
+        Effect.succeed(
+          byNode.get(`${parseRefAccount(ref)}/${parseRefGateway(ref)}`)?.versions ?? [],
+        ),
+      parseManifest: (value) =>
+        Effect.try({
+          try: () => ManifestSchema.parse(value),
+          catch: (cause) => new SeamError({ detail: String(cause) }),
+        }),
       cacheRead: (pin) => {
-        if (!cache) return { state: "miss" };
+        if (!cache) return Effect.succeed({ state: "miss" as const });
         const record = {
           schemaVersion: 1,
           kind: "everything-dev/platform-manifest-cache" as const,
@@ -358,11 +401,15 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
           provenance: "record" as const,
         };
         const pinMatch = pin === undefined || record.manifest.frameworkVersion === pin;
-        if (!pinMatch) return { state: "stale", record };
-        return cache.fresh === false ? { state: "stale", record } : { state: "hit", record };
+        if (!pinMatch) return Effect.succeed({ state: "stale" as const, record });
+        return Effect.succeed(
+          cache.fresh === false
+            ? { state: "stale" as const, record }
+            : { state: "hit" as const, record },
+        );
       },
-      cacheWrite: () => {},
-      lastWriteAt: async () => "2026-08-20T00:00:00.000Z",
+      cacheWrite: () => Effect.void,
+      lastWriteAt: () => Effect.succeed("2026-08-20T00:00:00.000Z"),
     };
     return { seams, fetchParent: walkParent };
   }
@@ -405,12 +452,14 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
         },
       },
     ]);
-    const one = await resolveRelease({
-      query: { kind: "Range", range: "^2.0.0-rc.14" },
-      localConfig: child,
-      seams: childThenRoot.seams,
-      fetchParent: childThenRoot.fetchParent,
-    });
+    const one = await run(
+      resolveRelease({
+        query: { kind: "Range", range: "^2.0.0-rc.14" },
+        localConfig: child,
+        seams: childThenRoot.seams,
+        fetchParent: childThenRoot.fetchParent,
+      }),
+    );
 
     const rootThenChild = chainHarness([
       {
@@ -430,12 +479,14 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
         records: { "2.0.0-rc.20": manifests["2.0.0-rc.20"] },
       },
     ]);
-    const two = await resolveRelease({
-      query: { kind: "Range", range: "^2.0.0-rc.14" },
-      localConfig: { extends: "bos://root.near/root" },
-      seams: rootThenChild.seams,
-      fetchParent: rootThenChild.fetchParent,
-    });
+    const two = await run(
+      resolveRelease({
+        query: { kind: "Range", range: "^2.0.0-rc.14" },
+        localConfig: { extends: "bos://root.near/root" },
+        seams: rootThenChild.seams,
+        fetchParent: rootThenChild.fetchParent,
+      }),
+    );
 
     expect(one).toMatchObject({ state: "Resolved", provenance: "record", fromCache: false });
     expect(two).toMatchObject({ state: "Resolved", provenance: "record", fromCache: false });
@@ -461,12 +512,14 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
         },
       },
     ]);
-    const outcome = await resolveRelease({
-      query: { kind: "Range", range: "^2.0.0-rc.14" },
-      localConfig: rootChild,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Range", range: "^2.0.0-rc.14" },
+        localConfig: rootChild,
+        seams: h.seams,
+        fetchParent: h.fetchParent,
+      }),
+    );
     expect(outcome).toMatchObject({ state: "Resolved" });
     expect(outcome.state === "Resolved" && outcome.manifest.frameworkVersion).toBe("2.0.0-rc.20");
   });
@@ -484,12 +537,14 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
         },
       },
     ]);
-    const outcome = await resolveRelease({
-      query: { kind: "Range", range: "~2.0.0-rc.14" },
-      localConfig: rootChild,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Range", range: "~2.0.0-rc.14" },
+        localConfig: rootChild,
+        seams: h.seams,
+        fetchParent: h.fetchParent,
+      }),
+    );
     expect(outcome.state === "Resolved" && outcome.manifest.frameworkVersion).toBe("2.0.0-rc.20");
   });
 
@@ -505,22 +560,26 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
         records: { "2.0.0-rc.30": above, "2.0.0-rc.20": below },
       },
     ]);
-    const floorAware = await resolveRelease({
-      query: { kind: "Range", range: "^2.0.0-rc.14", platformVersion: "2.0.0-rc.16" },
-      localConfig: rootChild,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const floorAware = await run(
+      resolveRelease({
+        query: { kind: "Range", range: "^2.0.0-rc.14", platformVersion: "2.0.0-rc.16" },
+        localConfig: rootChild,
+        seams: h.seams,
+        fetchParent: h.fetchParent,
+      }),
+    );
     expect(floorAware.state === "Resolved" && floorAware.manifest.frameworkVersion).toBe(
       "2.0.0-rc.20",
     );
 
-    const constraintOnly = await resolveRelease({
-      query: { kind: "Range", range: "^2.0.0-rc.14" },
-      localConfig: rootChild,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const constraintOnly = await run(
+      resolveRelease({
+        query: { kind: "Range", range: "^2.0.0-rc.14" },
+        localConfig: rootChild,
+        seams: h.seams,
+        fetchParent: h.fetchParent,
+      }),
+    );
     expect(constraintOnly.state === "Resolved" && constraintOnly.manifest.frameworkVersion).toBe(
       "2.0.0-rc.30",
     );
@@ -538,12 +597,14 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
         },
       },
     ]);
-    const outcome = await resolveRelease({
-      query: { kind: "Range", range: "^3.0.0-rc.1" },
-      localConfig: rootChild,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Range", range: "^3.0.0-rc.1" },
+        localConfig: rootChild,
+        seams: h.seams,
+        fetchParent: h.fetchParent,
+      }),
+    );
     expect(outcome).toMatchObject({ state: "Unresolved", reason: "absent" });
     if (outcome.state === "Unresolved") {
       expect(outcome.detail).toContain("^3.0.0-rc.1");
@@ -563,12 +624,14 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
       ],
       { pin: "2.0.0-rc.14", fresh: true },
     );
-    const outcome = await resolveRelease({
-      query: { kind: "Range", range: "^3.0.0-rc.1" },
-      localConfig: rootChild,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Range", range: "^3.0.0-rc.1" },
+        localConfig: rootChild,
+        seams: h.seams,
+        fetchParent: h.fetchParent,
+      }),
+    );
     expect(outcome).toMatchObject({
       state: "Unresolved",
       reason: "absent",
@@ -588,12 +651,14 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
       ],
       { pin: "2.0.0-rc.14", fresh: true },
     );
-    const outcome = await resolveRelease({
-      query: { kind: "Range", range: "^2.0.0-rc.14" },
-      localConfig: rootChild,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Range", range: "^2.0.0-rc.14" },
+        localConfig: rootChild,
+        seams: h.seams,
+        fetchParent: h.fetchParent,
+      }),
+    );
     expect(outcome).toMatchObject({
       state: "Unresolved",
       reason: "unreachable",
@@ -611,12 +676,14 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
         records: { "2.0.0-rc.14": manifest("2.0.0-rc.14") },
       },
     ]);
-    const outcome = await resolveRelease({
-      query: { kind: "Range", range: "^2.0.0-rc.14" },
-      localConfig: rootChild,
-      seams: h.seams,
-      fetchParent: h.fetchParent,
-    });
+    const outcome = await run(
+      resolveRelease({
+        query: { kind: "Range", range: "^2.0.0-rc.14" },
+        localConfig: rootChild,
+        seams: h.seams,
+        fetchParent: h.fetchParent,
+      }),
+    );
     expect(outcome).toMatchObject({ state: "Resolved", provenance: "record" });
     expect(outcome.state === "Resolved" && outcome.manifest.frameworkVersion).toBe("2.0.0-rc.14");
   });
@@ -631,12 +698,14 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
       },
     ]);
     await expect(
-      resolveRelease({
-        query: { kind: "Range", range: ">=2.0.0" },
-        localConfig: child,
-        seams: h.seams,
-        fetchParent: h.fetchParent,
-      }),
+      run(
+        resolveRelease({
+          query: { kind: "Range", range: ">=2.0.0" },
+          localConfig: child,
+          seams: h.seams,
+          fetchParent: h.fetchParent,
+        }),
+      ),
     ).rejects.toThrow(/not a supported pin/);
   });
 
@@ -657,12 +726,14 @@ describe("resolveRelease — Range queries (issue #586 plan 079 phase 1)", () =>
       },
     ]);
     await expect(
-      resolveRelease({
-        query: { kind: "Range", range: "^2.0.0-rc.14" },
-        localConfig: child,
-        seams: h.seams,
-        fetchParent: h.fetchParent,
-      }),
+      run(
+        resolveRelease({
+          query: { kind: "Range", range: "^2.0.0-rc.14" },
+          localConfig: child,
+          seams: h.seams,
+          fetchParent: h.fetchParent,
+        }),
+      ),
     ).rejects.toThrow(/ambiguous/);
   });
 });

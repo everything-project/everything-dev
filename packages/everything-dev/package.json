@@ -73,6 +73,15 @@
       "import": "./dist/db/index.mjs",
       "require": "./dist/db/index.cjs"
     },
+    "./crypto": {
+      "development": {
+        "types": "./src/crypto.ts",
+        "import": "./src/crypto.ts"
+      },
+      "types": "./dist/crypto.d.mts",
+      "import": "./dist/crypto.mjs",
+      "require": "./dist/crypto.cjs"
+    },
     "./deploy/integrity": {
       "development": {
         "types": "./src/services/deploy/integrity.ts",
@@ -470,6 +479,15 @@
       "types": "./dist/services/verify/index.d.mts",
       "import": "./dist/services/verify/index.mjs",
       "require": "./dist/services/verify/index.cjs"
+    },
+    "./composition/verdict": {
+      "development": {
+        "types": "./src/services/composition/verdict.ts",
+        "import": "./src/services/composition/verdict.ts"
+      },
+      "types": "./dist/services/composition/verdict.d.mts",
+      "import": "./dist/services/composition/verdict.mjs",
+      "require": "./dist/services/composition/verdict.cjs"
     }
   },
   "files": [

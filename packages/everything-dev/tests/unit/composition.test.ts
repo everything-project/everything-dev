@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   authoredRemoteKeys,
-  compositionSkewViolations,
+  compositionConflictViolations,
   resolveReleaseManifestForDeploy,
   runCompositionGate,
   stampRemotesFromRelease,
@@ -26,7 +26,7 @@ import { versionManifestFetcher, versionManifestText } from "../helpers/version-
  * The composition plane (ADR 0034 amendment — release-scoped extends
  * inheritance): inherited base-runtime remotes re-point at a platform
  * release, and the train gates the extends-merged shape on shared-singleton
- * skew before publishing.
+ * version conflicts before publishing.
  */
 
 const authBase = "https://cdn.test/bundles/root.near/root/auth/";
@@ -377,12 +377,12 @@ describe("authoredRemoteKeys", () => {
   });
 });
 
-describe("compositionSkewViolations", () => {
+describe("compositionConflictViolations", () => {
   const uiText = versionManifestText({
     react: "19.2.9",
     "everything-dev/ui/auth": "2.0.0-rc.24",
   });
-  const authUiSkewedText = versionManifestText({
+  const authUiConflictedText = versionManifestText({
     react: "19.2.9",
     "everything-dev/ui/auth": "2.0.0-rc.25",
   });
@@ -413,28 +413,28 @@ describe("compositionSkewViolations", () => {
     };
   }
 
-  it("flags the skew the incident class produces — the host boot guard's mirror", async () => {
-    const merged = mergedWithUiSlots(computeManifestSri(authUiSkewedText));
+  it("flags the version conflict the incident class produces — the host boot guard's mirror", async () => {
+    const merged = mergedWithUiSlots(computeManifestSri(authUiConflictedText));
     const fetcher = versionManifestFetcher({
       "https://cdn.test/bundles/child.near/ui/versions/fedcba0987654321.json": uiText,
-      [`${authUiBase}versions/0123456789abcdef.json`]: authUiSkewedText,
+      [`${authUiBase}versions/0123456789abcdef.json`]: authUiConflictedText,
     });
 
-    const violations = await compositionSkewViolations(merged, { fetchImpl: fetcher });
+    const violations = await compositionConflictViolations(merged, { fetchImpl: fetcher });
     expect(violations).toHaveLength(1);
-    expect(violations[0]).toContain('Shared singleton "everything-dev/ui/auth"');
+    expect(violations[0]).toContain('Shared dependency "everything-dev/ui/auth" version conflict');
     expect(violations[0]).toContain("2.0.0-rc.24");
     expect(violations[0]).toContain("2.0.0-rc.25");
     expect(violations[0]).toContain("bos upgrade");
   });
 
   it("a pin the leaf verification proved servable is skipped on a transient fetch failure", async () => {
-    const merged = mergedWithUiSlots(computeManifestSri(authUiSkewedText));
+    const merged = mergedWithUiSlots(computeManifestSri(authUiConflictedText));
     const fetcher = versionManifestFetcher({
       "https://cdn.test/bundles/child.near/ui/versions/fedcba0987654321.json": uiText,
     });
 
-    const violations = await compositionSkewViolations(merged, {
+    const violations = await compositionConflictViolations(merged, {
       fetchImpl: fetcher,
       verifiedRemotes: new Set(["app.auth.ui"]),
     });
@@ -442,12 +442,12 @@ describe("compositionSkewViolations", () => {
   });
 
   it("an unresolvable inherited remote (outside the verified set) is a violation, not a silent skip", async () => {
-    const merged = mergedWithUiSlots(computeManifestSri(authUiSkewedText));
+    const merged = mergedWithUiSlots(computeManifestSri(authUiConflictedText));
     const fetcher = versionManifestFetcher({
       "https://cdn.test/bundles/child.near/ui/versions/fedcba0987654321.json": uiText,
     });
 
-    const violations = await compositionSkewViolations(merged, { fetchImpl: fetcher });
+    const violations = await compositionConflictViolations(merged, { fetchImpl: fetcher });
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain(
       'Pinned UI remote "app.auth.ui" version manifest does not serve',
@@ -461,7 +461,7 @@ describe("compositionSkewViolations", () => {
       "https://cdn.test/bundles/child.near/ui/versions/fedcba0987654321.json": uiText,
       [`${authUiBase}versions/0123456789abcdef.json`]: authUiAgreeText,
     });
-    expect(await compositionSkewViolations(merged, { fetchImpl: fetcher })).toEqual([]);
+    expect(await compositionConflictViolations(merged, { fetchImpl: fetcher })).toEqual([]);
   });
 
   it("ignores non-UI remotes entirely", async () => {
@@ -474,7 +474,7 @@ describe("compositionSkewViolations", () => {
       },
     };
     expect(
-      await compositionSkewViolations(merged, { fetchImpl: versionManifestFetcher({}) }),
+      await compositionConflictViolations(merged, { fetchImpl: versionManifestFetcher({}) }),
     ).toEqual([]);
   });
 });

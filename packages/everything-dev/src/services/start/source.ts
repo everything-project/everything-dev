@@ -1,5 +1,5 @@
 /**
- * The `bos start --config` decision: an explicit local config outranks the
+ * The `bos start --config-path` decision: an explicit local config outranks the
  * registry identity — FastKV is fetched only when no local config was given.
  */
 

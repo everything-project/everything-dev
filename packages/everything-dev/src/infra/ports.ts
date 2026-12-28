@@ -9,7 +9,7 @@ const BLOCK_STEP = 100;
 
 export { DEFAULT_HOST_PORT } from "./ports-constants";
 
-export type PortBudget = { min: number; max: number };
+type PortBudget = { min: number; max: number };
 
 export class PortAllocationError extends Data.TaggedError("PortAllocationError")<{
   preferred: number;
@@ -29,7 +29,7 @@ export interface PortBlockRequest {
   entries: PortBlockEntry[];
 }
 
-export interface PortBlockAllocation {
+interface PortBlockAllocation {
   base: number;
   ports: Record<string, number>;
   conflicts: Array<{ key: string; port: number; claimed: boolean }>;
@@ -51,9 +51,9 @@ export class PortAllocator extends Context.Service<
 const scheduleTimeout = (ms: number, fn: () => void): ReturnType<typeof setTimeout> =>
   setTimeout(fn, ms);
 
-export type PortStackState = "free" | "occupied" | "unavailable";
+type PortStackState = "free" | "occupied" | "unavailable";
 
-export interface PortBindProbe {
+interface PortBindProbe {
   bindable: boolean;
   stacks: Record<"ipv6" | "ipv4", PortStackState>;
 }

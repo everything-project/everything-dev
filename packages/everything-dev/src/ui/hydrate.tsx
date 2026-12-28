@@ -67,7 +67,7 @@ interface CoreHydrateOptions {
    * runtime config carries no (or no usable) compose payload: a plugin-free
    * deployment has no payload at all, yet the core-only tree is still the
    * tree. Absent, a payload-less page cannot construct a tree. The value is
-   * parsed through the manifest contract at the boundary (a skewed version
+   * parsed through the manifest contract at the boundary (a mismatched version
    * or shape fails loudly here).
    */
   manifest?: () => Promise<unknown>;

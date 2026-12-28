@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-export interface DirectSpawn {
+interface DirectSpawn {
   readonly command: string;
   readonly args: string[];
 }
@@ -74,7 +74,7 @@ export const resolveDirectSpawn = (
   }
   if (args.length >= 2 && args[0] === "exec" && typeof args[1] === "string") {
     const bin = binCandidates(localPath, args[1])[0];
-    return bin ? { command: bin, args: [...args.slice(2)] } : null;
+    return bin ? { command: bin, args: args.slice(2) } : null;
   }
   return null;
 };

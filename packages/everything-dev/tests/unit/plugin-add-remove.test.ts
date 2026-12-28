@@ -261,6 +261,29 @@ describe("bos plugin add (extends chain)", () => {
     expect(vi.mocked(generateCodeArtifacts)).toHaveBeenCalled();
   });
 
+  it("pins the added plugin in bos.lock.json — the freeze uses the composition the regeneration pass reports (#1813)", async () => {
+    const dir = newChildDir();
+    const session = await sessionOf(dir);
+    const regenerated = {
+      ...session.config,
+      plugins: { ...session.config?.plugins, docs: PARENT_CONFIG.plugins.docs },
+    };
+    vi.mocked(generateCodeArtifacts).mockImplementation(
+      async () => ({ resolvedConfig: regenerated }) as never,
+    );
+
+    const result = await runAdd(session, { key: "docs" });
+
+    expect(result.status, result.error).toBe("added");
+    const lock = JSON.parse(readFileSync(join(dir, "bos.lock.json"), "utf-8")) as {
+      remotes: Record<string, { base?: string }>;
+    };
+    expect(lock.remotes["plugins.docs"]).toMatchObject({
+      base: "https://cdn.example.test/docs/",
+    });
+    expect(result.notices ?? []).toEqual([]);
+  });
+
   it("reports already-composed for a declared key without rewriting the file", async () => {
     const dir = newChildDir({
       plugins: { docs: { development: "local:plugins/docs" } },
@@ -440,6 +463,37 @@ describe("bos plugin add (extends chain)", () => {
     expect(result.status, result.error).toBe("added");
     expect(result.resolved).toBe(join(dir, "plugins", "realplugin"));
     expect(result.delta?.ref).toBe("local:plugins/realplugin");
+  });
+
+  it("warns when a local plugin's workspace package is named after a Node builtin (#1815)", async () => {
+    const dir = newChildDir();
+    makePluginDir(dir, "plugins/gatherings");
+    writeFileSync(
+      join(dir, "plugins", "gatherings", "package.json"),
+      JSON.stringify({ name: "events", version: "0.0.0" }),
+    );
+    const session = await sessionOf(dir);
+
+    const result = await runAdd(session, { source: "local:plugins/gatherings" });
+
+    expect(result.status, result.error).toBe("added");
+    expect(result.notices.join("\n")).toContain('"events", a Node builtin');
+    expect(result.notices.join("\n")).toContain("bos types gen");
+  });
+
+  it("stays quiet for a scoped package whose name ends in a Node builtin (#1815)", async () => {
+    const dir = newChildDir();
+    makePluginDir(dir, "plugins/scoped");
+    writeFileSync(
+      join(dir, "plugins", "scoped", "package.json"),
+      JSON.stringify({ name: "@building/events", version: "0.0.0" }),
+    );
+    const session = await sessionOf(dir);
+
+    const result = await runAdd(session, { source: "local:plugins/scoped" });
+
+    expect(result.status, result.error).toBe("added");
+    expect(result.notices.join("\n")).not.toContain("Node builtin");
   });
 
   it("registers the plugin dir in the workspace and installs", async () => {

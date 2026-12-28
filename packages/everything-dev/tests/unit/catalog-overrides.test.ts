@@ -1,7 +1,9 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { NodeIoLayer } from "../../src/services/platform/node-io";
 import {
   PNPM_PACKAGE_MANAGER,
   reconcilePackageManagerPin,
@@ -21,7 +23,7 @@ afterEach(async () => {
 });
 
 describe("reconcileWorkspacePosture", () => {
-  it("rewrites catalog-pinned override literals to the current catalog rows", () => {
+  it("rewrites catalog-pinned override literals to the current catalog rows", async () => {
     const doc: WorkspaceYamlDoc = {
       catalog: { "@tanstack/react-router": "1.170.46", "@tanstack/router-core": "1.171.39" },
       overrides: { "@tanstack/react-router": "1.170.45", "@tanstack/router-core": "1.171.38" },
@@ -33,7 +35,7 @@ describe("reconcileWorkspacePosture", () => {
     });
   });
 
-  it("regenerates framework release-age excludes from the catalog and prunes stale ones", () => {
+  it("regenerates framework release-age excludes from the catalog and prunes stale ones", async () => {
     const doc: WorkspaceYamlDoc = {
       catalog: { "everything-dev": "^2.0.0-rc.27" },
       minimumReleaseAgeExclude: ["everything-dev@2.0.0-rc.7 || 2.0.0-rc.8", "left-pad@1.0.0"],
@@ -43,7 +45,7 @@ describe("reconcileWorkspacePosture", () => {
     expect(doc.minimumReleaseAgeExcludePrune).toBe(true);
   });
 
-  it("keeps user-authored non-framework excludes and reports no change when current", () => {
+  it("keeps user-authored non-framework excludes and reports no change when current", async () => {
     const doc: WorkspaceYamlDoc = {
       catalog: { "everything-dev": "^2.0.0-rc.27" },
       overrides: {},
@@ -53,7 +55,7 @@ describe("reconcileWorkspacePosture", () => {
     expect(reconcileWorkspacePosture(doc)).toBe(false);
   });
 
-  it("leaves override keys absent from the catalog untouched", () => {
+  it("leaves override keys absent from the catalog untouched", async () => {
     const doc: WorkspaceYamlDoc = {
       catalog: { react: "19.2.9" },
       overrides: { "some-transitive": "3.2.1" },
@@ -72,21 +74,33 @@ describe("reconcilePackageManagerPin", () => {
 
   it("bumps an older pnpm pin forward", async () => {
     await write("pnpm@12.10.1+sha512.abc");
-    expect(reconcilePackageManagerPin(join(dir, "package.json"))).toBe(true);
+    expect(
+      await Effect.runPromise(
+        Effect.provide(reconcilePackageManagerPin(join(dir, "package.json")), NodeIoLayer),
+      ),
+    ).toBe(true);
     const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
     expect(pkg.packageManager).toBe(PNPM_PACKAGE_MANAGER);
   });
 
   it("never downgrades a newer pin", async () => {
     await write("pnpm@99.0.0+sha512.abc");
-    expect(reconcilePackageManagerPin(join(dir, "package.json"))).toBe(false);
+    expect(
+      await Effect.runPromise(
+        Effect.provide(reconcilePackageManagerPin(join(dir, "package.json")), NodeIoLayer),
+      ),
+    ).toBe(false);
     const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
     expect(pkg.packageManager).toBe("pnpm@99.0.0+sha512.abc");
   });
 
   it("leaves non-pnpm managers alone (the bun cutover is migrate-pnpm's job)", async () => {
     await write("bun@1.2.3");
-    expect(reconcilePackageManagerPin(join(dir, "package.json"))).toBe(false);
+    expect(
+      await Effect.runPromise(
+        Effect.provide(reconcilePackageManagerPin(join(dir, "package.json")), NodeIoLayer),
+      ),
+    ).toBe(false);
     const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
     expect(pkg.packageManager).toBe("bun@1.2.3");
   });
@@ -107,7 +121,9 @@ describe("reconcileWorkspaceYamlFile", () => {
         "",
       ].join("\n"),
     );
-    expect(reconcileWorkspaceYamlFile(dir)).toBe(true);
+    expect(
+      await Effect.runPromise(Effect.provide(reconcileWorkspaceYamlFile(dir), NodeIoLayer)),
+    ).toBe(true);
     const yaml = await readFile(join(dir, "pnpm-workspace.yaml"), "utf8");
     expect(yaml).toContain("1.170.46");
     expect(yaml).not.toContain("1.170.32");
@@ -115,7 +131,9 @@ describe("reconcileWorkspaceYamlFile", () => {
     expect(yaml).toContain("everything-dev@2.0.0-rc.27");
   });
 
-  it("is a no-op without pnpm-workspace.yaml", () => {
-    expect(reconcileWorkspaceYamlFile(dir)).toBe(false);
+  it("is a no-op without pnpm-workspace.yaml", async () => {
+    expect(
+      await Effect.runPromise(Effect.provide(reconcileWorkspaceYamlFile(dir), NodeIoLayer)),
+    ).toBe(false);
   });
 });

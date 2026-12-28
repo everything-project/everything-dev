@@ -2,12 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "@/app";
 import type { AuthRequestContext } from "@/lib/auth";
-import {
-  areaForPath,
-  isPathAllowed,
-  resolveTeamWorkspace,
-  teamWorkspaceQueryOptions,
-} from "./team-workspace";
+import { resolveTeamWorkspace, teamWorkspaceQueryOptions } from "./team-workspace";
 
 const finance = { id: "team-fin", name: "Finance", areas: ["finance", "stake"] };
 const ops = { id: "team-ops", name: "Node Operator", areas: ["node-operations"] };
@@ -29,7 +24,6 @@ describe("resolveTeamWorkspace", () => {
     const workspace = resolveTeamWorkspace(context({ activeTeamId: "removed-team" }));
 
     expect(workspace.activeTeam).toBeNull();
-    expect(isPathAllowed(workspace, "/things")).toBe(true);
   });
 
   it("restricts a member to the active team's areas", () => {
@@ -72,30 +66,6 @@ describe("resolveTeamWorkspace", () => {
     expect(resolveTeamWorkspace(context({ orgRole: "owner" })).canManageOrganization).toBe(true);
     expect(resolveTeamWorkspace(context({ orgRole: "admin" })).canManageOrganization).toBe(true);
     expect(resolveTeamWorkspace(context({})).canManageOrganization).toBe(false);
-  });
-});
-
-describe("route areas", () => {
-  it("maps dashboard sections to feature areas", () => {
-    expect(areaForPath("/dashboard/node")).toBe("node-operations");
-    expect(areaForPath("/dashboard/node/proposals")).toBe("node-operations");
-    expect(areaForPath("/tenant/abc")).toBe("node-operations");
-    expect(areaForPath("/things/new")).toBe("things");
-    expect(areaForPath("/stake")).toBe("stake");
-    expect(areaForPath("/dashboard")).toBeNull();
-    expect(areaForPath("/orgs/acme")).toBeNull();
-    expect(areaForPath("/stakeholders")).toBeNull();
-  });
-
-  it("blocks sections outside the active team's areas only", () => {
-    const restricted = resolveTeamWorkspace(context({ activeTeamId: "team-fin" }));
-    const open = resolveTeamWorkspace(context({}));
-
-    expect(isPathAllowed(restricted, "/stake")).toBe(true);
-    expect(isPathAllowed(restricted, "/things")).toBe(false);
-    expect(isPathAllowed(restricted, "/dashboard/node")).toBe(false);
-    expect(isPathAllowed(restricted, "/dashboard")).toBe(true);
-    expect(isPathAllowed(open, "/things")).toBe(true);
   });
 });
 

@@ -17,7 +17,7 @@ if (!configJson) {
 ║    bos dev --host=local     # Local host with remote UI/API       ║
 ║    bos start                # Production mode                     ║
 ║                                                                   ║
-║  Direct 'bun run dev' is not supported.                           ║
+║  Direct 'tsx server.ts' is not supported.                        ║
 ╚═══════════════════════════════════════════════════════════════════╝
 `);
   process.exit(1);

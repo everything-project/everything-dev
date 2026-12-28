@@ -1,8 +1,8 @@
 import { Effect } from "effect";
-import { Finding, type ImportRewrite } from "../domain";
+import type { ImportRewrite } from "../domain";
 import { listFiles, readText } from "../fs";
 
-export const IMPORT_REWRITES: ReadonlyArray<readonly [string, string]> = [
+const IMPORT_REWRITES: ReadonlyArray<readonly [string, string]> = [
   ['from "@/auth"', 'from "@/app"'],
   ["from '@/auth'", "from '@/app'"],
   ['from "@/lib/auth-utils"', 'from "@/lib/auth"'],
@@ -37,21 +37,4 @@ export const scanImports = (projectDir: string): Effect.Effect<readonly ImportRe
       }
       return { from, to, files: matched };
     });
-  });
-
-export const checkImports = (projectDir: string): Effect.Effect<Finding[], Error> =>
-  Effect.gen(function* () {
-    const rewrites = yield* scanImports(projectDir);
-    return rewrites.flatMap((rewrite) =>
-      rewrite.files.length === 0
-        ? []
-        : [
-            new Finding({
-              check: "imports",
-              path: rewrite.files.join(", "),
-              severity: "warn",
-              message: `legacy import "${rewrite.from}" — rewrite to "${rewrite.to}"`,
-            }),
-          ],
-    );
   });

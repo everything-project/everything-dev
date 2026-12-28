@@ -24,7 +24,8 @@ const listFiles = () =>
   execFileSync("git", ["ls-files", "-z"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
     .split("\0")
     .filter(Boolean)
-    .filter(isBudgeted);
+    .filter(isBudgeted)
+    .filter((file) => existsSync(file));
 
 const readBaseline = () =>
   existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, "utf8")).files : {};

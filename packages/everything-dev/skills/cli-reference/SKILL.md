@@ -2,7 +2,7 @@
 name: cli-reference
 description: Quick reference for all bos CLI commands — flags, options, environment settings, and links to detailed guidance in related skills. Use when any bos command comes up or the user needs a CLI overview.
 metadata:
-  sources: "packages/everything-dev/src/contract.ts,packages/everything-dev/src/contract.meta.ts,packages/everything-dev/src/cli.ts,packages/everything-dev/src/cli/flags.ts,packages/everything-dev/src/services/hosting/fly.ts"
+  sources: "packages/everything-dev/src/contract.ts,packages/everything-dev/src/cli.ts,packages/everything-dev/src/cli/flags.ts,packages/everything-dev/src/services/hosting/fly.ts"
 ---
 
 > **Config form:** the authored config is `bos.app.ts` (canonical, preferred when both exist). A legacy `bos.config.json` is still supported for older children. Where this doc says `bos.config.json` for the *local authored file*, read "the authored config". The published artifact on FastKV keeps the key name `bos.config.json`.
@@ -19,7 +19,7 @@ everything else under **Advanced** — is `bos --help`.
 | `bos init` | spawn — scaffold a project that extends a published runtime |
 | `bos plugin add <key>` | compose — a plugin joins; types regenerate, the delta prints |
 | `bos dev` | run — the app serves locally |
-| `bos check` | gate — install drift, lock, manifest, federation; one exit code |
+| `bos check` | gate — install drift, lock, manifest, federation, routes |
 | `bos deploy` | ship — build, publish, and deploy |
 
 `bos check` is what a harness-owned agent loop runs after every change.
@@ -277,7 +277,7 @@ bos login --custody # also register the OutLayer custody wallet (agent-owned pub
 bos logout         # revoke the API key (best-effort) + delete the handle and exported key
 ```
 
-Sessions/keys expire (90 days by default); re-login is non-destructive. → [`talk-to-the-app`](.) skill for the authentication model and MCP access.
+Sessions/keys expire (90 days by default); re-login is non-destructive; a failed key leg exits 1. → [`talk-to-the-app`](.) skill for the authentication model and MCP access.
 
 ### `bos secrets set` / `list` / `remove`
 
@@ -296,9 +296,9 @@ The vault is per-deployment: rows go to whichever deployment answers at the cred
 
 ## Stages — share links
 
-Boot this composition on a hosted machine and get a shareable URL — the tier agents ship through before promoting to production.
+Boot this composition on a hosted machine for a shareable URL — the tier agents ship through before promoting.
 
-**Environment:** `FLY_API_TOKEN` (Fly Machines API) for the fly substrate · `NEON_API_KEY` when `--data neon`.
+**Environment:** `FLY_API_TOKEN` for the fly substrate · `NEON_API_KEY` when `--data neon`.
 
 ```bash
 bos stage deploy preview --account me.testnet --gateway my-app --image ghcr.io/repo@sha256:...
@@ -312,13 +312,13 @@ bos stage destroy preview          # non-interactive runs require --yes
 
 Converge a runtime instance to a descriptor (idempotent — an unchanged descriptor is a no-op), then health-gate before returning the URL. The fly substrate boots one Fly app + machine; the docker substrate runs a local container (dev/CI only).
 
-**Flags:** `<stage>` (positional) `--account` `--gateway` `--image` (required) `--substrate <docker|fly>` `--region <fly-region>` (default `FLY_REGION`, else `iad`) `--domain <domain>` (custom domain: publishes DNS + cert + BASE_URL; default `*.fly.dev`) `--data <pglite|neon>` (pglite in-machine, or a Neon project with Api/Auth branches) `--env K=V,...` (extra identity env; `BOS_*` and `PORT` are reserved) `--secret <val>` (BETTER_AUTH_SECRET; generated and printed once when absent)
+**Flags:** `<stage>` (positional) `--account` `--gateway` `--image` (required) `--substrate <docker|fly>` `--region <fly-region>` (default `FLY_REGION`, else `iad`) `--org <slug>` (Fly org — `fly-replay` needs the stage and host app in one org; default: the minted token's org; repeat per deploy — a changed org replaces the app) `--domain <domain>` (custom domain: publishes DNS + cert + BASE_URL; default `*.fly.dev`) `--data <pglite|neon>` (pglite in-machine, or a Neon project with Api/Auth branches) `--env K=V,...` (extra identity env; `BOS_*` and `PORT` are reserved) `--secret <val>` (BETTER_AUTH_SECRET; generated and printed once when absent)
 
-The URL is `https://bos-<stage>-<hash>.fly.dev`. A failed deploy names its `kind` and the next action — a failed attempt can leave the Fly app/IP/cert allocated; `bos stage destroy <stage>` frees them. Health gates read the `/health` body (`status: "ready"`), not the status code.
+The URL is `https://bos-<stage>-<hash>.fly.dev`. A failed deploy names its `kind` — a failed attempt can leave the Fly app/IP/cert allocated; `bos stage destroy <stage>` frees them. Health gates read the `/health` body (`status: "ready"`), not the status code.
 
 ### `bos stage status` / `list` / `stop` / `destroy`
 
-`status` observes without mutating (running/stopped + URL + image); `list` needs a CLI credential (`bos login`) and reads the deployments of the logged-in runtime; `stop` stops the machine; `destroy` releases the app's machines, app, and DNS/cert — interactive runs confirm, non-interactive runs require `--yes`.
+`status` observes (running/stopped + URL + image); `list` needs `bos login` — reads the runtime's deployments; `stop` stops the machine; `destroy` releases the app's machines, app, and DNS/cert (interactive runs confirm; non-interactive require `--yes`).
 
 ## Plugins
 

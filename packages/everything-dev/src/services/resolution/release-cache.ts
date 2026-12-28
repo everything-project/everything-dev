@@ -39,10 +39,6 @@ export function writeReleaseCache(
   }
 }
 
-export function invalidateReleaseCache(...segments: string[]): void {
-  rmSync(releaseCachePath(undefined, ...segments), { force: true });
-}
-
 export function commitReleaseCacheFile(tempPath: string, finalPath: string): string {
   mkdirSync(dirname(finalPath), { recursive: true });
   const staging = `${finalPath}.${process.pid}.tmp`;

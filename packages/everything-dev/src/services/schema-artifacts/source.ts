@@ -5,7 +5,7 @@ import { declaredRecords, describeTypePublishError } from "./publish";
 import type { TypeRecord } from "./record";
 import { parseTypeId } from "./type-id";
 
-export class SchemaModuleError extends Data.TaggedError("SchemaModuleError")<{
+class SchemaModuleError extends Data.TaggedError("SchemaModuleError")<{
   readonly file: string;
   readonly detail: string;
 }> {}

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join } from "node:path";
 import { frameworkRepoUrl } from "../framework-home";
 
-export interface ChildAgentSurfaceApp {
+interface ChildAgentSurfaceApp {
   title?: string;
   account?: string;
   repository?: string;
@@ -18,7 +18,7 @@ export function childSurfaceTitle(app: ChildAgentSurfaceApp): string {
   return app.title ?? app.account ?? "app";
 }
 
-export function childSurfaceRepository(repository: string | undefined): string {
+function childSurfaceRepository(repository: string | undefined): string {
   return repository && repository !== frameworkRepoUrl() ? repository : "";
 }
 

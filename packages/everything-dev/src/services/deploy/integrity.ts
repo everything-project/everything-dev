@@ -2,7 +2,7 @@ import { MANIFEST_DOCUMENT_PATTERN } from "every-plugin/ui/manifest/contract";
 import { fetchBosConfigFromFastKv } from "../registry/fastkv";
 import { computeSri } from "../verify/engine";
 
-export function computeSriHash(content: string | Buffer): string {
+export function computeSriHash(content: string | Buffer | Uint8Array): string {
   return computeSri(content);
 }
 

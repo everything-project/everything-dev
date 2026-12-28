@@ -3,7 +3,7 @@ import { Command } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
 import { unwrapCliInput } from "../../src/cli/command";
 import { compileCommandParams } from "../../src/cli/flags";
-import { cliCommandMeta } from "../../src/contract.meta";
+import { cliCommandMeta } from "../../src/contract";
 
 const TestLayers = (displayed: string[]) =>
   Layer.mergeAll(

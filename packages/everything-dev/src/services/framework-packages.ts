@@ -7,9 +7,21 @@ export const FRAMEWORK_PACKAGE_NAMES = [
   "everything-dev",
 ] as const;
 
-export type FrameworkPackageName = (typeof FRAMEWORK_PACKAGE_NAMES)[number];
+type FrameworkPackageName = (typeof FRAMEWORK_PACKAGE_NAMES)[number];
 
-export interface FrameworkPackageRequirement {
+/**
+ * The framework packages a fresh child installs and tracks directly — the
+ * release train also publishes better-near-auth, but it rides inside the auth
+ * plugin rather than the child's root manifest, so version checks, dist
+ * staleness, the child's update tags, and the pre-approved agent-skill set
+ * key on this pair, not the full release set.
+ */
+export const CHILD_FRAMEWORK_PACKAGE_NAMES = [
+  "everything-dev",
+  "every-plugin",
+] as const satisfies readonly FrameworkPackageName[];
+
+interface FrameworkPackageRequirement {
   readonly name: string;
   readonly from: string;
   readonly requiredBy?: string;

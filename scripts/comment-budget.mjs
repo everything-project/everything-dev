@@ -56,7 +56,8 @@ const listFiles = () => {
     maxBuffer: 64 * 1024 * 1024,
   })
     .split("\0")
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((file) => existsSync(file));
   return tracked.filter(
     (file) =>
       EXTENSIONS.has(extname(file)) && !isSkipped(file) && !file.endsWith("/types/contract.d.ts"),

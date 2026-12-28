@@ -31,7 +31,7 @@ export interface SqlExecutor {
   query(sql: string, params?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
 }
 
-export interface PoolExecutor extends SqlExecutor {
+interface PoolExecutor extends SqlExecutor {
   end: () => Promise<void>;
 }
 
@@ -41,7 +41,7 @@ export interface PoolExecutor extends SqlExecutor {
  * split predates `resolvePoolSsl` — kept so tooling behavior doesn't shift
  * under this fix.
  */
-export async function pgPoolExecutor(url: string): Promise<PoolExecutor> {
+async function pgPoolExecutor(url: string): Promise<PoolExecutor> {
   const { Pool } = await import("pg");
   const pool = new Pool({
     connectionString: url,

@@ -9,7 +9,7 @@ const DEFAULT_BACKLOG = 5;
 const DEFAULT_RECONNECT_MS = 2_000;
 const DEFAULT_HEARTBEAT_MS = 30_000;
 
-export const BROWSER_ERROR_SOURCES = [
+const BROWSER_ERROR_SOURCES = [
   "error",
   "unhandledrejection",
   "console",
@@ -20,9 +20,9 @@ export const BROWSER_ERROR_SOURCES = [
 ] as const;
 // KEEP: seam twin of the host's DEV_ERROR_SOURCES (composition-events) — the
 // dev-error wire payload's source vocabulary; no import path crosses this seam.
-export type BrowserErrorSource = (typeof BROWSER_ERROR_SOURCES)[number];
+type BrowserErrorSource = (typeof BROWSER_ERROR_SOURCES)[number];
 
-export interface BrowserErrorReport {
+interface BrowserErrorReport {
   url: string;
   message: string;
   stack?: string;
@@ -80,13 +80,13 @@ export interface BrowserErrorFeed {
   stop: () => void;
 }
 
-export interface BrowserErrorLine {
+interface BrowserErrorLine {
   line: string;
   level: LogLevel;
   url?: string;
 }
 
-export interface BrowserErrorFeedOptions {
+interface BrowserErrorFeedOptions {
   port: number;
   hostname?: string;
   secure?: boolean;

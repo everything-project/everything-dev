@@ -36,6 +36,9 @@ const DeclinedClaimEntrySchema = Schema.Struct({
     "parent-declined",
     "requirement-shadowed",
   ]),
+  /** The undeclared mount, when the cause is "mount-not-declared" — data,
+   * not something a consumer re-parses out of the detail sentence. */
+  mount: Schema.optional(Schema.String),
   detail: Schema.String,
 });
 export type DeclinedClaimEntry = DeepMutable<(typeof DeclinedClaimEntrySchema)["Type"]>;
@@ -109,7 +112,7 @@ export type RuntimeLockfileProvenance = DeepMutable<
   (typeof RuntimeLockfileProvenanceSchema)["Type"]
 >;
 
-export const CompositionMapSchema = Schema.Struct({
+const CompositionMapSchema = Schema.Struct({
   generatedAt: Schema.String,
   env: Schema.String,
   release: Schema.NullOr(Schema.String),

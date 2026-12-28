@@ -7,17 +7,17 @@ import { Effect, Schema } from "effect";
 import { CORE_UI_PLUGIN_KEY } from "every-plugin/ui/manifest";
 import type { RuntimeConfig } from "../../types";
 
-export interface UiFacadeConsumer {
+interface UiFacadeConsumer {
   readonly name: string;
   readonly workspaceRoot: string;
 }
 
-export interface UiFacadeResult {
+interface UiFacadeResult {
   readonly generated: string[];
   readonly skipped: string[];
 }
 
-export class UiFacadeError extends Schema.TaggedError<UiFacadeError>()("UiFacadeError", {
+class UiFacadeError extends Schema.TaggedError<UiFacadeError>()("UiFacadeError", {
   consumer: Schema.String,
   cause: Schema.String,
 }) {
@@ -29,9 +29,10 @@ export class UiFacadeError extends Schema.TaggedError<UiFacadeError>()("UiFacade
 const FACADE_FILENAME = "src/ui.gen.ts";
 const REVERSE_FACADE_DIR = "src/ui-remote.gen";
 const TYPES_TREE_DIRNAME = "src/lib/ui-types.gen";
+/** Relative to the project root — `emitSourceDeclarations` anchors it there, never at process.cwd(). */
 const PROVIDER_GEN_DIR = join(".bos", "ui-types");
 
-export interface UiFacadeSource {
+interface UiFacadeSource {
   readonly key: string;
   readonly root: string;
   readonly entryRel: string;
@@ -39,12 +40,13 @@ export interface UiFacadeSource {
   readonly relFromProject: string;
 }
 
-export function facadeSourcesOf(config: RuntimeConfig, configDir: string): UiFacadeSource[] {
+function facadeSourcesOf(config: RuntimeConfig, configDir: string): UiFacadeSource[] {
   const sources: UiFacadeSource[] = [];
   const push = (key: string, root: string, entryRel: string, expose: string): void => {
-    const relFromProject = relative(configDir, root).split("\\").join("/");
-    if (!existsSync(join(root, entryRel))) return;
-    sources.push({ key, root, entryRel, expose, relFromProject });
+    const absoluteRoot = resolve(configDir, root);
+    const relFromProject = relative(configDir, absoluteRoot).split("\\").join("/");
+    if (!existsSync(join(absoluteRoot, entryRel))) return;
+    sources.push({ key, root: absoluteRoot, entryRel, expose, relFromProject });
   };
   if (config.ui?.source === "local" && config.ui.localPath) {
     push(
@@ -63,24 +65,33 @@ export function facadeSourcesOf(config: RuntimeConfig, configDir: string): UiFac
   return sources;
 }
 
-export function uiFacadeConsumers(runtimeConfig: RuntimeConfig): UiFacadeConsumer[] {
+export function uiFacadeConsumers(
+  runtimeConfig: RuntimeConfig,
+  configDir: string,
+): UiFacadeConsumer[] {
   const providerPath =
-    runtimeConfig.ui?.source === "local" ? (runtimeConfig.ui.localPath ?? undefined) : undefined;
+    runtimeConfig.ui?.source === "local"
+      ? resolve(configDir, runtimeConfig.ui.localPath ?? "")
+      : undefined;
   const consumers: UiFacadeConsumer[] = [];
+  const push = (name: string, workspaceRoot: string): void => {
+    const root = resolve(configDir, workspaceRoot);
+    if (!existsSync(join(root, "src"))) return;
+    consumers.push({ name, workspaceRoot: root });
+  };
   const authUi = runtimeConfig.auth?.ui;
   if (authUi?.source === "local" && authUi.localPath) {
-    consumers.push({ name: "auth", workspaceRoot: authUi.localPath });
+    push("auth", authUi.localPath);
   }
   for (const [key, plugin] of Object.entries(runtimeConfig.plugins ?? {})) {
     const ui = plugin?.ui;
     if (ui?.source === "local" && ui.localPath) {
-      consumers.push({ name: key, workspaceRoot: ui.localPath });
+      push(key, ui.localPath);
     }
   }
   const seen = new Set<string>();
   return consumers.filter((consumer) => {
     if (consumer.workspaceRoot === providerPath || seen.has(consumer.workspaceRoot)) return false;
-    if (!existsSync(join(consumer.workspaceRoot, "src"))) return false;
     seen.add(consumer.workspaceRoot);
     return true;
   });
@@ -91,7 +102,7 @@ function emitSourceDeclarations(source: UiFacadeSource, projectRoot: string): st
   if (!existsSync(join(source.root, "tsconfig.json"))) {
     throw new Error(`ui source "${source.key}" has no tsconfig.json — cannot emit declarations`);
   }
-  const genDir = join(PROVIDER_GEN_DIR, source.key);
+  const genDir = join(projectRoot, PROVIDER_GEN_DIR, source.key);
   const outDir = join(genDir, "types");
   const emittedEntry = join(
     outDir,
@@ -370,11 +381,11 @@ export const emitUiFacadesEffect = Effect.fn("emitUiFacades")(function* (
   const result: UiFacadeResult = { generated: [], skipped: [] };
   const projectRoot = resolve(configDir);
   const sources = facadeSourcesOf(runtimeConfig, projectRoot);
-  const consumers = uiFacadeConsumers(runtimeConfig);
+  const consumers = uiFacadeConsumers(runtimeConfig, projectRoot);
 
   const workspaces = new Map<string, string>();
   if (runtimeConfig.ui?.source === "local" && runtimeConfig.ui.localPath) {
-    workspaces.set(runtimeConfig.ui.localPath, "ui");
+    workspaces.set(resolve(projectRoot, runtimeConfig.ui.localPath), "ui");
   }
   for (const consumer of consumers) workspaces.set(consumer.workspaceRoot, consumer.name);
 

@@ -1,5 +1,4 @@
 import type { WorkspaceBuildRender } from "../../services/workspace/build";
-import { padRight } from "../../utils/string";
 import { colors, icons } from "../../utils/theme";
 import { formatDuration } from "../../utils/timing";
 
@@ -21,7 +20,7 @@ export const cliWorkspaceBuildRender: WorkspaceBuildRender = {
     );
     console.log();
     for (const row of rows) {
-      const name = padRight(row.member, 28);
+      const name = row.member.padEnd(28);
       const detail = row.verdict === "stale" ? (row.reason ?? "stale") : row.verdict;
       const mark =
         row.verdict === "fresh"
@@ -34,7 +33,7 @@ export const cliWorkspaceBuildRender: WorkspaceBuildRender = {
     console.log();
   },
   outcome: (outcome) => {
-    const name = padRight(outcome.key, 28);
+    const name = outcome.key.padEnd(28);
     if (outcome.success) {
       console.log(
         `  ${colors.green(icons.ok)} ${name} ${colors.dim(formatDuration(outcome.durationMs))}`,

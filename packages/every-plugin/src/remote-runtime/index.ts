@@ -3,7 +3,24 @@ export {
   BundleCacheNone,
   type BundleCacheService,
 } from "./bundle-cache";
-export { HostSharedUnresolvable, NodeError, SharedProvisionError } from "./errors";
+export {
+  ComposeRemoteRuntime,
+  type ComposeRemoteSpec,
+  type ComposeRuntimeInputs,
+  type ComposeSession,
+} from "./compose-runtime";
+export {
+  describeCause,
+  describeNodeError,
+  HostSharedUnresolvable,
+  NodeError,
+  RemoteReconcileError,
+  type RemoteReconcileTag,
+  SharedProvisionError,
+  VerifiedBytesError,
+  type VerifiedBytesTag,
+  wrapSharedProvisionCause,
+} from "./errors";
 export { normalizeManifestDocument } from "./fetch-hook";
 export { inferEntryType, installFetchHook, purgeInstanceRemotes } from "./instance-internals";
 export {
@@ -32,5 +49,5 @@ export {
   uiShareEntries,
 } from "./shared-contract";
 export { SharedProvision } from "./shared-provision";
-export { type ContainerEntryExports, verifiedEntryLoader } from "./verified-entry";
+export { verifiedEntryLoader } from "./verified-entry";
 export { liveVerifiedFetch, type VerifiedFetchService } from "./verified-fetch";

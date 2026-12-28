@@ -1,4 +1,4 @@
-import { MISSING_MANIFEST } from "../../contract-strings";
+import { MISSING_MANIFEST } from "../../constants";
 import type { PublishErrorKind } from "../../services/deploy/errors";
 import { nearblocksUrl } from "../../services/deploy/output";
 import type { PostPublishSteps } from "../../services/deploy/post-publish";
@@ -137,7 +137,7 @@ const PUBLISH_FAILURE_GUIDE: Record<
   "compat-window": {
     where: "Compat gate",
     matters:
-      "Nothing was published — pinned children would resolve shared-dependency skew under an unchanged platform manifest.",
+      "Nothing was published — pinned children would resolve shared-dependency version conflicts under an unchanged platform manifest.",
     todo: [
       "Cut a release (bump the framework version) or realign the shared dependencies",
       "Re-run `bos deploy`",

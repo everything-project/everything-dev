@@ -1,7 +1,12 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { Context, Effect, Layer } from "effect";
-import { describeCause, HostSharedUnresolvable, SharedProvisionError } from "./errors";
+import {
+  describeCause,
+  HostSharedUnresolvable,
+  type SharedProvisionError,
+  wrapSharedProvisionCause,
+} from "./errors";
 import type { SharedMapEntry, SharedProvideEntry } from "./remote-runtime";
 
 const REQUIRE_BASE_FILE = "__mf_require_base__.js";
@@ -16,13 +21,18 @@ const REQUIRE_BASE_FILE = "__mf_require_base__.js";
 export class SharedProvision extends Context.Service<
   SharedProvision,
   {
-    /** Assemble the `createInstance({ shared })` record: exact resolved
-     * versions (never "*" / "latest" — the resolution fails loud), each
-     * entry's `get` deferring to the declared loader (lazy — nothing
-     * imports at map-build time). */
-    readonly buildSharedMap: (
-      entries: readonly SharedMapEntry[],
-    ) => Effect.Effect<Record<string, SharedProvideEntry>, SharedProvisionError>;
+    /** Assemble the `createInstance({ shared })` record plus the provision's
+     * `name → version` record — the ONE birthplace of the comparator's
+     * process truth. Exact resolved versions (never "*" / "latest" — the
+     * resolution fails loud), each entry's `get` deferring to the declared
+     * loader (lazy — nothing imports at map-build time). */
+    readonly buildSharedMap: (entries: readonly SharedMapEntry[]) => Effect.Effect<
+      {
+        shared: Record<string, SharedProvideEntry>;
+        versions: Record<string, string>;
+      },
+      SharedProvisionError
+    >;
     /** Every declared name `require.resolve()`s from a cwd-anchored require
      * — the same anchor MF's node loader uses
      * (`path.join(process.cwd(), "__mf_require_base__.js")`), so passing
@@ -38,8 +48,8 @@ export class SharedProvision extends Context.Service<
       SharedProvision.of({
         buildSharedMap: (entries) =>
           Effect.try({
-            try: () =>
-              Object.fromEntries(
+            try: () => {
+              const shared: Record<string, SharedProvideEntry> = Object.fromEntries(
                 entries.map((entry) => [
                   entry.name,
                   {
@@ -49,15 +59,13 @@ export class SharedProvision extends Context.Service<
                     get: () => entry.load().then((mod) => () => mod),
                   },
                 ]),
-              ) as Record<string, SharedProvideEntry>,
-            catch: (cause): SharedProvisionError =>
-              cause instanceof SharedProvisionError
-                ? cause
-                : new SharedProvisionError({
-                    plane: "core",
-                    dep: "shared map",
-                    detail: describeCause(cause),
-                  }),
+              );
+              return {
+                shared,
+                versions: Object.fromEntries(entries.map((entry) => [entry.name, entry.version])),
+              };
+            },
+            catch: wrapSharedProvisionCause("core"),
           }),
         assertResolvable: (names) =>
           Effect.forEach(

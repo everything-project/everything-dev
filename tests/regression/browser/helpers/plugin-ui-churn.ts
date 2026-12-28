@@ -55,7 +55,11 @@ export async function rebuildPluginUiDevShape(pluginDir: string): Promise<void> 
   try {
     await execFileAsync("pnpm", ["exec", "rsbuild", "build", "--config", configPath], {
       cwd,
-      env: { ...process.env, BOS_UI_SSR_BUILD: "1" },
+      // The session's oneshot builders inherit BOS_DEV_SERVER=1 (the boot
+      // adapter's dev overlay) — dev shape emits the fixed-name containers
+      // the host's SSR entry URL and variant cache key stat. Release shape
+      // (hashed names + output.clean) can never advance the served generation.
+      env: { ...process.env, BOS_UI_SSR_BUILD: "1", BOS_DEV_SERVER: "1" },
       timeout: 120_000,
       maxBuffer: 16 * 1024 * 1024,
     });

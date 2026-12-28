@@ -9,11 +9,11 @@ import { parseTypeId } from "./type-id";
 
 const RECORD_HISTORY_LIMIT = 20;
 
-export const TypeTag = Schema.Struct({
+const TypeTag = Schema.Struct({
   minor: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   integrity: Schema.String,
 });
-export type TypeTag = typeof TypeTag.Type;
+type TypeTag = typeof TypeTag.Type;
 
 export function typeTagOf(record: TypeRecord): TypeTag {
   return { minor: record.minor, integrity: typeRecordIntegrity(record) };
@@ -24,7 +24,7 @@ export interface TypeBinding {
   readonly gateway: string;
 }
 
-export interface TypePin {
+interface TypePin {
   readonly minor: number;
   readonly integrity: string;
 }
@@ -60,7 +60,7 @@ export interface ResolveTypeInput {
   readonly registry?: string;
 }
 
-export interface BoundTypeId {
+interface BoundTypeId {
   readonly account: string;
   readonly gateway: string;
   readonly name: string;

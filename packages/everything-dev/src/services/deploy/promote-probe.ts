@@ -1,14 +1,14 @@
 import { Duration, Effect, Option } from "effect";
 import { waitFor } from "./wait-for";
 
-export const PROMOTE_PROBE_INTERVAL_MS = 10_000;
-export const PROMOTE_PROBE_FAST_INTERVAL_MS = 2_000;
+const PROMOTE_PROBE_INTERVAL_MS = 10_000;
+const PROMOTE_PROBE_FAST_INTERVAL_MS = 2_000;
 export const PROMOTE_PROBE_BUDGET_MS = 8 * 60_000;
 export const PROMOTE_PROBE_CONFIRM_BUDGET_MS = 90_000;
-export const PROMOTE_PROBE_CONSECUTIVE = 3;
-export const PROMOTE_PROBE_FAST_CONSECUTIVE = 2;
-export const PROCESS_START_TOLERANCE_MS = 5_000;
-export const BOOT_START_SKEW_MS = 60_000;
+const PROMOTE_PROBE_CONSECUTIVE = 3;
+const PROMOTE_PROBE_FAST_CONSECUTIVE = 2;
+const PROCESS_START_TOLERANCE_MS = 5_000;
+const BOOT_START_SKEW_MS = 60_000;
 
 export interface RuntimeStateSample {
   reachable: boolean;
@@ -33,12 +33,12 @@ export const UNHEALTHY_WATCH_OUTCOMES: readonly string[] = [
 export const isUnhealthyWatchOutcome = (outcome: string | undefined): outcome is string =>
   outcome !== undefined && UNHEALTHY_WATCH_OUTCOMES.includes(outcome);
 
-export interface RotationVerdict {
+interface RotationVerdict {
   verified: boolean;
   reason: string;
 }
 
-export interface PromoteProbeDeps {
+interface PromoteProbeDeps {
   fetchImpl?: typeof fetch;
   now?: () => number;
   sample?: typeof sampleRuntimeState;
@@ -206,7 +206,7 @@ export function evaluateRotationSample(input: {
   return evaluateUptime(before, after, windowStart);
 }
 
-export interface PromotionPollResult {
+interface PromotionPollResult {
   verified: boolean;
   reason: string;
   samples: number;

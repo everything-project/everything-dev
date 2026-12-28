@@ -34,7 +34,7 @@ export interface PreflightDeps {
   checkPublishKeyHealth: typeof checkPublishKeyHealth;
 }
 
-export const defaultPreflightDeps: PreflightDeps = { checkPublishKeyHealth };
+const defaultPreflightDeps: PreflightDeps = { checkPublishKeyHealth };
 
 /**
  * Pure publish preflight (resolve, don't mutate) — every failure returns
@@ -55,7 +55,7 @@ export type PublishSigning =
   | { mode: "custody"; custodyWallet: CustodyWalletRecord }
   | { mode: "key"; strategy: SigningStrategy };
 
-export type PublishedConfigState = "fetched" | "missing" | "unreachable";
+type PublishedConfigState = "fetched" | "missing" | "unreachable";
 
 export interface PublishPreflightPlan {
   isStaging: boolean;
@@ -75,7 +75,7 @@ export interface PublishPreflightPlan {
   publishedConfigState: PublishedConfigState;
 }
 
-export type PublishPreflight =
+type PublishPreflight =
   | { kind: "dry-run"; registryUrl: string }
   | { kind: "error"; registryUrl: string; error: string }
   | { kind: "ready"; plan: PublishPreflightPlan };
@@ -148,7 +148,7 @@ interface UnpublishedPackage {
   version: string;
 }
 
-export interface FrameworkPublishWaitOptions {
+interface FrameworkPublishWaitOptions {
   /** Poll cadence. Default 15s. */
   intervalMs?: number;
   /** Total time to wait for the release pipeline's publish. Default 15 min. */
@@ -157,7 +157,7 @@ export interface FrameworkPublishWaitOptions {
   probe?: (name: string, version: string) => Promise<boolean | null>;
 }
 
-export type FrameworkPublishWait = { kind: "ok" } | { kind: "error"; error: string };
+type FrameworkPublishWait = { kind: "ok" } | { kind: "error"; error: string };
 
 const DEFAULT_PUBLISH_WAIT = { intervalMs: 15_000, budgetMs: 15 * 60_000 };
 
@@ -182,7 +182,7 @@ export async function waitForFrameworkPackages(
   return Effect.runPromise(waitForFrameworkPackagesEffect(configDir, options));
 }
 
-export const waitForFrameworkPackagesEffect = (
+const waitForFrameworkPackagesEffect = (
   configDir: string,
   options: FrameworkPublishWaitOptions = {},
 ): Effect.Effect<FrameworkPublishWait, never> =>

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
-export type WorkspaceGlobOutcome = "added" | "covered" | "absent";
+type WorkspaceGlobOutcome = "added" | "covered" | "absent";
 
 interface WorkspaceDoc {
   packages?: string[];

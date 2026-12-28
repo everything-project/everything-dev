@@ -1,4 +1,4 @@
-import { basename, resolve } from "node:path";
+import { resolve } from "node:path";
 import { isEntryLive, type PidEntry, readRegistry } from "../processes/registry";
 
 /**
@@ -7,7 +7,7 @@ import { isEntryLive, type PidEntry, readRegistry } from "../processes/registry"
  * origin resolver — never touch the registry directly.
  */
 
-export interface SessionUnit {
+interface SessionUnit {
   readonly name: string;
   readonly port: number;
   readonly ready: boolean;
@@ -56,9 +56,4 @@ export function sessionState(projectDir: string): SessionState {
     .sort((a, b) => b.startedAt - a.startedAt);
   const entry = mine[0];
   return entry ? sessionOf(entry, now) : { live: false, units: [] };
-}
-
-/** The project directory a registry entry belongs to ("elliotBraem/ejlbraem.com"). */
-export function registryConfigDir(entry: PidEntry): string {
-  return basename(entry.configDir);
 }

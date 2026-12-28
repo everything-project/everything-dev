@@ -1,7 +1,9 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NodeIoLayer } from "../../src/services/platform/node-io";
 import { installWorkspace } from "../../src/services/workspace/install";
 
 const writeTree = (
@@ -82,7 +84,9 @@ describe("installWorkspace check mode", () => {
   });
 
   it("a tree matching the catalog renders clean with no drift", async () => {
-    const result = await installWorkspace({ configDir: cleanDir, mode: "check" });
+    const result = await Effect.runPromise(
+      Effect.provide(installWorkspace({ configDir: cleanDir, mode: "check" }), NodeIoLayer),
+    );
 
     expect(result.deps).toBe("clean");
     expect(result.drift).toEqual([]);
@@ -94,7 +98,9 @@ describe("installWorkspace check mode", () => {
     const before = readFileSync(join(driftDir, "package.json"), "utf8");
     const beforeBos = readFileSync(join(driftDir, "bos.app.ts"), "utf8");
 
-    const result = await installWorkspace({ configDir: driftDir, mode: "check" });
+    const result = await Effect.runPromise(
+      Effect.provide(installWorkspace({ configDir: driftDir, mode: "check" }), NodeIoLayer),
+    );
 
     expect(result.deps).toBe("rendered");
     expect(result.drift).toEqual([

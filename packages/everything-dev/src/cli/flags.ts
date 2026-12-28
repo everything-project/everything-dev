@@ -1,7 +1,6 @@
 import { SchemaAST } from "effect";
 import { Argument, Flag } from "effect/cli";
-import { commandOptionSchemas } from "../contract";
-import { cliCommandMeta } from "../contract.meta";
+import { cliCommandMeta, commandOptionSchemas } from "../contract";
 import { flagDefaultOf } from "../utils/standard-schema";
 
 type UnionLike = { types: readonly SchemaAST.AST[] };
@@ -170,7 +169,7 @@ const argumentOf = (plan: FieldPlan): Argument.Argument<unknown> => {
   return argument.pipe(Argument.optional) as Argument.Argument<unknown>;
 };
 
-export type CompiledParams = {
+type CompiledParams = {
   params: Record<string, Flag.Flag<unknown> | Argument.Argument<unknown>>;
   positionals: readonly string[];
 };

@@ -10,13 +10,13 @@ import {
  * engine, wait for the hydrate bootstrap to settle, and assert route content
  * replaced the CSR fallback shell — reporting console and page errors.
  */
-export interface BrowserMountGateResult {
+interface BrowserMountGateResult {
   readonly status: "passed" | "failed" | "skipped";
   readonly detail: string;
   readonly consoleErrors?: readonly string[];
 }
 
-export interface BrowserMountGateOptions {
+interface BrowserMountGateOptions {
   /** The document origin (the host, not the ui bundle origin). */
   readonly origin: string;
   readonly timeoutMs?: number;

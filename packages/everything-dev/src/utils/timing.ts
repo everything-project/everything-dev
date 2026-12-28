@@ -24,7 +24,7 @@ export function formatDuration(durationMs: number): string {
 
 import * as p from "@clack/prompts";
 
-export interface PhaseSpinner {
+interface PhaseSpinner {
   start(label?: string): void;
   message(label: string): void;
   stop(message?: string): void;

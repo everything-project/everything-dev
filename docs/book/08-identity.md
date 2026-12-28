@@ -95,8 +95,10 @@ declared catalog. See [14 · Reference](14-reference.md) for the entry points.
 ## Check it
 
 - `/settings/api-keys`: create and inspect keys.
+- `/settings/relayer`: the gasless relay's account, mode and balance — the account is otherwise log-only in ephemeral mode (#1737).
 - `/.well-known/mcp.json` on a deployed runtime: the MCP descriptor.
 - `POST /v1/near/relayer-info`: the relayer account, its mode, and its balance.
+- `bos doctor`: the same relayer health from the terminal, probed at the login session's site.
 
 ## Further reading
 

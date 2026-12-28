@@ -94,6 +94,7 @@ export {
   parseCosePublicKey,
 } from "./passkey.js";
 export {
+  isUniqueViolation,
   linkPasskeyWalletFromCredential,
   PASSKEY_WALLET_UNAVAILABLE,
   type PasskeyWalletLink,
@@ -101,12 +102,8 @@ export {
 export { getImageUrl } from "./profile.js";
 export * from "./types.js";
 
-import {
-  bytesToHex,
-  decryptPrivateKey,
-  encryptPrivateKey,
-  formatErrorCauseChain,
-} from "./utils.js";
+import { decryptPrivateKey, encryptPrivateKey } from "./crypto.js";
+import { bytesToHex, formatErrorCauseChain } from "./utils.js";
 
 async function hashNonce(nonce: Uint8Array): Promise<string> {
   const data = new TextEncoder().encode(hex.encode(nonce));
@@ -871,46 +868,6 @@ export const siwn = (options: SIWNPluginOptions) => {
     headers.Authorization = `Bearer ${apiKey}`;
   }
 
-  const ensureRelayer = async (
-    adapter: DBAdapter,
-    secret: string | undefined,
-    network: "mainnet" | "testnet",
-  ) => {
-    if (relayerStates.has(network)) return relayerStates.get(network) ?? null;
-
-    const existingInit = relayerInitPromises.get(network);
-    if (existingInit) return existingInit;
-
-    const relayerCfg = getRelayerConfig(network);
-    const networkRpcUrl = getRpcUrl(network);
-
-    const initPromise = initRelayer(relayerCfg, network, adapter, secret, apiKey, networkRpcUrl)
-      .then((state) => {
-        relayerStates.set(network, state);
-        relayerInitPromises.delete(network);
-        if (state) {
-          console.log(`[siwn] Relayer initialized: ${state.accountId} (${network}, ${state.mode})`);
-          if (state.mode === "ephemeral") {
-            console.log(`[siwn] Fund this account with NEAR to enable gasless relay`);
-            console.log(`[siwn] Private key is encrypted in DB — persists across restarts`);
-          }
-        } else if (relayerCfg) {
-          console.warn(
-            `[siwn] Relayer config provided but not initialized for ${network}. Check BETTER_AUTH_SECRET for ephemeral mode.`,
-          );
-        }
-        return state;
-      })
-      .catch((error) => {
-        relayerInitPromises.delete(network);
-        console.error(`[siwn] Failed to initialize relayer for ${network}:`, error);
-        throw error;
-      });
-
-    relayerInitPromises.set(network, initPromise);
-    return initPromise;
-  };
-
   // KEEP: Reads (SIWN verification, view calls, availability checks) tolerate a
   // faster, more rate-limited endpoint than broadcasts: the 2026-11-04
   // fastnear incident was about silently dropped transactions, not bad
@@ -943,6 +900,70 @@ export const siwn = (options: SIWNPluginOptions) => {
 
   const getWriteNear = (network: "mainnet" | "testnet"): Near =>
     buildNearClient(network, getRpcUrl(network));
+
+  /** Below this balance (0.05Ⓝ) the relayer cannot sustain long; mirrors the
+   * UI and bos doctor thresholds (#1737). */
+  const RELAYER_UNDERFUNDED_YOCTO = 50_000_000_000_000_000_000_000n;
+
+  /** Best-effort boot-time balance probe — the account ID is log-only in
+   * ephemeral mode (#1737); RPC failures never block boot. */
+  const warnUnderfundedRelayer = async (
+    network: "mainnet" | "testnet",
+    state: RelayerState,
+  ): Promise<void> => {
+    try {
+      const account = await getNear(network).getAccount(state.accountId);
+      const balance = BigInt(account.balance);
+      if (balance >= RELAYER_UNDERFUNDED_YOCTO) return;
+      const near = Number(balance) / 1e24;
+      console.warn(
+        `[siwn] Relayer ${state.accountId} (${network}) holds ${near.toFixed(4)}Ⓝ — gasless relays will fail until it is funded`,
+      );
+    } catch {
+      // KEEP: advisory probe — an unreachable RPC must never block boot.
+    }
+  };
+
+  const ensureRelayer = async (
+    adapter: DBAdapter,
+    secret: string | undefined,
+    network: "mainnet" | "testnet",
+  ) => {
+    if (relayerStates.has(network)) return relayerStates.get(network) ?? null;
+
+    const existingInit = relayerInitPromises.get(network);
+    if (existingInit) return existingInit;
+
+    const relayerCfg = getRelayerConfig(network);
+    const networkRpcUrl = getRpcUrl(network);
+
+    const initPromise = initRelayer(relayerCfg, network, adapter, secret, apiKey, networkRpcUrl)
+      .then((state) => {
+        relayerStates.set(network, state);
+        relayerInitPromises.delete(network);
+        if (state) {
+          console.log(`[siwn] Relayer initialized: ${state.accountId} (${network}, ${state.mode})`);
+          if (state.mode === "ephemeral") {
+            console.log(`[siwn] Fund this account with NEAR to enable gasless relay`);
+            console.log(`[siwn] Private key is encrypted in DB — persists across restarts`);
+          }
+          void warnUnderfundedRelayer(network, state);
+        } else if (relayerCfg) {
+          console.warn(
+            `[siwn] Relayer config provided but not initialized for ${network}. Check BETTER_AUTH_SECRET for ephemeral mode.`,
+          );
+        }
+        return state;
+      })
+      .catch((error) => {
+        relayerInitPromises.delete(network);
+        console.error(`[siwn] Failed to initialize relayer for ${network}:`, error);
+        throw error;
+      });
+
+    relayerInitPromises.set(network, initPromise);
+    return initPromise;
+  };
 
   return {
     id: "siwn",
@@ -2008,6 +2029,7 @@ export const siwn = (options: SIWNPluginOptions) => {
             storageBytes: account.storageBytes,
             hasContract: account.hasContract,
             hasKey: true,
+            whitelistedContracts: rState.whitelistedContracts,
             createdAt: rState.createdAt,
             lastUsedAt: rState.lastUsedAt,
             parentAccount: parentAccount ?? undefined,

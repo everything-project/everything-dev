@@ -11,7 +11,7 @@ import type { RuntimeConfig, SourceMode } from "../../types";
 import { isAuthMirrorPluginEntry } from "../registry/dag";
 import { isHostPathSlotUrl, type ServiceDescriptor } from "./service-descriptor";
 
-export interface StaticSlotEnv {
+interface StaticSlotEnv {
   readonly noWatch: boolean;
 }
 
@@ -19,7 +19,7 @@ export const staticSlotEnvOf = (env: NodeJS.ProcessEnv = process.env): StaticSlo
   noWatch: env.BOS_NO_WATCH === "1",
 });
 
-export interface StaticSlot {
+interface StaticSlot {
   readonly slotKey: string;
   readonly pluginId: string;
   readonly localPath: string;
@@ -27,7 +27,7 @@ export interface StaticSlot {
   readonly oneshot: boolean;
 }
 
-export interface StaticSlotPlan {
+interface StaticSlotPlan {
   readonly slots: readonly StaticSlot[];
 }
 
@@ -230,7 +230,7 @@ const builderSiblings = (
   return [backend, ui];
 };
 
-export interface StaticSlotApplication {
+interface StaticSlotApplication {
   readonly descriptors: Map<string, ServiceDescriptor>;
 }
 

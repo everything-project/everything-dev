@@ -1,7 +1,7 @@
 import { execa } from "execa";
 import type { CustodyWalletRecord } from "./session";
 
-export interface OutlayerCliResult {
+interface OutlayerCliResult {
   status: "linked" | "cli-missing" | "error";
   network: "mainnet" | "testnet";
   detail?: string;

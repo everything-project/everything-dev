@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const PATTERN =
   /(^|[ "'`])(hidden|block|flex|inline-flex|inline) [a-z][a-z0-9-]*(\[[^\]]*\])?:(hidden|block|flex|inline-flex|inline)(?=$|[ "'`])/;
@@ -9,6 +9,7 @@ const EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
 const tracked = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
   .split("\0")
   .filter(Boolean)
+  .filter((file) => existsSync(file))
   .filter(
     (file) =>
       EXTENSIONS.has(file.slice(file.lastIndexOf("."))) &&

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { readLockfileIfExists, writeLockfileSync } from "../lockfile/schema";
 
-export interface SyncSnapshot {
+interface SyncSnapshot {
   timestamp: string;
   files: Record<string, string>;
 }

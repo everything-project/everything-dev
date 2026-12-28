@@ -107,7 +107,7 @@ export function registerTypesGen(builder: BosBuilder) {
               generated.push("host/src/lib/auth-types.gen.ts");
             }
             if (runtime.ui?.source === "local" && runtime.ui.localPath) {
-              for (const consumer of uiFacadeConsumers(runtime)) {
+              for (const consumer of uiFacadeConsumers(runtime, projectDir)) {
                 generated.push(relative(projectDir, join(consumer.workspaceRoot, "src/ui.gen.ts")));
               }
             }

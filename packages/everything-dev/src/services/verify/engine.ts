@@ -41,7 +41,7 @@ export interface VerifyCallOptions {
   readonly cache?: boolean;
 }
 
-export interface VerifierShape {
+interface VerifierShape {
   readonly fetchVerified: (
     url: string,
     expected: Digest,

@@ -5,11 +5,7 @@ export interface IssueLeaf {
   issue: SchemaIssue.Issue;
 }
 
-export function walkIssues(
-  issue: SchemaIssue.Issue,
-  prefix: PropertyKey[],
-  leaves: IssueLeaf[],
-): void {
+function walkIssues(issue: SchemaIssue.Issue, prefix: PropertyKey[], leaves: IssueLeaf[]): void {
   if (issue._tag === "Pointer") {
     walkIssues(issue.issue, [...prefix, ...issue.path], leaves);
     return;
@@ -50,7 +46,7 @@ export function unexpectedKeyLeaves(
 
 const formatIssue = SchemaIssue.makeFormatterDefault();
 
-export function formatIssueLeaf(leaf: IssueLeaf): string {
+function formatIssueLeaf(leaf: IssueLeaf): string {
   return formatIssue(new SchemaIssue.Pointer(leaf.path, leaf.issue));
 }
 
@@ -62,7 +58,7 @@ export function leafIssue(leaf: IssueLeaf): { path: string; message: string } {
   return { path: leaf.path.map(String).join("."), message: formatIssue(leaf.issue) };
 }
 
-export type StrictPartition<T> =
+type StrictPartition<T> =
   | { ok: true; value: T; strictLeaves: IssueLeaf[]; unknownLeaves: IssueLeaf[] }
   | { ok: false; error: Schema.SchemaError };
 

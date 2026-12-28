@@ -131,8 +131,8 @@ describe("effect log wire", () => {
 
   it("the session layer's minimum comes from the resolved pipeline level", async () => {
     setPipelineLogLevel("info");
-    const layer = pipelineEffectLogLayer();
-    expect(layer).toBeDefined();
+    const exit = await Effect.runPromiseExit(Effect.provide(Effect.void, pipelineEffectLogLayer));
+    expect(Exit.isSuccess(exit)).toBe(true);
     expect(toEffectLogLevel(pipelineLogLevel())).toBe("Info");
   });
 

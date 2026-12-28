@@ -66,7 +66,6 @@ describe("resolvePublishedRuntime", () => {
         account: "pingpayio.near",
         domain: domainOf("pingpay.io"),
       },
-      registryConfig,
       client,
     );
 
@@ -109,7 +108,6 @@ describe("resolvePublishedRuntime", () => {
         domain: domainOf("pizza.com"),
         title: "Pizza",
       },
-      registryConfig,
       client,
     );
 
@@ -154,7 +152,6 @@ describe("resolvePublishedRuntime", () => {
         account: "chicago.pizza.pingpayio.near",
         domain: domainOf("pizza.com"),
       },
-      registryConfig,
       client,
     );
 

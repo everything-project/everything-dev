@@ -10,11 +10,11 @@ import {
 } from "better-auth/api";
 import { and, eq } from "drizzle-orm";
 import { checkCustodyBalance, custodyFundUrl } from "everything-dev/auth/custody";
+import { createSealedBox } from "everything-dev/crypto";
 import { z } from "zod";
 import { API_KEY_CONFIG_IDS } from "./config-schemas";
 import type { Database } from "./db/layer";
 import * as schema from "./db/schema";
-import { createSealedBox } from "./sealed-box";
 
 const KEY_SALT = "everything-dev-custody-wallet";
 const NETWORKS = ["mainnet", "testnet"] as const;

@@ -11,13 +11,13 @@ import {
 } from "../../db/run-migrations";
 import { type DoctorReport, diagnosePlugin } from "./doctor";
 
-export interface RepairResult {
+interface RepairResult {
   status: "repaired" | "refused" | "error";
   diagnosis: DoctorReport;
   message: string;
 }
 
-export interface RepairDeps {
+interface RepairDeps {
   /**
    * Driver opener for the re-apply pass. Defaults to `createDatabaseDriver` —
    * the runtime's own seam, which creates the data schema and scopes the

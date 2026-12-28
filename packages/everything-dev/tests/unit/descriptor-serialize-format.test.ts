@@ -7,7 +7,7 @@ const input = {
   extends: "bos://base.near/base",
   title: "Child",
   description:
-    "Open runtime for apps on NEAR, composed from published config and loaded through a shared host, UI, and API runtime.",
+    "Compose apps from micro-service plugins with their own UI and API. Extend the platform without forking, and publish signed, verifiable runtime config.",
   staging: { domain: "dev.child.dev" },
   starter: "simple" as const,
   app: {
@@ -49,7 +49,7 @@ describe("serializeAppDescriptorSource — biome-verbatim formatting (#1717)", (
 
   it("breaks long strings after the key instead of splitting the literal", () => {
     expect(source).toContain("description:\n");
-    expect(source).toMatch(/description:\n {4}"Open runtime/);
+    expect(source).toMatch(/description:\n {4}"Compose apps/);
   });
 
   it("is idempotent — re-serializing the same config is byte-identical", () => {

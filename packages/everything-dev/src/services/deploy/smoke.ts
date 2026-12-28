@@ -47,7 +47,7 @@ export interface SmokeOptions {
   readonly hydrationBrowser?: HydrationBrowser;
 }
 
-export interface SmokeResult {
+interface SmokeResult {
   readonly ok: boolean;
   readonly image: string;
   readonly summary?: string;
@@ -132,7 +132,7 @@ function watchContainerExit(
 
 /** While the container is still running, probe the CDN from inside it — a
  * boot failure on :3000 is either the CDN edge (network-class: unreachable,
- * 429/5xx, challenge) or a boot bug (module eval, shared-dependency skew,
+ * 429/5xx, challenge) or a boot bug (module eval, shared-dependency conflict,
  * server start), and the two need opposite fixes. Falls back to a one-off
  * container from the same image (equivalent network class) when the boot
  * container already exited. */

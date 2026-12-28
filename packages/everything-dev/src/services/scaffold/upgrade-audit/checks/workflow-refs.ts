@@ -5,7 +5,7 @@ import { WORKFLOW_USES_PREFIX_SOURCE } from "../../sync";
 import { AuditFileError, Finding } from "../domain";
 import { fileExists, listFiles, readText } from "../fs";
 
-export type WorkflowRefState = "pinned-ok" | "drift" | "absent";
+type WorkflowRefState = "pinned-ok" | "drift" | "absent";
 
 export interface WorkflowWrapperRefs {
   readonly path: string;
@@ -14,7 +14,7 @@ export interface WorkflowWrapperRefs {
 
 // KEEP: composed from sync.ts's shared pattern source — the stamp rewriter and
 // this detector must never drift apart on the workflow path shape.
-export const FRAMEWORK_WORKFLOW_REF_RE = new RegExp(`${WORKFLOW_USES_PREFIX_SOURCE}(\\S+)`, "g");
+const FRAMEWORK_WORKFLOW_REF_RE = new RegExp(`${WORKFLOW_USES_PREFIX_SOURCE}(\\S+)`, "g");
 
 // KEEP: resolveWorkflowReleasePin's fallback stamps the resolved commit sha
 // when no tag resolved (local/branch sources) — a framework-stamped sha pin is
@@ -34,7 +34,7 @@ export const detectWorkflowRefState = (
   return refs.every((ref) => ref === expectedPin || isFrameworkShaPin(ref)) ? "pinned-ok" : "drift";
 };
 
-export const workflowPinFromAuthoredConfig = (
+const workflowPinFromAuthoredConfig = (
   config: Record<string, unknown> | null,
 ): string | undefined => {
   const release = config?.release;
@@ -53,9 +53,7 @@ const readWrapperRefs = (
     return { path, refs: extractWorkflowRefs(yield* readText(projectDir, path)) };
   });
 
-export const readWorkflowWrapperRefs = (
-  projectDir: string,
-): Effect.Effect<WorkflowWrapperRefs[], Error> =>
+const readWorkflowWrapperRefs = (projectDir: string): Effect.Effect<WorkflowWrapperRefs[], Error> =>
   Effect.gen(function* () {
     const paths = yield* listFiles(projectDir, ".github/workflows/*.yml");
     return yield* Effect.forEach(paths, (path) => readWrapperRefs(projectDir, path));

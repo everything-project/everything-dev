@@ -22,15 +22,14 @@ export function renderBuildWarnings(
   for (const result of withWarnings) {
     for (const warning of result.warnings ?? []) {
       const lines = warning.split("\n");
-      console.log(`    ${padRight(result.key, NAME_COLUMN)} ${colors.dim(lines[0] ?? "")}`);
+      console.log(`    ${result.key.padEnd(NAME_COLUMN)} ${colors.dim(lines[0] ?? "")}`);
       for (const continuation of lines.slice(1)) {
-        console.log(`    ${padRight("", NAME_COLUMN)} ${colors.dim(continuation)}`);
+        console.log(`    ${"".padEnd(NAME_COLUMN)} ${colors.dim(continuation)}`);
       }
     }
   }
 }
 
-import { padRight } from "../../utils/string";
 import { colors, icons } from "../../utils/theme";
 import { formatDuration } from "../../utils/timing";
 
@@ -77,7 +76,7 @@ export const cliDeployRender: DeployRender = {
   },
 
   uploadOutcome: (outcome: UploadOutcomeRender) => {
-    const name = padRight(outcome.key, NAME_COLUMN);
+    const name = outcome.key.padEnd(NAME_COLUMN);
     if (!outcome.ok) {
       console.log(`  ${colors.error(icons.err)} ${name} upload failed`);
       return;
@@ -87,7 +86,7 @@ export const cliDeployRender: DeployRender = {
     );
     if (outcome.detailNotes) {
       for (const note of outcome.detailNotes) {
-        console.log(`    ${colors.dim(`${padRight("", NAME_COLUMN)} ${note}`)}`);
+        console.log(`    ${colors.dim(`${"".padEnd(NAME_COLUMN)} ${note}`)}`);
       }
     }
   },

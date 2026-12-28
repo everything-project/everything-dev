@@ -161,7 +161,7 @@ describe("syncTemplate", () => {
     tempDirs.push(projectDir);
 
     const frameworkOwnedPath = join(projectDir, "ui", "src", "lib", "api.ts");
-    const syncOwnedPath = join(projectDir, "ui", "src", "providers", "index.tsx");
+    const syncOwnedPath = join(projectDir, "ui", "src", "lib", "auth.ts");
     const appOwnedPath = join(projectDir, "ui", "src", "components", "user-nav.tsx");
 
     writeFileSync(frameworkOwnedPath, "framework override\n");
@@ -176,8 +176,8 @@ describe("syncTemplate", () => {
     expect(result.status).toBe("synced");
     expect(result.conflicted).not.toContain("ui/src/lib/api.ts");
     expect(result.updated).not.toContain("ui/src/lib/api.ts");
-    expect(result.updated).not.toContain("ui/src/providers/index.tsx");
-    expect(result.conflicted).not.toContain("ui/src/providers/index.tsx");
+    expect(result.updated).not.toContain("ui/src/lib/auth.ts");
+    expect(result.conflicted).not.toContain("ui/src/lib/auth.ts");
     expect(result.updated).not.toContain("ui/src/components/user-nav.tsx");
     expect(result.conflicted).not.toContain("ui/src/components/user-nav.tsx");
     expect(readFileSync(frameworkOwnedPath, "utf-8")).toBe("framework override\n");
@@ -193,7 +193,6 @@ describe("syncTemplate", () => {
       "ui/src/components/document-fallback.tsx",
       "ui/src/components/root-error.tsx",
       "ui/src/components/root-not-found.tsx",
-      "ui/src/components/router-error.tsx",
     ];
     unlinkSync(join(projectDir, configFile));
     for (const file of appOwned) unlinkSync(join(projectDir, file));

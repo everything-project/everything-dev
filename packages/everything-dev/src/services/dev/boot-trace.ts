@@ -1,7 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { getProcessEnv } from "../../env/process-env";
 
-export interface BootConformTrace {
+interface BootConformTrace {
   emit(action: string, params?: string[], state?: Record<string, unknown>): void;
 }
 

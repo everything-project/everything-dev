@@ -1,6 +1,6 @@
 # everything.dev skill
 
-Use this when you want an agent to run, edit, and publish the **everything.dev** app — the open runtime for apps on NEAR. everything.dev runs on the everything.dev runtime platform (Module Federation host + oRPC API + Better-Auth with NEAR SIWN) and is composed at runtime from the authored `bos.app.ts` config.
+Use this when you want an agent to run, edit, and publish the **everything.dev** app — the open runtime for composable apps. everything.dev runs on the everything.dev runtime platform (Module Federation host + oRPC API + Better-Auth with NEAR SIWN) and is composed at runtime from the authored `bos.app.ts` config.
 
 ## The loop — five commands
 

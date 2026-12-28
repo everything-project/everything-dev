@@ -16,7 +16,7 @@ import { buildRollbackPayload, verifyRollbackSnapshot } from "./rollback";
  * implementation; the callers differ in how they pick and vet the target.
  */
 
-export interface RollbackSnapshotInput {
+interface RollbackSnapshotInput {
   account: string;
   domain: string;
   env: "production" | "staging";
@@ -29,7 +29,7 @@ export interface RollbackSnapshotInput {
   dryRun?: boolean;
 }
 
-export interface RollbackSnapshotOutcome {
+interface RollbackSnapshotOutcome {
   ok: boolean;
   registryUrl: string;
   txHash?: string;
@@ -97,7 +97,7 @@ async function republishWithTransientRetry(
 /** Stamp + republish the target snapshot verbatim. Callers own verification:
  * the smoke protocol refuses unverified targets via
  * `rollbackToPreviousSnapshot`; the command runs its two-stage check and
- * passes `skipVerify` once it has vetted (or --forced) the snapshot. */
+ * passes `skipVerify` once it has vetted (or --force'd) the snapshot. */
 export async function publishRollbackSnapshot(
   targetValue: unknown,
   input: RollbackSnapshotInput,

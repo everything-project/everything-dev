@@ -1,7 +1,7 @@
 import { getProcessEnv } from "../../env/process-env";
 import type { LogEvent } from "./logs";
 
-export type LogSurface = "terminal" | "file" | "ci";
+type LogSurface = "terminal" | "file" | "ci";
 
 const inCi = (): boolean => getProcessEnv("GITHUB_ACTIONS") === "true";
 
@@ -40,7 +40,7 @@ const decorateDiagnosticLine = (line: string, base: string): string => {
 
 const BUILDER_SOURCE_RE = /^(builder|builder-ui):/;
 
-export interface CiLogPrinter {
+interface CiLogPrinter {
   print: (entry: { source: string; line: string; isError?: boolean }) => string;
   end: () => string | null;
 }

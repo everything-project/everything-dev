@@ -1,7 +1,7 @@
 {
   "name": "everything.dev",
   "short_name": "everything.dev",
-  "description": "Open runtime for apps on NEAR, composed from published config and loaded at runtime.",
+  "description": "Compose apps from micro-service plugins with their own UI and API. Extend the platform without forking, and publish signed, verifiable runtime config.",
   "icons": [
     {
       "src": "/web-app-manifest-192x192.png",

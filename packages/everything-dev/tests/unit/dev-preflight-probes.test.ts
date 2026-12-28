@@ -10,6 +10,7 @@ import {
   probeFrameworkPackages,
   probePluginWorkspaces,
   probeSharedSingletons,
+  probeWorkspaceLinker,
 } from "../../src/services/dev/preflight-probes";
 import { FRAMEWORK_PACKAGE_NAMES } from "../../src/services/framework-packages";
 import type { RuntimeConfig } from "../../src/types";
@@ -38,6 +39,15 @@ const declareFramework = (
   writeJson(join(root, "package.json"), {
     dependencies: Object.fromEntries(names.map((name) => [name, "^1.0.0"])),
   });
+};
+
+const writeHoistedWorkspace = (root: string, nodeLinker?: string): void => {
+  writeFile(
+    join(root, "pnpm-workspace.yaml"),
+    nodeLinker === undefined
+      ? "packages:\n  - .\n"
+      : `packages:\n  - .\nnodeLinker: ${nodeLinker}\n`,
+  );
 };
 
 const fakePackage = (root: string, name: string, extra: Record<string, unknown> = {}): void => {
@@ -318,9 +328,56 @@ const runtimeStub = (root: string): RuntimeConfig =>
     },
   }) as unknown as RuntimeConfig;
 
+describe("probeWorkspaceLinker — the nodeLinker: hoisted boot assert (plan 124, C2)", () => {
+  it("passes a workspace yaml that declares nodeLinker: hoisted", () => {
+    const root = tmp("preflight-linker-hoisted-");
+    writeHoistedWorkspace(root, "hoisted");
+    expect(probeWorkspaceLinker(root)).toEqual([]);
+  });
+
+  it("blocks the unset default — pnpm's isolated linker breaks the one-copy guarantee", () => {
+    const root = tmp("preflight-linker-unset-");
+    writeHoistedWorkspace(root);
+    const findings = probeWorkspaceLinker(root);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.blocking).toBe(true);
+    expect(findings[0]?.error).toContain("unset (pnpm's isolated default)");
+    expect(findings[0]?.remediation).toContain("nodeLinker: hoisted");
+  });
+
+  it("blocks a non-hoisted linker value", () => {
+    const root = tmp("preflight-linker-isolated-");
+    writeHoistedWorkspace(root, "isolated");
+    const findings = probeWorkspaceLinker(root);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.blocking).toBe(true);
+    expect(findings[0]?.error).toContain('"isolated"');
+  });
+
+  it("passes a workspace whose .npmrc sets node-linker=hoisted — the npmrc channel counts", () => {
+    const root = tmp("preflight-linker-npmrc-");
+    writeHoistedWorkspace(root);
+    writeFileSync(
+      join(root, ".npmrc"),
+      "registry=https://registry.npmjs.org/\nnode-linker=hoisted\n",
+    );
+    expect(probeWorkspaceLinker(root)).toEqual([]);
+  });
+
+  it("the workspace yaml's declared nodeLinker wins over a conflicting .npmrc", () => {
+    const root = tmp("preflight-linker-yaml-wins-");
+    writeHoistedWorkspace(root, "isolated");
+    writeFileSync(join(root, ".npmrc"), "node-linker=hoisted\n");
+    const findings = probeWorkspaceLinker(root);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.error).toContain('"isolated"');
+  });
+});
+
 describe("collectDevPreflightFindings", () => {
-  it("aggregates the probes in stable order — framework, plugins, secrets, singletons", () => {
+  it("aggregates the probes in stable order — framework, linker, plugins, secrets, singletons", () => {
     const root = tmp("preflight-aggregate-");
+    writeHoistedWorkspace(root, "hoisted");
     declareFramework(root);
     fakePackage(root, "everything-dev");
     fakePackage(root, "every-plugin");
@@ -349,6 +406,7 @@ describe("collectDevPreflightFindings", () => {
 
   it("returns nothing for a healthy fixture — healthy setups pass preflight silently", () => {
     const root = tmp("preflight-aggregate-healthy-");
+    writeHoistedWorkspace(root, "hoisted");
     declareFramework(root);
     fakePackage(root, "everything-dev");
     fakePackage(root, "every-plugin");
@@ -368,6 +426,7 @@ describe("collectDevPreflightFindings", () => {
 
   it("skips call-only plugin attachments — they spawn nothing", () => {
     const root = tmp("preflight-aggregate-callonly-");
+    writeHoistedWorkspace(root, "hoisted");
     declareFramework(root);
     fakePackage(root, "everything-dev");
     fakePackage(root, "every-plugin");

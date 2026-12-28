@@ -2,14 +2,14 @@ const RECENT_REFS_KEY = "everything-dev:gateway-address:recent";
 const MAX_RECENT_REFS = 5;
 const NEAR_ACCOUNT_SUFFIX = /\.(near|testnet|local)$/;
 
-export interface GatewayAddress {
+interface GatewayAddress {
   accountId?: string;
   gatewayId?: string;
   host?: string;
   url?: string;
 }
 
-export interface CurrentCompositionAddress {
+interface CurrentCompositionAddress {
   accountId?: string | null;
   gatewayId?: string | null;
 }

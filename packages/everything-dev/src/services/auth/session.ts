@@ -13,7 +13,7 @@ export interface SessionCredential {
   expiresAt: string | null;
 }
 
-export interface PublishKeyRecord {
+interface PublishKeyRecord {
   publicKey: string;
   network: "mainnet" | "testnet";
   contract: string;

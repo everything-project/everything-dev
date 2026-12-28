@@ -1,7 +1,13 @@
 import { Cache, Context, Duration, Effect, Exit } from "effect";
-import { computeSri, type FetchAndCheckError, IntegrityMismatch } from "../integrity";
+import {
+  computeSri,
+  type FetchAndCheckError,
+  IntegrityMismatch,
+  ProvenanceUnknown,
+} from "../integrity";
 import { isManifestDocumentUrl } from "../ui/manifest/contract";
 import { BundleCacheNone, type BundleCacheService } from "./bundle-cache";
+import { VerifiedBytesError } from "./errors";
 import { normalizeManifestDocument } from "./fetch-hook";
 import { memoryPinLedger, type PinLedgerService } from "./pin-ledger";
 import type { VerifiedFetchService } from "./verified-fetch";
@@ -94,6 +100,21 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
       headers: { "content-type": contentTypeOf(url) },
     });
 
+  const verifiedBytesErrorOf = (url: string, cause: FetchAndCheckError): VerifiedBytesError =>
+    cause instanceof IntegrityMismatch
+      ? new VerifiedBytesError({
+          tag: "integrity-mismatch",
+          url,
+          detail: `expected ${cause.expected}, served ${cause.actual}`,
+          cause,
+        })
+      : new VerifiedBytesError({
+          tag: "origin-unreachable",
+          url,
+          detail: cause instanceof ProvenanceUnknown ? cause.message : String(cause),
+          cause,
+        });
+
   const hookHandler = (
     url: string,
     init: RequestInit | undefined,
@@ -105,7 +126,9 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
     if (!digest) return undefined;
     requestInitOf.set(url, init);
     return Effect.runPromise(
-      Effect.map(Cache.get(verified, cacheKey.of(url, digest)), (bytes) => serve(url, bytes)),
+      Effect.map(Cache.get(verified, cacheKey.of(url, digest)), (bytes) => serve(url, bytes)).pipe(
+        Effect.mapError((cause) => verifiedBytesErrorOf(url, cause)),
+      ),
     );
   };
 

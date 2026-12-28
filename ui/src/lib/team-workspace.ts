@@ -54,25 +54,25 @@ export function resolveTeamWorkspace(
   };
 }
 
-export function areaForPath(pathname: string): FeatureArea | null {
-  const match = ROUTE_AREAS.find(
-    ({ prefix }) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
-  return match?.area ?? null;
-}
-
-export function isPathAllowed(workspace: TeamWorkspace, pathname: string): boolean {
-  const area = areaForPath(pathname);
-  if (!area || !workspace.allowedAreas) return true;
-  return workspace.allowedAreas.includes(area);
-}
-
 export function teamWorkspaceQueryOptions(apiClient: ApiClient) {
   return queryOptions({
     queryKey: teamWorkspaceQueryKey,
     queryFn: async () => resolveTeamWorkspace(await apiClient.auth.getContext()),
     staleTime: 30 * 1000,
   });
+}
+
+function areaForPath(pathname: string): FeatureArea | null {
+  const match = ROUTE_AREAS.find(
+    ({ prefix }) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+  return match?.area ?? null;
+}
+
+function isPathAllowed(workspace: TeamWorkspace, pathname: string): boolean {
+  const area = areaForPath(pathname);
+  if (!area || !workspace.allowedAreas) return true;
+  return workspace.allowedAreas.includes(area);
 }
 
 export async function requireTeamArea({

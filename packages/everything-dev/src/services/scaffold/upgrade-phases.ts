@@ -3,7 +3,7 @@ import type { PhaseTiming } from "../../contract";
 import { formatUnknownError } from "../../utils/errors";
 import { formatDuration, timePhase } from "../../utils/timing";
 
-export type UpgradePhase =
+type UpgradePhase =
   | "resolve"
   | "packages"
   | "report"
@@ -74,7 +74,7 @@ export const isUpgradePhaseError = (value: unknown): value is UpgradePhaseError 
   "_tag" in value &&
   PHASE_TAGS.has((value as { _tag: string })._tag);
 
-export const upgradePhaseFailure = (phase: UpgradePhase, cause: unknown): UpgradePhaseError => {
+const upgradePhaseFailure = (phase: UpgradePhase, cause: unknown): UpgradePhaseError => {
   if (isUpgradePhaseError(cause)) return cause;
   return new UpgradePhaseFailure({ phase, cause });
 };

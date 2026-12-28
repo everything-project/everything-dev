@@ -4,6 +4,7 @@ import { Context, Effect, Layer } from "effect";
 import { createPluginRuntime } from "every-plugin";
 import { findConfigPath } from "../config";
 import bosPlugin from "../plugin";
+import { CHILD_FRAMEWORK_PACKAGE_NAMES } from "../services/framework-packages";
 import { resolveFrameworkPackage } from "../services/framework-version";
 import { compareSemver } from "../services/status";
 import { printBanner } from "../utils/banner";
@@ -38,7 +39,7 @@ export class CliBoot extends Context.Service<
   );
 }
 
-export interface CliRuntime {
+interface CliRuntime {
   client: any;
   projectDir: string | undefined;
   configPath: string | null;
@@ -46,7 +47,7 @@ export interface CliRuntime {
 
 let booted: CliRuntime | undefined;
 
-export const bootCliRuntime = async (configPathOverride?: string): Promise<CliRuntime> => {
+const bootCliRuntime = async (configPathOverride?: string): Promise<CliRuntime> => {
   if (booted) return booted;
 
   const cwdConfigPath = findConfigPath();
@@ -92,8 +93,6 @@ export async function warnIfOutdated(client: any, command: string): Promise<void
     const status = await client.status();
     if (status.status === "error" || !status.packages) return;
 
-    const frameworkPackages = ["everything-dev", "every-plugin"];
-
     const linked = status.packages.filter((p: { isLinked?: boolean }) => p.isLinked);
     const outdated = status.packages.filter(
       (p: { name: string; installed?: string; latest?: string; isLinked?: boolean }) =>
@@ -101,13 +100,11 @@ export async function warnIfOutdated(client: any, command: string): Promise<void
         p.installed &&
         p.latest &&
         compareSemver(p.installed, p.latest) < 0 &&
-        frameworkPackages.includes(p.name),
+        (CHILD_FRAMEWORK_PACKAGE_NAMES as readonly string[]).includes(p.name),
     );
 
-    if (linked.length > 0) {
-      for (const pkg of linked) {
-        console.log(colors.dim(`    ${pkg.name} is linked locally (v${pkg.installed})`));
-      }
+    for (const pkg of linked) {
+      console.log(colors.dim(`    ${pkg.name} is linked locally (v${pkg.installed})`));
     }
 
     if (outdated.length === 0) return;

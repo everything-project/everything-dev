@@ -57,10 +57,16 @@ export const authSiwnBaseSchema = z.object({
   rpcUrl: z.string().optional(),
   readRpcUrl: z.string().optional(),
   relayer: z
-    .object({
-      mainnet: relayerNetworkSchema.optional(),
-      testnet: relayerNetworkSchema.optional(),
-    })
+    .strictObject(
+      {
+        mainnet: relayerNetworkSchema.optional(),
+        testnet: relayerNetworkSchema.optional(),
+      },
+      {
+        message:
+          "siwn.relayer takes per-network blocks: { mainnet: { accountId?, whitelistedContracts?, maxGasPerTransaction?, maxDepositPerTransaction? }, testnet: { … } } — relayer-level fields are the old flat shape and were silently ignored (#1838)",
+      },
+    )
     .optional(),
   sessionGasKey: z
     .object({

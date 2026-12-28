@@ -27,7 +27,7 @@ import { Clock, Data, Effect } from "effect";
 import type { RouteTreeWideningResult } from "./route-tree-composed";
 import { widenRouteTreeWithComposedRoutes } from "./route-tree-composed";
 
-export class CompositionMapError extends Data.TaggedError("CompositionMapError")<{
+class CompositionMapError extends Data.TaggedError("CompositionMapError")<{
   readonly message: string;
   readonly cause?: unknown;
 }> {
@@ -111,7 +111,7 @@ function manifestUrlFor(base: string): string {
   return new URL("manifest.gen.json", base.endsWith("/") ? base : `${base}/`).toString();
 }
 
-export interface SourceDescriptor {
+interface SourceDescriptor {
   key: string;
   kind: "core" | "auth-ui" | "plugin-ui";
   source: "local" | "remote";
@@ -290,6 +290,7 @@ export function composeCompositionMap(sources: MapSource[]): ComposedComposition
                 id: record.id,
                 owner: source.key,
                 cause: "mount-not-declared",
+                mount,
                 detail: `mount "${mount}" is not declared by this runtime`,
               });
               pending.splice(index, 1);
@@ -479,7 +480,7 @@ function describeBackend(
   return null;
 }
 
-export interface CompositionMapResult {
+interface CompositionMapResult {
   routeCount: number;
   remoteCount: number;
   sourceCount: number;
@@ -495,7 +496,7 @@ export interface CompositionMapResult {
 /** The published `plugin.manifest.json` (EmitPluginManifest asset) — the
  * backend inventory's remote drift signal: which plugin version, and which
  * contract bytes, is this runtime actually composing? */
-export interface PluginManifestAsset {
+interface PluginManifestAsset {
   schemaVersion: number;
   kind: string;
   plugin?: { name?: string; version?: string };
@@ -602,7 +603,10 @@ export interface RuntimeContentSourceEntry {
 export interface DeclinedClaimEntry {
   owner: string;
   id: string;
-  cause: "core-wins" | "mount-not-declared" | "parent-declined";
+  cause: "core-wins" | "mount-not-declared" | "parent-declined" | "requirement-shadowed";
+  /** The undeclared mount, when the cause is "mount-not-declared" — data,
+   * not something a consumer re-parses out of the detail sentence. */
+  mount?: string;
   detail: string;
 }export interface UnresolvedSourceEntry {
   key: string;
@@ -619,13 +623,6 @@ export type RemotePath = ${
       .join(" |\n  ") || "never"
   };
 
-export interface RuntimeMountEntry {
-  id: string;
-  declaredBy: string;
-  recordId: string;
-}
-
-export const RUNTIME_MOUNTS: RuntimeMountEntry[] = ${json(map.mounts)};
 export const DECLINED_CLAIMS: DeclinedClaimEntry[] = ${json(map.declined)};
 
 export const UNRESOLVED_SOURCES: UnresolvedSourceEntry[] = ${json(map.unresolved)};

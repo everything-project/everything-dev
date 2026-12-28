@@ -62,7 +62,7 @@ describe("SSR Social Metadata", () => {
           gatewayId: config.domain ?? config.account,
           compositionBasePath: "/",
           title: "everything.dev",
-          description: "Open runtime for apps on NEAR",
+          description: "Compose apps from micro-service plugins with their own UI and API",
           hostUrl: "https://dev.everything.dev",
         },
       },

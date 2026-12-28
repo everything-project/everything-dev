@@ -68,7 +68,7 @@ export interface StampOutcome {
  * pinned plane cannot claim, so it is omitted and reported for the dev
  * audit instead of being silently live-followed (the skew bug class).
  */
-export type CompositionMode = "payload" | "consumer";
+type CompositionMode = "payload" | "consumer";
 
 export function stampInheritedRemotes(input: {
   config: Record<string, unknown>;

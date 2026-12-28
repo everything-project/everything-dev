@@ -230,6 +230,18 @@ const cellUnavailableResponse = (): Response =>
     headers: { "content-type": "application/json" },
   });
 
+/**
+ * The RPC wire addresses procedures by router structure, not by the REST
+ * path a contract declares, so a REST-shaped call under `/api/rpc` lands here.
+ * Say so at the point of failure — an agent that hit the wrong surface should
+ * not have to read compose source to learn the addressing rule (#1818).
+ */
+export function notFoundBody(prefix: string): string {
+  return prefix === "/api/rpc"
+    ? "Not Found — no procedure at this RPC path. RPC addresses procedures by name, not by the contract's REST path: POST /api/rpc/<pluginKey>/<procedureName> with a {\"json\": <input>} body (the API shell's procedures sit at /api/rpc/<procedureName>). REST paths belong to the OpenAPI surface under /api — see /api/spec.json."
+    : "Not Found";
+}
+
 async function handleOrpc(
   c: Context<HonoEnv>,
   handler: RPCHandler<any> | OpenAPIHandler<any>,
@@ -243,7 +255,7 @@ async function handleOrpc(
 
   const result = await handler.handle(c.req.raw, { prefix, context });
   if (!result.response) {
-    return c.text("Not Found", 404);
+    return c.text(notFoundBody(prefix), 404);
   }
 
   if (result.response.status >= 400) {

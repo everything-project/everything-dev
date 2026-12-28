@@ -28,6 +28,7 @@ import type { BosConfig, RuntimeConfig, SourceMode } from "../../types";
 import { run } from "../../utils/run";
 import { mergeGeneratedOverFileEnv } from "../boot/process";
 import { generateCodeArtifacts } from "../codegen/artifacts";
+import { NodeIoLayer } from "../platform/node-io";
 import { openResolution, type ResolutionSession } from "../resolution/session";
 import { runSeedPhase } from "../seed/runner";
 import { detectLocalPackages } from "../workspace/linked-packages";
@@ -179,10 +180,9 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
 
     const operatorEnv = operatorEnvRecord();
 
-    const localPackages = detectLocalPackages(
-      session.config ?? undefined,
-      session.runtime ?? undefined,
-      session.root,
+    const localPackages = yield* Effect.provide(
+      detectLocalPackages(session.config ?? undefined, session.runtime ?? undefined, session.root),
+      NodeIoLayer,
     );
     const localPackageNames = new Set(localPackages.map((entry) => entry.name));
     const localDirs = localPackages.map((entry) => entry.dir);
@@ -211,12 +211,17 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
     let configMayHaveChanged = false;
     if (!planOnly) {
       const sharedSync = yield* step(timings, "shared deps", () =>
-        syncResolvedSharedDeps({
-          configDir: session.root,
-          hostMode: hostSource,
-          bosConfig: session.config ?? undefined,
-          extendsChain: [],
-        }),
+        Effect.runPromise(
+          Effect.provide(
+            syncResolvedSharedDeps({
+              configDir: session.root,
+              hostMode: hostSource,
+              bosConfig: session.config ?? undefined,
+              extendsChain: [],
+            }),
+            NodeIoLayer,
+          ),
+        ),
       );
       if (sharedSync.catalogChanged) {
         yield* step(timings, "install", () =>

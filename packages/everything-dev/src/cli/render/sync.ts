@@ -8,7 +8,7 @@ import { colors } from "../../utils/theme";
  */
 export { UPSTREAM_ISSUE_URL };
 
-export function printUpstreamIssueProtocol(backupDir?: string | null) {
+function printUpstreamIssueProtocol(backupDir?: string | null) {
   console.log(
     colors.dim(
       `  Framework-owned files: local edits are allowed — template versions were applied; backups at ${backupDir || ".bos/sync-backup/"}.`,

@@ -8,15 +8,15 @@ export const RUNTIME_PATH = "ui/src/i18n/runtime.tsx";
 export const ROOT_PATH = "ui/src/routes/__root.tsx";
 export const RUNTIME_IMPORT = "@/i18n/runtime";
 
-export interface AppLocaleConfig {
+interface AppLocaleConfig {
   readonly locales: readonly string[];
   readonly defaultLocale: string;
   readonly cookieName: string;
 }
 
-export type I18nSeam = "wired" | "unmounted" | "missing" | "absent-root";
+type I18nSeam = "wired" | "unmounted" | "missing" | "absent-root";
 
-export interface I18nSeamState {
+interface I18nSeamState {
   readonly appLocale: AppLocaleConfig | null;
   readonly seam: I18nSeam;
   readonly catalogsDrift: readonly string[];
@@ -103,7 +103,7 @@ export const checkI18nSeam = (projectDir: string): Effect.Effect<Finding[], Erro
     // wired core-ui provides it, so the seam matters even without appLocale.
     // A seam that ships no @lingui/* into the share scope is blocker-class:
     // SSR composition dies with RUNTIME-012 and the app cannot boot. Catalog
-    // drift is warn-class — cosmetic config skew, not composition-fatal.
+    // drift is warn-class — cosmetic config mismatch, not composition-fatal.
     if (seam === "missing") {
       findings.push(
         new Finding({

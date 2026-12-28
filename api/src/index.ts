@@ -5,7 +5,12 @@ import { ORPCError } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { Effect, Layer, Result } from "effect";
 import { createPlugin } from "every-plugin";
-import { createAuthMiddleware } from "everything-dev/api";
+import {
+  assertNamespaceAccess,
+  callerNamespaceGrants,
+  createAuthMiddleware,
+  parseNamespaceScope,
+} from "everything-dev/api";
 import { HostingAdapter, StageTeardown } from "everything-dev/hosting";
 import { withSecrets } from "everything-dev/hosting/secrets";
 import { z } from "zod";
@@ -17,14 +22,8 @@ import { ContextSchema } from "./lib/context";
 import { DeployHistoryService } from "./lib/deploy-history";
 import { hostingLayers, unavailableHostingLayers } from "./lib/hosting-adapter";
 import type { PluginsClient } from "./lib/plugins-types.gen";
-import {
-  DEFAULT_POLL_INTERVAL_MS,
-  ReconcilerDisabled,
-  ReconcilerLive,
-  ReconcilerService,
-} from "./lib/reconciler";
+import { DEFAULT_POLL_INTERVAL_MS, ReconcilerDisabled, ReconcilerLive } from "./lib/reconciler";
 import { RollbackService, RollbackServiceLive } from "./lib/rollback-service";
-import { provisionRuntimeDatabases } from "./lib/runtime-databases";
 import {
   isValidSecretName,
   SecretsStore,
@@ -32,23 +31,6 @@ import {
   SecretsStoreLive,
 } from "./lib/secrets-store";
 import { withStageLock } from "./lib/stage-lock";
-
-const parseNamespaceScope = (metadata: unknown): { account: string; gateway: string } | null => {
-  const candidate = typeof metadata === "string" ? parseJsonOrUndefined(metadata) : metadata;
-  if (typeof candidate !== "object" || candidate === null) return null;
-  const record = candidate as Record<string, unknown>;
-  return typeof record.account === "string" && typeof record.gateway === "string"
-    ? { account: record.account, gateway: record.gateway }
-    : null;
-};
-
-function parseJsonOrUndefined(value: string): unknown {
-  try {
-    return JSON.parse(value);
-  } catch {
-    return undefined;
-  }
-}
 
 const toNodeBinding = (row: typeof nodes.$inferSelect) => ({
   hostname: row.hostname,
@@ -63,6 +45,15 @@ const toNodeBinding = (row: typeof nodes.$inferSelect) => ({
   hostingApp: row.hostingApp ?? null,
   hostingUrl: row.hostingUrl ?? null,
 });
+
+const findStageOwner = (db: Database, stage: string) =>
+  Effect.tryPromise({
+    try: () => db.select().from(stageDeployments).where(eq(stageDeployments.stage, stage)).limit(1),
+    catch: (cause) =>
+      new Error(
+        `Failed to read the stage record: ${cause instanceof Error ? cause.message : String(cause)}`,
+      ),
+  });
 
 const isUnderOwnZone = (hostname: string): boolean => {
   const gateway = process.env.BOS_GATEWAY;
@@ -373,13 +364,6 @@ export default createPlugin.withPlugins<PluginsClient>()({
           return { deploys };
         }),
 
-        reconcilerStatus: builder.hosting.reconcilerStatus
-          .use(requireAuthOrApiKey)
-          .effect(function* () {
-            const reconciler = yield* ReconcilerService;
-            return yield* reconciler.status();
-          }),
-
         rollback: builder.hosting.rollback
           .use(requireAuthOrApiKey)
           .use(
@@ -394,7 +378,17 @@ export default createPlugin.withPlugins<PluginsClient>()({
           }),
 
         stages: {
-          list: builder.hosting.stages.list.use(requireAuthOrApiKey).effect(function* ({ errors }) {
+          list: builder.hosting.stages.list.use(requireAuthOrApiKey).effect(function* ({
+            context,
+            errors,
+          }) {
+            const grants = callerNamespaceGrants(context);
+            const visible = (row: { account: string; gateway: string }): boolean =>
+              grants.some((grant) =>
+                grant.gateway
+                  ? grant.account === row.account && grant.gateway === row.gateway
+                  : grant.account === row.account,
+              );
             const db: Database = yield* DatabaseTag;
             const rows = yield* Effect.tryPromise({
               try: () => db.select().from(stageDeployments).orderBy(stageDeployments.stage),
@@ -411,7 +405,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
               ),
             );
             return {
-              stages: rows.map((row) => ({
+              stages: rows.filter(visible).map((row) => ({
                 stage: row.stage,
                 account: row.account,
                 gateway: row.gateway,
@@ -434,7 +428,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
                 { allowLinkedAccount: true },
               ),
             )
-            .effect(function* ({ input, errors }) {
+            .effect(function* ({ input, context, errors }) {
               const history = yield* DeployHistoryService;
               const store = yield* SecretsStore;
               const latest = yield* history
@@ -453,6 +447,28 @@ export default createPlugin.withPlugins<PluginsClient>()({
                 return yield* Effect.fail(
                   errors.BAD_REQUEST({
                     message: `No image pin in force for ${input.account}/${input.gateway} — publish the namespace or pass an image`,
+                    data: {},
+                  }),
+                );
+              }
+              const db: Database = yield* DatabaseTag;
+              const existing = yield* findStageOwner(db, input.stage).pipe(
+                Effect.mapError((error) =>
+                  errors.CONNECTION_ERROR({
+                    message: error.message,
+                    data: { errorCode: "stages_read_failed" },
+                  }),
+                ),
+              );
+              const owner = existing[0];
+              if (
+                owner?.account &&
+                owner.gateway &&
+                (owner.account !== input.account || owner.gateway !== input.gateway)
+              ) {
+                return yield* Effect.fail(
+                  errors.FORBIDDEN({
+                    message: `Stage ${input.stage} belongs to ${owner.account}/${owner.gateway} — stages are owned by the namespace that deployed them`,
                     data: {},
                   }),
                 );
@@ -484,11 +500,6 @@ export default createPlugin.withPlugins<PluginsClient>()({
                   );
                 }
               }
-              const provisioned = yield* provisionRuntimeDatabases({
-                account: input.account,
-                gateway: input.gateway,
-                platformUrl: process.env.PLATFORM_DATABASE_URL ?? "",
-              }).pipe(Effect.orElseSucceed(() => ({})));
               const stored = yield* store
                 .resolve({ account: input.account, gateway: input.gateway })
                 .pipe(Effect.orElseSucceed(() => ({})));
@@ -499,14 +510,12 @@ export default createPlugin.withPlugins<PluginsClient>()({
                   identityEnv: {
                     BOS_ACCOUNT: input.account,
                     BOS_GATEWAY: input.gateway,
-                    ...provisioned,
                     ...(input.domain ? { BASE_URL: `https://${input.domain}` } : {}),
                   },
                 },
                 stored,
               );
               const adapter = yield* HostingAdapter;
-              const db: Database = yield* DatabaseTag;
               const deployed = yield* Effect.result(
                 withStageLock(
                   db,
@@ -522,6 +531,14 @@ export default createPlugin.withPlugins<PluginsClient>()({
                   error: describeStageError(deployed.failure),
                 };
               }
+              const actor = context.user?.id ?? context.apiKey?.id ?? null;
+              yield* recordStage(db, input.stage, input.account, input.gateway, {
+                actor,
+                url: deployed.success.url,
+                image,
+                ...(input.domain ? { domain: input.domain.toLowerCase() } : {}),
+                lastStatus: "deployed",
+              }).pipe(Effect.ignore);
               return {
                 status: "deployed" as const,
                 stage: deployed.success.stage,
@@ -532,7 +549,25 @@ export default createPlugin.withPlugins<PluginsClient>()({
 
           status: builder.hosting.stages.status.use(requireAuthOrApiKey).effect(function* ({
             input,
+            context,
+            errors,
           }) {
+            const db: Database = yield* DatabaseTag;
+            const rows = yield* findStageOwner(db, input.stage).pipe(
+              Effect.mapError((error) =>
+                errors.CONNECTION_ERROR({
+                  message: error.message,
+                  data: { errorCode: "stages_read_failed" },
+                }),
+              ),
+            );
+            const owner = rows[0];
+            if (!owner?.account || !owner.gateway) {
+              return { status: "not-found" as const, stage: input.stage };
+            }
+            assertNamespaceAccess(context, owner.account, owner.gateway, {
+              allowLinkedAccount: true,
+            });
             const adapter = yield* HostingAdapter;
             const snapshot = yield* Effect.result(adapter.current(input.stage));
             if (Result.isFailure(snapshot)) {
@@ -553,7 +588,24 @@ export default createPlugin.withPlugins<PluginsClient>()({
           destroy: builder.hosting.stages.destroy.use(requireAuthOrApiKey).effect(function* ({
             input,
             context,
+            errors,
           }) {
+            const db: Database = yield* DatabaseTag;
+            const rows = yield* findStageOwner(db, input.stage).pipe(
+              Effect.mapError((error) =>
+                errors.CONNECTION_ERROR({
+                  message: error.message,
+                  data: { errorCode: "stages_read_failed" },
+                }),
+              ),
+            );
+            const owner = rows[0];
+            if (!owner?.account || !owner.gateway) {
+              return { status: "not-found" as const, stage: input.stage };
+            }
+            assertNamespaceAccess(context, owner.account, owner.gateway, {
+              allowLinkedAccount: true,
+            });
             const actor = context.user?.id ?? context.apiKey?.id ?? null;
             const teardown = yield* StageTeardown;
             const destroyed = yield* Effect.result(teardown.destroy(input.stage));
@@ -567,8 +619,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
                 error: describeStageError(destroyed.failure),
               };
             }
-            const db: Database = yield* DatabaseTag;
-            yield* recordStage(db, input.stage, "", "", {
+            yield* recordStage(db, input.stage, owner.account, owner.gateway, {
               actor,
               lastStatus: "destroyed",
             }).pipe(Effect.ignore);

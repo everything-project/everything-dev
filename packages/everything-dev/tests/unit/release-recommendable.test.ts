@@ -2,9 +2,10 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import * as platformManifest from "../../src/services/platform/manifest";
-import type { ResolutionSeams } from "../../src/services/registry/resolution";
+import { type ResolutionSeams, SeamError } from "../../src/services/registry/resolution";
 import {
   clearRecommendableReleaseMemo,
   recommendableRelease,
@@ -84,21 +85,23 @@ interface SeamFixture {
 
 function seamsWith(fixture: SeamFixture): Partial<ResolutionSeams> {
   return {
-    readManifestTag: async () => {
+    readManifestTag: () => {
       const head = fixture.tagVersion ?? fixture.published.at(-1) ?? "9.9.9";
       const text = JSON.stringify(manifestFor(head));
-      return {
+      return Effect.succeed({
         schemaVersion: 1,
         version: head,
         digest: createHash("sha256").update(text).digest("hex"),
-      };
+      });
     },
-    readVersionRecord: async (_ref, release) => {
+    readVersionRecord: (_ref, release) => {
       if (fixture.countReads) fixture.countReads.n += 1;
-      if (fixture.failReads) throw new Error("socket hang up");
-      return fixture.published.includes(release) ? JSON.stringify(manifestFor(release)) : null;
+      if (fixture.failReads) return Effect.fail(new SeamError({ detail: "socket hang up" }));
+      return Effect.succeed(
+        fixture.published.includes(release) ? JSON.stringify(manifestFor(release)) : null,
+      );
     },
-    listVersionRecords: async () => fixture.listed ?? fixture.published,
+    listVersionRecords: () => Effect.succeed(fixture.listed ?? fixture.published),
   };
 }
 
@@ -182,7 +185,7 @@ describe("upgrade parity — a surfaced target always has a record", () => {
   it("a range pin whose highest candidate lacks a record resolves to the highest published one", async () => {
     const dir = makeDir("^2.0.0-rc.14", true);
     const source = await readExtendedRootSource(dir, {
-      fetchParent: async () => ({}),
+      fetchParent: () => Effect.succeed({}),
       seams: seamsWith({
         published: ["2.0.0-rc.14", "2.0.0-rc.16"],
         listed: ["2.0.0-rc.17", "2.0.0-rc.16", "2.0.0-rc.14"],
@@ -195,7 +198,7 @@ describe("upgrade parity — a surfaced target always has a record", () => {
   it("no candidate in the window has a record — no range target surfaces", async () => {
     const dir = makeDir("^2.0.0-rc.14", true);
     const source = await readExtendedRootSource(dir, {
-      fetchParent: async () => ({}),
+      fetchParent: () => Effect.succeed({}),
       seams: seamsWith({
         published: ["2.0.0-rc.16"],
         listed: ["2.0.0-rc.17"],
@@ -210,7 +213,7 @@ describe("upgrade parity — a surfaced target always has a record", () => {
       localConfig: { extends: CHAIN_REF },
       configDir: dir,
       options: {
-        fetchParent: async () => ({}),
+        fetchParent: () => Effect.succeed({}),
         seams: seamsWith({ published: [], tagVersion: "2.0.0-rc.47" }),
       },
     }).then(
@@ -228,7 +231,7 @@ describe("upgrade parity — a surfaced target always has a record", () => {
       localConfig: { extends: CHAIN_REF },
       configDir: dir,
       options: {
-        fetchParent: async () => ({}),
+        fetchParent: () => Effect.succeed({}),
         seams: seamsWith({ published: ["2.0.0-rc.46"], tagVersion: "2.0.0-rc.46" }),
       },
     });

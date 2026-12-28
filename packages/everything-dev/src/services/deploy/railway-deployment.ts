@@ -2,7 +2,7 @@ import { Duration, Effect, Option } from "effect";
 import { run } from "../../utils/run";
 import { waitFor } from "./wait-for";
 
-export interface RailwayDeployment {
+interface RailwayDeployment {
   id: string;
   status: string;
   createdAt: string;
@@ -10,14 +10,14 @@ export interface RailwayDeployment {
   meta?: unknown;
 }
 
-export type RailwayDeploymentVerdict =
+type RailwayDeploymentVerdict =
   | { status: "success" | "failed"; deployment: RailwayDeployment }
   | { status: "pending" }
   | { status: "unknown"; detail: string };
 
-export const RAILWAY_CLOCK_SKEW_MS = 60_000;
-export const RAILWAY_DEPLOYMENT_INTERVAL_MS = 5_000;
-export const RAILWAY_DEPLOYMENT_MAX_READ_FAILURES = 3;
+const RAILWAY_CLOCK_SKEW_MS = 60_000;
+const RAILWAY_DEPLOYMENT_INTERVAL_MS = 5_000;
+const RAILWAY_DEPLOYMENT_MAX_READ_FAILURES = 3;
 const FAILED_STATUSES = new Set(["FAILED", "CRASHED"]);
 
 export function parseRailwayDeployments(stdout: string): RailwayDeployment[] | undefined {
@@ -79,7 +79,7 @@ export async function waitForRailwayDeployment(input: {
   return Effect.runPromise(waitForRailwayDeploymentEffect(input));
 }
 
-export const waitForRailwayDeploymentEffect = (input: {
+const waitForRailwayDeploymentEffect = (input: {
   service: string;
   configDir: string;
   notBefore: number;

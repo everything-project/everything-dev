@@ -49,6 +49,9 @@ import { quietSpawnEnv } from "./quiet-spawn";
 
 export { PNPM_PACKAGE_MANAGER };
 
+/** The framework packages whose dep-shipped agent skills a child inherits. */
+const FIRST_PARTY_SKILL_PACKAGES = ["everything-dev", "every-plugin"] as const;
+
 /**
  * The child's workspace manifest: pnpm-workspace.yaml is canonical (v2, ADR
  * 0026) — packages globs synthesized from the child's override sections, the
@@ -65,6 +68,7 @@ export function writeChildWorkspaceYaml(
     nodeLinker?: string;
     linkWorkspacePackages?: boolean;
     ignoreScripts?: boolean;
+    permissions?: Record<string, { skills?: boolean }>;
   } = {};
   if (existsSync(yamlPath)) {
     try {
@@ -118,11 +122,47 @@ export function writeChildWorkspaceYaml(
     changed = true;
   }
 
+  // KEEP: the framework's own packages pre-approved — a child never approves the
+  // platform by hand (#1836); an explicit operator row is never flipped.
+  const permissions = doc.permissions ?? {};
+  for (const name of FIRST_PARTY_SKILL_PACKAGES) {
+    if (permissions[name] === undefined) {
+      permissions[name] = { skills: true };
+      changed = true;
+    }
+  }
+  if (changed) {
+    doc.permissions = permissions;
+  }
+
   if (changed) {
     writeFileSync(yamlPath, `${stringifyYaml(doc, { lineWidth: 0 }).trimEnd()}\n`);
     return true;
   }
   return false;
+}
+
+/** Names what the converge leg approved beyond the framework's own packages (#1836). */
+export function skillApprovalNotice(destination: string, approved: boolean): string | undefined {
+  const yamlPath = join(destination, "pnpm-workspace.yaml");
+  let thirdParty: string[] = [];
+  try {
+    const parsed = parseYaml(readFileSync(yamlPath, "utf-8")) as {
+      permissions?: Record<string, unknown>;
+    } | null;
+    thirdParty = Object.keys(parsed?.permissions ?? {})
+      .filter((name) => !(FIRST_PARTY_SKILL_PACKAGES as readonly string[]).includes(name))
+      .sort();
+  } catch {
+    thirdParty = [];
+  }
+
+  if (!approved) {
+    const rest = thirdParty.length > 0 ? ` — the rest (${thirdParty.join(", ")})` : "";
+    return `[init] pnpm approve did not run — the framework's own packages are pre-approved in pnpm-workspace.yaml; run \`pnpm approve\` to review any remaining agent-skill packages${rest}`;
+  }
+  if (thirdParty.length === 0) return undefined;
+  return `[init] pnpm agent skills approved: ${thirdParty.join(", ")} — review the policy under \`permissions\` in pnpm-workspace.yaml (\`pnpm approve\`)`;
 }
 
 /**
@@ -330,7 +370,7 @@ function braceBalance(line: string): number {
   return balance;
 }
 
-export function isApiTemplatePath(filePath: string): boolean {
+function isApiTemplatePath(filePath: string): boolean {
   return filePath.startsWith(".github/templates/api/");
 }
 
@@ -398,7 +438,7 @@ export function starterPluginKeys(level: StarterLevel, parentPluginKeys: string[
   return STARTER_PLUGIN_SET.filter((key) => declared.has(key));
 }
 
-export interface DeclaredPluginExpression {
+interface DeclaredPluginExpression {
   extendsRef: string;
   ownedLocalDirs?: Set<string>;
 }
@@ -538,7 +578,6 @@ export function buildCanvasIndexRoute(): string {
 import { useState } from "react";
 import { getAppName } from "@/app";
 import { Button } from "@/components";
-import { PublicShell } from "@/components/layout/public-shell";
 
 export const Route = createFileRoute("/_public/")({
   component: CanvasHome,
@@ -560,43 +599,41 @@ function CanvasHome() {
   };
 
   return (
-    <PublicShell>
-      <section className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-16 sm:px-8">
-        <h1 className="text-4xl font-semibold text-foreground sm:text-5xl">{appTitle}</h1>
-        <p className="text-lg text-muted-foreground">
-          {HEADLINE} — the composition lives in your{" "}
-          <code className="font-mono text-foreground">bos.app.ts</code>. Build what you want here.
-        </p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button
-            onClick={() => void checkApi()}
-            className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
-            data-testid="canvas.ping"
-          >
-            Check the API
-          </Button>
-          {ping && (
-            <span className="text-sm text-muted-foreground" data-testid="canvas.ping-result">
-              {ping}
-            </span>
-          )}
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Hand this app to your agent: it reads{" "}
-          <a
-            href="/skill.md"
-            className="text-foreground underline underline-offset-2 hover:no-underline"
-          >
-            skill.md
-          </a>
-          , and the workflow skills in{" "}
-          <code className="font-mono text-foreground">.agents/skills/</code> of the repository
-          (start with <code className="font-mono text-foreground">everything-dev-app</code>). See{" "}
-          <code className="font-mono text-foreground">KEEP-OR-CUT.md</code> for what this scaffold
-          ships and what you can delete.
-        </p>
-      </section>
-    </PublicShell>
+    <section className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-16 sm:px-8">
+      <h1 className="text-4xl font-semibold text-foreground sm:text-5xl">{appTitle}</h1>
+      <p className="text-lg text-muted-foreground">
+        {HEADLINE} — the composition lives in your{" "}
+        <code className="font-mono text-foreground">bos.app.ts</code>. Build what you want here.
+      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button
+          onClick={() => void checkApi()}
+          className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+          data-testid="canvas.ping"
+        >
+          Check the API
+        </Button>
+        {ping && (
+          <span className="text-sm text-muted-foreground" data-testid="canvas.ping-result">
+            {ping}
+          </span>
+        )}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Hand this app to your agent: it reads{" "}
+        <a
+          href="/skill.md"
+          className="text-foreground underline underline-offset-2 hover:no-underline"
+        >
+          skill.md
+        </a>
+        , and the workflow skills in{" "}
+        <code className="font-mono text-foreground">.agents/skills/</code> of the repository
+        (start with <code className="font-mono text-foreground">everything-dev-app</code>). See{" "}
+        <code className="font-mono text-foreground">KEEP-OR-CUT.md</code> for what this scaffold
+        ships and what you can delete.
+      </p>
+    </section>
   );
 }
 `;
@@ -679,7 +716,7 @@ export function PublicShellFooter() {
  * `simple` starter never receives, which the typed route tree rejects.
  * Written when the starter excluded the `_authenticated` area.
  */
-export function buildNeutralUserNavMenu(): string {
+function buildNeutralUserNavMenu(): string {
   return `import { SignOutIcon, UserIcon } from "@phosphor-icons/react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -1099,7 +1136,7 @@ export function getNextSteps(state: NextStepsState): NextStep[] {
 `;
 }
 
-export function buildNeutralNextStepsTest(): string {
+function buildNeutralNextStepsTest(): string {
   return `import { describe, expect, it } from "vitest";
 import { getNextSteps, type NextStepsState } from "./-next-steps";
 
@@ -1150,7 +1187,7 @@ describe("home next steps", () => {
 `;
 }
 
-export function buildNeutralAppsGridTest(): string {
+function buildNeutralAppsGridTest(): string {
   return `// @vitest-environment jsdom
 
 import { cleanup, render, screen } from "@testing-library/react";
@@ -1346,7 +1383,7 @@ function extractPluginRoutes(entry: unknown): string[] | undefined {
   return routes.filter((r): r is string => typeof r === "string");
 }
 
-export function sourcePathToDestinationPath(filePath: string): string {
+function sourcePathToDestinationPath(filePath: string): string {
   if (isApiTemplatePath(filePath)) {
     return filePath.replace(/^\.github\/templates\/api\//, "api/");
   }
@@ -2659,13 +2696,13 @@ parent composition via \`extends\`.
 
 ## Quick commands — the five-command loop
 
-init → plugin add → dev → check → deploy. \`bos check\` is the post-change
+init → plugin add → dev → verify → deploy. \`bos verify\` is the post-change
 gate — run it after every edit, not just before committing.
 
 \`\`\`bash
 bos install       # Fresh clone bootstrap: deps + generated types + drift check
 pnpm run dev      # Open http://localhost:3000 — the composed document (API :3001, auth :3002). The :3003 ui bundle is raw build output with an empty shell; test against :3000. Creates .env on first run; data persists in .bos/db (PGlite)
-bos check         # Post-change gates: install drift, lock, manifest, MF compat, typecheck
+bos verify        # Post-change gates: the integrity chain + the composition verdict (manifest compat, route-tree parity, federated compat, version coherence)
 bos deploy        # The deploy train: preflight → build → upload bundles → publish config → image/Railway
 \`\`\`
 

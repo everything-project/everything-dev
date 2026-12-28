@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as platformManifest from "../../src/services/platform/manifest";
 import * as fastkvModule from "../../src/services/registry/fastkv";
-import type { ResolutionSeams } from "../../src/services/registry/resolution";
+import { type ResolutionSeams, SeamError } from "../../src/services/registry/resolution";
 import { clearRecommendableReleaseMemo } from "../../src/services/release/recommendable";
 import * as initSourceModule from "../../src/services/resolution/init-source";
 import * as initModule from "../../src/services/scaffold/init";
@@ -68,16 +68,18 @@ interface SeamFixture {
 
 function seamsWith(fixture: SeamFixture): Partial<ResolutionSeams> {
   return {
-    readManifestTag: async () => {
+    readManifestTag: () => {
       const head = fixture.published.at(-1) ?? "9.9.9";
-      return { schemaVersion: 1, version: head, digest: "0".repeat(64) };
+      return Effect.succeed({ schemaVersion: 1, version: head, digest: "0".repeat(64) });
     },
-    readVersionRecord: async (_ref, release) => {
+    readVersionRecord: (_ref, release) => {
       if (fixture.countReads) fixture.countReads.n += 1;
-      if (fixture.failReads) throw new Error("socket hang up");
-      return fixture.published.includes(release) ? JSON.stringify(manifestFor(release)) : null;
+      if (fixture.failReads) return Effect.fail(new SeamError({ detail: "socket hang up" }));
+      return Effect.succeed(
+        fixture.published.includes(release) ? JSON.stringify(manifestFor(release)) : null,
+      );
     },
-    listVersionRecords: async () => fixture.published,
+    listVersionRecords: () => Effect.succeed([...fixture.published]),
   };
 }
 
@@ -94,7 +96,7 @@ describe("resolveSourceReleaseStamp — the --source coherence gate", () => {
     const gate = await resolveSourceReleaseStamp({
       sourceDir: dir,
       parentConfig: null,
-      fetchParent: async () => ({}),
+      fetchParent: () => Effect.succeed({}),
       seams: seamsWith({ published: ["2.0.0-rc.46"] }),
     });
     expect(gate).toEqual({ stamp: "2.0.0-rc.46" });
@@ -105,7 +107,7 @@ describe("resolveSourceReleaseStamp — the --source coherence gate", () => {
     const gate = await resolveSourceReleaseStamp({
       sourceDir: dir,
       parentConfig: null,
-      fetchParent: async () => ({}),
+      fetchParent: () => Effect.succeed({}),
       seams: seamsWith({ published: ["2.0.0-rc.46"] }),
     });
     expect(gate.stamp).toBeUndefined();
@@ -136,7 +138,7 @@ describe("resolveSourceReleaseStamp — the --source coherence gate", () => {
     const gate = await resolveSourceReleaseStamp({
       sourceDir: dir,
       parentConfig: null,
-      fetchParent: async () => ({}),
+      fetchParent: () => Effect.succeed({}),
       seams: seamsWith({ published: ["2.0.0-rc.46"] }),
     });
     expect(gate.stamp).toBeUndefined();
@@ -149,7 +151,7 @@ describe("resolveSourceReleaseStamp — the --source coherence gate", () => {
     const gate = await resolveSourceReleaseStamp({
       sourceDir: dir,
       parentConfig: { release: "2.0.0-rc.46" },
-      fetchParent: async () => ({}),
+      fetchParent: () => Effect.succeed({}),
       seams: seamsWith({ published: ["2.0.0-rc.46"] }),
     });
     expect(gate.stamp).toBe("2.0.0-rc.46");
@@ -160,7 +162,7 @@ describe("resolveSourceReleaseStamp — the --source coherence gate", () => {
     const gate = await resolveSourceReleaseStamp({
       sourceDir: dir,
       parentConfig: { release: "^2.0.0-rc.14" },
-      fetchParent: async () => ({}),
+      fetchParent: () => Effect.succeed({}),
       seams: seamsWith({ published: ["2.0.0-rc.46"] }),
     });
     expect(gate.stamp).toBe("2.0.0-rc.46");
@@ -171,7 +173,7 @@ describe("resolveSourceReleaseStamp — the --source coherence gate", () => {
     const gate = await resolveSourceReleaseStamp({
       sourceDir: dir,
       parentConfig: null,
-      fetchParent: async () => ({}),
+      fetchParent: () => Effect.succeed({}),
       seams: seamsWith({ published: [], failReads: true }),
     });
     expect(gate.refusal).toContain("could not be read");

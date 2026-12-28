@@ -4,7 +4,7 @@ const neverBundle = [/^near-kit/, /^better-auth/, "@scure/base", "nanostores", "
 
 export default defineConfig([
   {
-    entry: ["src/index.ts"],
+    entry: ["src/index.ts", "src/crypto.ts"],
     format: "esm",
     dts: false,
     sourcemap: true,

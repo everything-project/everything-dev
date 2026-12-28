@@ -3,12 +3,24 @@
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./api 1`] = `
 [
   {
+    "kind": "function",
+    "name": "assertNamespaceAccess",
+  },
+  {
     "kind": "interface",
     "name": "AuthContextShape",
   },
   {
     "kind": "function",
+    "name": "callerNamespaceGrants",
+  },
+  {
+    "kind": "function",
     "name": "createAuthMiddleware",
+  },
+  {
+    "kind": "function",
+    "name": "parseNamespaceScope",
   },
 ]
 `;
@@ -107,6 +119,31 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "function",
     "name": "submitRegistryWrite",
+  },
+]
+`;
+
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./composition/verdict 1`] = `
+[
+  {
+    "kind": "const",
+    "name": "checkComposition",
+  },
+  {
+    "kind": "interface",
+    "name": "CompositionChecker",
+  },
+  {
+    "kind": "interface",
+    "name": "CompositionVerdict",
+  },
+  {
+    "kind": "const",
+    "name": "declareChecker",
+  },
+  {
+    "kind": "interface",
+    "name": "RequirementCheck",
   },
 ]
 `;
@@ -366,6 +403,35 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./crypto 1`] = `
+[
+  {
+    "kind": "reexport",
+    "name": "base64ToBytes",
+  },
+  {
+    "kind": "reexport",
+    "name": "bytesToBase64",
+  },
+  {
+    "kind": "reexport",
+    "name": "createSealedBox",
+  },
+  {
+    "kind": "reexport",
+    "name": "createSealedByteBox",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "SealedBox",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "SealedBytes",
+  },
+]
+`;
+
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./db 1`] = `
 [
   {
@@ -540,7 +606,7 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "pinnedManifestDocumentUrl",
   },
   {
-    "kind": "function",
+    "kind": "const",
     "name": "readBuildReport",
   },
   {
@@ -926,18 +992,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "createPluginRuntime",
   },
   {
-    "kind": "function",
-    "name": "getFederationInstance",
-  },
-  {
-    "kind": "function",
-    "name": "loadRemoteModule",
-  },
-  {
-    "kind": "function",
-    "name": "registerRemote",
-  },
-  {
     "kind": "interface",
     "name": "UiCapabilityExpose",
   },
@@ -1183,6 +1237,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "MANIFEST_TAG_REL_KEY",
   },
   {
+    "kind": "reexport",
+    "name": "manifestCacheFreshness",
+  },
+  {
     "kind": "reexport-type",
     "name": "ManifestCacheRead",
   },
@@ -1307,6 +1365,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "ResolutionQuery",
   },
   {
+    "kind": "reexport",
+    "name": "ResolutionRangeError",
+  },
+  {
     "kind": "reexport-type",
     "name": "ResolutionSeams",
   },
@@ -1329,6 +1391,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport",
     "name": "resolveRelease",
+  },
+  {
+    "kind": "reexport",
+    "name": "SeamError",
   },
   {
     "kind": "reexport-type",
@@ -1365,10 +1431,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 [
   {
     "kind": "function",
-    "name": "bundleCachePath",
-  },
-  {
-    "kind": "function",
     "name": "bundleCacheRoot",
   },
   {
@@ -1376,11 +1438,11 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "bundleCacheService",
   },
   {
-    "kind": "function",
+    "kind": "const",
     "name": "readBundleCache",
   },
   {
-    "kind": "function",
+    "kind": "const",
     "name": "writeBundleCache",
   },
 ]
@@ -1649,10 +1711,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "DeepMutable",
   },
   {
-    "kind": "type",
-    "name": "DevModeConfig",
-  },
-  {
     "kind": "const",
     "name": "DevModePairSchema",
   },
@@ -1751,10 +1809,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "type",
     "name": "RuntimeDependencyNode",
-  },
-  {
-    "kind": "const",
-    "name": "RuntimeDependencyNodeSchema",
   },
   {
     "kind": "type",

@@ -1,6 +1,6 @@
+import { createSealedBox } from "everything-dev/crypto";
 import { describe, expect, it } from "vitest";
 import { createOnboardingCodeCipher } from "../../src/onboarding-code-cipher";
-import { createSealedBox } from "../../src/sealed-box";
 
 const BOX_SALT = "spike-salt";
 const OTHER_SALT = "citynode-onboarding-code";

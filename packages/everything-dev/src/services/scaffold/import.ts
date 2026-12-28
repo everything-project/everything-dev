@@ -41,13 +41,13 @@ const IMPORT_REPORT_FILE = "import-report.md";
 
 export const IMPORT_REPORT_PATH = `.bos/${IMPORT_REPORT_FILE}`;
 
-export type ImportFromSpec =
+type ImportFromSpec =
   | { kind: "github"; repo: string; ref?: string }
   | { kind: "archive"; url: string; integrity: string }
   | { kind: "bos"; bosUrl: string; account: string; gateway: string }
   | { kind: "local"; dir: string };
 
-export interface ImportChainProvenance {
+interface ImportChainProvenance {
   /** the ref the chain was walked from: the bos:// source or the child's resolved extends */
   extendsRef: string;
   /** the runtime whose own config declares the workspace */
@@ -61,7 +61,7 @@ export interface ImportChainProvenance {
   warnings: string[];
 }
 
-export type ImportFileClass =
+type ImportFileClass =
   | { kind: "added" }
   | { kind: "unchanged" }
   | { kind: "updated" }
@@ -70,13 +70,13 @@ export type ImportFileClass =
   | { kind: "merged" }
   | { kind: "conflict"; reason: "no-baseline" | "both-changed" };
 
-export interface MigrationEntry {
+interface MigrationEntry {
   idx: number;
   tag: string;
   sha: string | null;
 }
 
-export interface ImportReportAnalysis {
+interface ImportReportAnalysis {
   workspace: string;
   from: string;
   ref: string;
@@ -398,13 +398,13 @@ function buildMergedJournal(
   return `${JSON.stringify(merged, null, 2)}\n`;
 }
 
-export interface MigrationAppend {
+interface MigrationAppend {
   idx: number;
   fromTag: string;
   toTag: string;
 }
 
-export interface MigrationReconciliation {
+interface MigrationReconciliation {
   kept: string[];
   appended: MigrationAppend[];
   contentMatched: string[];

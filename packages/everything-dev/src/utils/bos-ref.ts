@@ -1,3 +1,4 @@
+import { parseCompositionRef } from "../services/registry/keys";
 import { resolveExtendsRef } from "../services/resolution/merge";
 
 export function getExtendsRef(config: Record<string, unknown>): string | undefined {
@@ -11,8 +12,6 @@ export function getExtendsRef(config: Record<string, unknown>): string | undefin
 
   return undefined;
 }
-
-import { parseCompositionRef } from "../services/registry/keys";
 
 export function parseBosRef(ref: string): { account: string; gateway: string } | null {
   try {

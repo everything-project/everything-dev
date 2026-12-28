@@ -2,15 +2,15 @@ import { Effect } from "effect";
 import { Finding } from "../domain";
 import { fileExists, readText } from "../fs";
 
-export const LAYER_PATH = "api/src/db/layer.ts";
+const LAYER_PATH = "api/src/db/layer.ts";
 
-export type DbTopology = "absent" | "plugin-namespaced" | "public-topology" | "unknown";
+type DbTopology = "absent" | "plugin-namespaced" | "public-topology" | "unknown";
 
 /** The unconditional sync-owned template form: every workspace gets plugin_<slug>. */
-export const PLUGIN_NAMESPACED_RE = /const\s+schemaName\s*=\s*`plugin_\$\{slug\}`\s*;/;
+const PLUGIN_NAMESPACED_RE = /const\s+schemaName\s*=\s*`plugin_\$\{slug\}`\s*;/;
 
 /** The api=public special case: `slug === "api" ? undefined : `plugin_${slug}``. */
-export const PUBLIC_TOPOLOGY_RE =
+const PUBLIC_TOPOLOGY_RE =
   /const\s+schemaName\s*=\s*slug\s*===\s*"api"\s*\?\s*undefined\s*:\s*`plugin_\$\{slug\}`\s*;/;
 
 export const detectDbTopology = (source: string): DbTopology => {

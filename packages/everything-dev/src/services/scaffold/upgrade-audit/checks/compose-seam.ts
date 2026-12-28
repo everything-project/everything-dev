@@ -15,14 +15,14 @@ import { fileExists, readText } from "../fs";
  * wins; shadowed route skipped") but pre-fix releases mark the shadowed
  * children without splicing them out of `pending`, so the loop exits
  * non-empty and throws a false "unresolvable parentage" — the prod boot
- * failure this guard watches for. Run with: pnpm compose-seam [--live]
+ * failure this guard watches for.
  */
 
-export const UI_MANIFEST_PATH = "ui/src/manifest.gen.json";
+const UI_MANIFEST_PATH = "ui/src/manifest.gen.json";
 export const AUTH_FIXTURE_PATH = "fixtures/compose-seam/auth-ui.manifest.gen.json";
-export const AUTH_MANIFEST_URL =
+const AUTH_MANIFEST_URL =
   "https://cdn.everything.dev/bundles/dev.everything.near/everything.dev/auth-ui/manifest.gen.json";
-export const AUTH_PLUGIN_KEY = "auth";
+const AUTH_PLUGIN_KEY = "auth";
 export const CORE_UI_KEY = "ui";
 export const SHADOW_LOG_MARKER = "core ui wins; shadowed route skipped";
 
@@ -40,7 +40,7 @@ export interface PluginManifestData {
   readonly routes: readonly ManifestRoute[];
 }
 
-export type ComposeSeam =
+type ComposeSeam =
   | "ok"
   | "cascade-bug"
   | "path-collision"
@@ -193,7 +193,7 @@ const loadManifest = (
       }),
   });
 
-export interface ProbeOptions {
+interface ProbeOptions {
   /** fetch the deployed auth-ui manifest instead of the committed fixture */
   readonly live?: boolean;
 }
@@ -311,13 +311,3 @@ export const composeFindings = (probe: ComposeProbe, everyPluginVersion: string)
     }),
   ];
 };
-
-export const checkComposeSeam = (
-  projectDir: string,
-  options?: ProbeOptions,
-): Effect.Effect<Finding[], Error> =>
-  Effect.gen(function* () {
-    const probe = yield* probeComposeSeam(projectDir, options);
-    const version = yield* readEveryPluginVersion(projectDir);
-    return composeFindings(probe, version);
-  });

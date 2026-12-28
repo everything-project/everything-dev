@@ -2,6 +2,7 @@ import { tryGetCurrentAuthEndpointContext } from "@better-auth/core/context";
 import { defaultReferralCodeKey, signUpReferralStep } from "@marinedotsh/better-auth-referral";
 import type { BetterAuthPlugin, User } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { isUniqueViolation } from "better-near-auth";
 import type { AuthReferralConfig } from "./auth-config";
 
 const CODE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -54,13 +55,6 @@ function normalizeReferralCode(value: string | null | undefined): string | undef
   return isReferralCodeFormat(trimmed) ? trimmed : undefined;
 }
 
-function isUniqueConstraintError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  if ("code" in error && error.code === "23505") return true;
-  if ("cause" in error) return isUniqueConstraintError(error.cause);
-  return false;
-}
-
 function generateReferralCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(8));
   return [...bytes].map((byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join("");
@@ -79,7 +73,7 @@ async function tryCreateReferralCode(adapter: ReferralAdapter, userId: string): 
       });
       return;
     } catch (error) {
-      if (!isUniqueConstraintError(error)) throw error;
+      if (!isUniqueViolation(error)) throw error;
       const existing = await adapter.findOne({
         model: "referralCode",
         where: [{ field: "userId", value: userId }],
@@ -111,7 +105,7 @@ async function completeReferralStep(params: {
       data: { referralId: referral.id, step, completionKey },
     });
   } catch (error) {
-    if (!isUniqueConstraintError(error)) throw error;
+    if (!isUniqueViolation(error)) throw error;
     return;
   }
 

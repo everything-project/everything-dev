@@ -239,18 +239,6 @@ describe("fileOfSlug", () => {
 });
 
 describe("parseOutline", () => {
-  const doc = ({ slug, raw }: { slug: string; raw: string }): DocRecord => ({
-    source: "app",
-    path: slug,
-    slug,
-    file: `docs/${slug}.md`,
-    title: slug,
-    tags: [],
-    order: 100,
-    raw,
-    bytes: Buffer.byteLength(raw, "utf8"),
-  });
-
   it("extracts headings with levels in document order", () => {
     expect(parseOutline("# One\n\ntext\n## Two\n### Three\n###### Six\n\nnot a heading")).toEqual([
       { level: 1, text: "One" },

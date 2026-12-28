@@ -14,6 +14,7 @@ import { mintPublishKey } from "../services/auth/publish-key";
 import type { DelegateKeyRecord, SessionCredential } from "../services/auth/session";
 import { SessionStore } from "../services/auth/session-store";
 import { SiteClient, type SiteClientShape } from "../services/auth/site-client";
+import { formatNearBalance, type RelayerHealth } from "../services/diagnostics/relayer";
 import {
   fetchBosConfigFromFastKv,
   getRegistryNamespaceForAccount,
@@ -134,24 +135,20 @@ export function registerKeys(builder: BosBuilder) {
           const expiresAt = isoAt(startedMs + expiresIn * 1000);
           const configDir = session?.root ?? process.cwd();
           const existingSession = sessions.read(configDir);
+          const delegateLeg = classifyDelegateLeg({
+            pendingKeyPair,
+            approvalAccountId: approval.accountId,
+            outcome: approval.delegateKey,
+            account,
+            network,
+            contract,
+            startedMs,
+            siteUrl,
+          });
           let delegateKey: DelegateKeyRecord | null = reusableDelegate;
-          let delegateNote: string | null = null;
-          if (pendingKeyPair) {
-            if (approval.accountId === account) {
-              delegateKey = {
-                publicKey: pendingKeyPair.publicKey,
-                privateKey: pendingKeyPair.privateKey,
-                accountId: account,
-                network,
-                contract,
-                mintedAt: isoAt(startedMs),
-              };
-            } else {
-              delegateNote = approval.accountId
-                ? `Gasless publish key not installed: signed in as ${approval.accountId}, but the configured account is ${account}.`
-                : `Gasless publish key not installed: no NEAR wallet was connected on the approval page (needed to add a key to ${account}).`;
-            }
-          }
+          if (delegateLeg.delegateKey) delegateKey = delegateLeg.delegateKey;
+          const delegateNote = delegateLeg.delegateNote;
+          const delegateRemediation = delegateLeg.delegateRemediation;
           sessions.write(configDir, {
             version: 1,
             credential: {
@@ -170,12 +167,13 @@ export function registerKeys(builder: BosBuilder) {
           });
 
           let boundAccount: string | null = null;
+          let bindError: string | null = null;
           if (approval.accountId && !account && config) {
             try {
               await saveBosConfig(configDir, { ...config, account: approval.accountId });
               boundAccount = approval.accountId;
-            } catch {
-              boundAccount = null;
+            } catch (error) {
+              bindError = error instanceof Error ? error.message : "unknown error";
             }
           }
 
@@ -187,6 +185,17 @@ export function registerKeys(builder: BosBuilder) {
           }
           if (delegateNote) {
             warning = warning ? `${warning} ${delegateNote}` : delegateNote;
+          }
+          const bindNote = accountBindingNote({
+            account,
+            hasConfig: Boolean(config),
+            approvalAccountId: approval.accountId,
+            boundAccount,
+            bindError,
+            delegateLegOffered: Boolean(pendingKeyPair),
+          });
+          if (bindNote) {
+            warning = warning ? `${warning} ${bindNote}` : bindNote;
           }
           if (input.custody && !approval.custodyWallet) {
             warning =
@@ -227,6 +236,8 @@ export function registerKeys(builder: BosBuilder) {
             expiresAt,
             loginUrl: login.verificationUrl,
             publishKey,
+            remediation: delegateRemediation,
+            ...(delegateRemediation ? { code: 1 } : {}),
             deployKey:
               input.key && deployKey && approval.apiKey && !approval.deployKeyWarning
                 ? {
@@ -416,6 +427,139 @@ async function exportPublishKey(
 
 function parseNearPrivateKey(privateKey: string): ReturnType<typeof parseKey> {
   return parseKey(privateKey);
+}
+
+/**
+ * The degraded-login remediation (#1736): the session completed but the
+ * gasless publish key is not on the account, so gasless publish stays
+ * unavailable until one of these steps lands. Names the relayer (#1737) when
+ * the site reported it — an unfunded relayer is the most common cause — and
+ * otherwise the authored-config surface that enables it (#1838; the old
+ * /settings/relayer pointer named a page that was never built).
+ */
+export function gaslessKeyRemediation(
+  reason: string,
+  relayer: RelayerHealth | null,
+  siteUrl: string,
+): string[] {
+  const steps = [`Reason: ${reason}.`];
+  if (relayer) {
+    steps.push(
+      `Relayer ${relayer.accountId} (${relayer.mode}, ${relayer.network}) holds ${formatNearBalance(relayer.balance)} — fund it to enable the gasless relay.`,
+    );
+  } else {
+    steps.push(
+      "Enable the relayer in the site's authored config — siwn.relayer.<network> in bos.app.ts " +
+        "(ephemeral mode needs no key secret) — then redeploy and fund the account it reports.",
+    );
+  }
+  steps.push(
+    `Relayer status: POST ${siteUrl}/api/auth/near/relayer-info (bos doctor runs it)`,
+    "Install the key later:",
+    "  bos login — retry the key (fixes a transient failure or a since-funded relayer)",
+    "  bos login --key — export a NEAR signing key to ~/.near-credentials instead",
+    "  or place a key for the account in ~/.near-credentials manually",
+    "Check the relayer anytime with: bos doctor",
+  );
+  return steps;
+}
+
+export interface DelegateLegShape {
+  pendingKeyPair: { publicKey: string; privateKey: string } | null;
+  approvalAccountId: string | null;
+  outcome:
+    | {
+        status: "failed" | "skipped";
+        reason?: string | null;
+        detail?: string | null;
+        relayer?: RelayerHealth | null;
+      }
+    | undefined;
+  account: string;
+  network: "mainnet" | "testnet";
+  contract: string;
+  startedMs: number;
+  siteUrl: string;
+}
+
+interface DelegateLegOutcome {
+  delegateKey: DelegateKeyRecord | null;
+  delegateNote: string | null;
+  delegateRemediation: string[] | null;
+}
+
+export function classifyDelegateLeg(shape: DelegateLegShape): DelegateLegOutcome {
+  if (!shape.pendingKeyPair) {
+    return { delegateKey: null, delegateNote: null, delegateRemediation: null };
+  }
+  if (shape.approvalAccountId === shape.account && !shape.outcome) {
+    return {
+      delegateKey: {
+        publicKey: shape.pendingKeyPair.publicKey,
+        privateKey: shape.pendingKeyPair.privateKey,
+        accountId: shape.account,
+        network: shape.network,
+        contract: shape.contract,
+        mintedAt: isoAt(shape.startedMs),
+      },
+      delegateNote: null,
+      delegateRemediation: null,
+    };
+  }
+  if (shape.outcome?.status === "failed" && shape.approvalAccountId === shape.account) {
+    const reason =
+      shape.outcome.reason?.trim() ||
+      shape.outcome.detail?.trim() ||
+      "the approval page could not add the key";
+    return {
+      delegateKey: null,
+      delegateNote: `Gasless publish key not installed: ${reason}.`,
+      delegateRemediation: gaslessKeyRemediation(
+        reason,
+        shape.outcome.relayer ?? null,
+        shape.siteUrl,
+      ),
+    };
+  }
+  // KEEP: skipped legs (no wallet / wrong account) keep the pre-existing
+  // warning + exit 0 — only a reported failure is loud.
+  return {
+    delegateKey: null,
+    delegateNote: shape.approvalAccountId
+      ? `Gasless publish key not installed: signed in as ${shape.approvalAccountId}, but the configured account is ${shape.account}.`
+      : `Gasless publish key not installed: no NEAR wallet was connected on the approval page (needed to add a key to ${shape.account}).`,
+    delegateRemediation: null,
+  };
+}
+
+export function accountBindingNote(input: {
+  account: string;
+  hasConfig: boolean;
+  approvalAccountId: string | null;
+  boundAccount: string | null;
+  bindError: string | null;
+  delegateLegOffered: boolean;
+}): string | null {
+  if (input.account || !input.approvalAccountId) return null;
+  if (input.bindError) {
+    return (
+      `Account binding failed: ${input.bindError} — publish preflight will keep asking for an account. ` +
+      "Set account in bos.app.ts, or fix the write and re-run bos login."
+    );
+  }
+  if (!input.hasConfig) {
+    return (
+      `Signed in as ${input.approvalAccountId}, but no authored config resolved in this directory — ` +
+      "the account was not bound. Run bos login from the project root (the directory holding bos.app.ts)."
+    );
+  }
+  if (input.boundAccount && !input.delegateLegOffered) {
+    return (
+      "Gasless publish key not installed: the account was bound during this login — " +
+      "re-run bos login to mint it (the approval page needs the account before you approve)."
+    );
+  }
+  return null;
 }
 
 async function revokeApiKey(

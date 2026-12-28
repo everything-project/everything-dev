@@ -1,16 +1,16 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import {
-  FRAMEWORK_EXCLUDE_PACKAGES,
-  reconcileWorkspaceYamlFile,
-} from "../workspace/catalog-overrides";
+import { Effect } from "effect";
+import { FRAMEWORK_PACKAGE_NAMES } from "../framework-packages";
+import { NodeIoLayer } from "../platform/node-io";
+import { reconcileWorkspaceYamlFile } from "../workspace/catalog-overrides";
 
-export interface ReleaseAgeOffender {
+interface ReleaseAgeOffender {
   name: string;
   version: string;
 }
 
-const FRAMEWORK_OFFENDER_NAMES: readonly string[] = FRAMEWORK_EXCLUDE_PACKAGES;
+const FRAMEWORK_OFFENDER_NAMES: readonly string[] = FRAMEWORK_PACKAGE_NAMES;
 
 /**
  * Parse pnpm's `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` output for the
@@ -55,7 +55,7 @@ function releaseAgeError(offenders: ReleaseAgeOffender[], output: string): Error
   );
 }
 
-export interface InstallRemediationOptions {
+interface InstallRemediationOptions {
   /** The workspace root (pnpm-workspace.yaml / pnpm-lock.yaml live here). */
   workspaceDir: string;
   /** The install invocation — re-invoked for the post-repair retry. */
@@ -91,7 +91,9 @@ export async function installWithReleaseAgeRemediation(
   const frameworkOffenders = offenders.filter((o) => FRAMEWORK_OFFENDER_NAMES.includes(o.name));
   if (frameworkOffenders.length === 0) throw releaseAgeError(offenders, output);
 
-  reconcileWorkspaceYamlFile(opts.workspaceDir);
+  await Effect.runPromise(
+    Effect.provide(reconcileWorkspaceYamlFile(opts.workspaceDir), NodeIoLayer),
+  );
   rmSync(join(opts.workspaceDir, "pnpm-lock.yaml"), { force: true });
   opts.log?.(
     "a stale lockfile entry carries a release younger than the supply-chain holdback — regenerating the lockfile and retrying",

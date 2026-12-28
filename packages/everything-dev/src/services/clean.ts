@@ -8,7 +8,7 @@ import { RESOLVED_CONFIG_FILENAME } from "./resolution/serialize";
  * or identity. The partition is the contract; the handler just runs it.
  */
 
-export interface CleanTarget {
+interface CleanTarget {
   /** dotted category id — the report key */
   id: string;
   /** absolute path under the config dir */
@@ -85,7 +85,7 @@ export function dirSize(path: string): number {
   return total;
 }
 
-export interface CleanEntryResult {
+interface CleanEntryResult {
   id: string;
   path: string;
   bytes: number;
@@ -94,7 +94,7 @@ export interface CleanEntryResult {
   reason?: string;
 }
 
-export interface CleanReport {
+interface CleanReport {
   status: "ok";
   dryRun: boolean;
   entries: CleanEntryResult[];

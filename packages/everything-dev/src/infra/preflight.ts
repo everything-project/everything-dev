@@ -15,7 +15,7 @@ class PreflightConnectionError extends Data.TaggedError("PreflightConnectionErro
 const scheduleTimeout = (ms: number, fn: () => void): ReturnType<typeof setTimeout> =>
   setTimeout(fn, ms);
 
-export interface PreflightTarget {
+interface PreflightTarget {
   secret: string;
   host: string;
   port: number;
@@ -23,7 +23,7 @@ export interface PreflightTarget {
   url: string;
 }
 
-export interface PreflightFailure {
+interface PreflightFailure {
   secret: string;
   host: string;
   port: number;

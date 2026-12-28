@@ -40,7 +40,7 @@ export interface ReleaseRemoteRef extends RemoteRecord {
  * release step records them in the release manifest so pinned children can
  * re-point inherited remotes at these bytes.
  */
-export function collectReleaseRemoteDigests(config: Record<string, unknown>): ReleaseRemoteRef[] {
+function collectReleaseRemoteDigests(config: Record<string, unknown>): ReleaseRemoteRef[] {
   const remotes: ReleaseRemoteRef[] = [];
   walkRemotes(config, ({ remote, entry }) => {
     if (typeof entry !== "object" || entry === null) return;
@@ -56,7 +56,7 @@ export function collectReleaseRemoteDigests(config: Record<string, unknown>): Re
 }
 
 /** The `Record<remote, RemoteRecord>` shape the manifest schema stores. */
-export function releaseRemoteMap(config: Record<string, unknown>): Record<string, RemoteRecord> {
+function releaseRemoteMap(config: Record<string, unknown>): Record<string, RemoteRecord> {
   return Object.fromEntries(
     collectReleaseRemoteDigests(config).map(({ remote, base, digest }) => [
       remote,
@@ -164,7 +164,7 @@ export function resolveExactCatalog(configDir: string): Record<string, string> {
   return resolved;
 }
 
-export interface PlatformManifestPublishHome {
+interface PlatformManifestPublishHome {
   key: string;
   value: string;
   integrity: string;
@@ -198,7 +198,7 @@ export function composePlatformManifestPublishEntry(opts: {
 
   // The compat floor never sits below the cutover release: a
   // pre-cutover child cannot parse the wire, so declaring it supported would
-  // trade a resolution rejection for a confusing boot skew. Above the floor
+  // trade a resolution rejection for a confusing boot mismatch. Above the floor
   // keeps the rolling previous-release window.
   const previousFloor = opts.previousFrameworkVersion ?? frameworkVersion;
   const compatMinChild =
@@ -231,7 +231,7 @@ export function composePlatformManifestPublishEntry(opts: {
   };
 }
 
-export interface DerivedImageRef {
+interface DerivedImageRef {
   image: string;
   tag: string;
   digest?: string;
@@ -243,7 +243,7 @@ export interface DerivedImageRef {
  * the same names from the release catalog. A version that appears in both but
  * disagrees means the workspace's install drifted from the catalog — the
  * manifest would lie about the uploaded bytes and pinned children would boot
- * a skewed composition. Pin shapes mirror `checkPlatformCompat`'s semantics
+ * a version-conflicted composition. Pin shapes mirror `checkPlatformCompat`'s semantics
  * (via `satisfiesConstraint`): an exact pin must match exactly, a range pin
  * must be satisfied by the built version — the catalog pinning every-plugin
  * as `^X` while bundles record the exact resolved version is not a violation.
@@ -274,7 +274,7 @@ export function platformTruthViolations(
  * The compat-window freshness gate for **non-release** steps (#573-class):
  * when the pointer doesn't move, the pinned children keep resolving the
  * published manifest's `sharedDeps` — a chain that moved mid-version (a
- * catalog bump without a version bump) would land skew on every child while
+ * catalog bump without a version bump) would land version conflicts on every child while
  * every in-pipeline version stamp agrees. Compares the embedded build versions
  * against the **published bytes** (not the composed manifest — on a release
  * step the composed manifest IS the publish and needn't obey the old bytes).

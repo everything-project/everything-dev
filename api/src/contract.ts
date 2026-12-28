@@ -9,7 +9,6 @@ import {
 } from "every-plugin/errors";
 import { z } from "zod";
 import { ListDeploysInputSchema, ListDeploysOutputSchema } from "./lib/deploy-history";
-import { ReconcilerStatusSchema } from "./lib/reconciler-schema";
 
 const ErrorTestKindSchema = z.enum([
   "unauthorized",
@@ -67,11 +66,6 @@ export const contract = oc.router({
         kind: ErrorTestKindSchema.describe("Which error kind to trigger"),
       }),
     )
-    .output(
-      z.object({
-        ok: z.literal(true).describe("Always true when no error is thrown"),
-      }),
-    )
     .errors({ UNAUTHORIZED, FORBIDDEN, NOT_FOUND, BAD_REQUEST, CONNECTION_ERROR }),
 
   hosting: oc.router({
@@ -88,19 +82,6 @@ export const contract = oc.router({
       .output(ListDeploysOutputSchema)
       .errors({ UNAUTHORIZED, CONNECTION_ERROR }),
 
-    reconcilerStatus: oc
-      .route({
-        method: "POST",
-        path: "/hosting/reconciler/status",
-        summary: "Reconciler status",
-        description:
-          "Per-namespace reconciliation state for the platform-side watcher: last-seen and converged digests, boot assumptions, drift reasons, and stage URLs. Disabled (empty watch list) reports no namespaces.",
-        tags: ["Hosting"],
-      })
-      .input(z.object({}))
-      .output(ReconcilerStatusSchema)
-      .errors({ UNAUTHORIZED }),
-
     stages: oc.router({
       list: oc
         .route({
@@ -108,7 +89,7 @@ export const contract = oc.router({
           path: "/hosting/stages",
           summary: "List deployed stages",
           description:
-            "The fleet inventory: every stage this runtime has deployed, with its namespace, last URL, image pin, data mode, and last status. The console renders this — stages are discovered, not remembered.",
+            "The stage inventory the caller manages: stages deployed through this runtime whose recorded namespace is the caller's own, a linked NEAR/custody account, or (API keys) the key's scope. The console renders this — stages are discovered, not remembered.",
           tags: ["Hosting"],
         })
         .output(
@@ -129,7 +110,7 @@ export const contract = oc.router({
             ),
           }),
         )
-        .errors({ UNAUTHORIZED, CONNECTION_ERROR }),
+        .errors({ UNAUTHORIZED, FORBIDDEN, CONNECTION_ERROR }),
 
       deploy: oc
         .route({
@@ -137,7 +118,7 @@ export const contract = oc.router({
           path: "/hosting/stages/deploy",
           summary: "Deploy a runtime stage",
           description:
-            "Converge a named stage for a namespace to an image: the universal image boots env-only (BOS_ACCOUNT/BOS_GATEWAY + vault secrets) on the hosting substrate — docker (dev/CI) or fly machines (blue/green). Image omitted resolves the namespace's latest published pointer. This is the route the deployment console calls; the reconciler runs the same adapter on its poll cadence.",
+            "Converge a named stage for a namespace to an image: the universal image boots env-only (BOS_ACCOUNT/BOS_GATEWAY + vault secrets) on the hosting substrate — docker (dev/CI) or fly machines (blue/green). Image omitted resolves the namespace's latest published pointer. The namespace must be the caller's (ADR 0061), and a stage name already owned by another namespace is refused — the deploy records the namespace as the stage's owner. This is the route the deployment console calls; the reconciler runs the same adapter on its poll cadence.",
           tags: ["Hosting"],
         })
         .input(
@@ -150,8 +131,6 @@ export const contract = oc.router({
               .min(1)
               .optional()
               .describe("Image ref — defaults to the namespace's latest published pointer"),
-            data: z.enum(["pglite", "neon"]).default("pglite"),
-            region: z.string().optional(),
             domain: z
               .string()
               .optional()
@@ -164,30 +143,31 @@ export const contract = oc.router({
             stage: z.string().optional(),
             url: z.string().optional(),
             image: z.string().optional(),
-            domain: z.string().optional(),
             error: z.string().optional(),
           }),
         )
-        .errors({ UNAUTHORIZED, BAD_REQUEST, CONNECTION_ERROR }),
+        .errors({ UNAUTHORIZED, FORBIDDEN, BAD_REQUEST, CONNECTION_ERROR }),
 
       status: oc
         .route({
           method: "POST",
           path: "/hosting/stages/status",
           summary: "Observe a stage",
+          description:
+            "A stage deployed through this runtime, guarded by its recorded owner's namespace (ADR 0061) — a stage with no owner record reports not-found without probing the substrate.",
           tags: ["Hosting"],
         })
         .input(z.object({ stage: z.string().min(1) }))
         .output(
           z.object({
-            status: z.enum(["running", "stopped", "error"]),
+            status: z.enum(["running", "stopped", "not-found", "error"]),
             stage: z.string(),
             url: z.string().optional(),
             image: z.string().optional(),
             error: z.string().optional(),
           }),
         )
-        .errors({ UNAUTHORIZED }),
+        .errors({ UNAUTHORIZED, FORBIDDEN, CONNECTION_ERROR }),
 
       destroy: oc
         .route({
@@ -195,7 +175,7 @@ export const contract = oc.router({
           path: "/hosting/stages/destroy",
           summary: "Destroy a stage",
           description:
-            "Release the stage's substrate residue (fly machines + app; docker: remove the container). Binding rows are separate — remove them via /api/nodes/remove.",
+            "Release the stage's substrate residue (fly machines + app; docker: remove the container), guarded by the stage's recorded owner's namespace (ADR 0061) — a stage with no owner record reports not-found without touching the substrate. The ownership record survives the destroy. Binding rows are separate — remove them via /api/nodes/remove.",
           tags: ["Hosting"],
         })
         .input(z.object({ stage: z.string().min(1) }))
@@ -206,7 +186,7 @@ export const contract = oc.router({
             error: z.string().optional(),
           }),
         )
-        .errors({ UNAUTHORIZED }),
+        .errors({ UNAUTHORIZED, FORBIDDEN, CONNECTION_ERROR }),
     }),
 
     rollback: oc

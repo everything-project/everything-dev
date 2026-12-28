@@ -80,8 +80,8 @@ describe("descriptor golden fixture — bos.app.ts ↔ bos.config.json", () => {
     expect(resolved.account).toBe("child.example");
     expect(resolved.domain).toBe("child.example");
     expect(canonicalize(resolved.app?.auth?.variables?.siwn)).toEqual({
-      // the root's authored relayer bring-up (#772) rides the extends lineage:
-      // the flat relayer fields + rpcUrl merge into every child's flattened siwn
+      // the root's per-network relayer bring-up (#1838) rides the extends lineage:
+      // network blocks + rpcUrl merge into children's flattened siwn, child wins
       rpcUrl: "https://rpc.mainnet.near.org",
       // reads stay on the fast endpoint (PR #806) — the fastnear incident was
       // broadcast drops, not bad reads
@@ -131,9 +131,6 @@ describe("descriptor golden fixture — bos.app.ts ↔ bos.config.json", () => {
         },
       },
       relayer: {
-        whitelistedContracts: ["dev.everything.near"],
-        maxGasPerTransaction: "300000000000000",
-        maxDepositPerTransaction: "0",
         mainnet: {
           whitelistedContracts: ["child.example"],
           maxGasPerTransaction: "400000000000000",

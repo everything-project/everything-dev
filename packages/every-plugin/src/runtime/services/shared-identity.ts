@@ -60,7 +60,7 @@ export function describeSharedIdentityMismatch(
       ? `\nIn development this usually means the plugin's rspack persistent cache was built against the previous dependency set — delete the plugin workspace's node_modules/.cache directory and restart "bos dev".\n`
       : "";
   return (
-    `[SharedIdentity] Refusing to load plugin "${pluginId}": shared dependency version skew.\n` +
+    `[SharedIdentity] Refusing to load plugin "${pluginId}": shared dependency version mismatch.\n` +
     `${lines.join("\n")}\n` +
     devHint +
     `Run "bos mf check" for the full report. Fix: rebuild and redeploy the host and this plugin together (single release train, e.g. "bos deploy --packages local").`

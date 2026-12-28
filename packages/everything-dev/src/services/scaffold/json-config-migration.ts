@@ -163,7 +163,7 @@ function translateForDescriptor(source: Record<string, unknown>): Record<string,
   return input;
 }
 
-export interface LegacyJsonConfigConversion {
+interface LegacyJsonConfigConversion {
   status: "absent" | "already-descriptor" | "converted";
 }
 

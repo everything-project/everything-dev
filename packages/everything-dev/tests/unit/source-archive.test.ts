@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { list as tarList } from "tar";
 import { afterEach, describe, expect, it } from "vitest";
 import { computeSriHash } from "../../src/services/deploy/integrity";
 import { buildSourceArchive } from "../../src/services/deploy/source-archive";
+import { NodeIoLayer } from "../../src/services/platform/node-io";
 
 const tmpRoots: string[] = [];
 
@@ -47,7 +49,9 @@ describe("buildSourceArchive", () => {
     const outDir = makeTmp();
     const workspace = seedWorkspace(repoRoot);
 
-    const archive = await buildSourceArchive({ repoRoot, workspace, outDir });
+    const archive = await Effect.runPromise(
+      Effect.provide(buildSourceArchive({ repoRoot, workspace, outDir }), NodeIoLayer),
+    );
 
     expect(archive.file).toMatch(/^source\/source\.[0-9a-f]{16}\.tar\.gz$/);
     const paths = await tarEntryPaths(archive.path);
@@ -63,7 +67,9 @@ describe("buildSourceArchive", () => {
     const outDir = makeTmp();
     const workspace = seedWorkspace(repoRoot);
 
-    const archive = await buildSourceArchive({ repoRoot, workspace, outDir });
+    const archive = await Effect.runPromise(
+      Effect.provide(buildSourceArchive({ repoRoot, workspace, outDir }), NodeIoLayer),
+    );
 
     const bytes = readFileSync(archive.path);
     const expectedName = `source.${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}.tar.gz`;
@@ -76,8 +82,12 @@ describe("buildSourceArchive", () => {
     const repoRoot = makeTmp();
     const workspace = seedWorkspace(repoRoot);
 
-    const first = await buildSourceArchive({ repoRoot, workspace, outDir: makeTmp() });
-    const second = await buildSourceArchive({ repoRoot, workspace, outDir: makeTmp() });
+    const first = await Effect.runPromise(
+      Effect.provide(buildSourceArchive({ repoRoot, workspace, outDir: makeTmp() }), NodeIoLayer),
+    );
+    const second = await Effect.runPromise(
+      Effect.provide(buildSourceArchive({ repoRoot, workspace, outDir: makeTmp() }), NodeIoLayer),
+    );
 
     expect(second.file).toBe(first.file);
   });
@@ -85,10 +95,14 @@ describe("buildSourceArchive", () => {
   it("yields a different archive name when content changes", async () => {
     const repoRoot = makeTmp();
     const workspace = seedWorkspace(repoRoot);
-    const first = await buildSourceArchive({ repoRoot, workspace, outDir: makeTmp() });
+    const first = await Effect.runPromise(
+      Effect.provide(buildSourceArchive({ repoRoot, workspace, outDir: makeTmp() }), NodeIoLayer),
+    );
 
     writeFileSync(join(repoRoot, workspace, "src", "a.ts"), "export const a = 2;\n");
-    const second = await buildSourceArchive({ repoRoot, workspace, outDir: makeTmp() });
+    const second = await Effect.runPromise(
+      Effect.provide(buildSourceArchive({ repoRoot, workspace, outDir: makeTmp() }), NodeIoLayer),
+    );
 
     expect(second.file).not.toBe(first.file);
   });
@@ -98,10 +112,12 @@ describe("buildSourceArchive", () => {
     const outDir = makeTmp();
     const workspace = seedWorkspace(repoRoot);
 
-    const archive = await buildSourceArchive({ repoRoot, workspace, outDir });
+    const archive = await Effect.runPromise(
+      Effect.provide(buildSourceArchive({ repoRoot, workspace, outDir }), NodeIoLayer),
+    );
     expect(existsSync(outDir)).toBe(true);
 
-    archive.cleanup();
+    await Effect.runPromise(archive.cleanup());
 
     expect(existsSync(outDir)).toBe(false);
   });

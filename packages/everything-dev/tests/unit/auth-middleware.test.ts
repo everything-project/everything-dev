@@ -1,7 +1,11 @@
 import { call, os } from "@orpc/server";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { type AuthContextShape, createAuthMiddleware } from "../../src/api/auth-middleware";
+import {
+  type AuthContextShape,
+  createAuthMiddleware,
+  parseNamespaceScope,
+} from "../../src/api/auth-middleware";
 
 describe("organization middleware", () => {
   const builder = os.$context<AuthContextShape>();
@@ -197,5 +201,34 @@ describe("pass-through middleware keeps the caller context intact", () => {
       code: "FORBIDDEN",
       data: { requiredPermissions: ["thing:read"] },
     });
+  });
+});
+
+describe("parseNamespaceScope", () => {
+  it("parses an object metadata scope", () => {
+    expect(parseNamespaceScope({ account: "acct.near", gateway: "gw.near" })).toEqual({
+      account: "acct.near",
+      gateway: "gw.near",
+    });
+  });
+
+  it("parses a JSON-string metadata scope", () => {
+    expect(parseNamespaceScope('{"account":"acct.near","gateway":"gw.near"}')).toEqual({
+      account: "acct.near",
+      gateway: "gw.near",
+    });
+  });
+
+  it("rejects empty account or gateway strings (the api shell's lenient drift)", () => {
+    expect(parseNamespaceScope({ account: "", gateway: "gw.near" })).toBeNull();
+    expect(parseNamespaceScope({ account: "acct.near", gateway: "" })).toBeNull();
+    expect(parseNamespaceScope(JSON.stringify({ account: "", gateway: "gw.near" }))).toBeNull();
+  });
+
+  it("rejects non-object and missing-field metadata", () => {
+    expect(parseNamespaceScope(null)).toBeNull();
+    expect(parseNamespaceScope("not json")).toBeNull();
+    expect(parseNamespaceScope({ account: 1, gateway: "gw.near" })).toBeNull();
+    expect(parseNamespaceScope({ account: "acct.near" })).toBeNull();
   });
 });

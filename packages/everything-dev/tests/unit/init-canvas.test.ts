@@ -91,7 +91,7 @@ describe("generateStarterCanvas", () => {
     expect(index).toContain("Check the API");
     expect(index).toContain('data-testid="canvas.ping"');
     expect(index).toContain("</section>");
-    expect(index).toContain("</PublicShell>");
+    expect(index).not.toContain("PublicShell");
     expect(index.trimEnd().endsWith("}")).toBe(true);
 
     const header = readFileSync(join(dir, "ui/src/components/layout/public-header.tsx"), "utf-8");
@@ -189,6 +189,13 @@ describe("generateStarterCanvas", () => {
     expect(buildKeepOrCutDoc("x")).toContain("born-healthy");
     expect(buildNeutralPublicHeader()).toContain('data-testid="public-header"');
     expect(buildNeutralPublicShell()).toContain('data-testid="public-shell"');
+  });
+
+  it("the canvas home is content-only — the _public mount layout provides the shell (#1814)", () => {
+    const index = buildCanvasIndexRoute();
+    expect(index).not.toContain("PublicShell");
+    expect(index).not.toContain("public-shell");
+    expect(index).toContain('createFileRoute("/_public/")');
   });
 
   it("an advanced starter gets the neutral dashboard pieces for the excluded parent surfaces (#1757)", () => {

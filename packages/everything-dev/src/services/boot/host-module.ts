@@ -3,7 +3,7 @@ import { MANIFEST_DOCUMENT_PATTERN, MF_MANIFEST_FILENAME } from "every-plugin/ui
 import type { RuntimeConfig } from "../../types";
 import { fetchWithRetryEff } from "../../utils/http-client";
 import { pinnedManifestDocumentUrl, resolveRemoteVersion } from "../deploy/version-manifest";
-import { loadRemoteModule, registerRemote } from "../federation/service";
+import type { ProcessFederation } from "../federation/process-federation";
 import { readInImagePlatformManifest } from "../platform/manifest";
 import type { ProcessCallbacks, ProcessHandle } from "./units";
 import { OrchestratorError } from "./units";
@@ -28,7 +28,7 @@ const BOOT_RETRY_SCHEDULE = Schedule.spaced("1 second").pipe(
 // and a one-level check silently never fires, which is exactly what this
 // repo shipped first on the 2026-11-20 rc.46 train. The undici socket
 // failure (`TypeError: fetch failed`) is the one boot error a second attempt
-// within seconds actually fixes; skew, 404-shaped, and malformed-manifest
+// within seconds actually fixes; version mismatch, 404-shaped, and malformed-manifest
 // failures won't heal in milliseconds and keep failing loud on the first
 // attempt.
 export const isTransientBootFailure = (error: OrchestratorError): boolean => {
@@ -117,44 +117,42 @@ const patchConsole = (name: string, callbacks: ProcessCallbacks): (() => void) =
   };
 };
 
-function hostSkewRemediation(
+function hostMismatchRemediation(
   cause: unknown,
   image: ReturnType<typeof readInImagePlatformManifest>,
   digest: RuntimeConfig["host"]["digest"],
   remoteUrl: string,
 ): string {
   const message = cause instanceof Error ? cause.message : String(cause);
-  const skewMarkers = [
+  const mismatchMarkers = [
     SHARED_DEP_DRIFT_MARKER,
     'is not defined by "exports"',
     "ERR_PACKAGE_PATH_NOT_EXPORTED",
     "Cannot find package",
     "Cannot find module",
   ];
-  if (!skewMarkers.some((marker) => message.includes(marker))) return "";
+  if (!mismatchMarkers.some((marker) => message.includes(marker))) return "";
   return (
-    "\nHost release skew — the published host bundle does not resolve in this image:\n" +
+    "\nHost release mismatch — the published host bundle does not resolve in this image:\n" +
     `  image: ${image?.frameworkVersion ?? "unknown"}\n` +
     `  pin:   ${digest ? `${digest.manifest} at ${remoteUrl}` : `${remoteUrl} (unpinned)`}\n` +
     "  fix:   bos upgrade && bos deploy — move the release pin and the image together"
   );
 }
 
-export class HostRemoteUrlMissing extends Data.TaggedError("HostRemoteUrlMissing")<
-  Record<never, never>
-> {
+class HostRemoteUrlMissing extends Data.TaggedError("HostRemoteUrlMissing")<Record<never, never>> {
   override get message() {
     return "remoteUrl not provided on host descriptor";
   }
 }
 
-export class HostModuleInvalid extends Data.TaggedError("HostModuleInvalid")<Record<never, never>> {
+class HostModuleInvalid extends Data.TaggedError("HostModuleInvalid")<Record<never, never>> {
   override get message() {
     return "Host module does not export runServer function";
   }
 }
 
-export class HostReleaseSkew extends Data.TaggedError("HostReleaseSkew")<{
+export class HostReleaseMismatch extends Data.TaggedError("HostReleaseMismatch")<{
   readonly bundleBuildVersion: string;
   readonly imageFrameworkVersion: string;
   readonly manifestUrl: string;
@@ -187,6 +185,7 @@ const SHARED_DEP_DRIFT_MARKER = "Could not resolve shared dependency";
 export const spawnRemoteHost = (
   input: { readonly key: string; readonly url: string; readonly runtimeConfig: RuntimeConfig },
   callbacks: ProcessCallbacks,
+  processFederation: ProcessFederation["Service"],
 ) =>
   Effect.gen(function* () {
     const runtimeConfig = input.runtimeConfig;
@@ -207,7 +206,7 @@ export const spawnRemoteHost = (
     // The host slot is pinned like every other remote (deriveVersionManifestFields
     // stamps `digest`), and the registered manifest document must come from the
     // pin's immutable coordinates — the fixed name at the mutable slot root is
-    // the generation-skew tier (#874: a root publish moved bytes the child's
+    // the generation-drift tier (#874: a root publish moved bytes the child's
     // pin never named, and the boot composed them anyway).
     const slotRootManifestUrl = `${baseUrl}/${MF_MANIFEST_FILENAME}`;
     const hostPin = runtimeConfig.host.digest;
@@ -300,16 +299,16 @@ export const spawnRemoteHost = (
           imageManifest?.frameworkVersion &&
           buildVersion !== imageManifest.frameworkVersion
         ) {
-          const skew = new HostReleaseSkew({
+          const mismatch = new HostReleaseMismatch({
             bundleBuildVersion: buildVersion,
             imageFrameworkVersion: imageManifest.frameworkVersion,
             manifestUrl,
           });
           return Effect.fail(
             new OrchestratorError({
-              operation: "host release skew",
-              detail: `${skew.message}\n${skew.remediation}`,
-              cause: skew,
+              operation: "host release mismatch",
+              detail: `${mismatch.message}\n${mismatch.remediation}`,
+              cause: mismatch,
             }),
           );
         }
@@ -328,35 +327,36 @@ export const spawnRemoteHost = (
       ),
     );
 
-    yield* Effect.promise(() => registerRemote({ name: "host", entry: entryUrl }));
+    yield* processFederation.registerRemote({ name: "host", entry: entryUrl });
     callbacks.onLog(input.key, `Loading host from ${entryUrl}...`);
 
-    const hostModule = yield* Effect.tryPromise({
-      try: () =>
-        loadRemoteModule<{
-          runServer: (input: ServerInput) => ServerHandle;
-        }>("host/Server"),
-      catch: (cause) =>
-        new OrchestratorError({
-          operation: "load host module",
-          detail:
-            `${cause instanceof Error ? cause.message : String(cause)}` +
-            hostSkewRemediation(cause, imageManifest, runtimeConfig.host.digest, remoteUrl),
-          cause,
-        }),
-    }).pipe(
-      Effect.timeoutOrElse({
-        duration: LOAD_REMOTE_DEADLINE,
-        orElse: () =>
-          Effect.fail(
+    const hostModule = yield* processFederation
+      .loadRemote<{
+        runServer: (input: ServerInput) => ServerHandle;
+      }>("host/Server")
+      .pipe(
+        Effect.mapError(
+          (cause) =>
             new OrchestratorError({
               operation: "load host module",
-              detail: `timed out after ${LOAD_REMOTE_DEADLINE} — the module (or its shared dependencies) did not finish loading from ${entryUrl}`,
+              detail:
+                `${cause instanceof Error ? cause.message : String(cause)}` +
+                hostMismatchRemediation(cause, imageManifest, runtimeConfig.host.digest, remoteUrl),
+              cause,
             }),
-          ),
-      }),
-      Effect.retry({ schedule: BOOT_RETRY_SCHEDULE, while: isTransientBootFailure }),
-    );
+        ),
+        Effect.timeoutOrElse({
+          duration: LOAD_REMOTE_DEADLINE,
+          orElse: () =>
+            Effect.fail(
+              new OrchestratorError({
+                operation: "load host module",
+                detail: `timed out after ${LOAD_REMOTE_DEADLINE} — the module (or its shared dependencies) did not finish loading from ${entryUrl}`,
+              }),
+            ),
+        }),
+        Effect.retry({ schedule: BOOT_RETRY_SCHEDULE, while: isTransientBootFailure }),
+      );
 
     if (!hostModule?.runServer) {
       return yield* new HostModuleInvalid();

@@ -4,7 +4,7 @@ import { computeSri } from "every-plugin/integrity";
 import { stableStringify } from "every-plugin/version-manifest";
 import { isShortTypeId } from "./type-id";
 
-export const EFFECT_MAJOR = Number(
+const EFFECT_MAJOR = Number(
   (createRequire(import.meta.url)("effect/package.json") as { version: string }).version.split(
     ".",
   )[0],

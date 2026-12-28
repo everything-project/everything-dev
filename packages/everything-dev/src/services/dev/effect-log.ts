@@ -1,4 +1,4 @@
-import type { Layer } from "effect";
+import { Layer } from "effect";
 import { Logging, type LoggingEvent } from "every-plugin/logging";
 import { getProcessEnv } from "../../env/process-env";
 import {
@@ -12,7 +12,7 @@ import {
   toEffectLogLevel,
 } from "./logs";
 
-export interface EffectLogTargets {
+interface EffectLogTargets {
   file: (event: LogEvent) => void;
   export: (event: LogEvent) => void;
 }
@@ -64,5 +64,6 @@ export const flushCapturedEffectLog: () => void = Logging.flush;
 export const effectLogLayer = (minimum?: EffectLogLevel): Layer.Layer<never> =>
   Logging.layer({ source: "bos", minimum: minimum ?? "Info" });
 
-export const pipelineEffectLogLayer = (): Layer.Layer<never> =>
-  Logging.layer({ source: "bos", minimum: toEffectLogLevel(pipelineLogLevel()) });
+export const pipelineEffectLogLayer: Layer.Layer<never> = Layer.suspend(() =>
+  Logging.layer({ source: "bos", minimum: toEffectLogLevel(pipelineLogLevel()) }),
+);

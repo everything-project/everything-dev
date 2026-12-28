@@ -21,7 +21,7 @@ const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "0.0.
  * platform API and 404s the upload route.
  */
 export const PLATFORM_CDN_ORIGIN = "https://cdn.everything.dev";
-export const PLATFORM_UPLOAD_ORIGIN = "https://upload.everything.dev";
+const PLATFORM_UPLOAD_ORIGIN = "https://upload.everything.dev";
 
 /** Local/private destinations can never serve production bundles. */
 export function isLocalOrigin(url: string): boolean {

@@ -20,6 +20,8 @@ pre-commit:
       run: pnpm run lint:comments
     handler-guard:
       run: pnpm run lint:handlers
+    export-surface:
+      run: pnpm run lint:exports
     handler-prints:
       run: pnpm run lint:handler-prints
     context-budget:

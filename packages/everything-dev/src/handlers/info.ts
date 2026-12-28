@@ -1,6 +1,6 @@
 import { Effect } from "effect";
+import { WELL_KNOWN_VERSION_PATH } from "../constants";
 import type { InfoOptions, InfoResult } from "../contract";
-import { WELL_KNOWN_VERSION_PATH } from "../contract-strings";
 import type { ConvergenceVerdict } from "../services/convergence/verdict";
 import { convergenceVerdictFromVersion } from "../services/convergence/version-wire";
 import { type NetworkId, registryClientShape } from "../services/registry/client";

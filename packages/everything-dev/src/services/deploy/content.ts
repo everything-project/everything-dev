@@ -8,12 +8,12 @@ import {
 } from "../content/repository-corpus";
 import { uploadBundle } from "./storage";
 
-export interface ContentSourceEntry {
+interface ContentSourceEntry {
   name: string;
   url: string;
 }
 
-export interface ContentWiring {
+interface ContentWiring {
   key: string;
   sources: ContentSourceEntry[];
 }

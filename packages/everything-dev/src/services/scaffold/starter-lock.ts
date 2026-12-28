@@ -1,18 +1,13 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseAllDocuments } from "yaml";
 import type { OverrideSection } from "../../contract";
 import type { StarterLevel } from "../../types";
 import { fetchResponse } from "../../utils/http-client";
 import { parseGitHubUrl } from "../resolution/init-source";
-import { readReleaseCache, releaseCachePath, writeReleaseCache } from "../resolution/release-cache";
+import { readReleaseCache, writeReleaseCache } from "../resolution/release-cache";
 import { removeStrayLockfiles, runPnpmInstall } from "./init";
 import { compositionFromOverrides, starterCompositionKey } from "./starter-composition";
-
-export function starterLockCacheDir(): string {
-  return releaseCachePath(undefined, "locks");
-}
 
 export function starterLockAssetUrl(
   repositoryUrl: string,
@@ -91,7 +86,7 @@ async function fetchStarterLock(
   }
 }
 
-export interface StarterInstallOutcome {
+interface StarterInstallOutcome {
   frozen: boolean;
   compositionKey: string | undefined;
   notice?: string;
@@ -148,8 +143,4 @@ export async function installScaffoldedChild(
     removeStrayLockfiles(destination);
     return unfrozen(`the frozen install failed (${message}) — re-resolving live`);
   }
-}
-
-export function makeStarterLockScratchDir(): string {
-  return mkdtempSync(join(tmpdir(), "starter-lock-"));
 }

@@ -16,7 +16,7 @@ export interface LockfileDrift {
   detail: string;
 }
 
-export interface LockfileApplication {
+interface LockfileApplication {
   config: BosConfig;
   /** Dotted paths where the frozen descriptor was stamped — the resolved
    * remote had no pin of its own. */

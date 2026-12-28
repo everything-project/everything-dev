@@ -1,4 +1,4 @@
-export const AUTH_DERIVED_TYPES_BODY = `
+const AUTH_DERIVED_TYPES_BODY = `
 export type AuthSessionUser = NonNullable<InferOutput<"getSession">["user"]>;
 export type AuthSessionData = NonNullable<InferOutput<"getSession">["session"]>;
 export type AuthSession = {

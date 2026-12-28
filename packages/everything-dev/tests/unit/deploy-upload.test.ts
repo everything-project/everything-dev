@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { versionDirPath } from "every-plugin/version-manifest";
 import { afterAll, describe, expect, it } from "vitest";
 import { localSriMap } from "../../src/services/deploy/diff";
@@ -37,17 +38,19 @@ function fakeDeps(overrides?: Partial<StorageDeps>): StorageDeps {
       throw new Error("no previous pin in this test");
     },
     readBuildReport: (dir: string) =>
-      dir.includes("ssr") ? report("entry.def.js") : report("entry.abc.js"),
+      Effect.succeed(dir.includes("ssr") ? report("entry.def.js") : report("entry.abc.js")),
     composeWorkspaceVersionManifest: (input) => ({
       version: "v1",
       entry: input.report.entry,
       entryIntegrity: input.integrityMap[input.report.entry] ?? "sha384-entry",
     }),
-    buildSourceArchive: async () => ({
-      file: "app.tar.gz",
-      path: archivePath,
-      integrity: "sha384-archive",
-    }),
+    buildSourceArchive: () =>
+      Effect.succeed({
+        file: "app.tar.gz",
+        path: archivePath,
+        integrity: "sha384-archive",
+        cleanup: () => Effect.void,
+      }),
     ...overrides,
   };
 }
@@ -168,7 +171,8 @@ describe("uploadWorkspaceBundle", () => {
     const withShared = await uploadWorkspaceBundle(
       baseInput({
         deps: fakeDeps({
-          readBuildReport: () => ({ entry: "entry.abc.js", shared: { react: "19.2.4" } }),
+          readBuildReport: () =>
+            Effect.succeed({ entry: "entry.abc.js", shared: { react: "19.2.4" } }),
           composeWorkspaceVersionManifest: (input) => ({
             version: "v1",
             entry: input.report.entry,
@@ -230,7 +234,7 @@ describe("uploadWorkspaceBundle", () => {
   });
 
   it("maps a missing build report (legacy dist) to the missing-manifest outcome", async () => {
-    const deps = fakeDeps({ readBuildReport: () => null });
+    const deps = fakeDeps({ readBuildReport: () => Effect.succeed(null) });
     const outcome = await uploadWorkspaceBundle(baseInput({ deps }));
     expect(outcome.kind).toBe("missing-manifest");
   });
