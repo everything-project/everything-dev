@@ -1,0 +1,13 @@
+{
+  "name": "oci-artifacts-spike",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "push-pull": "node --experimental-strip-types src/1-push-pull.ts",
+    "compare": "node --experimental-strip-types src/2-compare.ts",
+    "boot": "node --experimental-strip-types src/3-boot.ts"
+  }
+}
