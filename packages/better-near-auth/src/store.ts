@@ -29,9 +29,9 @@ export type NearAtomsSource = {
 
 export function getNearAtoms(client: NearAtomsSource): NearClientAtoms {
   const atoms = client?.$store?.atoms;
-  const requireAtom = (key: keyof NearClientAtoms, holds: (value: unknown) => boolean) => {
+  const requireAtom = (key: keyof NearClientAtoms, isShapeOf: (value: unknown) => boolean) => {
     const atom = atoms?.[key];
-    if (!atom || !holds(atom.get())) {
+    if (!atom || !isShapeOf(atom.get())) {
       throw new Error("Missing near atoms — add siwnClient() to your createAuthClient plugins");
     }
     return atom;

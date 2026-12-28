@@ -505,7 +505,9 @@ export const runDevSession = (
         yield* Effect.sync(() => {
           try {
             unregisterPid(process.pid);
-          } catch {}
+          } catch (cause) {
+            console.error(`[Dev] pid registry unregister failed: ${formatUnknownError(cause)}`);
+          }
         });
 
         pipeline.flush();

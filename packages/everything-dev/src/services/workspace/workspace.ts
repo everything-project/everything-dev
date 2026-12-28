@@ -7,6 +7,7 @@ import * as Path from "effect/Path";
 import { globSync, hasMagic } from "glob";
 import { parse } from "yaml";
 import { BUILD_REPORT_FILENAME } from "../../infra/filenames";
+import { formatUnknownError } from "../../utils/errors";
 import { run } from "../../utils/run";
 import { type Io, NodeIoLayer, runIo } from "../platform/node-io";
 import type {
@@ -868,9 +869,11 @@ export function contentHashStalenessOracle(
       );
     }).pipe(
       Effect.tapError((cause) =>
-        Effect.logWarning(
-          `[build-cache] write failed for ${join(rootDir, ".bos", "build-cache.json")}: ` +
-            `${cause instanceof Error ? cause.message : String(cause)}`,
+        Effect.sync(() =>
+          onWarn(
+            `[build-cache] write failed for ${join(rootDir, ".bos", "build-cache.json")}: ` +
+              `${formatUnknownError(cause)}`,
+          ),
         ),
       ),
       Effect.ignore,
@@ -1121,8 +1124,7 @@ export function contentHashStalenessOracle(
         }
       } catch (error) {
         onWarn(
-          `[build-cache] cache record skipped for ${member.name}: ` +
-            `${error instanceof Error ? error.message : String(error)}`,
+          `[build-cache] cache record skipped for ${member.name}: ${formatUnknownError(error)}`,
         );
       }
       if (publishPlan) {

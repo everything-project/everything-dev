@@ -87,7 +87,7 @@ function lastJsonLine(stdout) {
     const trimmed = line.trim();
     if (!trimmed.startsWith("{")) continue;
     const parsed = tryParseJson(trimmed);
-    if (parsed) return parsed;
+    if (parsed !== undefined) return parsed;
   }
   return null;
 }
