@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BosBuilder } from "../../src/handlers/shared";
+import { NodeIoLayer } from "../../src/services/platform/node-io";
 import type { RuntimeConfig } from "../../src/types";
 
 vi.mock("../../src/services/codegen/api-contract", () => ({
@@ -86,14 +87,20 @@ const writeLocalUiConfig = (script: string): void => {
   );
 };
 
+const select = (runtime: RuntimeConfig) =>
+  Effect.runPromise(Effect.provide(selectTypecheckWorkspaces(runtime), NodeIoLayer)) as Promise<{
+    workspaces: Array<{ key: string; label: string; dir: string; ui?: boolean }>;
+    skipped: Array<{ key: string; label: string; reason: string }>;
+  }>;
+
 describe("selectTypecheckWorkspaces (#1336)", () => {
-  it("skips every slot without an authored local target, carrying the reason", () => {
+  it("skips every slot without an authored local target, carrying the reason", async () => {
     const runtime = {
       host: { source: "remote", url: "http://localhost:3000" },
       ui: { source: "remote", url: "http://localhost:3003" },
       api: { source: "remote", url: "http://localhost:3001" },
     } as unknown as RuntimeConfig;
-    const { workspaces, skipped } = selectTypecheckWorkspaces(runtime);
+    const { workspaces, skipped } = await select(runtime);
     expect(workspaces).toEqual([]);
     expect(skipped.map(formatTypecheckSkip)).toEqual([
       "host (no authored local target)",
@@ -102,7 +109,7 @@ describe("selectTypecheckWorkspaces (#1336)", () => {
     ]);
   });
 
-  it("checks a local workspace with a tsconfig.json and skips the rest with reasons", () => {
+  it("checks a local workspace with a tsconfig.json and skips the rest with reasons", async () => {
     const uiDir = mkdtempSync(join(tmpdir(), "typecheck-ui-"));
     writeFileSync(join(uiDir, "tsconfig.json"), "{}\n");
     try {
@@ -111,7 +118,7 @@ describe("selectTypecheckWorkspaces (#1336)", () => {
         ui: { source: "local", localPath: uiDir },
         api: { source: "local" },
       } as unknown as RuntimeConfig;
-      const { workspaces, skipped } = selectTypecheckWorkspaces(runtime);
+      const { workspaces, skipped } = await select(runtime);
       expect(workspaces).toEqual([{ key: "ui", label: "ui", dir: uiDir }]);
       expect(skipped.map(formatTypecheckSkip)).toEqual([
         "host (no authored local target)",
@@ -122,7 +129,7 @@ describe("selectTypecheckWorkspaces (#1336)", () => {
     }
   });
 
-  it("reports a local workspace without a tsconfig.json as skipped", () => {
+  it("reports a local workspace without a tsconfig.json as skipped", async () => {
     const uiDir = mkdtempSync(join(tmpdir(), "typecheck-ui-"));
     try {
       const runtime = {
@@ -130,7 +137,7 @@ describe("selectTypecheckWorkspaces (#1336)", () => {
         ui: { source: "local", localPath: uiDir },
         api: { source: "remote", url: "" },
       } as unknown as RuntimeConfig;
-      const { skipped } = selectTypecheckWorkspaces(runtime);
+      const { skipped } = await select(runtime);
       expect(skipped.map(formatTypecheckSkip)).toEqual([
         "host (no authored local target)",
         "ui (no tsconfig.json)",
@@ -141,7 +148,7 @@ describe("selectTypecheckWorkspaces (#1336)", () => {
     }
   });
 
-  it("splits a local plugin into root and ui workspaces and skips remote plugins", () => {
+  it("splits a local plugin into root and ui workspaces and skips remote plugins", async () => {
     const pluginDir = mkdtempSync(join(tmpdir(), "typecheck-plugin-"));
     writeFileSync(join(pluginDir, "tsconfig.json"), "{}\n");
     mkdirSync(join(pluginDir, "ui"));
@@ -156,7 +163,7 @@ describe("selectTypecheckWorkspaces (#1336)", () => {
           remote1: { source: "remote", url: "http://localhost:39991" },
         },
       } as unknown as RuntimeConfig;
-      const { workspaces, skipped } = selectTypecheckWorkspaces(runtime);
+      const { workspaces, skipped } = await select(runtime);
       expect(workspaces).toEqual([
         { key: "wiki", label: "plugins/wiki", dir: pluginDir },
         { key: "wiki", label: "plugins/wiki/ui", dir: pluginDir, ui: true },

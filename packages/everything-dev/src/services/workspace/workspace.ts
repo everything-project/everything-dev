@@ -1,26 +1,33 @@
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { Data } from "effect";
+import { Data, Effect, type Layer, Option } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { globSync, hasMagic } from "glob";
 import { parse } from "yaml";
 import { BUILD_REPORT_FILENAME } from "../../infra/filenames";
 import { run } from "../../utils/run";
+import { NodeIoLayer } from "../platform/node-io";
 import type {
   RemoteBuildCache,
   RemoteBuildCacheDistRecord,
   RemoteBuildCacheFile,
   RemoteBuildCacheKey,
 } from "./remote-build-cache";
+
+/**
+ * The workspace discovery/input-manifest core below is a sync contract:
+ * `findWorkspaceRoot`, `workspaceDirOf`, `localDepsOf`, and
+ * `resolveMemberInputs` are called synchronously from scaffold, deploy,
+ * resolution, and the handlers, so they keep node's sync APIs (the
+ * documented carve-out from #1844). Everything async — the hash walkers,
+ * the dist-integrity checks, the build-cache I/O — rides the platform
+ * `FileSystem`/`Path` services (#1471), closed with `NodeIoLayer` at the
+ * promise edges; `contentHashStalenessOracle` takes an `io` layer so tests
+ * can inject an in-memory `FileSystem`.
+ */
+type Io = FileSystem.FileSystem | Path.Path;
 
 export interface WorkspaceMember {
   readonly name: string;
@@ -318,11 +325,12 @@ export function buildLayers(members: readonly WorkspaceMember[]): readonly Works
   return layers;
 }
 
-async function isStaleMember(member: WorkspaceMember): Promise<boolean> {
-  const oracle = distOracle(member.dir);
-  if (!oracle) return false;
-  return isWorkspaceDistStale(member.dir, oracle);
-}
+const isStaleMember = (member: WorkspaceMember): Effect.Effect<boolean, unknown, Io> =>
+  Effect.gen(function* () {
+    const oracle = distOracle(member.dir);
+    if (!oracle) return false;
+    return yield* isWorkspaceDistStaleEffect(member.dir, oracle);
+  });
 
 export type StalenessOracleKind = "mtime" | "content-hash";
 
@@ -349,16 +357,28 @@ interface StalenessOracle {
 }
 
 export const mtimeStalenessOracle: StalenessOracle = {
-  isStale: isStaleMember,
-  judge: async (member) => {
-    const distEntry = distOracle(member.dir);
-    if (!distEntry) return { stale: false, reason: null, oracle: "mtime" };
-    if (!existsSync(join(member.dir, distEntry))) {
-      return { stale: true, reason: "missing-dist", oracle: "mtime" };
-    }
-    const stale = await isWorkspaceDistStale(member.dir, distEntry);
-    return { stale, reason: stale ? "input-hash-mismatch" : null, oracle: "mtime" };
-  },
+  isStale: (member) => Effect.runPromise(Effect.provide(isStaleMember(member), NodeIoLayer)),
+  judge: (member) =>
+    Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const distEntry = distOracle(member.dir);
+          if (!distEntry) return { stale: false, reason: null, oracle: "mtime" as const };
+          if (!(yield* fs.exists(path.join(member.dir, distEntry)))) {
+            return { stale: true, reason: "missing-dist" as const, oracle: "mtime" as const };
+          }
+          const stale = yield* isWorkspaceDistStaleEffect(member.dir, distEntry);
+          return {
+            stale,
+            reason: stale ? ("input-hash-mismatch" as const) : null,
+            oracle: "mtime" as const,
+          };
+        }),
+        NodeIoLayer,
+      ),
+    ),
 };
 
 /** Explain seam fallback (#483): judge when present, else the boolean path. */
@@ -375,24 +395,35 @@ const HASH_SKIP_DIRS = new Set(["node_modules", "dist", ".git", ".bos", ".turbo"
 
 type FileStatsManifest = Record<string, [number, number]>;
 
-async function walkFileStats(
+const mtimeMsOf = (info: FileSystem.File.Info): number =>
+  Option.match(info.mtime, {
+    onNone: () => new Date(0).getTime(),
+    onSome: (date) => date.getTime(),
+  });
+
+const walkFileStats = (
   dir: string,
   prefix = "",
   files: FileStatsManifest = {},
-): Promise<FileStatsManifest> {
-  const entries = await readdir(dir, { withFileTypes: true });
-  for (const entry of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
-    if (HASH_SKIP_DIRS.has(entry.name)) continue;
-    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      await walkFileStats(join(dir, entry.name), relative, files);
-    } else {
-      const stats = await stat(join(dir, entry.name));
-      files[relative] = [stats.mtimeMs, stats.size];
+): Effect.Effect<FileStatsManifest, unknown, Io> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const entries = [...(yield* fs.readDirectoryEntries(dir))].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    for (const entry of entries) {
+      if (HASH_SKIP_DIRS.has(entry.name)) continue;
+      const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.type === "Directory") {
+        yield* walkFileStats(path.join(dir, entry.name), relative, files);
+      } else {
+        const info = yield* fs.stat(path.join(dir, entry.name));
+        files[relative] = [mtimeMsOf(info), Number(info.size)];
+      }
     }
-  }
-  return files;
-}
+    return files;
+  });
 
 function statsManifestEquals(recorded: FileStatsManifest, current: FileStatsManifest): boolean {
   if (Object.keys(recorded).length !== Object.keys(current).length) return false;
@@ -619,57 +650,71 @@ function resolveInputManifest(memberDir: string): string[] {
   return [...inputs].sort();
 }
 
-async function hashWorkspaceTree(
+const hashWorkspaceTree = (
   dir: string,
   hash: ReturnType<typeof createHash>,
   prefix = "",
   files?: FileStatsManifest,
-): Promise<void> {
-  const entries = await readdir(dir, { withFileTypes: true });
-  for (const entry of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
-    if (HASH_SKIP_DIRS.has(entry.name)) continue;
-    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      await hashWorkspaceTree(join(dir, entry.name), hash, relative, files);
-    } else {
-      const path = join(dir, entry.name);
-      hash.update(relative);
-      hash.update(await readFile(path));
-      if (files) {
-        const stats = await stat(path);
-        files[relative] = [stats.mtimeMs, stats.size];
+): Effect.Effect<void, unknown, Io> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const entries = [...(yield* fs.readDirectoryEntries(dir))].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    for (const entry of entries) {
+      if (HASH_SKIP_DIRS.has(entry.name)) continue;
+      const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.type === "Directory") {
+        yield* hashWorkspaceTree(path.join(dir, entry.name), hash, relative, files);
+      } else {
+        const entryPath = path.join(dir, entry.name);
+        hash.update(relative);
+        hash.update(yield* fs.readFile(entryPath));
+        if (files) {
+          const info = yield* fs.stat(entryPath);
+          files[relative] = [mtimeMsOf(info), Number(info.size)];
+        }
       }
     }
-  }
-}
+  });
 
 interface SelfHashResult {
   selfHash: string;
   files: FileStatsManifest;
 }
 
-async function computeSelfHash(member: WorkspaceMember, envKey: string): Promise<SelfHashResult> {
-  const hash = createHash("sha256");
-  const files: FileStatsManifest = {};
-  for (const input of resolveInputManifest(member.dir)) {
-    const path = join(member.dir, input);
-    hash.update(input);
-    hash.update(await readFile(path));
-    const stats = await stat(path);
-    files[input] = [stats.mtimeMs, stats.size];
-  }
-  hash.update(envKey);
-  return { selfHash: hash.digest("hex"), files };
-}
+const computeSelfHash = (
+  member: WorkspaceMember,
+  envKey: string,
+): Effect.Effect<SelfHashResult, unknown, Io> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const hash = createHash("sha256");
+    const files: FileStatsManifest = {};
+    for (const input of resolveInputManifest(member.dir)) {
+      const inputPath = path.join(member.dir, input);
+      hash.update(input);
+      hash.update(yield* fs.readFile(inputPath));
+      const info = yield* fs.stat(inputPath);
+      files[input] = [mtimeMsOf(info), Number(info.size)];
+    }
+    hash.update(envKey);
+    return { selfHash: hash.digest("hex"), files };
+  });
 
-async function inputStatsManifest(memberDir: string): Promise<FileStatsManifest> {
-  const files: FileStatsManifest = {};
-  for (const input of resolveInputManifest(memberDir)) {
-    const stats = await stat(join(memberDir, input));
-    files[input] = [stats.mtimeMs, stats.size];
-  }
-  return files;
-}
+const inputStatsManifest = (memberDir: string): Effect.Effect<FileStatsManifest, unknown, Io> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const files: FileStatsManifest = {};
+    for (const input of resolveInputManifest(memberDir)) {
+      const info = yield* fs.stat(path.join(memberDir, input));
+      files[input] = [mtimeMsOf(info), Number(info.size)];
+    }
+    return files;
+  });
 
 function composeInputHash(selfHash: string, depEntries: readonly [string, string][]): string {
   const hash = createHash("sha256");
@@ -696,42 +741,52 @@ function distRootSegment(distEntry: string): string | null {
   return segments.length > 1 ? (segments[0] ?? null) : null;
 }
 
-async function hashDistOutput(memberDir: string, distEntry: string): Promise<DistOutputRecord> {
-  const hash = createHash("sha256");
-  const files: FileStatsManifest = {};
-  const root = distRootSegment(distEntry);
-  if (root) {
-    await hashWorkspaceTree(join(memberDir, root), hash, root, files);
-  }
-  const normalized = distEntry.replace(/^\.\//, "");
-  hash.update(normalized);
-  const entryPath = join(memberDir, distEntry);
-  const entryBytes = await readFile(entryPath);
-  hash.update(entryBytes);
-  const entryStats = await stat(entryPath);
-  files[normalized] = [entryStats.mtimeMs, entryStats.size];
-  const anchorHash = createHash("sha256").update(entryBytes).digest("hex");
-  return { entry: distEntry, hash: hash.digest("hex"), anchorHash, files };
-}
+const hashDistOutput = (
+  memberDir: string,
+  distEntry: string,
+): Effect.Effect<DistOutputRecord, unknown, Io> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const hash = createHash("sha256");
+    const files: FileStatsManifest = {};
+    const root = distRootSegment(distEntry);
+    if (root) {
+      yield* hashWorkspaceTree(path.join(memberDir, root), hash, root, files);
+    }
+    const normalized = distEntry.replace(/^\.\//, "");
+    hash.update(normalized);
+    const entryPath = path.join(memberDir, distEntry);
+    const entryBytes = yield* fs.readFile(entryPath);
+    hash.update(entryBytes);
+    const info = yield* fs.stat(entryPath);
+    files[normalized] = [mtimeMsOf(info), Number(info.size)];
+    const anchorHash = createHash("sha256").update(entryBytes).digest("hex");
+    return { entry: distEntry, hash: hash.digest("hex"), anchorHash, files };
+  });
 
 /** Dist integrity (#482): entry bytes verified every judgement; siblings ride the stats fast path. */
-async function distIntegrityReason(
+const distIntegrityReason = (
   memberDir: string,
   distEntry: string,
   record: DistOutputRecord | undefined,
-): Promise<StalenessReason | null> {
-  if (!record) return "dist-hash-mismatch";
-  const anchor = createHash("sha256");
-  anchor.update(await readFile(join(memberDir, distEntry)));
-  if (anchor.digest("hex") !== record.anchorHash) return "dist-hash-mismatch";
-  const root = distRootSegment(distEntry);
-  if (!root) return null;
-  if (statsManifestEquals(record.files, await walkFileStats(join(memberDir, root), root))) {
-    return null;
-  }
-  const current = await hashDistOutput(memberDir, distEntry);
-  return current.hash === record.hash ? null : "dist-hash-mismatch";
-}
+): Effect.Effect<StalenessReason | null, unknown, Io> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    if (!record) return "dist-hash-mismatch";
+    const anchor = createHash("sha256");
+    anchor.update(yield* fs.readFile(path.join(memberDir, distEntry)));
+    if (anchor.digest("hex") !== record.anchorHash) return "dist-hash-mismatch";
+    const root = distRootSegment(distEntry);
+    if (!root) return null;
+    const current = yield* walkFileStats(path.join(memberDir, root), root);
+    if (statsManifestEquals(record.files, current)) {
+      return null;
+    }
+    const recomputed = yield* hashDistOutput(memberDir, distEntry);
+    return recomputed.hash === record.hash ? null : "dist-hash-mismatch";
+  });
 
 interface BuildCacheEntry {
   hash?: string;
@@ -768,29 +823,29 @@ export function contentHashStalenessOracle(
   opts?: {
     readonly remote?: RemoteBuildCache | null;
     readonly onWarn?: (message: string) => void;
+    /** Test seam (#1471): inject an in-memory `FileSystem` instead of fixture dirs. */
+    readonly io?: Layer.Layer<Io>;
   },
 ): StalenessOracle {
-  const cachePath = join(rootDir, ".bos", "build-cache.json");
   const envKey = buildShapeEnvKey(process.env);
   const byName = new Map(members.map((member) => [member.name, member]));
   const remote = opts?.remote ?? null;
   const onWarn = opts?.onWarn ?? ((message: string) => console.warn(message));
+  const ioLayer = opts?.io ?? NodeIoLayer;
+  const runIo = <A>(effect: Effect.Effect<A, unknown, Io>): Promise<A> =>
+    Effect.runPromise(Effect.provide(effect, ioLayer));
   const remoteRestores = remote ? new Map<string, Promise<boolean>>() : null;
   const writeChain: { promise: Promise<void> } = { promise: Promise.resolve() };
 
-  const enqueueWriteThrough = async (name: string, entry: BuildCacheEntry): Promise<void> => {
-    const task = writeChain.promise.then(() => {
-      const cacheNow = readCache();
-      cacheNow.members[name] = entry;
-      writeCache(cacheNow);
-    });
-    writeChain.promise = task;
-    await task;
-  };
-
-  const readCache = (): BuildCacheFile => {
+  const readCacheEffect: Effect.Effect<BuildCacheFile, unknown, Io> = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const raw = yield* fs
+      .readFileString(path.join(rootDir, ".bos", "build-cache.json"), "utf8")
+      .pipe(Effect.orElseSucceed(() => null));
+    if (raw === null) return { version: BUILD_CACHE_VERSION, members: {} };
     try {
-      const parsed = JSON.parse(readFileSync(cachePath, "utf8")) as Partial<BuildCacheFile> | null;
+      const parsed = JSON.parse(raw) as Partial<BuildCacheFile> | null;
       if (
         parsed?.version !== BUILD_CACHE_VERSION ||
         typeof parsed.members !== "object" ||
@@ -802,13 +857,31 @@ export function contentHashStalenessOracle(
     } catch {
       return { version: BUILD_CACHE_VERSION, members: {} };
     }
-  };
+  });
 
-  const writeCache = (cache: BuildCacheFile) => {
-    try {
-      mkdirSync(join(rootDir, ".bos"), { recursive: true });
-      writeFileSync(cachePath, `${JSON.stringify(cache, null, 2)}\n`);
-    } catch {}
+  const writeCacheEffect = (cache: BuildCacheFile): Effect.Effect<void, unknown, Io> =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      yield* fs.makeDirectory(path.join(rootDir, ".bos"), { recursive: true });
+      yield* fs.writeFileString(
+        path.join(rootDir, ".bos", "build-cache.json"),
+        `${JSON.stringify(cache, null, 2)}\n`,
+      );
+    }).pipe(Effect.orElseSucceed(() => undefined));
+
+  const enqueueWriteThrough = (name: string, entry: BuildCacheEntry): Promise<void> => {
+    const task = writeChain.promise.then(() =>
+      runIo(
+        Effect.gen(function* () {
+          const cacheNow = yield* readCacheEffect;
+          cacheNow.members[name] = entry;
+          yield* writeCacheEffect(cacheNow);
+        }),
+      ),
+    );
+    writeChain.promise = task;
+    return task;
   };
 
   interface MemberJudgement {
@@ -825,11 +898,11 @@ export function contentHashStalenessOracle(
       entry: BuildCacheEntry | undefined,
     ): Promise<{ selfHash: string; files: FileStatsManifest }> => {
       if (entry?.selfHash && entry.envKey === envKey && entry.files) {
-        if (statsManifestEquals(entry.files, await inputStatsManifest(member.dir))) {
+        if (statsManifestEquals(entry.files, await runIo(inputStatsManifest(member.dir)))) {
           return { selfHash: entry.selfHash, files: entry.files };
         }
       }
-      return computeSelfHash(member, envKey);
+      return runIo(computeSelfHash(member, envKey));
     };
 
     const judgeVerdict = async (
@@ -839,7 +912,16 @@ export function contentHashStalenessOracle(
       inputHash: string,
     ): Promise<StalenessVerdict> => {
       const distEntry = distOracle(member.dir);
-      if (!distEntry || !existsSync(join(member.dir, distEntry))) {
+      const distOnDisk =
+        distEntry &&
+        (await runIo(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const path = yield* Path.Path;
+            return yield* fs.exists(path.join(member.dir, distEntry));
+          }),
+        ));
+      if (!distEntry || !distOnDisk) {
         return { stale: true, reason: "missing-dist", oracle: "content-hash" };
       }
       if (!entry?.hash) {
@@ -853,16 +935,24 @@ export function contentHashStalenessOracle(
       if (entry.hash !== inputHash) {
         return { stale: true, reason: "input-hash-mismatch", oracle: "content-hash" };
       }
-      const distReason = await distIntegrityReason(member.dir, distEntry, entry.dist);
+      const distReason = await runIo(distIntegrityReason(member.dir, distEntry, entry.dist));
       if (distReason) return { stale: true, reason: distReason, oracle: "content-hash" };
       return { stale: false, reason: null, oracle: "content-hash" };
     };
 
-    const discardRestoredDist = (memberDir: string, distEntry: string): void => {
-      const root = distRootSegment(distEntry);
-      if (root) rmSync(join(memberDir, root), { recursive: true, force: true });
-      else rmSync(join(memberDir, distEntry), { force: true });
-    };
+    const discardRestoredDist = (memberDir: string, distEntry: string): Promise<void> =>
+      runIo(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = distRootSegment(distEntry);
+          if (root) {
+            yield* fs.remove(path.join(memberDir, root), { recursive: true, force: true });
+          } else {
+            yield* fs.remove(path.join(memberDir, distEntry), { force: true });
+          }
+        }),
+      );
 
     const restoreFromRemote = async (
       member: WorkspaceMember,
@@ -877,15 +967,23 @@ export function contentHashStalenessOracle(
         const key: RemoteBuildCacheKey = { member: member.name, inputHash, envKey };
         const hit = await remote.restore(key);
         if (!hit || hit.dist.entry !== distEntry) return false;
-        discardRestoredDist(member.dir, distEntry);
-        for (const file of hit.files) {
-          const target = join(member.dir, file.path);
-          mkdirSync(dirname(target), { recursive: true });
-          writeFileSync(target, file.bytes);
-        }
-        const recomputed: RemoteBuildCacheDistRecord = await hashDistOutput(member.dir, distEntry);
+        await discardRestoredDist(member.dir, distEntry);
+        await runIo(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const path = yield* Path.Path;
+            for (const file of hit.files) {
+              const target = path.join(member.dir, file.path);
+              yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+              yield* fs.writeFile(target, file.bytes);
+            }
+          }),
+        );
+        const recomputed: RemoteBuildCacheDistRecord = await runIo(
+          hashDistOutput(member.dir, distEntry),
+        );
         if (recomputed.hash !== hit.dist.hash || recomputed.anchorHash !== hit.dist.anchorHash) {
-          discardRestoredDist(member.dir, distEntry);
+          await discardRestoredDist(member.dir, distEntry);
           onWarn(
             `[build-cache] remote restore for ${member.name} failed verification — discarding the restore`,
           );
@@ -945,7 +1043,8 @@ export function contentHashStalenessOracle(
 
   const judge = async (member: WorkspaceMember): Promise<StalenessVerdict> => {
     try {
-      const judgeMember = createJudgementPass(readCache().members);
+      const cache = await runIo(readCacheEffect);
+      const judgeMember = createJudgementPass(cache.members);
       return (await judgeMember(member)).verdict;
     } catch {
       // Unreadable state judges stale; explain must never crash the caller.
@@ -971,7 +1070,7 @@ export function contentHashStalenessOracle(
           }
         | undefined;
       try {
-        const cache = readCache();
+        const cache = await runIo(readCacheEffect);
         const judgeMember = createJudgementPass(cache.members);
         const depEntries: [string, string][] = [];
         for (const dep of member.localDeps) {
@@ -979,12 +1078,19 @@ export function contentHashStalenessOracle(
           if (!depMember) continue;
           depEntries.push([dep, (await judgeMember(depMember)).inputHash]);
         }
-        const { selfHash, files } = await computeSelfHash(member, envKey);
+        const { selfHash, files } = await runIo(computeSelfHash(member, envKey));
         const distEntry = distOracle(member.dir);
+        const distOnDisk =
+          distEntry &&
+          (await runIo(
+            Effect.gen(function* () {
+              const fs = yield* FileSystem.FileSystem;
+              const path = yield* Path.Path;
+              return yield* fs.exists(path.join(member.dir, distEntry));
+            }),
+          ));
         const dist =
-          distEntry && existsSync(join(member.dir, distEntry))
-            ? await hashDistOutput(member.dir, distEntry)
-            : undefined;
+          distEntry && distOnDisk ? await runIo(hashDistOutput(member.dir, distEntry)) : undefined;
         const inputHash = composeInputHash(selfHash, depEntries);
         cache.members[member.name] = {
           hash: inputHash,
@@ -994,7 +1100,7 @@ export function contentHashStalenessOracle(
           deps: Object.fromEntries(depEntries),
           ...(dist ? { dist } : {}),
         };
-        writeCache(cache);
+        await runIo(writeCacheEffect(cache));
         if (remote && dist) {
           publishPlan = {
             key: { member: member.name, inputHash, envKey },
@@ -1011,10 +1117,18 @@ export function contentHashStalenessOracle(
       if (publishPlan) {
         try {
           const payload: RemoteBuildCacheFile[] = await Promise.all(
-            publishPlan.fileKeys.map(async (path) => ({
-              path,
-              bytes: new Uint8Array(await readFile(join(member.dir, path))),
-            })),
+            publishPlan.fileKeys.map((path) =>
+              runIo(
+                Effect.gen(function* () {
+                  const fs = yield* FileSystem.FileSystem;
+                  const pathSvc = yield* Path.Path;
+                  return {
+                    path,
+                    bytes: yield* fs.readFile(pathSvc.join(member.dir, path)),
+                  };
+                }),
+              ),
+            ),
           );
           await remote?.publish({ ...publishPlan, files: payload });
         } catch (error) {
@@ -1070,33 +1184,48 @@ function distOracle(memberDir: string): string | null {
   return null;
 }
 
-async function newestSourceMtimeMs(dir: string): Promise<number> {
-  let newest = 0;
-  const entries = await readdir(dir, { withFileTypes: true });
-  for (const entry of entries) {
-    if (entry.name === "node_modules" || entry.name === "dist") continue;
-    const fullPath = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      newest = Math.max(newest, await newestSourceMtimeMs(fullPath));
-    } else {
-      newest = Math.max(newest, (await stat(fullPath)).mtimeMs);
+const newestSourceMtimeMs = (dir: string): Effect.Effect<number, unknown, Io> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    let newest = 0;
+    for (const entry of yield* fs.readDirectoryEntries(dir)) {
+      if (entry.name === "node_modules" || entry.name === "dist") continue;
+      const fullPath = path.join(dir, entry.name);
+      if (entry.type === "Directory") {
+        newest = Math.max(newest, yield* newestSourceMtimeMs(fullPath));
+      } else {
+        newest = Math.max(newest, mtimeMsOf(yield* fs.stat(fullPath)));
+      }
     }
-  }
-  return newest;
-}
+    return newest;
+  });
+
+const isWorkspaceDistStaleEffect = (
+  packageDir: string,
+  distEntry: string,
+): Effect.Effect<boolean, unknown, Io> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const distPath = path.join(packageDir, distEntry);
+    if (!(yield* fs.exists(distPath))) return true;
+    const [distInfo, srcMtime, pkgInfo] = yield* Effect.all([
+      fs.stat(distPath),
+      newestSourceMtimeMs(path.join(packageDir, "src")),
+      fs.stat(path.join(packageDir, "package.json")),
+    ]);
+    const distMtime = mtimeMsOf(distInfo);
+    return Math.max(srcMtime, mtimeMsOf(pkgInfo)) > distMtime;
+  });
 
 export async function isWorkspaceDistStale(
   packageDir: string,
   distEntry: string,
 ): Promise<boolean> {
-  const distPath = join(packageDir, distEntry);
-  if (!existsSync(distPath)) return true;
-  const [distMtime, srcMtime, pkgMtime] = await Promise.all([
-    stat(distPath).then((s) => s.mtimeMs),
-    newestSourceMtimeMs(join(packageDir, "src")),
-    stat(join(packageDir, "package.json")).then((s) => s.mtimeMs),
-  ]);
-  return Math.max(srcMtime, pkgMtime) > distMtime;
+  return Effect.runPromise(
+    Effect.provide(isWorkspaceDistStaleEffect(packageDir, distEntry), NodeIoLayer),
+  );
 }
 
 function outputTail(output: string): string {

@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import process from "node:process";
 import { Effect, Result } from "effect";
 import * as FileSystem from "effect/FileSystem";
@@ -35,23 +33,34 @@ const TRACKED_PACKAGE_SURFACES = ["pnpm-workspace.yaml", "package.json"] as cons
  * that don't exist on disk (install reported deps=clean, then types
  * generation hit ENOENT). Each error names its remedy.
  */
-export function installPreflightErrors(configDir: string, config: unknown): string[] {
-  const root = findWorkspaceRoot(configDir)?.dir ?? configDir;
-  if (!existsSync(join(root, "package.json"))) {
-    return [
-      `no package.json in ${root} — this isn't a scaffolded project; run \`bos init <dir>\` to scaffold one, or run from a project directory`,
-    ];
-  }
-  const errors: string[] = [];
-  for (const { slot, path } of declaredLocalWorkspaces(config)) {
-    if (!existsSync(join(configDir, path))) {
-      errors.push(
-        `"${path}" is declared local (${slot}) but the directory doesn't exist — run \`bos import ${path}\` to bring it into this project, or remove the local override`,
-      );
+export const installPreflightErrors = (
+  configDir: string,
+  config: unknown,
+): Effect.Effect<string[], never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = findWorkspaceRoot(configDir)?.dir ?? configDir;
+    if (
+      !(yield* fs.exists(path.join(root, "package.json")).pipe(Effect.orElseSucceed(() => false)))
+    ) {
+      return [
+        `no package.json in ${root} — this isn't a scaffolded project; run \`bos init <dir>\` to scaffold one, or run from a project directory`,
+      ];
     }
-  }
-  return errors;
-}
+    const errors: string[] = [];
+    for (const { slot, path: workspacePath } of declaredLocalWorkspaces(config)) {
+      const onDisk = yield* fs
+        .exists(path.join(configDir, workspacePath))
+        .pipe(Effect.orElseSucceed(() => false));
+      if (!onDisk) {
+        errors.push(
+          `"${workspacePath}" is declared local (${slot}) but the directory doesn't exist — run \`bos import ${workspacePath}\` to bring it into this project, or remove the local override`,
+        );
+      }
+    }
+    return errors;
+  });
 
 const snapshotPackageSurfaces = (workspaceRoot: string) =>
   Effect.gen(function* () {

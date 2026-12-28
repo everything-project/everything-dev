@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { join } from "node:path";
 import { Effect, Result, Schema } from "effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -14,10 +13,6 @@ import {
 } from "../resolution/merge";
 import { readWorkspaceCatalog, writeWorkspaceCatalog } from "./catalog";
 import { findWorkspaceRoot } from "./workspace";
-
-async function loadBosConfigForSharedDeps(configDir: string): Promise<unknown> {
-  return loadAppDescriptorConfig(join(configDir, "bos.app.ts"));
-}
 
 interface SharedDepRef {
   source: string;
@@ -217,7 +212,7 @@ export const syncResolvedSharedDeps = (opts: {
     const bosConfig: unknown =
       opts.bosConfig ??
       (yield* Effect.tryPromise({
-        try: () => loadBosConfigForSharedDeps(opts.configDir),
+        try: () => loadAppDescriptorConfig(path.join(opts.configDir, "bos.app.ts")),
         catch: (cause) => cause,
       }));
     if (!isPlainObject(bosConfig)) {

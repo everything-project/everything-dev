@@ -19,7 +19,10 @@ export function registerInstall(builder: BosBuilder) {
         } satisfies InstallResult;
       }
       const config = session.config;
-      const preflight = installPreflightErrors(session.root, config);
+      const preflight = yield* Effect.provide(
+        installPreflightErrors(session.root, config),
+        NodeIoLayer,
+      );
       if (preflight.length > 0) {
         return {
           status: "error" as const,
