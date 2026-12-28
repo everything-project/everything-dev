@@ -22,7 +22,7 @@ export const PNPM_PACKAGE_MANAGER = "pnpm@12.16.1";
  * that installs the framework (#1831): Alchemy beta.88 pins the rc.23 train,
  * whose Effect peer (~4.1.7) conflicts with the 4.2 ranges everything else
  * declares, and pnpm resolves an empty peer intersection by installing no
- * `effect` at all. rc.24 declares ~4.2.0, so overriding the train to rc.24
+ * `effect` at all. rc.25 declares ~4.2.0, so overriding the train to rc.25
  * restores an installable graph. Remove with #1831.
  */
 export const DISTILLED_OVERRIDE_PACKAGES = [
@@ -39,7 +39,7 @@ export const DISTILLED_OVERRIDE_PACKAGES = [
 
 /** The exact version the distilled override pins to; the scaffold, the test
  * gate and the root workspace must agree. Remove with #1831. */
-export const DISTILLED_OVERRIDE_VERSION = "1.0.0-rc.24";
+export const DISTILLED_OVERRIDE_VERSION = "1.0.0-rc.25";
 
 export const CATALOG_PINNED_OVERRIDE_KEYS = [
   "@better-fetch/fetch",
