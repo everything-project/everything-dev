@@ -39,7 +39,6 @@
     "drizzle-kit": "catalog:",
     "everything-dev": "catalog:",
     "every-plugin": "catalog:",
-    "vite-tsconfig-paths": "^5.1.4",
     "vitest": "catalog:"
   },
   "scripts": {

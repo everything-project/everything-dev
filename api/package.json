@@ -44,7 +44,6 @@
     "@types/pg": "catalog:",
     "dotenv": "^17.2.3",
     "everything-dev": "workspace:^",
-    "vite-tsconfig-paths": "^5.1.4",
     "vitest": "catalog:"
   },
   "scripts": {

@@ -55,7 +55,6 @@
     "every-plugin": "workspace:^",
     "shadcn": "^4.21.0",
     "tailwindcss": "^4.1.17",
-    "vite-tsconfig-paths": "^5.1.4",
     "vitest": "catalog:"
   },
   "scripts": {
