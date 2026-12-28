@@ -13,7 +13,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { timeout } from "hono/timeout";
 import type { AuthVariables } from "../lib/auth";
-import { API_TIMEOUT_MS, BODY_LIMIT_MAX } from "../middleware/security";
+import { API_TIMEOUT_MS } from "../middleware/security";
 import { proxyRequest } from "../middleware/static-proxy";
 import { buildPluginContext, type createSessionMiddleware } from "../services/auth";
 import type { RuntimeConfig } from "../services/config";
@@ -25,7 +25,7 @@ import {
   getHealthStatus,
   getMemorySnapshot,
   HEALTH_PATH,
-  type HealthLoadingState,
+  type HealthBootInfo,
   MEMORY_PATH,
   tryGc,
 } from "./health";
@@ -280,7 +280,7 @@ export async function setupApiRoutes(
   config: RuntimeConfig,
   plugins: PluginResult,
   sessionMiddleware: ReturnType<typeof createSessionMiddleware>,
-  loadingState: HealthLoadingState,
+  boot: HealthBootInfo,
   serving: PluginRpcServing = new PluginRpcServing(),
 ): Promise<PluginRpcServing> {
   const apiConfig = config.api;
@@ -289,7 +289,7 @@ export async function setupApiRoutes(
     throw new Error("API config is required to start the host");
   }
 
-  const isProxyMode = process.argv.includes("--proxy");
+  const isProxyMode = Boolean(apiConfig.proxy);
 
   const rpcRoutes = new Map<string, RpcRouteServe>();
 
@@ -329,7 +329,7 @@ export async function setupApiRoutes(
 
     app.all("/api/*", async (c: Context<HonoEnv>) => {
       if (c.req.path === HEALTH_PATH) {
-        return c.json(getHealthStatus(plugins, loadingState));
+        return c.json(getHealthStatus(plugins, boot));
       }
       if (c.req.path === MEMORY_PATH) {
         const gcRan = c.req.query("gc") === "true" && tryGc();
@@ -343,7 +343,7 @@ export async function setupApiRoutes(
   }
 
   app.get(HEALTH_PATH, (c: Context<HonoEnv>) => {
-    return c.json(getHealthStatus(plugins, loadingState));
+    return c.json(getHealthStatus(plugins, boot));
   });
 
   app.get(MEMORY_PATH, (c: Context<HonoEnv>) => {
@@ -354,10 +354,11 @@ export async function setupApiRoutes(
   // The global /api/* limits run before session resolution and oRPC
   // dispatch. The route-scoped bundle-upload ceiling lives on the standalone
   // upload service (ADR 0027) — no host-side exemption anymore.
+  const bodyLimitMax = Number(process.env.BODY_LIMIT_MAX) || 10 * 1024 * 1024;
   app.use(
     "/api/*",
     bodyLimit({
-      maxSize: BODY_LIMIT_MAX,
+      maxSize: bodyLimitMax,
       onError: (c) => c.json({ error: "Request body too large" }, 413),
     }),
   );

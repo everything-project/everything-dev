@@ -31,7 +31,7 @@ import { setupApiRoutes } from "./routes/api";
 import { createCompositionEventsRoute } from "./routes/composition-events";
 import { createDevErrorsRoute } from "./routes/dev-errors";
 import { mountTlsAskRoute } from "./routes/edge";
-import { getSnapshotBootHealth, type HealthLoadingState } from "./routes/health";
+import { getSnapshotBootHealth, type HealthBootInfo } from "./routes/health";
 import { createSsrFallbackHandler } from "./routes/ssr";
 import { createSessionMiddleware, registerAuthHandler } from "./services/auth";
 import { clientEventTally } from "./services/client-events";
@@ -397,11 +397,8 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
     app.route("/", createCompositionEventsRoute());
     app.route("/", createDevErrorsRoute());
 
-    const loadingState: HealthLoadingState = {
-      status: "ready",
+    const bootInfo: HealthBootInfo = {
       startTime: yield* Clock.currentTimeMillis,
-      milestones: [],
-      error: null,
       ssrEnabled,
     };
 
@@ -433,7 +430,7 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
 
     registerAuthHandler(app, plugins);
     const rpcServing = yield* Effect.promise(() =>
-      setupApiRoutes(app, config, plugins, sessionMiddleware, loadingState),
+      setupApiRoutes(app, config, plugins, sessionMiddleware, bootInfo),
     );
 
     const devAdopt = yield* forkDevPluginAdopt({ config, plugins, serving: rpcServing });

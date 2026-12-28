@@ -324,10 +324,7 @@ describe("API Proxy", () => {
       registerAuthHandler(app, plugins);
 
       await setupApiRoutes(app, config, plugins, async (_c, next) => next(), {
-        status: "ready",
         startTime: Date.now(),
-        milestones: [],
-        error: null,
         ssrEnabled: false,
       });
 
@@ -391,10 +388,7 @@ describe("API Proxy", () => {
       registerAuthHandler(app, plugins);
 
       await setupApiRoutes(app, config, plugins, async (_c, next) => next(), {
-        status: "ready",
         startTime: Date.now(),
-        milestones: [],
-        error: null,
         ssrEnabled: false,
       });
 
@@ -461,10 +455,7 @@ describe("API Proxy", () => {
       registerAuthHandler(app, plugins);
 
       await setupApiRoutes(app, config, plugins, async (_c, next) => next(), {
-        status: "ready",
         startTime: Date.now(),
-        milestones: [],
-        error: null,
         ssrEnabled: false,
       });
 
@@ -529,10 +520,7 @@ describe("API Proxy", () => {
         registerAuthHandler(app, plugins);
 
         await setupApiRoutes(app, config, plugins, async (_c, next) => next(), {
-          status: "ready",
           startTime: Date.now(),
-          milestones: [],
-          error: null,
           ssrEnabled: false,
         });
 
@@ -567,7 +555,7 @@ describe("API Proxy", () => {
           },
         });
 
-        await setupApiRoutes(app, makeConfig(), plugins, async (_c, next) => next(), loadingState);
+        await setupApiRoutes(app, makeConfig(), plugins, async (_c, next) => next(), bootInfo);
 
         const absent = await app.fetch(
           new Request("http://localhost:3000/api/rpc/broken/getThing", { method: "POST" }),
@@ -627,11 +615,8 @@ describe("API Proxy", () => {
       },
     }) as unknown as PluginResult;
 
-  const loadingState = {
-    status: "ready" as const,
+  const bootInfo = {
     startTime: Date.now(),
-    milestones: [],
-    error: null,
     ssrEnabled: false,
   };
 
@@ -669,7 +654,7 @@ describe("API Proxy", () => {
           },
         });
 
-        await setupApiRoutes(app, makeConfig(), plugins, async (_c, next) => next(), loadingState);
+        await setupApiRoutes(app, makeConfig(), plugins, async (_c, next) => next(), bootInfo);
 
         const response = await app.fetch(
           new Request("http://localhost:3000/api/rpc/feedback/getProjectBySlug?depth=1", {
@@ -714,7 +699,7 @@ describe("API Proxy", () => {
           },
         });
 
-        await setupApiRoutes(app, makeConfig(), plugins, async (_c, next) => next(), loadingState);
+        await setupApiRoutes(app, makeConfig(), plugins, async (_c, next) => next(), bootInfo);
 
         await app.fetch(
           new Request("http://localhost:3000/api/rpc/storeA/list", { method: "POST", body: "{}" }),
@@ -745,7 +730,7 @@ describe("API Proxy", () => {
           },
         });
 
-        await setupApiRoutes(app, makeConfig(), plugins, async (_c, next) => next(), loadingState);
+        await setupApiRoutes(app, makeConfig(), plugins, async (_c, next) => next(), bootInfo);
 
         const response = await app.fetch(
           new Request("http://localhost:3000/api/rpc/ping", { method: "POST" }),

@@ -19,14 +19,11 @@ describe("host rate limiting", () => {
   let upstream: ReturnType<typeof createServer>;
   let host: ServerHandle;
   let origin: string;
-  let proxyArgIndex: number;
   let port: number;
 
   beforeEach(async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("HOST", "127.0.0.1");
-    proxyArgIndex = process.argv.length;
-    process.argv.push("--proxy");
     upstream = createServer((_req, res) => {
       res.setHeader("content-type", "application/json");
       res.end('{"ok":true}');
@@ -66,7 +63,6 @@ describe("host rate limiting", () => {
       upstream?.close((error) => (error ? reject(error) : resolve()));
     });
     vi.unstubAllEnvs();
-    process.argv.splice(proxyArgIndex, 1);
   });
 
   async function get(path: string, localAddress = "127.0.0.1", headers = {}) {
