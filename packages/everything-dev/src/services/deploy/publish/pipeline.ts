@@ -24,7 +24,7 @@ import {
 } from "../../lockfile/schema";
 import type { Manifest } from "../../platform/manifest";
 import { ManifestTagSchema } from "../../platform/manifest-schema";
-import { NodeIoLayer } from "../../platform/node-io";
+import { NodeIoLayer, pathExists, runIo } from "../../platform/node-io";
 import { type ConfirmEntry, confirmPublish, describeConfirmTimeout } from "../../registry/confirm";
 import { DeployRecordSchema } from "../../registry/deploy-record";
 import { pointerDigest, remoteDigests } from "../../registry/digest";
@@ -377,15 +377,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       let uiIntegrity: string | undefined;
       let uiSsrIntegrity: string | undefined;
       let uiDigest: (typeof outcome)["pin"] | undefined;
-      const uiDistOnDisk = await Effect.runPromise(
-        Effect.provide(
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            return yield* fs.exists(uiDistDir);
-          }),
-          NodeIoLayer,
-        ),
-      ).catch(() => false);
+      const uiDistOnDisk = await runIo(pathExists(uiDistDir)).catch(() => false);
       if (uiDistOnDisk) {
         const uiOutcome = await uploadWorkspaceBundle({
           account,
@@ -671,17 +663,14 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       // pipeline state in FastKV only — a write-back would shadow the
       // authored bos.app.ts descriptor.
       try {
-        await Effect.runPromise(
-          Effect.provide(
-            Effect.gen(function* () {
-              const fs = yield* FileSystem.FileSystem;
-              yield* fs.writeFileString(
-                join(configDir, "bos.config.json"),
-                `${JSON.stringify(merged, null, 2)}\n`,
-              );
-            }),
-            NodeIoLayer,
-          ),
+        await runIo(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            yield* fs.writeFileString(
+              join(configDir, "bos.config.json"),
+              `${JSON.stringify(merged, null, 2)}\n`,
+            );
+          }),
         );
       } catch (error) {
         throw fail({

@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import type { PhaseTiming } from "../../utils/timing";
-import { NodeIoLayer } from "../platform/node-io";
+import { runIo } from "../platform/node-io";
 
 export interface BootMetricsService {
   name: string;
@@ -28,20 +28,17 @@ export interface BootMetrics {
 
 export async function writeBootMetrics(configDir: string, metrics: BootMetrics): Promise<void> {
   try {
-    await Effect.runPromise(
-      Effect.provide(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const dir = path.join(configDir, ".bos");
-          yield* fs.makeDirectory(dir, { recursive: true });
-          yield* fs.writeFileString(
-            path.join(dir, "boot-metrics.json"),
-            `${JSON.stringify(metrics, null, 2)}\n`,
-          );
-        }),
-        NodeIoLayer,
-      ),
+    await runIo(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const dir = path.join(configDir, ".bos");
+        yield* fs.makeDirectory(dir, { recursive: true });
+        yield* fs.writeFileString(
+          path.join(dir, "boot-metrics.json"),
+          `${JSON.stringify(metrics, null, 2)}\n`,
+        );
+      }),
     );
   } catch {}
 }
