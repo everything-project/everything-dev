@@ -8,7 +8,6 @@ import {
   type ReconcilerStatusSnapshot,
   type ReconcilerWatchEntry,
 } from "@/lib/reconciler";
-import { runtimeDatabaseNames, runtimeDbUrl } from "@/lib/runtime-databases";
 
 const NS = { account: "app1.near", gateway: "app1.dev" };
 const ENTRY: ReconcilerWatchEntry = { ...NS };
@@ -108,12 +107,6 @@ function makeHarness(
       restart: vi.fn(() => Effect.fail({ _tag: "InstanceNotFound", stage: "unused" })),
       stop: vi.fn(() => Effect.fail({ _tag: "InstanceNotFound", stage: "unused" })),
     },
-    provisionDatabases: vi.fn((_input: { account: string; gateway: string }) =>
-      Effect.succeed({
-        API_DATABASE_URL: "postgres://platform@db:5432/runtime_x_api",
-        AUTH_DATABASE_URL: "postgres://platform@db:5432/runtime_x_auth",
-      }),
-    ),
   } as unknown as ReconcilerDeps;
 
   const reconciler = buildReconciler(deps, {
@@ -212,34 +205,6 @@ describe("decideReconcile (pure)", () => {
   });
 });
 
-describe("runtime database naming (pure)", () => {
-  it("derives deterministic per-runtime database names", () => {
-    const names = runtimeDatabaseNames("App1.near", "app1.dev");
-    expect(names.apiDatabase).toMatch(/^runtime_[a-z0-9_]+_api$/);
-    expect(names.authDatabase).toMatch(/^runtime_[a-z0-9_]+_auth$/);
-    expect(names.apiDatabase.slice(0, -4)).toBe(names.authDatabase.slice(0, -5));
-  });
-
-  it("sanitizes hostile identities and stays within the 63-byte identifier limit", () => {
-    const names = runtimeDatabaseNames(
-      "Very.Long.Account.Id.With-Suffix.near",
-      "gateway-name.with.dots",
-    );
-    for (const name of [names.apiDatabase, names.authDatabase]) {
-      expect(name.length).toBeLessThanOrEqual(63);
-      expect(name).toMatch(/^[a-z0-9_]+$/);
-    }
-  });
-
-  it("derives the child URL from the platform URL, keeping credentials and host", () => {
-    const url = runtimeDbUrl(
-      "postgres://user:secret@db.example.com:5432/api_db?sslmode=require",
-      "runtime_x_api",
-    );
-    expect(url).toBe("postgres://user:secret@db.example.com:5432/runtime_x_api?sslmode=require");
-  });
-});
-
 describe("reconciler tick", () => {
   it("records the baseline without deploying when the instance is running at boot", async () => {
     const h = makeHarness();
@@ -333,14 +298,14 @@ describe("reconciler tick", () => {
     expect(env.BOS_ACCOUNT).toBe("app1.near");
   });
 
-  it("rides provisioned database urls into identityEnv", async () => {
+  it("never carries database urls in the converge descriptor — provisioning is the adapter's job", async () => {
     const h = makeHarness();
     h.setDeploys([deployRow()]);
     h.setCurrent({ running: false });
     await runTick(h);
     const env = h.descriptorOf(1)?.identityEnv ?? {};
-    expect(env.API_DATABASE_URL).toBe("postgres://platform@db:5432/runtime_x_api");
-    expect(env.AUTH_DATABASE_URL).toBe("postgres://platform@db:5432/runtime_x_auth");
+    expect(env.API_DATABASE_URL).toBeUndefined();
+    expect(env.AUTH_DATABASE_URL).toBeUndefined();
   });
 
   it("fails loudly as drift when no image pin is resolvable", async () => {

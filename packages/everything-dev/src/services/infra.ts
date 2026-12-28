@@ -298,6 +298,19 @@ const OPERATOR_FLAGS: ReadonlyArray<readonly [name: string, comment: string]> = 
     "AUTH_ALLOW_PGLITE_DEFAULT",
     "1 lets auth bind the per-workspace PGlite data dir in a production-mode host (local dev). Generated child .env stamps it; deployed environments should set a postgres:// AUTH_DATABASE_URL instead.",
   ],
+  [
+    "BOS_CLIENT_IP_HEADER",
+    "Header the host trusts for the client IP in rate-limit identity (e.g. CF-Connecting-IP) — must be set by your edge, never client-sent. Falls back to the auth config's ipAddress.ipAddressHeaders[0], then the socket address.",
+  ],
+  [
+    "CSP_STRICT",
+    'Set to "false" to serve with the strict production CSP in development too. Production is always strict.',
+  ],
+  [
+    "RATE_LIMIT_WINDOW_MS",
+    "Host rate-limit window in milliseconds (default 900000). The regression plane pins this lower to exercise 429s.",
+  ],
+  ["BODY_LIMIT_MAX", "Global /api/* request-body ceiling in bytes (default 10485760)."],
 ];
 
 export function renderOperatorFlags(): string[] {

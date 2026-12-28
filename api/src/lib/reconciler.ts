@@ -11,7 +11,7 @@ import {
   type DeploySummary,
 } from "./deploy-history";
 import { ReconcilerStatusSchema } from "./reconciler-schema";
-import { provisionRuntimeDatabases, type RuntimeProvisionError } from "./runtime-databases";
+
 import { SecretsStore, type SecretsStoreError } from "./secrets-store";
 
 export { ReconcilerStatusSchema };
@@ -120,14 +120,6 @@ export interface ReconcilerDeps {
     }) => Effect.Effect<Record<string, string>, SecretsStoreError>;
   };
   readonly adapter: HostingAdapter["Service"];
-  readonly provisionDatabases?:
-    | ((input: {
-        account: string;
-        gateway: string;
-        platformUrl: string;
-      }) => Effect.Effect<Record<string, string>, RuntimeProvisionError>)
-    | undefined;
-  readonly platformDatabaseUrl?: string | undefined;
   readonly now?: (() => number) | undefined;
 }
 
@@ -264,30 +256,12 @@ export function buildReconciler(
             message: `no image pin in force for ${entry.account}/${entry.gateway} — publish a platform manifest or set the watch entry's image`,
           });
         }
-        const provisioned = deps.provisionDatabases
-          ? yield* deps
-              .provisionDatabases({
-                account: entry.account,
-                gateway: entry.gateway,
-                platformUrl: deps.platformDatabaseUrl ?? "",
-              })
-              .pipe(
-                Effect.mapError(
-                  (error) =>
-                    new ReconcileConvergenceError({
-                      message: describeError(error),
-                      cause: error,
-                    }),
-                ),
-              )
-          : {};
         const baseDescriptor: RuntimeDescriptor = {
           stage: state.stage,
           image,
           identityEnv: {
             BOS_ACCOUNT: entry.account,
             BOS_GATEWAY: entry.gateway,
-            ...provisioned,
           },
         };
         const stored = yield* deps.secrets.resolve({
@@ -391,7 +365,7 @@ const loopEffect = (
     }
   });
 
-export const ReconcilerLive = (config: ReconcilerConfig, platformDatabaseUrl?: string) =>
+export const ReconcilerLive = (config: ReconcilerConfig) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const history = yield* DeployHistoryService;
@@ -402,8 +376,6 @@ export const ReconcilerLive = (config: ReconcilerConfig, platformDatabaseUrl?: s
           history,
           secrets,
           adapter,
-          provisionDatabases: provisionRuntimeDatabases,
-          platformDatabaseUrl,
         },
         config,
       );

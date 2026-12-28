@@ -291,14 +291,11 @@ export default createPlugin.withPlugins<PluginsClient>()({
       const reconcilerLayer =
         watch.length === 0
           ? ReconcilerDisabled
-          : ReconcilerLive(
-              {
-                watch,
-                pollIntervalMs: reconciler?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
-                ringSoakMs: reconciler?.ringSoakMs,
-              },
-              config.secrets.API_DATABASE_URL,
-            );
+          : ReconcilerLive({
+              watch,
+              pollIntervalMs: reconciler?.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
+              ringSoakMs: reconciler?.ringSoakMs,
+            });
       return reconcilerLayer.pipe(
         Layer.provideMerge(adapterLayer),
         Layer.provideMerge(base),

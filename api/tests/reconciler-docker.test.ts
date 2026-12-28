@@ -193,7 +193,7 @@ describe.skipIf(!haveDocker)("reconciler converges a docker instance on publish"
 
     publish(1, "v1", "alpine");
     const reconciler = buildReconciler(
-      { history, secrets: store, adapter, provisionDatabases: undefined },
+      { history, secrets: store, adapter },
       { watch: [{ account: ACCOUNT, gateway: GATEWAY }], pollIntervalMs: 15000 },
     );
 
