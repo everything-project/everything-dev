@@ -28,17 +28,18 @@ describe("parse failures surface an error line and a non-zero exit (#1900)", () 
       join(REPO_ROOT, "node_modules", ".bin", "tsx"),
       [
         join(REPO_ROOT, "packages", "everything-dev", "src", "cli.ts"),
-        "init",
-        "--overrides",
+        "imports",
+        "add",
+        "--workspaces",
         "ui,api",
-        "--no-interactive",
+        "--no-install",
         "--json",
       ],
       { cwd: scratchDir("parse"), encoding: "utf-8", timeout: 120_000 },
     );
     expect(result.status).toBe(1);
     const stderr = `${result.stderr ?? ""}`;
-    expect(stderr).toContain("Invalid value for flag --overrides");
+    expect(stderr).toContain("Invalid value for flag --workspaces");
     expect(stderr).toContain("Run with --help");
   }, 180_000);
 });

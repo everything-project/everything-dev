@@ -36,52 +36,40 @@ to Use or Extend, which never need the parent's source.
 No source copy; your `bos.app.ts` points at the parent through `extends`:
 
 ```sh
-bos init --extends <account>/<gateway> --yes
+bos init
 ```
 
 ## Extend: a child with your identity
 
-Start from the parent, override what you need. The flags mirror the authored config
-([chapter 3](03-configuration.md)):
-
-```sh
-bos init <domain> --extends <account>/<gateway> \
-  --account <your-account> \
-  --level simple|advanced \
-  --plugins <key> … --compose <key> … --overrides <path> … \
-  --yes
-```
-
-Init writes the child's authored `bos.app.ts` for you. The shape it emits is the
-same literal you would hand-write:
+Start from the parent, claim the workspaces you want to own, set your identity.
+The authored descriptor is the same literal you would hand-write:
 
 ```ts
 import { App } from "everything-dev/descriptor";
 
 export default App({
+  name: "<your-app>",
   extends: "<account>/<gateway>",
-  account: "<your-account>",
-  domain: "<domain>",
-  title: "<title>",
-  starter: "simple", // or "advanced"
-  plugins: {
-    <key>: { extends: "<registry-ref>" },
-  },
+  account: "<your-account>", // stamped by `bos login`
+  domain: "<your-domain>", // authored when you choose it; deploy derives one otherwise
+  ui: { path: "ui" }, // stamped by `bos imports add ui`
 });
 ```
 
-`level` maps to the `starter` field: `simple` strips authenticated and admin
-surfaces; `advanced` keeps them. Excluded parent product routes are replaced by a
-generated blank-canvas landing (`ui/src/routes/_public/index.tsx`). Replace it
-freely; it is the floor, not the app.
+The loop: `bos init` writes the delta-only descriptor; `bos login` binds the
+account; `bos imports add [workspaces…]` copies the upstream subtree, claims it
+in the authored config, and brings the root scaffold. Everything you don't own
+resolves from the parent at runtime.
 
 ## Customize: import the pinned source
 
-Bring the parent's workspace source into your own repo, always previewed first:
+`bos imports add` is the import verb — each named workspace (defaults: ui and
+api) copies the upstream subtree, claims it in the authored config, and brings
+the root scaffold; always preview first:
 
 ```sh
-bos import <workspace> --from <ref> --dry-run   # preview the conflict report
-bos import <workspace> --from <ref> --yes       # real run
+bos imports add ui --dry-run   # preview the conflict report
+bos imports add ui --yes       # real run
 ```
 
 `--from` prefers the published source archive over a GitHub ref
@@ -91,9 +79,9 @@ them before dropping `--dry-run`.
 
 ## Check it
 
-- `bos init --help` and `bos import --help`: the flag surfaces used here.
+- `bos init --help` and `bos imports add --help`: the flag surfaces used here.
 - `bos manifest`: the resolved record behind a `bos://` ref.
-- Scaffold one and inspect it: `bos init myapp.everything.dev --extends <account>/<gateway> --yes`, then read the generated `bos.app.ts`.
+- Scaffold one and inspect it: `bos init myapp && cd myapp && cat bos.app.ts`.
 
 ## Further reading
 

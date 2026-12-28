@@ -44,7 +44,7 @@ const elementAstOf = (ast: SchemaAST.AST): SchemaAST.AST | undefined => {
   return undefined;
 };
 
-export const kebabFlagName = (field: string): string =>
+const kebabFlagName = (field: string): string =>
   field.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 
 const flagParamKey = (field: string): string => `${field}Flag`;

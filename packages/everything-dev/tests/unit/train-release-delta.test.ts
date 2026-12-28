@@ -235,23 +235,18 @@ describe("train release delta — the train's decision core over live state", ()
 });
 
 describe("train release delta — the release-record probe", () => {
-  it("404 → tag missing with every asset expected", async () => {
+  it("404 → tag missing with no expected lock assets (the starter-lock matrix retired)", async () => {
     const fetchImpl = (async () => json({}, 404)) as typeof fetch;
     const probe = await probeReleaseArtifacts("o/r", "2.0.0-rc.1", fetchImpl);
     expect(probe?.canonicalTag).toBe(false);
-    expect(probe?.missingAssets).toHaveLength(6);
-    expect(probe?.missingAssets).toContain("simple-ui.pnpm-lock.yaml");
+    expect(probe?.missingAssets).toEqual([]);
   });
 
-  it("a release with partial assets reports exactly the missing ones", async () => {
-    const fetchImpl = (async () =>
-      json({
-        assets: [{ name: "simple-ui.pnpm-lock.yaml" }, { name: "advanced-full.pnpm-lock.yaml" }],
-      })) as typeof fetch;
+  it("a release reports exactly the missing expected assets", async () => {
+    const fetchImpl = (async () => json({ assets: [] })) as typeof fetch;
     const probe = await probeReleaseArtifacts("o/r", "2.0.0-rc.1", fetchImpl, "token");
     expect(probe?.canonicalTag).toBe(true);
-    expect(probe?.missingAssets).toHaveLength(4);
-    expect(probe?.missingAssets).not.toContain("simple-ui.pnpm-lock.yaml");
+    expect(probe?.missingAssets).toEqual([]);
   });
 
   it("a full release reads clean", async () => {

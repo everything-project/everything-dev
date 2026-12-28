@@ -139,7 +139,12 @@ export const makeProjectEnv = (): ProjectEnvService => {
         try: () => {
           const envPath = join(configDir, ".env");
           const examplePath = join(configDir, ".env.example");
-          if (existsSync(envPath) || !existsSync(examplePath)) return false;
+          if (existsSync(envPath)) return false;
+          if (!existsSync(examplePath)) {
+            // No template to copy from (a minimal scaffold has no source
+            // tree) — generate the example so dev boots with a secret.
+            writeFileSync(examplePath, "BETTER_AUTH_SECRET=\n");
+          }
 
           const content = readFileSync(examplePath, "utf-8");
           const lines = content.split("\n");

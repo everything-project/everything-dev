@@ -22,7 +22,7 @@ import { statusRenderers } from "./status";
 import { typecheckPreCall, typesRenderers } from "./types";
 import { verifyRenderers } from "./verify";
 
-export const frontDoorOrder = ["init", "pluginAdd", "dev", "check", "deploy"] as const;
+export const frontDoorOrder = ["init", "import", "dev", "deploy"] as const;
 
 const specialWiring: Record<string, BosCommandWiring> = {
   dev: { key: "dev", runner: runDev },
@@ -118,13 +118,12 @@ export const bosCommands = () => {
 
   const frontDoor = [
     singles.get("init"),
-    groupByName.get("plugin"),
+    groupByName.get("imports"),
     singles.get("dev"),
-    singles.get("check"),
     singles.get("deploy"),
   ].filter((entry): entry is NonNullable<typeof entry> => Boolean(entry));
   const advanced = [...singles.entries()]
-    .filter(([key]) => !["init", "dev", "check", "deploy"].includes(key))
+    .filter(([key]) => !["init", "dev", "deploy"].includes(key))
     .map(([, command]) => command);
 
   return [

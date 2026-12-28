@@ -11,6 +11,8 @@ import {
   catalogUnresolvedSummary,
   type GateReport,
   gateError,
+  type Imported,
+  importChildWorkspaces,
   installChild,
   linkLocalFramework,
   runLane,
@@ -39,7 +41,7 @@ describe("provider replacement — a child ui is the active provider (verdict 07
   let booted: BootEvidence | undefined;
 
   beforeAll(async () => {
-    let child!: Scaffolded;
+    let child!: Imported;
     let evidence: BootEvidence | undefined;
     reports = await Effect.runPromise(
       // oxlint-disable-next-line effecttsgo/missing-effect-context -- tsgo's missing-effect-context doesn't see Effect.scoped closing a helper's declared R=Scope (upstream: Effect-TS/tsgo#1212, delete per #1674)
@@ -48,8 +50,14 @@ describe("provider replacement — a child ui is the active provider (verdict 07
           {
             gate: "scaffold",
             effect: Effect.gen(function* () {
-              child = yield* scaffoldChild({ level: "advanced", composition: "full" });
+              child = yield* scaffoldChild();
               pendingCleanup.push(child.dir);
+            }),
+          },
+          {
+            gate: "import",
+            effect: Effect.gen(function* () {
+              child = yield* importChildWorkspaces(child);
             }),
           },
           {

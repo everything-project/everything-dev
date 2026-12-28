@@ -11,51 +11,45 @@ metadata:
 
 ## bos init
 
-Creates a new project from a published template:
+Creates a minimal app that extends a published runtime:
 
 ```bash
-bos init                                                  # Interactive
-bos init my.dev --account my.near --yes                   # Skip prompts, accept defaults
-bos init --overrides ui --overrides api --overrides host   # Include host locally
-bos init --level simple --compose docs                    # Declare the composed set
+bos init                       # a delta-only bos.app.ts + workspace scaffolding, then install
+bos init my-app                # the positional is the directory (and the app name)
+bos init --extends bos://account/gateway  # from a specific parent
 ```
 
-The child's `plugins` map is authored, never inherited (ADR 0057): init writes
-it per starter level — `simple` an empty map, `advanced` the parent's starter
-set (`ai`, `docs`) — and `--compose` names the exact set when given, so the
-composition is reviewable in `bos.app.ts` before first boot. Entries the child
-does not own locally are written as targeted `bos://<parent>#plugins.<key>`
-refs, the same shape `bos upgrade`'s composition migration writes.
+The authored descriptor is delta-only — name, extends, release (ADR 0034).
+No account, no domain: `bos login` stamps the account, the first deploy derives
+the domain. No workspaces: the app IS the parent's app until you claim one.
 
 ### Flow
-1. Fetch parent config from FastKV (`bos://account/gateway`)
-2. Download template tarball from parent's `repository` URL
-3. Build the file list with `buildInitPatterns(overrides, plugins)`
-4. Filter plugins: only included plugins + their routes are copied
-5. `personalizeConfig()` — sets `extends`, `account`, `domain`, removes production URLs
-6. `resolveWorkspaceRefs()` — normalizes each workspace `package.json`: rewrites `file:`/`workspace:*` refs to `catalog:`, ensures all workspace packages are listed in root `workspaces.catalog`, pins framework versions (`everything-dev`, `every-plugin`)
-7. Write initial snapshot (`.bos/sync-snapshot.json`) — records file path → content hash for all template-origin files, used later by `bos upgrade` for conflict detection
-8. `pnpm install` + `bos types gen`
+1. Fetch the parent config from FastKV (`bos://account/gateway`)
+2. Resolve the platform release manifest — the release pin + workspace catalog
+3. Write `bos.app.ts`, root package.json (catalog-pinned), pnpm-workspace.yaml (no globs), .gitignore, .env
+4. `pnpm install` + types generation; the lockfile waits for a domain (`bos lock` after you set one)
 
-## The two app shapes
+### The one extension verb
 
-Every `bos init` produces one of two shapes; the flags choose:
+```bash
+bos imports add                # defaults to ui and api
+bos imports add ui             # one workspace
+bos imports add ui api --dry-run
+```
 
-- **Extend the base (default).** No `--overrides` workspaces: the child owns the
-  authored config and its `plugins` map, and nothing else — landing page, login,
-  brand, and SSR all follow the parent runtime it extends. Pick this when the
-  app should look and behave like the platform it extends. Tune the composed
-  plugin set with `--level simple|advanced` and `--compose`.
-- **Own ui/api/host (standalone shell).** `--overrides ui --overrides api --overrides host` (any subset)
-  scaffolds those workspaces locally: a ui-override child owns its own routes
-  and shell; an api-override child gets the slim generic shell, never the
-  parent's domain API. Pick this when the app must look or behave independently
-  of its parent.
+Each workspace: copy the upstream subtree (the extends chain, archive-preferred
+per ADR 0030), three-way merge with snapshot-based conflict detection, then
+**claim** it — `app.<ws>.development: local:<ws>` in the authored config, the
+workspace glob in pnpm-workspace.yaml, root scaffold files only-if-absent
+(biome, tsconfig base, AGENTS.md, CI templates), and root scripts for the
+claimed workspace. One install + one types pass covers the whole run.
 
-`--overrides plugins` (or `--plugins <list>`) is a third axis: it copies the
-named parent plugins into `plugins/` as local source to fork. Never hand-write
-an app instead — a hand-written repo has no sync snapshot baseline, so
-`bos upgrade` cannot update it cleanly.
+### The claim contract for generators
+
+Files a generator adds at paths the claim doesn't ship are never read, updated,
+or flagged by the framework. The boundary: if a later template release starts
+shipping a path the generator used, the local copy has no baseline and the
+import flags it — move the generator's file, or re-run with `--yes`.
 
 ## Reading the dev notices
 
@@ -121,10 +115,13 @@ Use this pattern when you want one deployed host runtime and separate descendant
 
 ### 1. Create the base host runtime
 
-Create the app that owns the shared host, auth, API, and base plugin list:
+Create the app that owns the shared host, auth, API, and base plugin list — it
+is this repository's own shape:
 
 ```bash
-bos init --overrides ui --overrides api --overrides host
+bos init base-runtime
+cd base-runtime
+bos imports add ui api host
 ```
 
 This base runtime is the app the host boots from.

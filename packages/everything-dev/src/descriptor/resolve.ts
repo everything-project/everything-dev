@@ -150,6 +150,7 @@ function attachmentToEntry(
 export function toConfigInput(descriptor: AppDescriptor): BosConfigInput {
   const input: Record<string, unknown> = {
     ...pick(descriptor, [
+      "name",
       "account",
       "domain",
       "title",
@@ -329,7 +330,7 @@ export function resolveApps(
 export function configInputToDescriptor(input: BosConfigInput): AppDescriptor {
   const source = input as Record<string, unknown>;
   const descriptor: Record<string, unknown> = {
-    name: (input.domain ?? input.account ?? "child.app") as string,
+    name: (input.name ?? input.domain ?? input.account ?? "child.app") as string,
   };
   for (const field of [
     "extends",
