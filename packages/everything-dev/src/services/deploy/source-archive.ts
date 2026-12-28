@@ -72,7 +72,6 @@ export const buildSourceArchive = (input: {
     });
 
     const archiveBytes = yield* fs.readFile(pendingPath);
-    const bytes = new Uint8Array(archiveBytes);
     const name = `source.${createHash("sha256").update(archiveBytes).digest("hex").slice(0, 16)}.tar.gz`;
     const archivePath = path.join(input.outDir, name);
     yield* fs.rename(pendingPath, archivePath);

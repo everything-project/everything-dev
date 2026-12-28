@@ -324,22 +324,17 @@ function StagesSection({
   });
 
   const deploy = useMutation({
-    mutationFn: (input: { stage: string; data: "pglite" | "neon"; domain?: string }) =>
+    mutationFn: (input: { stage: string; domain?: string }) =>
       apiClient.hosting.stages.deploy({
         stage: input.stage,
         account,
         gateway,
-        data: input.data,
         ...(input.domain ? { domain: input.domain } : {}),
       }),
     onSuccess: (result) => {
       if (result.status === "deployed") {
         setActiveStage(result.stage ?? null);
-        toast.success(
-          result.domain
-            ? `Stage ${result.stage} deployed${result.url ? ` · ${result.url}` : ""} · DNS record + certificate are provisioning for ${result.domain}; the domain may take a few minutes`
-            : `Stage ${result.stage} deployed${result.url ? ` · ${result.url}` : ""}`,
-        );
+        toast.success(`Stage ${result.stage} deployed${result.url ? ` · ${result.url}` : ""}`);
         void queryClient.invalidateQueries({ queryKey: stageQueryKeys.list });
         void queryClient.invalidateQueries({
           queryKey: stageQueryKeys.status(result.stage ?? ""),
@@ -466,7 +461,6 @@ function StagesSection({
                   onClick={() =>
                     deploy.mutate({
                       stage: `stage-${node.hostname.replaceAll(".", "-")}`,
-                      data: "neon",
                       domain: node.hostname,
                     })
                   }
@@ -524,12 +518,8 @@ function StagesSection({
           event.preventDefault();
           const data = new FormData(event.currentTarget);
           const stage = data.get("stage");
-          const mode = data.get("data");
           if (typeof stage === "string" && stage.trim()) {
-            deploy.mutate({
-              stage: stage.trim(),
-              data: mode === "neon" ? "neon" : "pglite",
-            });
+            deploy.mutate({ stage: stage.trim() });
           }
         }}
       >
@@ -543,19 +533,6 @@ function StagesSection({
             className="w-56 font-mono"
             data-testid="deploys-stage-name-input"
           />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="deploys-stage-data">Data</Label>
-          <select
-            id="deploys-stage-data"
-            name="data"
-            defaultValue="pglite"
-            className="h-9 rounded-md border border-border bg-background px-3 text-sm"
-            data-testid="deploys-stage-data-select"
-          >
-            <option value="pglite">pglite (in-machine)</option>
-            <option value="neon">neon (project + branches)</option>
-          </select>
         </div>
         <Button type="submit" disabled={deploy.isPending} data-testid="deploys-stage-deploy">
           {deploy.isPending ? "Deploying…" : "Deploy stage"}
