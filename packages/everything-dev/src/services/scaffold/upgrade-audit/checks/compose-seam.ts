@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { formatUnknownError } from "../../../../utils/errors";
 import { fetchRaw } from "../../../../utils/http-client";
+import { NodeIoLayer } from "../../../platform/node-io";
 import { AuditStepError, Finding } from "../domain";
 import { fileExists, readText } from "../fs";
 
@@ -235,7 +237,19 @@ export const probeComposeSeam = (
       });
     } else {
       authSource = yield* Effect.tryPromise({
-        try: () => readFile(new URL(`../${AUTH_FIXTURE_PATH}`, import.meta.url), "utf-8"),
+        try: () =>
+          Effect.runPromise(
+            Effect.provide(
+              Effect.gen(function* () {
+                const fs = yield* FileSystem.FileSystem;
+                return yield* fs.readFileString(
+                  fileURLToPath(new URL(`../${AUTH_FIXTURE_PATH}`, import.meta.url)),
+                  "utf-8",
+                );
+              }),
+              NodeIoLayer,
+            ),
+          ),
         catch: (error) =>
           new AuditStepError({
             step: "compose-seam",
@@ -269,14 +283,22 @@ export const probeComposeSeam = (
   });
 
 export const readEveryPluginVersion = (projectDir: string): Effect.Effect<string> =>
-  Effect.sync(() => {
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const source = yield* fs
+      .readFileString(
+        path.join(projectDir, "node_modules", "every-plugin", "package.json"),
+        "utf-8",
+      )
+      .pipe(Effect.orElseSucceed(() => null));
+    if (source === null) return "unknown";
     try {
-      const source = readFileSync(`${projectDir}/node_modules/every-plugin/package.json`, "utf-8");
       return (JSON.parse(source) as { version?: string }).version ?? "unknown";
     } catch {
       return "unknown";
     }
-  });
+  }).pipe(Effect.provide(NodeIoLayer));
 
 /** Pure — probe outcome → audit findings. */
 export const composeFindings = (probe: ComposeProbe, everyPluginVersion: string): Finding[] => {
