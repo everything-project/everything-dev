@@ -1,10 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
+import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
 import { pgliteDefaultUrlForSlug } from "../../db/binding";
 import { DEFAULT_HOST_PORT } from "../../infra/ports";
+import { NodeIoLayer } from "../platform/node-io";
 import { REGISTRY_NAMESPACE_MAINNET } from "../registry/client";
 import { formatElapsed, stepFail, stepOk } from "./output";
 import {
@@ -197,34 +200,64 @@ const base = ${JSON.stringify(base)};
  * path) and capture the full container stdout — the failure reason for a
  * failed service only exists inside the container, which otherwise gets
  * deleted, and a tail window can cut the error behind spinner output. */
-function captureContainerLogs(
+const captureContainerLogs = async (
   container: string,
   dockerLogs: string[],
   docker: DockerAdapter,
-): void {
+): Promise<void> => {
+  const runIo = <A>(effect: Effect.Effect<A, unknown, FileSystem.FileSystem | Path.Path>) =>
+    Effect.runPromise(Effect.provide(effect, NodeIoLayer));
   const target = join(".bos", "logs", "smoke");
-  mkdirSync(target, { recursive: true });
+  await runIo(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.makeDirectory(target, { recursive: true });
+    }),
+  ).catch(() => {});
   const cp = docker(["cp", `${container}:/app/.bos/logs/.`, target]);
   if (cp.status !== 0) {
     console.error(`smoke: could not copy container logs: ${cp.stderr.trim()}`);
   } else {
-    const walk = (dir: string): string[] =>
-      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-        entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
-      );
-    for (const file of walk(target)) {
+    const walk = async (dir: string): Promise<string[]> => {
+      const entries = await runIo(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          return yield* fs.readDirectoryEntries(dir);
+        }),
+      ).catch(() => []);
+      return Promise.all(
+        [...entries]
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .flatMap(async (entry) =>
+            entry.type === "Directory" ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
+          ),
+      ).then((nested) => nested.flat());
+    };
+    for (const file of await walk(target)) {
       if (!file.endsWith(".log")) continue;
-      const lines = readFileSync(file, "utf8").split("\n");
+      const lines = (
+        await runIo(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            return yield* fs.readFileString(file, "utf8");
+          }),
+        ).catch(() => "")
+      ).split("\n");
       console.error(`--- ${file} (last 60 of ${lines.length} lines) ---`);
       console.error(lines.slice(-60).join("\n"));
     }
   }
-  writeFileSync(join(target, "smoke-stdout.log"), dockerLogs.join("\n"));
+  await runIo(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      yield* fs.writeFileString(join(target, "smoke-stdout.log"), dockerLogs.join("\n"));
+    }),
+  ).catch(() => {});
   console.error(
     `--- container stdout (full, ${dockerLogs.length} lines) → ${target}/smoke-stdout.log ---`,
   );
   console.error(dockerLogs.slice(-100).join("\n"));
-}
+};
 
 export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
   const port = options.port ?? DEFAULT_HOST_PORT;
@@ -464,7 +497,7 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
       console.error(`smoke: graceful stop failed — ${stop.stderr.trim()}`);
     }
     const logs = docker(["logs", container]);
-    captureContainerLogs(container, `${logs.stdout}${logs.stderr}`.split("\n"), docker);
+    await captureContainerLogs(container, `${logs.stdout}${logs.stderr}`.split("\n"), docker);
     if (/pins no version manifest|redeploy required/i.test(`${logs.stdout}${logs.stderr}`)) {
       console.error(
         "smoke: the published config predates version-manifest pins — run `bos deploy` to republish with pins; the smoke gate goes green after that",

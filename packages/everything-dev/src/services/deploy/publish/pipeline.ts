@@ -1,7 +1,7 @@
-import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { Cause, Context, Effect, Exit, Fiber, Layer, Option, Semaphore } from "effect";
+import * as FileSystem from "effect/FileSystem";
 import { hasFolderFormUi } from "every-plugin/build/ui";
 import type { ManifestSignature } from "every-plugin/version-manifest";
 import { findConfigPath, isAppDescriptorPath, resolveUiRuntimeName } from "../../../config";
@@ -377,7 +377,16 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       let uiIntegrity: string | undefined;
       let uiSsrIntegrity: string | undefined;
       let uiDigest: (typeof outcome)["pin"] | undefined;
-      if (existsSync(uiDistDir)) {
+      const uiDistOnDisk = await Effect.runPromise(
+        Effect.provide(
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            return yield* fs.exists(uiDistDir);
+          }),
+          NodeIoLayer,
+        ),
+      ).catch(() => false);
+      if (uiDistOnDisk) {
         const uiOutcome = await uploadWorkspaceBundle({
           account,
           gateway,
@@ -662,7 +671,18 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       // pipeline state in FastKV only — a write-back would shadow the
       // authored bos.app.ts descriptor.
       try {
-        writeFileSync(join(configDir, "bos.config.json"), `${JSON.stringify(merged, null, 2)}\n`);
+        await Effect.runPromise(
+          Effect.provide(
+            Effect.gen(function* () {
+              const fs = yield* FileSystem.FileSystem;
+              yield* fs.writeFileString(
+                join(configDir, "bos.config.json"),
+                `${JSON.stringify(merged, null, 2)}\n`,
+              );
+            }),
+            NodeIoLayer,
+          ),
+        );
       } catch (error) {
         throw fail({
           _tag: "config-write",
