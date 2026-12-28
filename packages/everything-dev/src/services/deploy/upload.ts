@@ -1,6 +1,6 @@
-import { readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
 import type { BuildEntryReport } from "every-plugin/build/artifact-names";
 import type {
   ManifestSignature,
@@ -265,7 +265,20 @@ async function resolveSourceReference(
       account: input.account,
       gateway: input.gateway,
       workspace: input.workspace,
-      files: [{ path: archive.file, bytes: new Uint8Array(readFileSync(archive.path)) }],
+      files: [
+        {
+          path: archive.file,
+          bytes: await Effect.runPromise(
+            Effect.provide(
+              Effect.gen(function* () {
+                const fs = yield* FileSystem.FileSystem;
+                return yield* fs.readFile(archive.path);
+              }),
+              NodeIoLayer,
+            ),
+          ),
+        },
+      ],
     });
     if (upload.storage === "memory") return { memory: true };
     const integrity = upload.integrity[archive.file];
@@ -277,7 +290,15 @@ async function resolveSourceReference(
     notes.push(`source archive ${archive.file}`);
     return { source: { file: archive.file, integrity } };
   } finally {
-    rmSync(outDir, { recursive: true, force: true });
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          yield* fs.remove(outDir, { recursive: true, force: true });
+        }),
+        NodeIoLayer,
+      ),
+    ).catch(() => {});
   }
 }
 

@@ -1,6 +1,9 @@
-import { readdir, readFile, stat } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { relative, sep } from "node:path";
 import { createUploadClient } from "@everything-dev/upload-app/client";
+import { Effect } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import { NodeIoLayer } from "../platform/node-io";
 
 export interface DistFile {
   path: string;
@@ -15,27 +18,37 @@ export interface BundleUploadResult {
   storage?: "s3" | "memory";
 }
 
-async function walkDist(dir: string, baseDir: string): Promise<DistFile[]> {
-  const entries = await readdir(dir, { withFileTypes: true });
-  const files: DistFile[] = [];
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    const fullPath = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...(await walkDist(fullPath, baseDir)));
-      continue;
+/** `relative(...)` normalization is a pure platform-sep string op (registry
+ * precedent) — the I/O itself rides the `FileSystem` service. */
+const walkDist = (
+  dir: string,
+  baseDir: string,
+): Effect.Effect<DistFile[], unknown, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const files: DistFile[] = [];
+    const entries = [...(yield* fs.readDirectoryEntries(dir))].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.type === "Directory") {
+        files.push(...(yield* walkDist(fullPath, baseDir)));
+        continue;
+      }
+      const info = yield* fs.stat(fullPath);
+      if (info.type !== "File") continue;
+      files.push({
+        path: relative(baseDir, fullPath).split(sep).join("/"),
+        bytes: new Uint8Array(yield* fs.readFile(fullPath)),
+      });
     }
-    const info = await stat(fullPath);
-    if (!info.isFile()) continue;
-    files.push({
-      path: relative(baseDir, fullPath).split(sep).join("/"),
-      bytes: new Uint8Array(await readFile(fullPath)),
-    });
-  }
-  return files;
-}
+    return files;
+  });
 
 export async function collectDistFiles(distDir: string): Promise<DistFile[]> {
-  return walkDist(distDir, distDir);
+  return Effect.runPromise(Effect.provide(walkDist(distDir, distDir), NodeIoLayer));
 }
 
 export async function uploadBundle(input: {
