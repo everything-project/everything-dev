@@ -129,6 +129,25 @@ Two follow-on conversations: **(a)** the sync/upgrade redesign — this plan's b
 
 ## Steps
 
+0. **Error surfacing precedes flag deletion (#1900).** ✅ landed (#1903).
+0b. **The check consolidation — implementation notes for the executing session (#1893, #1894–#1897).**
+
+The retired command is recoverable verbatim: `git show e096c8868^:packages/everything-dev/src/handlers/check.ts` (204-line handler: install / lock / manifest-compat / mf / routes gates), `.../cli/commands/check.ts` (gate renderer, exits 1 on red), and the contract block at old-contract line 1932 (`CheckOptionsSchema` — `timeoutMs`; `CheckGateResultSchema` — gate literals `install|lock|manifest|mf|routes`; `CheckResultSchema` — status + gates). ADR 0084 decision 6 is reversed by this plan; amend the ADR in the same PR.
+
+Adopted leg design (supersedes the retired gate list):
+
+| leg | reads | replaces |
+|---|---|---|
+| `manifest` | release compat (old gate) **+ types regen + bos.manifest.json write** | `types gen` |
+| `install` | workspace drift (old gate, unchanged) | — |
+| `lock` | composition lock drift (old gate, identity-aware per #1908's `applyRuntimeIdentity`) | — |
+| `composition` | mf/ui compat from the authored config (old mf gate) | `mf check` |
+| `pins` | `checkComposition` + `verifyReleaseFreshness` (handlers/verify.ts's library calls; skip-with-notice when nothing is published) | `verify` |
+| `routes` | routes verdict (old gate) | — |
+| `types` | workspace typecheck — **extract the runner** from `handlers/upgrade.ts`'s typecheck effect (`selectTypecheckWorkspaces` + the spawn loop + routeTree materialization) into `services/workspace/typecheck.ts` with a `capture` flag; the old command runs it with `stdio: inherit`, the check leg with captured output | `typecheck` |
+
+Execution order: (1) extract the typecheck runner; (2) restore the check handler/renderer/contract with the leg table + `--leg` narrowing (`CheckGateResult` literals become `install|lock|manifest|composition|pins|routes|types`); (3) delete the four command handlers + meta + routes + renderers (keep every library — `services/composition/checkers`, verify's chain walker, the codegen artifacts); (4) re-point the framework repo's root `typecheck` script at `bos check --leg types`; (5) flip the banner + `spawn-loop.yml` + docs back to check; (6) amend ADR 0084 decision 6. Known cleanup: `handlers/verify.ts` imports `type VerifyReport` — already flagged unused by biome.
+
 0. **Error surfacing precedes flag deletion (#1900).** Invalid flags and unsatisfied preconditions exit non-zero with an error line — never bare help + exit 0 (the dogfood's urgent finding; flag deletion without this ships a new class of silent failures). Remedy pointers: missing framework ("run `pnpm install`, or `bos init <dir>`"), missing local workspace ("run `bos imports add <ws>`"). Guard tests land with the fix.
 1. **Phase 1a — minimal init.** Rewrite `init-flow.ts` minimal-only; delete the full-copy branch and everything ground truth 1–2, 9–10 lists (patterns, canvas + neutral components, brand strip, route exclusions, `prune.ts`, init snapshot, `--source` gate, override prompts, flags, starter-lock matrix, `InitCompositionSchema` + `render/composition.ts`); contract schemas shrink; `descriptor` FIELD_COMMENTS drop `starter`. Delta emission only: `name` (from the directory positional) + `extends` + `release` + `seed`; guard test asserts no `account`/`domain` in the output.
 2. **Phase 1b — claim service + `imports add`.** Extract `ClaimService` from plugins-admin; `ImportFlowService` (Effect) loops workspaces (default `ui api`) — engine → claim → one install/types; variadic positionals; contract `ImportResult` aggregates per-workspace runs; renderer prints per-run. Claim validations: workspace subtree complete (the ENOENT gap), `ContractType` export, post-claim composition check.

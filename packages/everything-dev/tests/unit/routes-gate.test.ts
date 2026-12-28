@@ -163,7 +163,7 @@ describe("routesGate", () => {
     const stale = routesGate(dir, compositionArtifacts(dir))!;
     expect(stale.red).toBe(true);
     expect(stale.detail).toHaveLength(1);
-    expect(stale.detail[0]).toContain("run bos types gen without a live session");
+    expect(stale.detail[0]).toContain("run bos check --leg manifest without a live session");
 
     // The composed widening the core ui's build grafts into its route tree.
     mkdirSync(join(dir, "ui", "src"), { recursive: true });

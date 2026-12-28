@@ -197,7 +197,7 @@ export class PluginAdminService extends Context.Service<
               key,
               scope,
               delta,
-              error: `composition saved, but types regeneration failed — run \`bos types gen\` and retry: ${formatUnknownError(cause)}`,
+              error: `composition saved, but types regeneration failed — run \`bos check --leg manifest\` and retry: ${formatUnknownError(cause)}`,
             });
 
             if (!sourceInput) {
@@ -342,7 +342,7 @@ export class PluginAdminService extends Context.Service<
               const shadowed = shadowsNodeBuiltin(localDir);
               if (shadowed) {
                 notices.push(
-                  `the workspace package is named "${shadowed}", a Node builtin — @types/node resolves that bare specifier to this plugin, which breaks \`bos types gen\` for the whole app; rename the package (for example "${key}-${shadowed}" or "@scope/${shadowed}") and add it again (#1815)`,
+                  `the workspace package is named "${shadowed}", a Node builtin — @types/node resolves that bare specifier to this plugin, which breaks \`bos check --leg manifest\` for the whole app; rename the package (for example "${key}-${shadowed}" or "@scope/${shadowed}") and add it again (#1815)`,
                 );
               }
               const packageGlob = sourceInput.slice("local:".length).replace(/\/+$/, "");

@@ -148,7 +148,7 @@ const describeComposeProbe = (probe: ComposeProbe): string => {
         ? "compose ok — core ui wins; shadowed auth routes skipped cleanly"
         : "compose ok — note: no /login shadow exercised (core ui no longer claims /login)";
     case "absent-ui-manifest":
-      return "ui/src/manifest.gen.json absent — run `bos types gen` first";
+      return "ui/src/manifest.gen.json absent — run `bos check --leg manifest` first";
     case "cascade-bug":
       return 'KNOWN BUG — false "unresolvable parentage" for the /login shadow cascade';
     case "path-collision":

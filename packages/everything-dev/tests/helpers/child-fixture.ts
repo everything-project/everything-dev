@@ -239,29 +239,30 @@ export const installChild = (child: Imported): Effect.Effect<Installed, GateErro
   });
 
 /** Gate 3 — types generation, seeded with the hermetic auth stubs. The
- * command is the production one (`node <pkg>/dist/cli.mjs types gen`); the
- * fixture runs it captured so a failure's GateError carries the CLI's real
- * output (the production helper inherits stdio for UX). No stub seeding —
- * gate 4 typechecks the real generated types. */
+ * command is the production one (`node <pkg>/dist/cli.mjs check --leg
+ * manifest`); the fixture runs it captured so a failure's GateError carries
+ * the CLI's real output (the production helper inherits stdio for UX). No
+ * stub seeding — gate 4 typechecks the real generated types. */
 export const typegenChild = (child: Installed): Effect.Effect<Typed, GateError> =>
   Effect.gen(function* () {
     const cli = join(child.dir, "node_modules", "everything-dev", "dist", "cli.mjs");
     const result = yield* Effect.tryPromise({
-      try: () => runCommand(process.execPath, [cli, "types", "gen"], child.dir, 300_000),
-      catch: gateError("types", "bos types gen"),
+      try: () =>
+        runCommand(process.execPath, [cli, "check", "--leg", "manifest"], child.dir, 300_000),
+      catch: gateError("types", "bos check --leg manifest"),
     });
     if (result.code !== 0) {
       return yield* new GateError({
         gate: "types",
-        command: "bos types gen",
+        command: "bos check --leg manifest",
         output: result.stdout + result.stderr,
       });
     }
     if (!existsSync(join(child.dir, "ui", "src", "lib", "api-types.gen.ts"))) {
       return yield* new GateError({
         gate: "types",
-        command: "bos types gen",
-        output: "types gen exited 0 but api-types.gen.ts was not written",
+        command: "bos check --leg manifest",
+        output: "the manifest refresh exited 0 but api-types.gen.ts was not written",
       });
     }
     return { ...child, typed: true };

@@ -21,7 +21,7 @@ Use the framework's type safety to **eliminate drift**: infer types from schemas
 restate what a client or schema already knows. Generated artifacts (`*.gen.ts`) beat hand-maintained
 mappings; when a hand-maintained constant parallels something a schema, manifest, or client already
 knows, it is a driftable copy — derive it, derive it inside the generator, or delete it. A literal
-that mirrors a generated inventory comes from that inventory (`bos types gen`), so a rename becomes a
+that mirrors a generated inventory comes from that inventory (`bos check --leg manifest`), so a rename becomes a
 typecheck failure instead of a silent mismatch.
 
 ## Workarounds: ship it, and file it

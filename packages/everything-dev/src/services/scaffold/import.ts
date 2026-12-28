@@ -776,7 +776,7 @@ export function buildImportReport(
   lines.push("## Next steps");
   lines.push("");
   lines.push(
-    "- `bos types gen` (and a build) regenerates `*.gen.ts` and `types/contract.d.ts` against the imported contract.",
+    "- `bos check --leg manifest` (and a build) regenerates `*.gen.ts` and `types/contract.d.ts` against the imported contract.",
   );
   lines.push(
     "- If preserved local changes should live upstream, open a PR against the source repo rather than keeping them only locally.",

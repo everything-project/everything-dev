@@ -34,7 +34,7 @@ Everything else is advanced, grouped under **Advanced** in `bos --help`:
 | Inspect composition | `bos compose status` (session-aware) · `bos compose log` · `bos compose explain` |
 | Publish | `bos login` · `bos secrets set\|list\|remove` · `bos publish` · `bos deploy` · `bos plugin publish` |
 | Verify | `bos verify` · `bos mf check` · `bos upgrade --check` |
-| Types and data | `bos types gen` · `bos db studio\|doctor\|repair` · `bos seed` |
+| Types and data | `bos check --leg manifest` · `bos db studio\|doctor\|repair` · `bos seed` |
 
 Flags and options for each are in the
 [`everything-dev#cli-reference`](../../packages/everything-dev/skills/cli-reference/SKILL.md)

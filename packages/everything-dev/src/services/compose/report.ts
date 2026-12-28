@@ -128,7 +128,7 @@ export function explainSubject(input: {
       lines.push(`route owner: ${route.owner} (mount ${route.mount})`);
     } else {
       lines.push(
-        "route owner: not in the generated composition map (core ui or stale map — run bos types gen)",
+        "route owner: not in the generated composition map (core ui or stale map — run bos check --leg manifest)",
       );
     }
     const declined = (input.compositionMap?.declined ?? []).filter(

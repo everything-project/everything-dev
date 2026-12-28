@@ -10,8 +10,8 @@ vi.mock("../../src/services/codegen/api-contract", () => ({
   syncApiContractBridge: async () => ({ bridgePath: "ui/src/lib/api-types.gen.ts", status: [] }),
 }));
 
-const { registerUpgrade, selectTypecheckWorkspaces, formatTypecheckSkip } = await import(
-  "../../src/handlers/upgrade"
+const { selectTypecheckWorkspaces, formatTypecheckSkip } = await import(
+  "../../src/services/workspace/typecheck"
 );
 
 const fixtureSrc = join(import.meta.dirname, "../fixtures/ui/basic/src");
@@ -30,7 +30,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const builder = (): BosBuilder => {
+const _builder = (): BosBuilder => {
   const effectHandler = (fn: (opts: unknown, input: unknown) => Generator) => (opts, input) =>
     Effect.runPromise(Effect.gen(() => fn(opts, input)) as Effect.Effect<unknown, unknown, never>);
   return {
@@ -42,11 +42,14 @@ const builder = (): BosBuilder => {
   } as unknown as BosBuilder;
 };
 
-const typecheckHandler = () => {
-  const router = registerUpgrade(builder()) as unknown as {
-    typecheck: (opts: unknown, input: unknown) => Promise<unknown>;
-  };
-  return router.typecheck;
+const typecheckHandler = () => async (_opts: unknown, input: unknown) => {
+  const { typecheckWorkspaces } = await import("../../src/services/workspace/typecheck");
+  const args = input as { packages?: "all" | string[] };
+  return typecheckWorkspaces({
+    projectDir: dir,
+    packages: args.packages ?? "all",
+    capture: true,
+  });
 };
 
 const writeAllRemoteConfig = (): void => {

@@ -34,7 +34,7 @@ passed there). The OpenAPI/MCP call sites (`host/src/routes/api.ts`,
 changes** — the `ZodToJsonSchemaConverter` entries stay for Zod-typed error maps
 (`every-plugin/errors`), and the default chain handles the Effect schemas.
 
-Type inference flows through `StandardSchemaV1<TInput, TOutput>` generics: `bos types gen`
+Type inference flows through `StandardSchemaV1<TInput, TOutput>` generics: `bos check --leg manifest`
 / `EmitPluginManifest` are TS-based and schema-agnostic; `ui`/`api` typecheck against the
 generated client types unchanged.
 

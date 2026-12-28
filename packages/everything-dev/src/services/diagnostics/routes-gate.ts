@@ -56,7 +56,7 @@ export function routeTreeDrift(projectDir: string, map: CompositionMap): string[
   const treeComposed = (routeTree.match(/: typeof Composed/g) ?? []).length;
   if (treeComposed >= mapComposed) return [];
   return [
-    `the generated route tree composes ${treeComposed} route(s) but the composition map carries ${mapComposed} — a core-only regeneration while a dev session held the project; run bos types gen without a live session`,
+    `the generated route tree composes ${treeComposed} route(s) but the composition map carries ${mapComposed} — a core-only regeneration while a dev session held the project; run bos check --leg manifest without a live session`,
   ];
 }
 

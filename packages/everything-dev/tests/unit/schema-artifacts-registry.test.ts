@@ -522,7 +522,7 @@ describe("bos lock pins declared types", () => {
   });
 });
 
-describe("bos types gen reads through the pin", () => {
+describe("bos check --leg manifest reads through the pin", () => {
   const pinOf = (record: TypeRecord, blockHeight: number): TypeLockPin => ({
     account: ACCOUNT,
     minor: record.minor,

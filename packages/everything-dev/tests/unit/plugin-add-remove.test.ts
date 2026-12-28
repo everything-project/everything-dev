@@ -478,7 +478,7 @@ describe("bos plugin add (extends chain)", () => {
 
     expect(result.status, result.error).toBe("added");
     expect(result.notices.join("\n")).toContain('"events", a Node builtin');
-    expect(result.notices.join("\n")).toContain("bos types gen");
+    expect(result.notices.join("\n")).toContain("bos check --leg manifest");
   });
 
   it("stays quiet for a scoped package whose name ends in a Node builtin (#1815)", async () => {

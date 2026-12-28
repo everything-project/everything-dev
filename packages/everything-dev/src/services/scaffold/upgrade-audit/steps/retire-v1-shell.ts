@@ -79,7 +79,7 @@ export const retireV1Shell = (
       const replacementExists = yield* fileExists(projectDir, replacement);
       if (!replacementExists) {
         notes.push(
-          `${retired}: replacement ${replacement} not generated yet — retirement deferred (run \`bos types gen\`)`,
+          `${retired}: replacement ${replacement} not generated yet — retirement deferred (run \`bos check --leg manifest\`)`,
         );
         continue;
       }

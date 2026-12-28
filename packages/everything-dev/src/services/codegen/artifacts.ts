@@ -161,7 +161,7 @@ interface GenerateCodeArtifactsOptions {
   runtimeConfig?: RuntimeConfig;
   forceRouteTree?: boolean;
   /** Strict composition-map degradation (#594): an unresolvable remote manifest
-   * fails the run instead of shrinking the map. `bos types gen` sets this —
+   * fails the run instead of shrinking the map. `bos check --leg manifest` sets this —
    * dev/build/train paths degrade to a warning (a flaky remote must not
    * block a boot). */
   compositionMapStrict?: boolean;

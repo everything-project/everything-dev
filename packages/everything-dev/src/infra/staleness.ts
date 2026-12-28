@@ -221,7 +221,7 @@ export function checkSiblingSessions(
       configDir: entry.configDir,
       note: `live session ${entry.pid} (${entry.description || "bos"}) at ${entry.configDir} shares this workspace`,
       remediation:
-        "wait for it to exit or stop it with `bos kill`, then re-run — concurrent `bos types gen` runs race on shared generated state",
+        "wait for it to exit or stop it with `bos kill`, then re-run — concurrent `bos check --leg manifest` runs race on shared generated state",
     });
   }
   return findings;

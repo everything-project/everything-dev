@@ -183,7 +183,8 @@ export const routesParityChecker = (projectDir: string): CompositionChecker =>
         plane: "publish" as const,
         verdict: "violated" as const,
         subject: { kind: "route" as const, id: "generated-route-tree" },
-        remediation: "regenerate the route tree (`bos types gen` / `bos dev` regenerates it)",
+        remediation:
+          "regenerate the route tree (`bos check --leg manifest` / `bos dev` regenerates it)",
         detail,
       }));
     }),

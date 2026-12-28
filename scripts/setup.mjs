@@ -113,10 +113,10 @@ if (markerMtime === null) {
 }
 if (markerMtime === null || staleInputs.length > 0) {
   run(
-    "bos types gen",
+    "bos check --leg manifest",
     "pnpm",
-    ["run", "bos", "types", "gen"],
-    "type generation failed — the error above names the authored config (bos.app.ts) or plugin contract that broke it; fix it and re-run `pnpm run setup`",
+    ["run", "bos", "check", "--leg", "manifest"],
+    "the manifest refresh failed — the error above names the authored config (bos.app.ts) or plugin contract that broke it; fix it and re-run `pnpm run setup`",
   );
 }
 
