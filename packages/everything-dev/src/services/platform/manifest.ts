@@ -229,6 +229,10 @@ export function checkPlatformCompat(
 ): PlatformCompatViolation[] {
   const violations: PlatformCompatViolation[] = [];
 
+  /** A pnpm catalog specifier ("^3.0.0-rc.24") vs a released pin ("3.0.0-rc.24")
+   * name the same version — strictness is about the version, not the notation. */
+  const specifierVersion = (spec: string): string => spec.replace(/^[\^~>=\s]+/, "").trim();
+
   if (subject.platformVersion) {
     if (compareSemver(subject.platformVersion, manifest.compat.minChild) < 0) {
       violations.push({
@@ -255,7 +259,7 @@ export function checkPlatformCompat(
         });
         continue;
       }
-      if (childVersion !== pin.version) {
+      if (specifierVersion(childVersion) !== specifierVersion(pin.version)) {
         violations.push({
           kind: "shared-dep",
           name,

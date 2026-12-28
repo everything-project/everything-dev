@@ -14,14 +14,14 @@ Companions: [`how-it-fits.md`](how-it-fits.md) — the drawn tour (authored → 
 |---|---|
 | `.bos/generated/composition-map.json` | Full inventory: ui sources, **backends** (host, api, the auth server, and plugin backends — remote ones carry the composed plugin version + contract hash; the host ships no manifest asset and is inventoried source-level only), mounts, every composed route with its owner and full path, declined claims, content sources, unresolved sources. Plugin records carry their placement `origin` (ADR 0057): `app` — beside `host`/`ui`/`api` — or `declared` — the `plugins` map |
 | `ui/src/lib/composition-map.gen.ts` | Typed view: `REMOTE_ROUTES`, `RemotePath` (the composed plugin paths as a literal union), `RUNTIME_SOURCES`, `RUNTIME_BACKENDS`, `RUNTIME_MOUNTS`, `SHADOWED_ROUTES`, `UNRESOLVED_SOURCES` |
-| `ui/src/routeTree.gen.ts` (widened) | `bos types gen` appends the composed plugin paths to the core route tree's *types* (`route-tree-composed.ts`) so literal `to="/settings"` and friends type-check natively (#346, ADR 0010 decision 5). The fabricated nodes exist for typing only — they are not wired into the tree value, so core-only fallbacks keep their documented 404-on-plugin-path behavior. Search schemas are a loose record until schemas ride the manifests (#345's limit). Re-applied idempotently on every generation; core route edits that re-trigger the stock generator are re-widened on the next `bos types gen` / `bos dev` boot, and plugin route changes land on the next generation the same way. The union freezes at generation time — runtime tenant overrides (`plugins.<id>.ui`) stay outside it (`as string` remains the documented escape). The widening matches the stock generator's layout by anchors and fails loud when a TanStack Router release reshapes it (ADR 0067) |
+| `ui/src/routeTree.gen.ts` (widened) | `bos check --leg manifest` appends the composed plugin paths to the core route tree's *types* (`route-tree-composed.ts`) so literal `to="/settings"` and friends type-check natively (#346, ADR 0010 decision 5). The fabricated nodes exist for typing only — they are not wired into the tree value, so core-only fallbacks keep their documented 404-on-plugin-path behavior. Search schemas are a loose record until schemas ride the manifests (#345's limit). Re-applied idempotently on every generation; core route edits that re-trigger the stock generator are re-widened on the next `bos check --leg manifest` / `bos dev` boot, and plugin route changes land on the next generation the same way. The union freezes at generation time — runtime tenant overrides (`plugins.<id>.ui`) stay outside it (`as string` remains the documented escape). The widening matches the stock generator's layout by anchors and fails loud when a TanStack Router release reshapes it (ADR 0067) |
 
-Both are gitignored. `bos types gen` regenerates them — the generator is
+Both are gitignored. `bos check --leg manifest` regenerates them — the generator is
 `packages/everything-dev/src/services/codegen/composition-map.ts` — as does every path that
 runs it: `bos typecheck` (so `pnpm run typecheck`), `bos dev`, `bos build` and `bos deploy`.
 The typed module needs a local core ui; a remote-only core ui skips it. A missing map
 means generation has not run since checkout, or that `bos clean` removed `.bos/generated/`
-— run `bos types gen`.
+— run `bos check --leg manifest`.
 
 The map is a **static model** of `constructTree`
 (`packages/every-plugin/src/ui/manifest/construct.ts`), kept honest by a framework test that
@@ -34,7 +34,7 @@ The generator derives that URL from the ui source's base, not from the MF `entry
 **not** the plugin manifest (`plugin.manifest.json`, which the backend inventory reads for
 versions and contract hashes).
 
-**Loud by default.** In `bos types gen`, an unresolvable remote manifest fails the run — a
+**Loud by default.** In `bos check --leg manifest`, an unresolvable remote manifest fails the run — a
 route renamed in the platform breaks an app's typecheck instead of silently shrinking its map.
 Dev, build and deploy paths degrade to a warning. For offline work, set
 `BOS_MAP_ALLOW_UNRESOLVED=1` (the map is still written, with the unresolved sources listed).

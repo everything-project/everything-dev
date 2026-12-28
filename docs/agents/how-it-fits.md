@@ -54,7 +54,7 @@ flowchart TD
 
 A mount is a gate plus a pathless layout position (a root-level `_`-prefixed route
 file). A plugin source that fails to load is dropped, so its paths 404 — and the
-same composed paths are typed: `bos types gen` widens the core route tree with
+same composed paths are typed: `bos check --leg manifest` widens the core route tree with
 them, so `<Link to="/settings">` is ordinary TanStack Router, valid while the
 owning plugin is composed.
 [04 · Composition](../book/04-composition.md) has the rest.
@@ -63,7 +63,7 @@ owning plugin is composed.
 
 ```mermaid
 flowchart LR
-  T["bos types gen"] --> R["resolved config<br/>+ typed contract clients"]
+  T["bos check --leg manifest"] --> R["resolved config<br/>+ typed contract clients"]
   T --> M["manifest.gen.json<br/>per local ui source"]
   M --> G["codegen/composition-map.ts"]
   G --> O["composition-map.json<br/>+ composition-map.gen.ts (REMOTE_ROUTES)"]
@@ -73,7 +73,7 @@ flowchart LR
 Nothing here is edited by hand. The map is a static model of the composition
 engine, kept honest by a framework test that runs the real `constructTree` and
 asserts the full-path sets match (`packages/everything-dev/tests/unit/composition-map.test.ts`).
-`bos types gen` is the strict gate: an unresolvable remote manifest fails the run
+`bos check --leg manifest` is the strict gate: an unresolvable remote manifest fails the run
 rather than shrinking the map.
 
 ## Read the runtime's own state
@@ -83,7 +83,7 @@ rather than shrinking the map.
 | Surface | What it teaches |
 |---|---|
 | `.bos/generated/composition-map.json` + `ui/src/lib/composition-map.gen.ts` | what composed, from where, who owns each path — the lookups are in [`composition-map.md`](composition-map.md) |
-| `.bos/generated/types/` | the composed types (plan 113), compiled by `bos types gen` from the records `bos.lock.json` pins: `index.ts` (validators and TypeScript types) and `schema.json` (JSON Schema) |
+| `.bos/generated/types/` | the composed types (plan 113), compiled by `bos check --leg manifest` from the records `bos.lock.json` pins: `index.ts` (validators and TypeScript types) and `schema.json` (JSON Schema) |
 | `.bos/bos.resolved-config.json` | what resolution produced. A pinned slot's `digest.manifest` names its versioned manifest relative to its `production` base; a deployment reports what it serves at `/.well-known/version` (`deploymentDigest`, `pointerDigest`, per-remote `remotes`) |
 | `.bos/logs/dev-latest.log` (stable alias) + dated per-pid logs | everything every service printed; `bos logs` reads the latest; `bos doctor` joins it with session state and serving verdict |
 | `.bos/manifest.json` | the cached release manifest (`source`, `resolvedAt`, `manifest`), the offline stand-in for a live fetch; the old `platform-manifest.json` location is not read |

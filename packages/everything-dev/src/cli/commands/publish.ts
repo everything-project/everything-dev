@@ -178,7 +178,7 @@ export const publishRenderers: Record<string, ResultRenderer> = {
       console.log(`  ${colors.dim("Config:")} ${result.configPath}`);
     }
     if (result.status === "updated") {
-      console.log(colors.dim("  Run bos types gen to refresh generated types."));
+      console.log(colors.dim("  Run bos check --leg manifest to refresh generated types."));
     }
     console.log();
     return;

@@ -88,7 +88,7 @@ It runs on PRs touching what `bos init` copies (`init-lane` in `scripts/detect-c
 
 1. `bos init` exits 0 — snapshot, `bos.app.ts`, `bos.dev.ts`, `.env` exist; no stray lockfiles
 2. `pnpm install` exits 0; nothing awaiting pnpm approval
-3. `bos types gen` exits 0; generated types non-stub
+3. `bos check --leg manifest` exits 0; generated types non-stub
 4. `pnpm run typecheck` exits 0 per workspace
 5. `bos build` exits 0, zero warnings (allowlist empty; entries need owner + issue)
 6. `bos dev` boots: ui + api answer 200; boot log free of known failure classes

@@ -5,6 +5,7 @@ import { glob } from "glob";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { serializeAppDescriptorSource } from "../../descriptor/serialize";
 import type { BosConfigInput } from "../../types";
+import { ManifestRefreshError, runManifestRefresh } from "../codegen/manifest-refresh";
 import { frameworkIssueUrl } from "../framework-home";
 
 export {
@@ -463,20 +464,17 @@ export async function runTypesGen(
   destination: string,
   opts?: {
     spinner?: { message: (msg: string) => void };
-    remotePlugins?: string[];
   },
 ): Promise<void> {
-  const bosModule = join(destination, "node_modules", "everything-dev", "dist", "cli.mjs");
-  if (existsSync(bosModule)) {
-    const args = [bosModule, "types", "gen"];
-    if (opts?.remotePlugins && opts.remotePlugins.length > 0) {
-      args.push("--remote-plugins", opts.remotePlugins.join(","));
+  opts?.spinner?.message("Generating types");
+  try {
+    await runManifestRefresh({ projectDir: destination });
+  } catch (cause) {
+    if (cause instanceof ManifestRefreshError) {
+      throw new Error(`types refresh failed (${cause.stage}): ${cause.detail}`);
     }
-    await runWithProgress(process.execPath, args, destination, opts?.spinner, "Generating types");
-    return;
+    throw cause;
   }
-
-  throw new Error("Unable to locate bos CLI for types generation");
 }
 
 async function runWithProgress(
@@ -573,7 +571,7 @@ parent composition via \`extends\`.
 
 ## Invariants — never hand-edit
 
-- \`*.gen.*\` — generated from \`bos.app.ts\` (\`bos types gen\` regenerates; \`pnpm run typecheck\` runs it first). Change the config or the generator, never the artifact.
+- \`*.gen.*\` — generated from \`bos.app.ts\` (\`bos check --leg manifest\` regenerates; \`pnpm run typecheck\` runs it first). Change the config or the generator, never the artifact.
 - Files carrying the \`FRAMEWORK-OWNED\` header (build configs, db/lib plumbing, workflows) are reconciled from the parent template by \`bos upgrade\` — the template wins on the next sync and your copy is backed up under \`.bos/sync-backup/\`. Edit one only when the work needs it, keep builds green, then file an issue at ${frameworkIssueUrl()} describing the change — an unreported local edit is an undocumented fork the next sync clobbers.
 - \`bos.lock.json\` (beside \`bos.app.ts\`) is the only committed runtime state — the frozen composition plus the sync baseline \`bos upgrade\` reads. Everything under \`.bos/\` is local-only; \`bos lock --check\` and \`bos verify\` are the drift checks.
 - **Never use bun.** CI fails on any \`bun.lock\` artifact — bun re-migrates the workspace (framework ADR 0026). Run package managers and executables as \`pnpm …\` / \`pnpm exec …\`.
@@ -599,7 +597,7 @@ is meant to be committed — if \`git status\` shows it, commit it. Durable reco
 (benchmarks, audit reports, decision logs) are ordinary committed files; the
 ignore list has no opinion about markdown or css.
 
-Before committing: \`pnpm run test\`, \`pnpm run typecheck\`, \`pnpm run lint\`. Hand-editing \`bos.app.ts\`? Run \`bos types gen\` (or restart \`bos dev\`). Deploy and self-hosting detail — Railway variables, NEAR account + publish key, custody — is the \`everything-dev#publish-sync\` skill; what a deploy changes for users is \`docs/agents/deploy-flow.md\`.
+Before committing: \`pnpm run test\`, \`pnpm run typecheck\`, \`pnpm run lint\`. Hand-editing \`bos.app.ts\`? Run \`bos check --leg manifest\` (or restart \`bos dev\`). Deploy and self-hosting detail — Railway variables, NEAR account + publish key, custody — is the \`everything-dev#publish-sync\` skill; what a deploy changes for users is \`docs/agents/deploy-flow.md\`.
 
 ## Workflow skills
 

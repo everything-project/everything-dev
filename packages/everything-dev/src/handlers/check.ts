@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { MISSING_CONFIG_MESSAGE, readAuthoredConfigInput } from "../config";
 import type { CheckGateResult, CheckOptions, CheckResult } from "../contract";
+import { ManifestRefresh, ManifestRefreshError } from "../services/codegen/manifest-refresh";
 import {
   federatedCompatChecker,
   manifestCompatChecker,
@@ -27,7 +28,6 @@ import {
 } from "../services/federation/service";
 import { readInstalledFrameworkVersion } from "../services/framework-version";
 import { checkCompositionLock } from "../services/lockfile/freeze";
-import { composeAppManifest, writeAppManifest } from "../services/manifest/app-manifest";
 import { NodeIoLayer } from "../services/platform/node-io";
 import { ResolutionSessionService } from "../services/resolution/session";
 import { verifyChain } from "../services/verify/chain";
@@ -114,8 +114,9 @@ export function registerCheck(builder: BosBuilder) {
           }
         }
 
-        // The manifest leg: release compat + artifact regeneration + the
-        // app manifest write — the refresh every other leg reads from.
+        // The manifest leg: artifact regeneration + the app manifest write
+        // (ManifestRefresh) + release compat — the refresh every other leg
+        // reads from.
         let authored: BosConfig | null = null;
         if (run("manifest")) {
           authored = await readAuthoredConfigInput()
@@ -129,66 +130,49 @@ export function registerCheck(builder: BosBuilder) {
               detail: ["no authored config to resolve the release manifest against"],
             });
           } else {
-            results.push(
-              await (async (): Promise<CheckGateResult> => {
-                try {
-                  writeAppManifest(
-                    root,
-                    composeAppManifest({
-                      configDir: root,
-                      config: authored as unknown as Parameters<
-                        typeof composeAppManifest
-                      >[0]["config"],
-                      leafConfig: session.rawConfig as { domain?: string } | null,
-                    }),
-                  );
-                } catch (error) {
-                  return {
-                    gate: "manifest",
-                    status: "red",
-                    detail: [
-                      `bos.manifest.json not written: ${
-                        error instanceof Error ? error.message : String(error)
-                      }`,
-                    ],
-                  };
-                }
-                const manifestServiceManifest = await import("../services/platform/manifest");
-                const resolved = await manifestServiceManifest
-                  .resolvePlatformManifest({
-                    configDir: root,
-                    localConfig: authored as unknown as Record<string, unknown>,
-                    platformVersion: readInstalledFrameworkVersion(root, "everything-dev"),
-                  })
-                  .catch(() => null);
-                if (!resolved) {
-                  return {
-                    gate: "manifest",
-                    status: "ok",
-                    detail: ["no release manifest resolves — compat gate not applicable"],
-                  };
-                }
+            const detail: string[] = [];
+            let red = false;
+            await Effect.runPromise(
+              ManifestRefresh.use((svc) => svc.refresh({ projectDir: root })).pipe(
+                Effect.provide(ManifestRefresh.layer),
+              ),
+            ).catch((cause) => {
+              red = true;
+              detail.push(
+                cause instanceof ManifestRefreshError
+                  ? `${cause.stage}: ${cause.detail}`
+                  : `manifest refresh failed: ${messageOf(cause)}`,
+              );
+            });
+            if (!red) {
+              const manifestServiceManifest = await import("../services/platform/manifest");
+              const resolved = await manifestServiceManifest
+                .resolvePlatformManifest({
+                  configDir: root,
+                  localConfig: authored as unknown as Record<string, unknown>,
+                  platformVersion: readInstalledFrameworkVersion(root, "everything-dev"),
+                })
+                .catch(() => null);
+              if (!resolved) {
+                detail.push("no release manifest resolves — compat gate not applicable");
+              } else {
                 const violations = manifestServiceManifest.checkPlatformCompat
                   ? manifestServiceManifest.checkPlatformCompat(resolved.manifest, {
                       platformVersion: readInstalledFrameworkVersion(root, "everything-dev"),
                       catalog: readWorkspaceCatalog(root),
                     })
                   : [];
-                return {
-                  gate: "manifest",
-                  status: violations.length === 0 ? "ok" : "red",
-                  ...(violations.length > 0
-                    ? { detail: violations.map((v) => `${v.kind}: ${v.message}`) }
-                    : {}),
-                };
-              })().catch(
-                (cause): CheckGateResult => ({
-                  gate: "manifest",
-                  status: "error",
-                  detail: [`release manifest resolution failed: ${messageOf(cause)}`],
-                }),
-              ),
-            );
+                for (const violation of violations) {
+                  detail.push(`${violation.kind}: ${violation.message}`);
+                }
+                red = violations.length > 0;
+              }
+            }
+            results.push({
+              gate: "manifest",
+              status: red ? "red" : "ok",
+              ...(detail.length > 0 ? { detail } : {}),
+            });
           }
         }
 

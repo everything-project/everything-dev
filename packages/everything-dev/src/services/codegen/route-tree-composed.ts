@@ -241,7 +241,7 @@ export function widenRouteTreeWithComposedRoutes(
 
   const block = [
     BEGIN_MARKER,
-    " * KEEP: Composed plugin routes — appended by `bos types gen` (ADR 0067, #346).",
+    " * KEEP: Composed plugin routes — appended by `bos check --leg manifest` (ADR 0067, #346).",
     " * The composed runtime tree (constructTree) serves these paths; this widening",
     " * keeps the app's route TYPES describing the tree that actually serves, so",
     " * literal `to` paths type-check natively. The nodes below exist for typing",
