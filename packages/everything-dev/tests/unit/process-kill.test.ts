@@ -95,7 +95,11 @@ describe("process-kill escalation", () => {
     for (const groupPid of cleanup.splice(0)) {
       try {
         process.kill(groupPid, "SIGKILL");
-      } catch {}
+      } catch (cause) {
+        if ((cause as NodeJS.ErrnoException).code !== "ESRCH") {
+          console.warn(`teardown: SIGKILL ${groupPid} failed: ${(cause as Error).message}`);
+        }
+      }
     }
   });
 

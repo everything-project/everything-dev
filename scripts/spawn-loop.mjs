@@ -74,20 +74,28 @@ async function runLeg(name, command, options = {}) {
   return result;
 }
 
+const tryParseJson = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
 function lastJsonLine(stdout) {
   for (const line of stdout.split("\n").reverse()) {
     const trimmed = line.trim();
     if (!trimmed.startsWith("{")) continue;
-    try {
-      return JSON.parse(trimmed);
-    } catch {}
+    const parsed = tryParseJson(trimmed);
+    if (parsed !== undefined) return parsed;
   }
   return null;
 }
 
-function serveProbe(url) {
-  return fetch(url, { signal: AbortSignal.timeout(4000) }).then((response) => response.status);
-}
+const serveProbe = (url) =>
+  fetch(url, { signal: AbortSignal.timeout(4000) })
+    .then((response) => response.status)
+    .catch(() => 0);
 
 async function serveLeg(cwd) {
   const legStartedAt = Date.now();
@@ -105,13 +113,11 @@ async function serveLeg(cwd) {
   const deadline = legStartedAt + serveDeadlineMs;
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 1500));
-    try {
-      lastStatus = await serveProbe(devUrl);
-      if (lastStatus === 200) {
-        served = Date.now() - legStartedAt;
-        break;
-      }
-    } catch {}
+    lastStatus = await serveProbe(devUrl);
+    if (lastStatus === 200) {
+      served = Date.now() - legStartedAt;
+      break;
+    }
   }
   child.kill("SIGTERM");
   await new Promise((resolve) => setTimeout(resolve, 5000));
@@ -155,7 +161,11 @@ async function publishReference() {
       reference: true,
     });
     log(`[spawn-loop] publish reference: last green deploy ran ${formatSeconds(durationMs)}`);
-  } catch {}
+  } catch (cause) {
+    log(
+      `[spawn-loop] publish reference unavailable: ${cause instanceof Error ? cause.message : String(cause)}`,
+    );
+  }
 }
 
 async function distTags() {
@@ -165,7 +175,10 @@ async function distTags() {
   });
   try {
     return JSON.parse(result.stdout);
-  } catch {
+  } catch (cause) {
+    log(
+      `[spawn-loop] npm dist-tags unavailable: ${cause instanceof Error ? cause.message : String(cause)}`,
+    );
     return {};
   }
 }

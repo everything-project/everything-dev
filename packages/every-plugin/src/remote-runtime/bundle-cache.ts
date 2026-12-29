@@ -6,7 +6,8 @@ import { describeCause } from "./errors";
  * The production implementation is everything-dev's bundle cache; tests
  * provide an in-memory fake. Implementations REPORT failures as
  * `BundleCacheError` — the spine owns the best-effort policy (a read failure
- * logs and degrades to a miss; a write failure is ignored), because cache
+ * logs and degrades to a miss; a write failure logs and is skipped), because
+ * cache
  * health is never load-bearing for correctness: serving requires the cached
  * bytes to satisfy the same pin the origin bytes would. A `null` read is a
  * MISS (the URL is not cached, or not cacheable) — never an error.

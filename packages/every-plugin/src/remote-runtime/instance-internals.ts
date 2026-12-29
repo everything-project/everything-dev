@@ -11,7 +11,10 @@ import type { MfInstance } from "./node-spawner";
  * this cleanup (verified against runtime-core source, issue #1060); the
  * private `remoteHandler.removeRemote` mirror behind it stays only until
  * that parity is re-verified on the pinned version — mf#4180/#4379/#4824
- * closed unmerged, mf#5029 reworks it — re-verify on merge.
+ * closed unmerged, mf#5029 reworks it — re-verify on merge. The
+ * `globalThis` slot drops are best-effort: a non-configurable slot reports
+ * `false` from `Reflect.deleteProperty` and is left in place (the force
+ * registration above already re-pointed the registration).
  */
 export const purgeInstanceRemotes = (instance: MfInstance, only?: readonly string[]): void => {
   const names = only ?? instance.options?.remotes?.map((remote) => remote.name) ?? [];
@@ -38,12 +41,8 @@ export const purgeInstanceRemotes = (instance: MfInstance, only?: readonly strin
     // later load — including a rebuilt container's fresh entry — run old bytes.
     const globalName =
       (registered as { entryGlobalName?: string }).entryGlobalName ?? registered.name;
-    try {
-      delete (globalThis as Record<string, unknown>)[globalName];
-    } catch {}
-    try {
-      delete (globalThis as Record<string, unknown>)[`__FEDERATION_${name}:custom__`];
-    } catch {}
+    Reflect.deleteProperty(globalThis as Record<string, unknown>, globalName);
+    Reflect.deleteProperty(globalThis as Record<string, unknown>, `__FEDERATION_${name}:custom__`);
   }
 };
 

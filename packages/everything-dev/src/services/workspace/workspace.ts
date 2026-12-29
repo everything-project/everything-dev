@@ -7,6 +7,7 @@ import * as Path from "effect/Path";
 import { globSync, hasMagic } from "glob";
 import { parse } from "yaml";
 import { BUILD_REPORT_FILENAME } from "../../infra/filenames";
+import { formatUnknownError } from "../../utils/errors";
 import { run } from "../../utils/run";
 import { type Io, NodeIoLayer, runIo } from "../platform/node-io";
 import type {
@@ -866,7 +867,17 @@ export function contentHashStalenessOracle(
         path.join(rootDir, ".bos", "build-cache.json"),
         `${JSON.stringify(cache, null, 2)}\n`,
       );
-    }).pipe(Effect.orElseSucceed(() => undefined));
+    }).pipe(
+      Effect.tapError((cause) =>
+        Effect.sync(() =>
+          onWarn(
+            `[build-cache] write failed for ${join(rootDir, ".bos", "build-cache.json")}: ` +
+              `${formatUnknownError(cause)}`,
+          ),
+        ),
+      ),
+      Effect.ignore,
+    );
 
   const enqueueWriteThrough = (name: string, entry: BuildCacheEntry): Promise<void> => {
     const task = writeChain.promise.then(() =>
@@ -1111,7 +1122,11 @@ export function contentHashStalenessOracle(
             fileKeys: Object.keys(dist.files),
           };
         }
-      } catch {}
+      } catch (error) {
+        onWarn(
+          `[build-cache] cache record skipped for ${member.name}: ${formatUnknownError(error)}`,
+        );
+      }
       if (publishPlan) {
         try {
           const payload: RemoteBuildCacheFile[] = await Promise.all(

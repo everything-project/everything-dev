@@ -8,6 +8,7 @@ import type {
 } from "every-plugin/version-manifest";
 import { signaturePayloadOf, versionDirPath } from "every-plugin/version-manifest";
 import { MISSING_MANIFEST } from "../../constants";
+import { formatUnknownError } from "../../utils/errors";
 import { NodeIoLayer, readBytes, removePath, runIo } from "../platform/node-io";
 import { diffWorkspaceFiles, localSriMap, mergedFileIntegrity, type PreviousPin } from "./diff";
 import { buildSourceArchive, makeSourceArchiveTempDir } from "./source-archive";
@@ -256,7 +257,11 @@ async function resolveSourceReference(
             source: { file: resolved.source.file, integrity: resolved.source.integrity },
           };
         }
-      } catch {}
+      } catch (cause) {
+        notes.push(
+          `source-diff probe failed — uploading ${archive.file} anyway: ${formatUnknownError(cause)}`,
+        );
+      }
     }
     const upload = await deps.uploadBundle({
       origin: input.origin,
