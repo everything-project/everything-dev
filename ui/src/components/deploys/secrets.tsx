@@ -4,16 +4,11 @@ import { toast } from "sonner";
 import { useApiClient } from "@/app";
 import { ConfirmDialog, EmptyState, Skeleton } from "@/components";
 import { SectionHeader } from "@/components/app-components";
-import {} from "@/components/deploys/custody";
-import {} from "@/components/deploys/fleet";
-import {} from "@/components/deploys/your-domains";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {} from "@/components/ui/viewport-aside";
 import { secretQueryKeys, secretsListQueryOptions } from "@/lib/deploys-queries";
-import {} from "@/lib/use-near-account";
 
 export function SecretsSection({
   account,

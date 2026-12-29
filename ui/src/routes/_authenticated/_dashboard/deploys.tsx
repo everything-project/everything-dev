@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { pageTitle } from "@/lib/page-title";
 
-const DEPLOYS_ROUTE = "/_authenticated/_dashboard/deploys" as const;
+const DEPLOYS_PATH = "/deploys" as const;
 
 const SECTIONS = [
   { path: "/deploys/stages", label: "Stages" },
@@ -54,7 +54,7 @@ function DeploysLayout() {
         {SECTIONS.map((section) => (
           <Link
             key={section.path}
-            from={DEPLOYS_ROUTE}
+            from={DEPLOYS_PATH}
             to={section.path}
             search={(prev) => prev}
             activeOptions={{ exact: true }}
