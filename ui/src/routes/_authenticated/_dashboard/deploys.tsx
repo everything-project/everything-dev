@@ -94,29 +94,11 @@ function DeploysPage() {
       {
         accessorKey: "publishedAt",
         header: "Published",
-        cell: (info) => <LocalDate value={info.row.original.publishedAt} format="datetime" />,
-      },
-      {
-        accessorKey: "network",
-        header: "Status",
-        enableSorting: false,
-        cell: ({ row }) => (
-          <div className="flex flex-wrap gap-1">
-            {row.original.network && <Badge variant="outline">{row.original.network}</Badge>}
-            {row.original.rolledBackFrom && (
-              <Badge
-                variant="warning"
-                title={`Rolled back to the snapshot published at ${row.original.rolledBackFrom}`}
-              >
-                rolled back
-              </Badge>
-            )}
-          </div>
-        ),
+        cell: ({ row }) => <LocalDate value={row.original.publishedAt} format="datetime" />,
       },
       {
         accessorKey: "pointerDigest",
-        header: "Pointer digest",
+        header: "Pointer",
         cell: ({ row }) => {
           const digest = row.original.pointerDigest;
           return digest ? (
@@ -125,14 +107,6 @@ function DeploysPage() {
             </span>
           ) : null;
         },
-      },
-      {
-        accessorKey: "imageRef",
-        header: "Image pin",
-        cell: ({ row }) =>
-          row.original.imageRef ? (
-            <span className="font-mono break-all">{row.original.imageRef}</span>
-          ) : null,
       },
       {
         accessorKey: "releaseVersion",
@@ -236,44 +210,47 @@ function DeploysPage() {
         </Button>
       </form>
 
-      <section id="history" className="flex flex-col gap-6 scroll-mt-24">
-        <SectionHeader title="History" sectionTestId="deploys.section.history" />
-        {deploys.isPending ? (
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-28 w-full rounded-2xl" />
-            <Skeleton className="h-28 w-full rounded-2xl" />
-            <Skeleton className="h-28 w-full rounded-2xl" />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] items-start">
+        <div className="order-2 flex flex-col gap-6 min-w-0 lg:order-1">
+          <div id="stages" className="scroll-mt-24">
+            <StagesSection account={account} gateway={gateway} latestImage={rows[0]?.imageRef} />
           </div>
-        ) : deploys.isError ? (
-          <EmptyState
-            title="Couldn't load deploy history"
-            description={
-              deploys.error instanceof Error
-                ? deploys.error.message
-                : "The registry read failed; try another namespace."
-            }
-          />
-        ) : rows.length === 0 ? (
-          <EmptyState
-            title="No deploys yet"
-            description={`No audit manifests are published under ${account} / ${gateway || "—"}.`}
-          />
-        ) : (
-          <DataTable
-            columns={historyColumns}
-            data={rows}
-            getRowId={(row) => row.key}
-            testId="deploys.table.history"
-          />
-        )}
-      </section>
+          <div id="fleet" className="scroll-mt-24">
+            <FleetSection />
+          </div>
+        </div>
+        <aside id="history" className="order-1 flex flex-col gap-6 scroll-mt-24 lg:order-2">
+          <SectionHeader title="History" sectionTestId="deploys.section.history" />
+          {deploys.isPending ? (
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-28 w-full rounded-2xl" />
+              <Skeleton className="h-28 w-full rounded-2xl" />
+            </div>
+          ) : deploys.isError ? (
+            <EmptyState
+              title="Couldn't load deploy history"
+              description={
+                deploys.error instanceof Error
+                  ? deploys.error.message
+                  : "The registry read failed; try another namespace."
+              }
+            />
+          ) : rows.length === 0 ? (
+            <EmptyState
+              title="No deploys yet"
+              description={`No audit manifests are published under ${account} / ${gateway || "—"}.`}
+            />
+          ) : (
+            <DataTable
+              columns={historyColumns}
+              data={rows}
+              getRowId={(row) => row.key}
+              testId="deploys.table.history"
+            />
+          )}
+        </aside>
+      </div>
 
-      <div id="stages" className="scroll-mt-24">
-        <StagesSection account={account} gateway={gateway} latestImage={rows[0]?.imageRef} />
-      </div>
-      <div id="fleet" className="scroll-mt-24">
-        <FleetSection />
-      </div>
       <div id="custody" className="scroll-mt-24">
         <CustodySection gateway={gateway} image={rows[0]?.imageRef} />
       </div>
