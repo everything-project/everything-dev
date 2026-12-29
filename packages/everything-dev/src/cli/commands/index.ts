@@ -16,6 +16,7 @@ import { lifecycleRenderers } from "./lifecycle";
 import { lockRenderers } from "./lock";
 import { publishRenderers, rollbackPreCall } from "./publish";
 import { scaffoldRenderers } from "./scaffold";
+import { searchRenderers } from "./search";
 import { secretsRenderers } from "./secrets";
 import { seedPreCall, seedRenderers } from "./seed";
 import { stageRenderers } from "./stage";
@@ -51,7 +52,8 @@ const rendererFor = (key: string) =>
   seedRenderers[key] ??
   stageRenderers[key] ??
   typesRenderers[key] ??
-  secretsRenderers[key];
+  secretsRenderers[key] ??
+  searchRenderers[key];
 
 const splitCamelCase = (value: string): string[] =>
   value
