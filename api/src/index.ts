@@ -17,6 +17,13 @@ import { z } from "zod";
 import { contract } from "./contract";
 import { type Database, DatabaseLive, DatabaseTag } from "./db/layer";
 import { nodes, stageDeployments } from "./db/schema";
+import {
+  BuildOrchestrator,
+  BuildOrchestratorLive,
+  type BuildStoreError,
+  buildJobWire,
+  stubBuildExecutor,
+} from "./lib/build-orchestrator";
 import { ContextSchema } from "./lib/context";
 import { DeployHistoryService } from "./lib/deploy-history";
 import { hostingLayers, unavailableHostingLayers } from "./lib/hosting-adapter";
@@ -298,6 +305,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
             });
       return reconcilerLayer.pipe(
         Layer.provideMerge(adapterLayer),
+        Layer.provideMerge(BuildOrchestratorLive({ executor: stubBuildExecutor })),
         Layer.provideMerge(base),
         Layer.provideMerge(rollbackLayer),
       );
@@ -351,6 +359,80 @@ export default createPlugin.withPlugins<PluginsClient>()({
           );
           return { deploys };
         }),
+
+        builds: {
+          enqueue: builder.hosting.builds.enqueue
+            .use(requireAuthOrApiKey)
+            .use(
+              requireNamespace(
+                { account: (i) => i.account, gateway: (i) => i.gateway },
+                { allowLinkedAccount: true },
+              ),
+            )
+            .effect(function* ({ input, errors }) {
+              const builds = yield* BuildOrchestrator;
+              const job = yield* builds
+                .enqueue({
+                  account: input.account,
+                  gateway: input.gateway,
+                  source: input.source,
+                  release: input.release,
+                })
+                .pipe(
+                  Effect.mapError((error: BuildStoreError) =>
+                    errors.CONNECTION_ERROR({
+                      message: error.message,
+                      data: { errorCode: "build_enqueue_failed" },
+                    }),
+                  ),
+                );
+              return buildJobWire(job);
+            }),
+
+          get: builder.hosting.builds.get.use(requireAuthOrApiKey).effect(function* ({
+            input,
+            errors,
+          }) {
+            const builds = yield* BuildOrchestrator;
+            const job = yield* builds.get(input.id).pipe(
+              Effect.mapError((error) => {
+                if (error._tag === "BuildJobNotFound") {
+                  return errors.NOT_FOUND({
+                    message: `No build job ${input.id}`,
+                    data: { resource: "build_job", resourceId: input.id },
+                  });
+                }
+                const storeError = error as BuildStoreError;
+                return errors.CONNECTION_ERROR({
+                  message: storeError.message,
+                  data: { errorCode: "build_job_read_failed" },
+                });
+              }),
+            );
+            return buildJobWire(job);
+          }),
+
+          list: builder.hosting.builds.list
+            .use(requireAuthOrApiKey)
+            .use(
+              requireNamespace(
+                { account: (i) => i.account, gateway: (i) => i.gateway },
+                { allowLinkedAccount: true },
+              ),
+            )
+            .effect(function* ({ input, errors }) {
+              const builds = yield* BuildOrchestrator;
+              const jobs = yield* builds.list(input.account, input.gateway).pipe(
+                Effect.mapError((error: BuildStoreError) =>
+                  errors.CONNECTION_ERROR({
+                    message: error.message,
+                    data: { errorCode: "build_list_failed" },
+                  }),
+                ),
+              );
+              return { builds: jobs.map(buildJobWire) };
+            }),
+        },
 
         rollback: builder.hosting.rollback
           .use(requireAuthOrApiKey)

@@ -44,6 +44,24 @@ const NodeBindingSchema = z.object({
     ),
 });
 
+const BuildJobSchema = z.object({
+  id: z.string().uuid(),
+  namespace: z.string(),
+  source: z.string().describe("Content-addressed source ref (the build's input)"),
+  release: z.string().describe("Release pin the bundle builds against"),
+  state: z.enum(["queued", "running", "succeeded", "dead-letter"]),
+  leaseHeartbeatAt: z.string().nullish(),
+  resultRef: z
+    .string()
+    .nullish()
+    .describe(
+      "Content-addressed bundle-set ref on success — it derives from (source, release), so identical inputs name identical outputs",
+    ),
+  error: z.string().nullish(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
 export const contract = oc.router({
   ping: oc.route({ method: "GET", path: "/ping" }).output(
     z.object({
@@ -187,6 +205,62 @@ export const contract = oc.router({
           }),
         )
         .errors({ UNAUTHORIZED, FORBIDDEN, CONNECTION_ERROR }),
+    }),
+
+    builds: oc.router({
+      enqueue: oc
+        .route({
+          method: "POST",
+          path: "/hosting/builds",
+          summary: "Enqueue a managed build",
+          description:
+            "Build a namespace's bundle-set from a content-addressed source ref against a release pin (ADR 0079's build plane, ticket 08). Idempotent: a repeat enqueue of the same (source, release) returns the existing job. Execution rides the orchestrator's lease loop — until a builder binds behind the seam (tickets 09/11), jobs dead-letter with NotBuilt. The route is one of the composed router's MCP tools.",
+          tags: ["Hosting", "Builds"],
+        })
+        .input(
+          z.object({
+            source: z.string().min(1).describe("Content-addressed source ref"),
+            release: z
+              .string()
+              .min(1)
+              .describe("Release pin (the framework release to build against)"),
+            account: z.string().min(1).describe("Runtime account owning the build (BOS_ACCOUNT)"),
+            gateway: z.string().min(1).describe("Runtime gateway owning the build (BOS_GATEWAY)"),
+          }),
+        )
+        .output(BuildJobSchema)
+        .errors({ UNAUTHORIZED, FORBIDDEN, BAD_REQUEST, NOT_FOUND, CONNECTION_ERROR }),
+
+      get: oc
+        .route({
+          method: "GET",
+          path: "/hosting/builds/{id}",
+          summary: "Read a build job",
+          description:
+            "One build job's state-machine verdict — the job's current state, result ref, and error. The state machine: queued → running → succeeded | dead-letter.",
+          tags: ["Hosting", "Builds"],
+        })
+        .input(z.object({ id: z.string().uuid() }))
+        .output(BuildJobSchema)
+        .errors({ UNAUTHORIZED, NOT_FOUND, CONNECTION_ERROR }),
+
+      list: oc
+        .route({
+          method: "GET",
+          path: "/hosting/builds",
+          summary: "List a namespace's build jobs",
+          description:
+            "The namespace's build jobs, newest first — the fleet console's build inventory.",
+          tags: ["Hosting", "Builds"],
+        })
+        .input(
+          z.object({
+            account: z.string().min(1).describe("Runtime account"),
+            gateway: z.string().min(1).describe("Runtime gateway"),
+          }),
+        )
+        .output(z.object({ builds: z.array(BuildJobSchema) }))
+        .errors({ UNAUTHORIZED, CONNECTION_ERROR }),
     }),
 
     rollback: oc
