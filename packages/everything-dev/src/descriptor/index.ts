@@ -10,7 +10,7 @@
  *  - serialize — source-level serialization (emitted into child repos)
  */
 
-export { API, App, applyDevOverlay, Plugin, UI } from "./constructors";
+export { API, App, applyDevOverlay, DevOverlay, Plugin, UI } from "./constructors";
 export type { AppDeployEntry, DeployMap } from "./resolve";
 export {
   ATTACHMENT_FIELDS,

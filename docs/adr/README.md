@@ -97,6 +97,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0082](./0082-comment-budget-counts-inline-prose.md) | The comment budget counts inline prose — JSDoc is documentation, not commentary | Accepted |
 | [0083](./0083-regression-specs-pin-mechanics.md) | Regression specs pin mechanics and journeys, never route inventories | Accepted |
 | [0084](./0084-composition-verdict.md) | The composition verdict — one requirement record, one walker, depth as the plane ceiling | Proposed |
+| [0085](./0085-sync-fs-carve-out-end-state.md) | The sync-fs carve-out end-state — platform services at every Effect-shaped seam; sync APIs sanctioned for sync contracts | Proposed |
 
 ## Gaps and renumberings
 

@@ -12,6 +12,7 @@ import type {
 import {
   ApiRefSchema,
   decodeAppDescriptor,
+  decodeAppDescriptorOverlay,
   PluginAttachmentRefSchema,
   UiRefSchema,
 } from "./schema";
@@ -28,6 +29,16 @@ export function App(input: AppInput): AppDescriptor {
 /** The app.api slot. */
 export function API(input: ApiInput): ApiRef {
   return Schema.decodeUnknownSync(ApiRefSchema, { onExcessProperty: "error" })(input) as ApiRef;
+}
+
+/**
+ * A dev overlay (`bos.dev.ts`) — a `Partial<AppDescriptor>` merged child-wins
+ * over the resolved config at dev time. Unlike `App`, the descriptor's
+ * identity keys stay optional: the overlay patches the resolution, it does
+ * not replace it (#1942).
+ */
+export function DevOverlay(input: Partial<AppDescriptor>): Partial<AppDescriptor> {
+  return decodeAppDescriptorOverlay(input);
 }
 
 /** The app.ui slot. */

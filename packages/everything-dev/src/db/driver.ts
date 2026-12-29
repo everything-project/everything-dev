@@ -207,6 +207,25 @@ function createCloseHandler(pool: PoolLike): () => Promise<void> {
 const openPgliteDirs = new Set<string>();
 
 /**
+ * KEEP (#1946): one live PGlite per data dir per process, reference-counted.
+ * A dev-adopt reload instantiates the fresh generation BEFORE the previous
+ * one closes (the adopt's atomic swap) — both generations briefly coexist on
+ * one data dir, and a second PGlite open would corrupt or refuse (ADR 0044).
+ * Sharing the live instance is safe: one PGlite per dir is the invariant the
+ * guard exists for, and drizzle binds per-open schemas to the same
+ * connection. `close` releases a reference; the instance shuts down when the
+ * last generation drops it.
+ */
+const openPgliteInstances = new Map<
+  string,
+  {
+    pglite: InstanceType<typeof import("@electric-sql/pglite").PGlite>;
+    refs: number;
+    release: () => Promise<void>;
+  }
+>();
+
+/**
  * The guard key is the decoded, absolute filesystem path of the data dir —
  * `pglite:.bos/db/x` (cwd-relative), `pglite:file:///abs/x`, and any other
  * spelling of one dir must collide. `file://` URLs decode via `fileURLToPath`;
@@ -301,6 +320,32 @@ export async function createDatabaseDriver<TSchema extends Record<string, unknow
     const rawDir = url === ":memory:" ? ":memory:" : url.replace("pglite:", "");
     const dataDir = rawDir.endsWith("/:memory:") || rawDir === ":memory:" ? "memory://" : rawDir;
     const guardKey = pgliteGuardKey(rawDir);
+    const cached = guardKey ? openPgliteInstances.get(guardKey) : undefined;
+
+    if (cached) {
+      const { drizzle } = await import("drizzle-orm/pglite");
+      if (namespace) {
+        await (cached.pglite as { exec: (sql: string) => Promise<unknown> }).exec(
+          `CREATE SCHEMA IF NOT EXISTS "${namespace}"`,
+        );
+        await (cached.pglite as { exec: (sql: string) => Promise<unknown> }).exec(
+          `SET search_path TO "${namespace}", public`,
+        );
+      }
+      cached.refs += 1;
+      const db = drizzle(cached.pglite, { schema: schema as never });
+      return {
+        db,
+        close: async () => {
+          cached.refs -= 1;
+          if (cached.refs <= 0) {
+            openPgliteInstances.delete(guardKey!);
+            openPgliteDirs.delete(guardKey!);
+            await cached.release();
+          }
+        },
+      };
+    }
 
     if (guardKey) {
       if (openPgliteDirs.has(guardKey)) throw pgliteDoubleOpenError(dataDir);
@@ -347,12 +392,26 @@ export async function createDatabaseDriver<TSchema extends Record<string, unknow
     }
 
     const db = drizzle(pglite, { schema: schema as never });
+    const release = async (): Promise<void> => {
+      await pglite.close();
+      if (lock) await releaseDataDirLock(lock);
+    };
+    if (guardKey) {
+      openPgliteInstances.set(guardKey, { pglite, refs: 1, release });
+    }
     return {
       db,
       close: async () => {
-        await pglite.close();
-        if (guardKey) openPgliteDirs.delete(guardKey);
-        if (lock) await releaseDataDirLock(lock);
+        if (guardKey) {
+          const cached = openPgliteInstances.get(guardKey);
+          if (cached && cached.refs > 1) {
+            cached.refs -= 1;
+            return;
+          }
+          openPgliteInstances.delete(guardKey);
+        }
+        openPgliteDirs.delete(guardKey!);
+        await release();
       },
     };
   }

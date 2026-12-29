@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Cause, Config, Context, Data, Effect, Layer, Option, Redacted } from "effect";
 import type { PluginLoadFailureInfo, PluginWarningInfo } from "every-plugin/errors";
 import {
@@ -86,6 +88,11 @@ export const pluginRemoteEntryUrl = (
   env: BosEnv,
 ): string => {
   if (config.entryUrl) return config.entryUrl;
+  // KEEP (#1946): a dev local slot registers a file entry, anchoring the dev
+  // build's fs chunk loader at the settled dist.
+  if (env === "development" && config.source === "local" && config.localPath) {
+    return pathToFileURL(join(config.localPath, "dist", "remoteEntry.js")).href;
+  }
   const remote = pluginRemote(config, key);
   const base = (remote.publicUrl ?? remote.url ?? "").replace(/\/$/, "");
   if (config.entry) {
