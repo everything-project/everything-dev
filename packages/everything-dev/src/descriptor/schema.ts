@@ -1,13 +1,11 @@
 import { Result, Schema } from "effect";
 import {
+  AuthoredRootFields,
   type DeepMutable,
   DevModePairSchema,
-  DomainSchema,
   JsonPairSchema,
   RemoteDigestPairSchema,
-  SeedPairSchema,
   SharedDepPairSchema,
-  TypeDeclarationsSchema,
 } from "../types";
 import { formatLeaves, type IssueLeaf, leavesOf, strictPartition } from "../utils/schema-strict";
 
@@ -116,6 +114,7 @@ const strictPaths: string[][] = [
   ["api"],
   ["staging"],
   ["ci"],
+  ["ci", "railway"],
   ["cdn"],
   ["publish"],
   ["seed"],
@@ -124,66 +123,42 @@ const strictPaths: string[][] = [
 ];
 
 const appDescriptorFields = {
-  name: Schema.String,
+  /** Shared authored fields reference `AuthoredRootFields` (types) — one
+   * definition per field across every stage; optionality stays local (the
+   * descriptor requires `name`). */
+  name: AuthoredRootFields.name,
+  /** Retired authored key, kept declared solely so pre-`release:` authored
+   * files still parse — `bos upgrade` rewrites it to `release:` surgically.
+   * It carries no semantics: no consumer reads it, the resolved config
+   * strips it, and strict gates fail it with the migration hint. */
+  platform: Schema.optional(AuthoredRootFields.platform),
   /**
    * The base App this App inherits (child-wins): a registry name
    * (`"everything.dev"`) or an imported App descriptor value — an imported
    * parent is an inlined parent (same-repo composition; the resolved shape
    * is identical to a fetched one). The value is validated and depth-guarded
    * at resolution (flattenParent re-parses it); chains deeper than one
-   * level are deferred.
+   * level are deferred. Stage-local schema: chain nodes carry the URL-set
+   * form (`extendsFieldSchema`) instead of this import record.
    */
   extends: Schema.optional(
     Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.Unknown)]),
   ),
-  account: Schema.optional(Schema.String),
-  domain: Schema.optional(DomainSchema),
-  title: Schema.optional(Schema.String),
-  description: Schema.optional(Schema.String),
-  repository: Schema.optional(Schema.String),
-  testnet: Schema.optional(Schema.String),
+  account: Schema.optional(AuthoredRootFields.account),
+  domain: Schema.optional(AuthoredRootFields.domain),
+  title: Schema.optional(AuthoredRootFields.title),
+  description: Schema.optional(AuthoredRootFields.description),
+  repository: Schema.optional(AuthoredRootFields.repository),
+  testnet: Schema.optional(AuthoredRootFields.testnet),
   /** The authored release (ADR 0034): the exact framework version this app targets. */
-  release: Schema.optional(Schema.String),
-  /** Retired authored key, kept declared solely so pre-`release:` authored
-   * files still parse — `bos upgrade` rewrites it to `release:` surgically.
-   * It carries no semantics: no consumer reads it, the resolved config
-   * strips it, and strict gates fail it with the migration hint. */
-  platform: Schema.optional(Schema.String),
-  staging: Schema.optional(
-    strictNode(["staging"], {
-      domain: DomainSchema,
-      account: Schema.optional(Schema.String),
-    }),
-  ),
-  /** Authoring-only: the starter level this child was scaffolded with.
-   * Stripped from resolved configs — publish canonicalization never
-   * carries it. */
-  starter: Schema.optional(Schema.Literals(["simple", "advanced"])),
-  ci: Schema.optional(
-    strictNode(["ci"], {
-      railway: Schema.optional(
-        strictNode(["ci", "railway"], {
-          service: Schema.String,
-        }),
-      ),
-    }),
-  ),
-  cdn: Schema.optional(
-    strictNode(["cdn"], {
-      origin: Schema.optional(Schema.String),
-      upload: Schema.optional(Schema.String),
-    }),
-  ),
-  publish: Schema.optional(
-    strictNode(["publish"], {
-      auth: Schema.optional(Schema.Literals(["session", "key", "custody"])),
-      sourcePublish: Schema.optional(Schema.Boolean),
-    }),
-  ),
-  /** The authored seed declaration (#865): `version` gates one-shot runs,
-   * `auth.ownerAdmin` provisions the app owner as admin, `steps` are
-   * idempotent workspace-relative seed scripts. Never published. */
-  seed: Schema.optional(SeedPairSchema),
+  release: Schema.optional(AuthoredRootFields.release),
+  starter: Schema.optional(AuthoredRootFields.starter),
+  seed: Schema.optional(AuthoredRootFields.seed),
+  ci: Schema.optional(AuthoredRootFields.ci),
+  cdn: Schema.optional(AuthoredRootFields.cdn),
+  publish: Schema.optional(AuthoredRootFields.publish),
+  staging: Schema.optional(AuthoredRootFields.staging),
+  types: Schema.optional(AuthoredRootFields.types),
   host: Schema.optional(strictNode(["host"], hostRefFields)),
   api: Schema.optional(strictNode(["api"], apiRefFields)),
   ui: Schema.optional(strictNode(["ui"], uiRefFields)),
@@ -199,7 +174,6 @@ const appDescriptorFields = {
    * here, never inherited across `extends`. `null` omits a declared entry.
    */
   plugins: Schema.optional(Schema.Record(Schema.String, PluginAttachmentRefStruct)),
-  types: Schema.optional(TypeDeclarationsSchema),
 };
 
 const AppDescriptorStruct = Schema.Struct(appDescriptorFields);

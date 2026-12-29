@@ -1,5 +1,5 @@
 import { mergeBosConfigWithExtends } from "../services/resolution/merge";
-import type { BosConfigInput } from "../types";
+import { AuthoredProjectionFields, type BosConfigInput } from "../types";
 import type {
   AppDescriptor,
   AppRegistry,
@@ -28,7 +28,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 const devRef = (ref: { path?: string; development?: string }): string | undefined =>
   ref.path ? `local:${ref.path}` : ref.development;
 
-function pick<T extends object, K extends keyof T>(source: T, keys: K[]): Partial<T> {
+function pick<T extends object, K extends keyof T>(source: T, keys: readonly K[]): Partial<T> {
   const out: Partial<T> = {};
   for (const key of keys) {
     if (source[key] !== undefined) out[key] = source[key];
@@ -162,26 +162,8 @@ function attachmentToEntry(
 /** Descriptor → authoring-shape `BosConfigInput` (local refs only, no pipeline state). */
 export function toConfigInput(descriptor: AppDescriptor): BosConfigInput {
   const input: Record<string, unknown> = {
-    ...pick(descriptor, [
-      "name",
-      "account",
-      "domain",
-      "title",
-      "description",
-      "repository",
-      "testnet",
-      "release",
-      // legacy key flows through so the unknown-key walker flags it and the
-      // upgrade codemod can find it — it never reaches a resolved config
-      "platform",
-      "staging",
-      "starter",
-      "ci",
-      "cdn",
-      "publish",
-      "seed",
-      "types",
-    ]),
+    // The one registry projection — `platform` rides through for the upgrade codemod.
+    ...pick(descriptor, AuthoredProjectionFields),
   };
 
   const app: Record<string, unknown> = {};
@@ -345,26 +327,11 @@ export function configInputToDescriptor(input: BosConfigInput): AppDescriptor {
   const descriptor: Record<string, unknown> = {
     name: (input.name ?? input.domain ?? input.account ?? "child.app") as string,
   };
-  for (const field of [
-    "extends",
-    "account",
-    "domain",
-    "title",
-    "description",
-    "repository",
-    "testnet",
-    "release",
-    "platform",
-    "staging",
-    "starter",
-    "ci",
-    "cdn",
-    "publish",
-    "seed",
-    "types",
-  ] as const) {
+  for (const field of AuthoredProjectionFields) {
     if (source[field] !== undefined) descriptor[field] = source[field];
   }
+  // `extends` rides outside the projection set — forward sets it from the resolved ref.
+  if (source.extends !== undefined) descriptor.extends = source.extends;
 
   const app = (input.app ?? {}) as Record<string, Record<string, unknown>>;
   const slot = (key: "host" | "ui" | "api"): Record<string, unknown> | undefined => {

@@ -420,11 +420,15 @@ export async function hydrate(options: CoreHydrateOptions) {
       );
       watchHydrationConsumed();
     } else {
-      // Degraded compose: render into the SSR's #root, not the document (#1906).
+      // Client-render into the one container — `document` — matching TanStack
+      // Start's default entry and Next: both mount document-level trees on
+      // the document. The route tree renders the document shell (<html>), and
+      // react-dom only gives a Document container the special handling that
+      // tree needs — a #root div wedges the renderer (#1906's real cause was
+      // a domain-mismatch navigation, not the mount).
       const { createRoot } = await import("react-dom/client");
       const { RouterProvider } = await import("@tanstack/react-router");
-      const rootContainer = document.getElementById("root") ?? document;
-      createRoot(rootContainer).render(
+      createRoot(document).render(
         <QueryClientProvider client={providerClient}>
           <RouterProvider router={router} />
         </QueryClientProvider>,

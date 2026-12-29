@@ -167,7 +167,6 @@ const seedConfigSchema = strictStruct(["seed"], {
   auth: Schema.optional(Schema.Struct({ ownerAdmin: seedOwnerAdminSchema })),
   steps: Schema.optional(Schema.Array(Schema.String)),
 });
-export const SeedPairSchema = seedConfigSchema;
 
 const ciConfigSchema = Schema.Struct({
   railway: Schema.optional(Schema.Struct({ service: Schema.String })),
@@ -508,7 +507,7 @@ type BosConfigInputAppEntry = Record<string, unknown>;
 
 const TypeDeclarationSchema = Schema.Struct({ source: Schema.optionalKey(Schema.String) });
 
-export const TypeDeclarationsSchema = Schema.Record(
+const TypeDeclarationsSchema = Schema.Record(
   Schema.String,
   Schema.NullOr(TypeDeclarationSchema),
 ).check(
@@ -519,59 +518,6 @@ export const TypeDeclarationsSchema = Schema.Record(
 );
 
 const nullOr = <S extends Schema.Constraint>(schema: S) => Schema.optional(Schema.NullOr(schema));
-
-export const BosConfigInputSchema = Schema.Struct({
-  extends: nullOr(extendsFieldSchema),
-  account: nullOr(Schema.String),
-  domain: nullOr(DomainSchema),
-  repository: nullOr(Schema.String),
-  status: nullOr(Schema.Literals(["active", "suspended", "pending_deletion"])),
-  testnet: nullOr(Schema.String),
-  staging: nullOr(stagingSchema),
-  template: nullOr(Schema.String),
-  gateway: nullOr(
-    Schema.Struct({
-      development: Schema.optional(Schema.String),
-      production: Schema.optional(Schema.String),
-      account: Schema.optional(Schema.String),
-    }),
-  ),
-  development: nullOr(Schema.String),
-  production: nullOr(Schema.String),
-  integrity: nullOr(Schema.String),
-  name: nullOr(Schema.String),
-  version: nullOr(Schema.String),
-  proxy: nullOr(Schema.String),
-  variables: nullOr(jsonRecordSchema),
-  secrets: nullOr(Schema.Array(Schema.String)),
-  routes: nullOr(Schema.Array(Schema.String)),
-  app: nullOr(Schema.Record(Schema.String, Schema.Unknown)),
-  /** Plugin entry values stay unknown-shaped here: they are
-   * BosPluginRef-shaped soup the merge carries and the door validates on
-   * the resolved shape. */
-  plugins: nullOr(Schema.Record(Schema.String, Schema.Unknown)),
-  types: nullOr(TypeDeclarationsSchema),
-  publish: nullOr(
-    Schema.Struct({
-      auth: Schema.optional(Schema.Literals(["session", "key", "custody"])),
-      /** Manifest attribution key record (ADR 0056) — mirrors
-       * PublishConfigSchema.verification; the chain walker reads it from
-       * the config it walks (authored or published — publish survives
-       * canonicalization because children inherit it). */
-      verification: Schema.optional(
-        Schema.Union([
-          Schema.Struct({ publicKey: Schema.String.check(Schema.isMinLength(1)) }),
-          Schema.Literal("off"),
-        ]),
-      ),
-    }),
-  ),
-  /** The authored release (ADR 0034) and seed declaration (#865). */
-  release: nullOr(Schema.String),
-  seed: nullOr(seedConfigSchema),
-  ci: nullOr(ciConfigSchema),
-  cdn: nullOr(cdnConfigSchema),
-});
 
 const StarterLevelSchema = Schema.Literals(["simple", "advanced"]);
 
@@ -587,6 +533,96 @@ const parentStarterConfigSchema = Schema.Struct({
 
 const starterSchema = Schema.Union([parentStarterConfigSchema, StarterLevelSchema]);
 type StarterLevel = (typeof StarterLevelSchema)["Type"];
+
+/**
+ * The authored app root, declared once. Every surface that names these
+ * fields — the descriptor Struct, the resolved Struct, the authoring Struct,
+ * and both projections (`toConfigInput`/`configInputToDescriptor`) —
+ * references this object, so the surfaces cannot drift the way the deploy
+ * gate's missing `name` did. Struct sites write their own keys and wrap
+ * optionality per stage (the resolved `BosConfig` requires `account`; the
+ * authored leaf does not), so literal-key inference survives at every
+ * consumer. Fields whose schema genuinely differs per stage (`extends`:
+ * descriptor-import record vs chain URL set) stay declared at their stage,
+ * recorded here.
+ */
+export const AuthoredRootFields = {
+  name: Schema.String,
+  account: Schema.String,
+  domain: DomainSchema,
+  title: Schema.String,
+  description: Schema.String,
+  repository: Schema.String,
+  testnet: Schema.String,
+  release: Schema.String,
+  /** Retired authored key: declared so pre-`release:` authored files still
+   * parse — no stage carries it; the deploy gate rejects it with the
+   * `bos upgrade` migration hint. */
+  platform: Schema.String,
+  staging: stagingSchema,
+  ci: ciConfigSchema,
+  cdn: cdnConfigSchema,
+  publish: publishConfigSchema,
+  seed: seedConfigSchema,
+  types: TypeDeclarationsSchema,
+  /** The authored leaf value is the literal; chain and resolved stages wrap
+   * a union with the parent-published pruning object (`starterSchema`). */
+  starter: StarterLevelSchema,
+};
+
+/** The authored root fields a config node carries beside its slots — the
+ * projection set the descriptor→config and config→descriptor mappings walk.
+ * `extends` rides separately (both projections special-case it); the slot
+ * fields (`host`/`ui`/`api`/`auth`) map to `app.*`; `plugins` is the
+ * declared composition, projected entry by entry. */
+export const AuthoredProjectionFields = Object.keys(
+  AuthoredRootFields,
+) as readonly (keyof typeof AuthoredRootFields)[];
+
+export const BosConfigInputSchema = Schema.Struct({
+  extends: nullOr(extendsFieldSchema),
+  account: nullOr(AuthoredRootFields.account),
+  domain: nullOr(AuthoredRootFields.domain),
+  repository: nullOr(AuthoredRootFields.repository),
+  status: nullOr(Schema.Literals(["active", "suspended", "pending_deletion"])),
+  title: nullOr(AuthoredRootFields.title),
+  description: nullOr(AuthoredRootFields.description),
+  testnet: nullOr(AuthoredRootFields.testnet),
+  staging: nullOr(AuthoredRootFields.staging),
+  template: nullOr(Schema.String),
+  gateway: nullOr(
+    Schema.Struct({
+      development: Schema.optional(Schema.String),
+      production: Schema.optional(Schema.String),
+      account: Schema.optional(Schema.String),
+    }),
+  ),
+  development: nullOr(Schema.String),
+  production: nullOr(Schema.String),
+  integrity: nullOr(Schema.String),
+  name: nullOr(AuthoredRootFields.name),
+  version: nullOr(Schema.String),
+  proxy: nullOr(Schema.String),
+  variables: nullOr(jsonRecordSchema),
+  secrets: nullOr(Schema.Array(Schema.String)),
+  routes: nullOr(Schema.Array(Schema.String)),
+  app: nullOr(Schema.Record(Schema.String, Schema.Unknown)),
+  /** Plugin entry values stay unknown-shaped here: they are
+   * BosPluginRef-shaped soup the merge carries and the door validates on
+   * the resolved shape. */
+  plugins: nullOr(Schema.Record(Schema.String, Schema.Unknown)),
+  types: nullOr(AuthoredRootFields.types),
+  publish: nullOr(AuthoredRootFields.publish),
+  /** The authored release (ADR 0034) and seed declaration (#865). */
+  release: nullOr(AuthoredRootFields.release),
+  seed: nullOr(AuthoredRootFields.seed),
+  ci: nullOr(AuthoredRootFields.ci),
+  cdn: nullOr(AuthoredRootFields.cdn),
+  /** Chain nodes may carry a parent-published starter-pruning object
+   * beside the authored literal — the walk merges it into the resolved
+   * starter (#565). */
+  starter: nullOr(starterSchema),
+});
 
 export interface BosConfigInput {
   extends?: string | ExtendsConfig;
@@ -658,29 +694,32 @@ export type SeedOwnerAdmin = DeepMutable<(typeof seedOwnerAdminSchema)["Type"]>;
 export type SeedConfig = DeepMutable<(typeof seedConfigSchema)["Type"]>;
 
 export const BosConfigSchema = Schema.Struct({
+  name: Schema.optional(AuthoredRootFields.name),
   account: Schema.String,
   extends: Schema.optional(extendsFieldSchema),
-  domain: Schema.optional(DomainSchema),
-  title: Schema.optional(Schema.String),
-  description: Schema.optional(Schema.String),
-  testnet: Schema.optional(Schema.String),
-  staging: Schema.optional(stagingSchema),
-  repository: Schema.optional(Schema.String),
-  publish: Schema.optional(publishConfigSchema),
+  domain: Schema.optional(AuthoredRootFields.domain),
+  title: Schema.optional(AuthoredRootFields.title),
+  description: Schema.optional(AuthoredRootFields.description),
+  testnet: Schema.optional(AuthoredRootFields.testnet),
+  staging: Schema.optional(AuthoredRootFields.staging),
+  repository: Schema.optional(AuthoredRootFields.repository),
+  publish: Schema.optional(AuthoredRootFields.publish),
   /** The authored release (ADR 0034): the exact framework version this app targets. */
-  release: Schema.optional(Schema.String),
+  release: Schema.optional(AuthoredRootFields.release),
   /** The authored seed declaration (#865) — dev boots seed automatically;
    * the published payload strips it (workspace-relative steps). */
-  seed: Schema.optional(seedConfigSchema),
-  ci: Schema.optional(ciConfigSchema),
-  cdn: Schema.optional(cdnConfigSchema),
+  seed: Schema.optional(AuthoredRootFields.seed),
+  ci: Schema.optional(AuthoredRootFields.ci),
+  cdn: Schema.optional(AuthoredRootFields.cdn),
   rolledBackFrom: Schema.optional(Schema.String),
+  /** Authored leaf literal — or a parent-published pruning object inherited
+   * through the chain (#565). */
   starter: Schema.optional(starterSchema),
   /** Declared composition (ADR 0057 rule 1): entries compose only when declared here — never inherited across extends; the declared map is the whole composition. */
   plugins: Schema.optional(
     Schema.Record(pluginKeySchema, Schema.Union([Schema.String, BosPluginRefSchema])),
   ),
-  types: Schema.optional(TypeDeclarationsSchema),
+  types: Schema.optional(AuthoredRootFields.types),
   app: Schema.Struct({
     host: HostConfigSchema,
     ui: uiSlotSchema,

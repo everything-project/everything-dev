@@ -1667,6 +1667,14 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./types 1`] = `
 [
   {
+    "kind": "const",
+    "name": "AuthoredProjectionFields",
+  },
+  {
+    "kind": "const",
+    "name": "AuthoredRootFields",
+  },
+  {
     "kind": "type",
     "name": "BosConfig",
   },
@@ -1823,10 +1831,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "SeedOwnerAdmin",
   },
   {
-    "kind": "const",
-    "name": "SeedPairSchema",
-  },
-  {
     "kind": "type",
     "name": "SharedConfig",
   },
@@ -1849,10 +1853,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "const",
     "name": "STRICT_CONFIG_PATHS",
-  },
-  {
-    "kind": "const",
-    "name": "TypeDeclarationsSchema",
   },
 ]
 `;
