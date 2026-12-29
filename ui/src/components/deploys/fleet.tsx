@@ -1,11 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { toast } from "sonner";
 import { useApiClient } from "@/app";
 import { EmptyState, Skeleton } from "@/components";
 import { SectionHeader } from "@/components/app-components";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataTable, type DataTableColumnDef } from "@/components/ui/data-table";
 import { fleetQueryOptions, stageQueryKeys } from "@/lib/deploys-queries";
+
+type FleetViewOutput = Awaited<
+  ReturnType<NonNullable<ReturnType<typeof fleetQueryOptions>["queryFn"]>>
+>;
+type FleetStage = FleetViewOutput["stages"][number];
 
 const STATE_BADGES = {
   clean: { variant: "success", label: "clean" },
@@ -18,9 +25,6 @@ const STATE_BADGES = {
 
 const REBUILD_REMEDICATION =
   "This release moves shared deps outside the child's federation ranges — rebuild the child against the new release (bos upgrade, then bos publish) and republish; converging the stage cannot pick up the new bundles.";
-
-const shortDigest = (digest: string | undefined): string | undefined =>
-  digest ? `${digest.slice(0, 7)}…${digest.slice(-6)}` : undefined;
 
 export function FleetSection() {
   const apiClient = useApiClient();
@@ -54,7 +58,144 @@ export function FleetSection() {
     },
   });
 
-  const rows = fleet.data?.stages ?? [];
+  const stages = useMemo(() => fleet.data?.stages ?? [], [fleet.data]);
+
+  const fleetColumns = useMemo<DataTableColumnDef<FleetStage>[]>(
+    () => [
+      {
+        accessorKey: "stage",
+        header: "Stage",
+        cell: ({ row }) => (
+          <span className="font-mono text-foreground" data-testid={`fleet-stage-${row.id}`}>
+            {row.original.stage}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "state",
+        header: "State",
+        cell: ({ row }) => {
+          const badge = STATE_BADGES[row.original.state] ?? STATE_BADGES.clean;
+          return (
+            <div className="flex flex-col gap-0.5">
+              <Badge
+                variant={badge.variant}
+                data-testid={`fleet-state-${row.id}`}
+                title={row.original.stateReason}
+              >
+                {badge.label}
+              </Badge>
+              {row.original.stateReason && (
+                <span className="text-xs text-muted-foreground">{row.original.stateReason}</span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: "ring",
+        header: "Ring",
+        cell: ({ row }) =>
+          row.original.ring !== undefined ? (
+            <Badge variant="outline">ring {row.original.ring}</Badge>
+          ) : null,
+      },
+      {
+        id: "pointer",
+        header: "Pointer generation",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const converged = row.original.pointerDigest;
+          const published = row.original.latestPointerDigest;
+          const short = (digest: string) =>
+            digest.startsWith("sha256:") ? digest.slice(7, 19) : digest.slice(0, 12);
+          if (!converged && !published) return null;
+          return (
+            <span className="font-mono text-foreground" data-testid={`fleet-pointer-${row.id}`}>
+              {converged ? short(converged) : "—"}
+              {published && published !== converged ? ` → ${short(published)}` : ""}
+            </span>
+          );
+        },
+      },
+      {
+        accessorKey: "servingImage",
+        header: "Serving image",
+        cell: ({ row }) =>
+          row.original.servingImage ? (
+            <span className="font-mono break-all">{row.original.servingImage}</span>
+          ) : null,
+      },
+      {
+        accessorKey: "releaseVersion",
+        header: "Release",
+        cell: ({ row }) =>
+          row.original.releaseVersion ? (
+            <span className="font-mono">{row.original.releaseVersion}</span>
+          ) : null,
+      },
+      {
+        id: "upgrade",
+        header: "Upgrade",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const upgrade = row.original.upgrade;
+          if (!upgrade) return null;
+          if (upgrade.current) {
+            return <Badge variant="success">on current release</Badge>;
+          }
+          if (!upgrade.upgradeClass) {
+            return upgrade.note ? (
+              <span className="text-xs text-muted-foreground" title={upgrade.note}>
+                class unknown
+              </span>
+            ) : null;
+          }
+          const offenders = (upgrade.offenders ?? []).map((offender) => offender.name).join(", ");
+          return (
+            <div className="flex flex-col gap-0.5">
+              <Badge
+                variant={upgrade.upgradeClass === "rebuild-required" ? "warning" : "outline"}
+                title={offenders ? `out of range: ${offenders}` : undefined}
+                data-testid={`fleet-upgrade-${row.id}`}
+              >
+                {upgrade.upgradeClass}
+              </Badge>
+              {upgrade.upgradeClass === "rebuild-required" && (
+                <span className="text-xs text-muted-foreground" title={REBUILD_REMEDICATION}>
+                  rebuild the child, then republish
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: "actions",
+        header: "",
+        enableSorting: false,
+        cell: ({ row }) =>
+          row.original.upgrade?.upgradeClass === "rebuild-required" ? null : (
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid={`fleet-converge-${row.id}`}
+              onClick={() =>
+                converge.mutate({
+                  stage: row.original.stage,
+                  account: row.original.account,
+                  gateway: row.original.gateway,
+                })
+              }
+              disabled={converge.isPending || row.original.state === "converging"}
+            >
+              Converge
+            </Button>
+          ),
+      },
+    ],
+    [converge.isPending],
+  );
   const release = fleet.data?.release;
 
   return (
@@ -80,154 +221,18 @@ export function FleetSection() {
             fleet.error instanceof Error ? fleet.error.message : "The fleet derivation failed."
           }
         />
-      ) : rows.length === 0 ? (
+      ) : stages.length === 0 ? (
         <EmptyState
           title="No managed stages"
           description="Stages deployed through this runtime appear here with their convergence state and upgrade class."
         />
       ) : (
-        <div className="flex flex-col gap-4">
-          {rows.map((stage, index) => {
-            const badge = STATE_BADGES[stage.state];
-            return (
-              <div
-                key={stage.stage}
-                className="flex flex-col gap-3 rounded-2xl border border-border p-4"
-                data-testid={`fleet-row-${index}`}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm" data-testid={`fleet-stage-${index}`}>
-                    {stage.stage}
-                  </span>
-                  <Badge
-                    variant={badge.variant}
-                    data-testid={`fleet-state-${index}`}
-                    title={stage.stateReason}
-                  >
-                    {badge.label}
-                  </Badge>
-                  {stage.ring !== undefined && (
-                    <Badge variant="outline" data-testid={`fleet-ring-${index}`}>
-                      ring {stage.ring}
-                    </Badge>
-                  )}
-                  {stage.upgrade?.current ? (
-                    <Badge variant="success" data-testid={`fleet-upgrade-${index}`}>
-                      on current release
-                    </Badge>
-                  ) : stage.upgrade?.upgradeClass ? (
-                    <Badge
-                      variant={
-                        stage.upgrade.upgradeClass === "rebuild-required" ? "warning" : "outline"
-                      }
-                      data-testid={`fleet-upgrade-${index}`}
-                    >
-                      {stage.upgrade.upgradeClass}
-                    </Badge>
-                  ) : null}
-                </div>
-                <div className="flex flex-col gap-1 text-sm">
-                  {stage.servingImage && (
-                    <div className="flex gap-2 text-muted-foreground">
-                      <span className="shrink-0">serving image</span>
-                      <span
-                        className="font-mono break-all text-foreground"
-                        data-testid={`fleet-image-${index}`}
-                      >
-                        {stage.servingImage}
-                      </span>
-                    </div>
-                  )}
-                  {stage.pointerDigest && (
-                    <div className="flex gap-2 text-muted-foreground">
-                      <span className="shrink-0">converged pointer</span>
-                      <span
-                        className="font-mono break-all text-foreground"
-                        title={stage.pointerDigest}
-                        data-testid={`fleet-pointer-${index}`}
-                      >
-                        {shortDigest(stage.pointerDigest)}
-                      </span>
-                    </div>
-                  )}
-                  {stage.latestPointerDigest &&
-                    stage.latestPointerDigest !== stage.pointerDigest && (
-                      <div className="flex gap-2 text-muted-foreground">
-                        <span className="shrink-0">published pointer</span>
-                        <span
-                          className="font-mono break-all text-foreground"
-                          title={stage.latestPointerDigest}
-                          data-testid={`fleet-latest-pointer-${index}`}
-                        >
-                          {shortDigest(stage.latestPointerDigest)}
-                        </span>
-                      </div>
-                    )}
-                  {stage.releaseVersion && (
-                    <div className="flex gap-2 text-muted-foreground">
-                      <span className="shrink-0">release</span>
-                      <span
-                        className="font-mono text-foreground"
-                        data-testid={`fleet-release-${index}`}
-                      >
-                        {stage.releaseVersion}
-                      </span>
-                    </div>
-                  )}
-                  {stage.stateReason && (
-                    <div className="text-destructive" data-testid={`fleet-reason-${index}`}>
-                      {stage.stateReason}
-                    </div>
-                  )}
-                  {stage.upgrade?.note && (
-                    <div
-                      className="text-muted-foreground"
-                      data-testid={`fleet-upgrade-note-${index}`}
-                    >
-                      {stage.upgrade.note}
-                    </div>
-                  )}
-                  {stage.upgrade?.offenders && stage.upgrade.offenders.length > 0 && (
-                    <div className="flex flex-wrap gap-1" data-testid={`fleet-offenders-${index}`}>
-                      {stage.upgrade.offenders.map((offender) => (
-                        <Badge key={offender.name} variant="warning">
-                          {offender.name} {offender.from ?? "?"} → {offender.to ?? "?"}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-                  {stage.upgrade?.upgradeClass === "rebuild-required" && (
-                    <div
-                      className="text-muted-foreground"
-                      data-testid={`fleet-remediation-${index}`}
-                    >
-                      {REBUILD_REMEDICATION}
-                    </div>
-                  )}
-                </div>
-                {stage.upgrade?.upgradeClass !== "rebuild-required" && (
-                  <div className="flex justify-end">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      data-testid={`fleet-converge-${index}`}
-                      onClick={() =>
-                        converge.mutate({
-                          stage: stage.stage,
-                          account: stage.account,
-                          gateway: stage.gateway,
-                        })
-                      }
-                      disabled={converge.isPending || stage.state === "converging"}
-                    >
-                      Converge
-                    </Button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <DataTable
+          columns={fleetColumns}
+          data={stages}
+          getRowId={(row) => row.stage}
+          testId="fleet.table"
+        />
       )}
     </section>
   );

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { getAccount, getGatewayId, useApiClient } from "@/app";
 import { ConfirmDialog, EmptyState, LocalDate, Skeleton } from "@/components";
@@ -10,6 +10,7 @@ import { FleetSection } from "@/components/deploys/fleet";
 import { YourDomainsSection } from "@/components/deploys/your-domains";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataTable, type DataTableColumnDef } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -35,6 +36,17 @@ export const Route = createFileRoute("/_authenticated/_dashboard/deploys")({
   }),
   component: DeploysPage,
 });
+
+type DeployRow = {
+  key: string;
+  publishedAt: string;
+  network?: string | undefined;
+  pointerDigest?: string | undefined;
+  imageRef?: string | undefined;
+  releaseVersion?: string | undefined;
+  rolledBackFrom?: string | undefined;
+  blockHeight: number;
+};
 
 function DeploysPage() {
   const { runtimeConfig } = Route.useRouteContext();
@@ -75,7 +87,81 @@ function DeploysPage() {
     },
   });
 
-  const rows = deploys.data?.deploys ?? [];
+  const rows = useMemo(() => (deploys.data?.deploys ?? []) as DeployRow[], [deploys.data]);
+
+  const historyColumns = useMemo<DataTableColumnDef<DeployRow>[]>(
+    () => [
+      {
+        accessorKey: "publishedAt",
+        header: "Published",
+        cell: (info) => <LocalDate value={info.row.original.publishedAt} format="datetime" />,
+      },
+      {
+        accessorKey: "network",
+        header: "Status",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <div className="flex flex-wrap gap-1">
+            {row.original.network && <Badge variant="outline">{row.original.network}</Badge>}
+            {row.original.rolledBackFrom && (
+              <Badge
+                variant="warning"
+                title={`Rolled back to the snapshot published at ${row.original.rolledBackFrom}`}
+              >
+                rolled back
+              </Badge>
+            )}
+          </div>
+        ),
+      },
+      {
+        accessorKey: "pointerDigest",
+        header: "Pointer digest",
+        cell: ({ row }) => {
+          const digest = row.original.pointerDigest;
+          return digest ? (
+            <span className="font-mono break-all" title={digest}>
+              {digest.slice(0, 12)}…
+            </span>
+          ) : null;
+        },
+      },
+      {
+        accessorKey: "imageRef",
+        header: "Image pin",
+        cell: ({ row }) =>
+          row.original.imageRef ? (
+            <span className="font-mono break-all">{row.original.imageRef}</span>
+          ) : null,
+      },
+      {
+        accessorKey: "releaseVersion",
+        header: "Release",
+        cell: ({ row }) =>
+          row.original.releaseVersion ? (
+            <span className="font-mono">{row.original.releaseVersion}</span>
+          ) : null,
+      },
+      {
+        id: "actions",
+        header: "",
+        enableSorting: false,
+        cell: ({ row }) =>
+          canRollback ? (
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid={`deploys-rollback-${row.original.blockHeight}`}
+              onClick={() => setRollbackTarget(row.original.blockHeight)}
+              disabled={rollback.isPending}
+            >
+              Roll back
+            </Button>
+          ) : null,
+      },
+    ],
+    [canRollback, rollback.isPending],
+  );
 
   return (
     <PageContainer>
@@ -84,6 +170,25 @@ function DeploysPage() {
         title="Deploys"
         description="Publish history for this runtime, resolved from the per-deploy audit manifests on the FastKV registry."
       />
+      <nav className="flex flex-wrap gap-4" data-testid="deploys-section-nav">
+        {[
+          ["history", "History"],
+          ["stages", "Stages"],
+          ["fleet", "Fleet"],
+          ["custody", "Custody"],
+          ["domains", "Your domains"],
+          ["secrets", "Secrets"],
+        ].map(([id, label]) => (
+          <a
+            key={id}
+            href={`#${id}`}
+            className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            data-testid={`deploys-nav-${id}`}
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
 
       <form
         className="flex flex-wrap items-end gap-3"
@@ -131,7 +236,7 @@ function DeploysPage() {
         </Button>
       </form>
 
-      <section className="flex flex-col gap-6">
+      <section id="history" className="flex flex-col gap-6 scroll-mt-24">
         <SectionHeader title="History" sectionTestId="deploys.section.history" />
         {deploys.isPending ? (
           <div className="flex flex-col gap-3">
@@ -154,97 +259,35 @@ function DeploysPage() {
             description={`No audit manifests are published under ${account} / ${gateway || "—"}.`}
           />
         ) : (
-          <div className="flex flex-col gap-4">
-            {rows.map((deploy, index) => (
-              <div
-                key={deploy.key}
-                className="flex flex-col gap-3 rounded-2xl border border-border p-4"
-                data-testid={`deploys-row-${index}`}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <LocalDate value={deploy.publishedAt} format="datetime" />
-                  {deploy.network && (
-                    <Badge variant="outline" data-testid={`deploys-network-${index}`}>
-                      {deploy.network}
-                    </Badge>
-                  )}
-                  {deploy.rolledBackFrom && (
-                    <Badge
-                      variant="warning"
-                      data-testid={`deploys-rolled-back-${index}`}
-                      title={`Rolled back to the snapshot published at ${deploy.rolledBackFrom}`}
-                    >
-                      rolled back from {deploy.rolledBackFrom}
-                    </Badge>
-                  )}
-                </div>
-                <div className="flex flex-col gap-1 text-sm">
-                  {deploy.pointerDigest && (
-                    <div className="flex gap-2 text-muted-foreground">
-                      <span className="shrink-0">pointer digest</span>
-                      <span
-                        className="font-mono break-all text-foreground"
-                        data-testid={`deploys-pointer-digest-${index}`}
-                      >
-                        {deploy.pointerDigest}
-                      </span>
-                    </div>
-                  )}
-                  {deploy.imageRef && (
-                    <div className="flex gap-2 text-muted-foreground">
-                      <span className="shrink-0">image pin</span>
-                      <span
-                        className="font-mono break-all text-foreground"
-                        data-testid={`deploys-image-${index}`}
-                      >
-                        {deploy.imageRef}
-                      </span>
-                    </div>
-                  )}
-                  {deploy.platformManifest && (
-                    <div className="flex gap-2 text-muted-foreground">
-                      <span className="shrink-0">platform pin</span>
-                      <span className="font-mono break-all text-foreground">
-                        release {deploy.platformManifest.version}
-                      </span>
-                    </div>
-                  )}
-                  {deploy.registryUrl && (
-                    <div className="flex gap-2 text-muted-foreground">
-                      <span className="shrink-0">registry</span>
-                      <span className="font-mono break-all">{deploy.registryUrl}</span>
-                    </div>
-                  )}
-                </div>
-                {canRollback && (
-                  <div className="flex justify-end">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      data-testid={`deploys-rollback-${index}`}
-                      onClick={() => setRollbackTarget(deploy.blockHeight)}
-                      disabled={rollback.isPending}
-                    >
-                      Roll back to this deploy
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          <DataTable
+            columns={historyColumns}
+            data={rows}
+            getRowId={(row) => row.key}
+            testId="deploys.table.history"
+          />
         )}
       </section>
 
-      <StagesSection account={account} gateway={gateway} latestImage={rows[0]?.imageRef} />
-      <FleetSection />
-      <CustodySection gateway={gateway} image={rows[0]?.imageRef} />
-      <YourDomainsSection gateway={gateway} nearAccountId={nearAccountId} />
-      <SecretsSection
-        account={account}
-        gateway={gateway}
-        canManage={canRollback}
-        nearAccountId={nearAccountId}
-      />
+      <div id="stages" className="scroll-mt-24">
+        <StagesSection account={account} gateway={gateway} latestImage={rows[0]?.imageRef} />
+      </div>
+      <div id="fleet" className="scroll-mt-24">
+        <FleetSection />
+      </div>
+      <div id="custody" className="scroll-mt-24">
+        <CustodySection gateway={gateway} image={rows[0]?.imageRef} />
+      </div>
+      <div id="domains" className="scroll-mt-24">
+        <YourDomainsSection gateway={gateway} nearAccountId={nearAccountId} />
+      </div>
+      <div id="secrets" className="scroll-mt-24">
+        <SecretsSection
+          account={account}
+          gateway={gateway}
+          canManage={canRollback}
+          nearAccountId={nearAccountId}
+        />
+      </div>
 
       <ConfirmDialog
         open={rollbackTarget !== null}
@@ -484,9 +527,9 @@ function StagesSection({
         </div>
       )}
 
+      <SectionHeader title="Stages" sectionTestId="deploys.section.stages" />
       {fleet.isPending ? null : fleetRows.length === 0 ? null : (
         <div className="flex flex-col gap-3">
-          <SectionHeader title="Deployed stages" sectionTestId="deploys.section.fleet" />
           {fleetRows.map((row) => (
             <button
               key={row.stage}
