@@ -405,15 +405,15 @@ export default createPlugin.withPlugins<PluginsClient>()({
                 })
                 .pipe(
                   Effect.map((deploys) =>
-                    deploys.find((deploy) => deploy.platformManifest !== undefined),
+                    deploys.find((deploy) => deploy.releaseVersion !== undefined),
                   ),
                   Effect.catch(() => Effect.succeed(undefined)),
                 )
             : undefined;
           const platformRelease: PlatformRelease | undefined =
-            platformRow?.platformManifest && ownNamespace
+            platformRow?.releaseVersion && ownNamespace
               ? {
-                  version: platformRow.platformManifest.version,
+                  version: platformRow.releaseVersion,
                   home: ownNamespace,
                 }
               : undefined;
