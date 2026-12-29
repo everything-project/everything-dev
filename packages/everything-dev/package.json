@@ -190,6 +190,24 @@
       "import": "./dist/services/hosting/fly.mjs",
       "require": "./dist/services/hosting/fly.cjs"
     },
+    "./hosting/lease": {
+      "development": {
+        "types": "./src/services/hosting/lease.ts",
+        "import": "./src/services/hosting/lease.ts"
+      },
+      "types": "./dist/services/hosting/lease.d.mts",
+      "import": "./dist/services/hosting/lease.mjs",
+      "require": "./dist/services/hosting/lease.cjs"
+    },
+    "./hosting/lease-fly": {
+      "development": {
+        "types": "./src/services/hosting/lease-fly.ts",
+        "import": "./src/services/hosting/lease-fly.ts"
+      },
+      "types": "./dist/services/hosting/lease-fly.d.mts",
+      "import": "./dist/services/hosting/lease-fly.mjs",
+      "require": "./dist/services/hosting/lease-fly.cjs"
+    },
     "./hosting/secrets": {
       "development": {
         "types": "./src/services/hosting/secrets.ts",
