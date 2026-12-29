@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import * as dnsPromises from "node:dns/promises";
 import process from "node:process";
-import { ORPCError } from "@orpc/server";
+import { AsyncIteratorClass, ORPCError, withEventMeta } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { Effect, Layer, Result } from "effect";
 import { createPlugin } from "every-plugin";
@@ -17,7 +17,9 @@ import { z } from "zod";
 import { contract } from "./contract";
 import { type Database, DatabaseLive, DatabaseTag } from "./db/layer";
 import { nodes, stageDeployments } from "./db/schema";
+import { type BuildEventFrame, buildEventStream } from "./lib/build-events";
 import {
+  type BuildJob,
   BuildOrchestrator,
   BuildOrchestratorLive,
   type BuildStoreError,
@@ -444,6 +446,51 @@ export default createPlugin.withPlugins<PluginsClient>()({
               );
               return { builds: jobs.map(buildJobWire) };
             }),
+
+          events: builder.hosting.builds.events.use(requireAuthOrApiKey).effect(function* ({
+            input,
+            errors,
+          }) {
+            const builds = yield* BuildOrchestrator;
+            const job = yield* builds.get(input.id).pipe(
+              Effect.mapError((error) => {
+                if (error._tag === "BuildJobNotFound") {
+                  return errors.NOT_FOUND({
+                    message: `No build job ${input.id}`,
+                    data: { resource: "build_job", resourceId: input.id },
+                  });
+                }
+                const storeError = error as BuildStoreError;
+                return errors.CONNECTION_ERROR({
+                  message: storeError.message,
+                  data: { errorCode: "build_job_read_failed" },
+                });
+              }),
+            );
+            const frames = buildEventStream(job as BuildJob, {
+              cursor: input.cursor,
+              readJob: () =>
+                Effect.runPromise(
+                  builds.get(input.id).pipe(
+                    Effect.map((fresh) => fresh as BuildJob),
+                    Effect.catch(() => Effect.succeed(undefined)),
+                  ),
+                ),
+            });
+            return new AsyncIteratorClass<BuildEventFrame>(
+              async () => {
+                const result = await frames.next();
+                if (result.done) return result;
+                return {
+                  done: false,
+                  value: withEventMeta(result.value, { id: result.value.id }),
+                };
+              },
+              async () => {
+                await frames.return(undefined);
+              },
+            );
+          }),
         },
 
         source: {
