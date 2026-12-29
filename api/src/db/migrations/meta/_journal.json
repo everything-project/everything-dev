@@ -50,6 +50,13 @@
       "when": 1798559359823,
       "tag": "0006_nasty_ken_ellis",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798578771214,
+      "tag": "0007_mean_bruce_banner",
+      "breakpoints": true
     }
   ]
 }

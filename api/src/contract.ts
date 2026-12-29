@@ -263,6 +263,112 @@ export const contract = oc.router({
         .errors({ UNAUTHORIZED, CONNECTION_ERROR }),
     }),
 
+    source: oc.router({
+      put: oc
+        .route({
+          method: "POST",
+          path: "/hosting/sources",
+          summary: "Put a source snapshot",
+          description:
+            "Store the authored surface as a content-addressed snapshot (ADR 0079 ticket 10): per-file sha256 digests plus the authored config, in a versioned manifest. Append-only and idempotent — identical content derives the identical ContentRef and comes back unchanged. This is the build plane's input: builds.enqueue takes the returned ref.",
+          tags: ["Hosting", "Sources"],
+        })
+        .input(
+          z.object({
+            account: z.string().min(1).describe("Runtime account owning the snapshot"),
+            gateway: z.string().min(1).describe("Runtime gateway owning the snapshot"),
+            config: z.string().describe("The authored config's bytes (bos.app.ts)"),
+            files: z
+              .array(
+                z.object({
+                  path: z.string().min(1).describe("Relative posix path"),
+                  contentBase64: z.string().describe("File bytes, base64-encoded"),
+                }),
+              )
+              .describe("The snapshot's files"),
+          }),
+        )
+        .output(
+          z.object({
+            ref: z
+              .string()
+              .regex(/^sha256:[a-f0-9]{64}$/)
+              .describe("The snapshot's ContentRef"),
+            unchanged: z.boolean().describe("True when the snapshot already existed"),
+            fileCount: z.number().int(),
+            totalBytes: z.number().int(),
+            integrity: z.record(z.string(), z.string()).describe("path → sha256 hex digest"),
+          }),
+        )
+        .errors({ UNAUTHORIZED, FORBIDDEN, BAD_REQUEST, CONNECTION_ERROR }),
+
+      get: oc
+        .route({
+          method: "GET",
+          path: "/hosting/sources/{ref}",
+          summary: "Get a verified source snapshot",
+          description:
+            "Read a snapshot by ContentRef with verification (ADR 0046's Verified discipline): the manifest is re-digested against the ref and every file against its entry before returning — tampered bytes fail loud, never flow into a build. A foreign namespace's snapshot reads as not-found.",
+          tags: ["Hosting", "Sources"],
+        })
+        .input(
+          z.object({
+            ref: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+            account: z.string().min(1).describe("Runtime account"),
+            gateway: z.string().min(1).describe("Runtime gateway"),
+          }),
+        )
+        .output(
+          z.object({
+            ref: z.string(),
+            manifest: z.object({
+              schemaVersion: z.number().int(),
+              account: z.string(),
+              gateway: z.string(),
+              config: z.string(),
+              files: z.array(z.object({ path: z.string(), digest: z.string() })),
+            }),
+            files: z.array(
+              z.object({
+                path: z.string(),
+                digest: z.string(),
+                contentBase64: z.string(),
+              }),
+            ),
+          }),
+        )
+        .errors({ UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONNECTION_ERROR }),
+
+      list: oc
+        .route({
+          method: "GET",
+          path: "/hosting/sources",
+          summary: "List a namespace's source snapshots",
+          description:
+            "The namespace's snapshot history, newest first — puts are append-only, so namespaces keep history for free.",
+          tags: ["Hosting", "Sources"],
+        })
+        .input(
+          z.object({
+            account: z.string().min(1).describe("Runtime account"),
+            gateway: z.string().min(1).describe("Runtime gateway"),
+          }),
+        )
+        .output(
+          z.object({
+            snapshots: z.array(
+              z.object({
+                ref: z.string(),
+                fileCount: z.number().int(),
+                totalBytes: z.number().int(),
+                createdAt: z.string(),
+              }),
+            ),
+          }),
+        )
+        .errors({ UNAUTHORIZED, CONNECTION_ERROR }),
+    }),
+
     rollback: oc
       .route({
         method: "POST",

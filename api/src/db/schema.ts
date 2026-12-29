@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   boolean,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -85,6 +86,37 @@ export const buildJobs = pgTable(
   },
   (t) => [unique("build_jobs_source_release_key").on(t.source, t.release)],
 );
+
+/**
+ * The source-of-record's blob rows (ADR 0079 ticket 10): deduplicated file
+ * bytes keyed by their sha256 hex digest. Snapshots reference these — a file
+ * appearing in many snapshots stores once. Append-only; nothing updates.
+ */
+export const sourceBlobs = pgTable("source_blobs", {
+  digest: text("digest").primaryKey(),
+  bytes: text("bytes").notNull(),
+  size: integer("size").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+});
+
+/**
+ * The source-of-record's snapshot rows (ADR 0079 ticket 10): one row per put,
+ * keyed by the content ref (`sha256:<hex>` over the canonical manifest bytes).
+ * The manifest is the canonical JSON — `get` re-verifies it against the ref
+ * before the bytes flow anywhere (ADR 0046's Verified discipline). A repeat
+ * put of identical content is idempotent — the same ref comes back unchanged.
+ */
+export const sourceSnapshots = pgTable("source_snapshots", {
+  ref: text("ref").primaryKey(),
+  namespace: text("namespace").notNull(),
+  account: text("account").notNull(),
+  gateway: text("gateway").notNull(),
+  manifest: text("manifest").notNull(),
+  fileCount: integer("file_count").notNull(),
+  totalBytes: integer("total_bytes").notNull(),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`now()`),
+});
 
 export const stageDeployments = pgTable("stage_deployments", {
   stage: text("stage").primaryKey(),

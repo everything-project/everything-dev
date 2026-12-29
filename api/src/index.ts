@@ -36,6 +36,17 @@ import {
   type SecretsStoreError,
   SecretsStoreLive,
 } from "./lib/secrets-store";
+import {
+  type ContentRef,
+  type SnapshotInvalid,
+  SourceOfRecord,
+  SourceOfRecordLive,
+  type SourceStoreError,
+  type SourceTooLarge,
+  sourcePutWire,
+  sourceSnapshotWire,
+  sourceSummaryWire,
+} from "./lib/source-of-record";
 
 const toNodeBinding = (row: typeof nodes.$inferSelect) => ({
   hostname: row.hostname,
@@ -306,6 +317,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
       return reconcilerLayer.pipe(
         Layer.provideMerge(adapterLayer),
         Layer.provideMerge(BuildOrchestratorLive({ executor: stubBuildExecutor })),
+        Layer.provideMerge(SourceOfRecordLive()),
         Layer.provideMerge(base),
         Layer.provideMerge(rollbackLayer),
       );
@@ -431,6 +443,109 @@ export default createPlugin.withPlugins<PluginsClient>()({
                 ),
               );
               return { builds: jobs.map(buildJobWire) };
+            }),
+        },
+
+        source: {
+          put: builder.hosting.source.put
+            .use(requireAuthOrApiKey)
+            .use(
+              requireNamespace(
+                { account: (i) => i.account, gateway: (i) => i.gateway },
+                { allowLinkedAccount: true },
+              ),
+            )
+            .effect(function* ({ input, errors }) {
+              const source = yield* SourceOfRecord;
+              const result = yield* source
+                .put({
+                  account: input.account,
+                  gateway: input.gateway,
+                  config: input.config,
+                  files: input.files,
+                })
+                .pipe(
+                  Effect.mapError((error) => {
+                    if (error._tag === "SnapshotInvalid") {
+                      return errors.BAD_REQUEST({
+                        message: `Invalid snapshot: ${(error as SnapshotInvalid).reason}`,
+                        data: {},
+                      });
+                    }
+                    if (error._tag === "SourceTooLarge") {
+                      const tooLarge = error as SourceTooLarge;
+                      return errors.BAD_REQUEST({
+                        message: `Snapshot too large: ${tooLarge.totalBytes} bytes exceeds the ${tooLarge.maxBytes}-byte cap`,
+                        data: {},
+                      });
+                    }
+                    return errors.CONNECTION_ERROR({
+                      message: (error as SourceStoreError).message,
+                      data: { errorCode: "source_put_failed" },
+                    });
+                  }),
+                );
+              return sourcePutWire(result);
+            }),
+
+          get: builder.hosting.source.get
+            .use(requireAuthOrApiKey)
+            .use(
+              requireNamespace(
+                { account: (i) => i.account, gateway: (i) => i.gateway },
+                { allowLinkedAccount: true },
+              ),
+            )
+            .effect(function* ({ input, errors }) {
+              const source = yield* SourceOfRecord;
+              const snapshot = yield* source
+                .get({
+                  ref: input.ref as ContentRef,
+                  account: input.account,
+                  gateway: input.gateway,
+                })
+                .pipe(
+                  Effect.mapError((error) => {
+                    if (error._tag === "SourceNotFound") {
+                      return errors.NOT_FOUND({
+                        message: `No source snapshot ${input.ref}`,
+                        data: { resource: "source_snapshot", resourceId: input.ref },
+                      });
+                    }
+                    if (error._tag === "SourceVerificationFailed") {
+                      return errors.CONNECTION_ERROR({
+                        message: `Snapshot verification failed: ${error.reason}`,
+                        data: { errorCode: "source_verification_failed" },
+                      });
+                    }
+                    return errors.CONNECTION_ERROR({
+                      message: error.message,
+                      data: { errorCode: "source_get_failed" },
+                    });
+                  }),
+                );
+              return sourceSnapshotWire(snapshot);
+            }),
+
+          list: builder.hosting.source.list
+            .use(requireAuthOrApiKey)
+            .use(
+              requireNamespace(
+                { account: (i) => i.account, gateway: (i) => i.gateway },
+                { allowLinkedAccount: true },
+              ),
+            )
+            .effect(function* ({ input, errors }) {
+              const source = yield* SourceOfRecord;
+              const snapshots = yield* source.list(input.account, input.gateway).pipe(
+                Effect.mapError((error: SourceStoreError) =>
+                  errors.CONNECTION_ERROR({
+                    message: error.message,
+                    data: { errorCode: "source_list_failed" },
+                  }),
+                ),
+              );
+              return { snapshots: snapshots.map(sourceSummaryWire) };
             }),
         },
 
