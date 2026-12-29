@@ -91,7 +91,7 @@ function HistoryPage() {
         accessorKey: "pointerDigest",
         header: "Pointer digest",
         cell: ({ row }) => (
-          <span className="font-mono break-all" title={row.original.pointerDigest}>
+          <span className="block max-w-48 truncate font-mono" title={row.original.pointerDigest}>
             {row.original.pointerDigest}
           </span>
         ),
@@ -99,7 +99,11 @@ function HistoryPage() {
       {
         accessorKey: "imageRef",
         header: "Image pin",
-        cell: ({ row }) => <span className="font-mono break-all">{row.original.imageRef}</span>,
+        cell: ({ row }) => (
+          <span className="block max-w-56 truncate font-mono" title={row.original.imageRef}>
+            {row.original.imageRef}
+          </span>
+        ),
       },
       {
         accessorKey: "releaseVersion",
