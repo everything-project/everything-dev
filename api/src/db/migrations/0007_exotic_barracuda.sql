@@ -7,6 +7,7 @@ CREATE TABLE "source_blobs" (
 --> statement-breakpoint
 CREATE TABLE "source_snapshots" (
 	"ref" text PRIMARY KEY NOT NULL,
+	"seq" bigserial NOT NULL,
 	"namespace" text NOT NULL,
 	"account" text NOT NULL,
 	"gateway" text NOT NULL,

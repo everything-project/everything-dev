@@ -1,5 +1,5 @@
 {
-  "id": "023728a2-a8e6-4345-a13b-5787e395437c",
+  "id": "e567eed3-4c10-449d-93fa-9b94696290d6",
   "prevId": "c3efbae5-ac12-49c1-a3a5-ddb0fa0afd5b",
   "version": "7",
   "dialect": "postgresql",
@@ -362,6 +362,12 @@
           "name": "ref",
           "type": "text",
           "primaryKey": true,
+          "notNull": true
+        },
+        "seq": {
+          "name": "seq",
+          "type": "bigserial",
+          "primaryKey": false,
           "notNull": true
         },
         "namespace": {

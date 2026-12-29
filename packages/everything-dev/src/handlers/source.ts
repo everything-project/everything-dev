@@ -3,14 +3,17 @@ import { Effect } from "effect";
 import type { SourcePushResult } from "../contract";
 import { SessionStore } from "../services/auth/session-store";
 import { parseSiteErrorDetail, SiteClient } from "../services/auth/site-client";
-import { readSourceSnapshot, type SourceSnapshotError } from "../services/deploy/source-snapshot";
+import { readSourceSnapshot } from "../services/deploy/source-snapshot";
 import { ResolutionSessionService } from "../services/resolution/session";
 import type { BosBuilder } from "./shared";
 
 const readSourceSnapshotEffect = (configDir: string) =>
   Effect.promise(() => readSourceSnapshot(configDir)).pipe(
-    Effect.catch((error: SourceSnapshotError) =>
-      Effect.succeed({ status: "error" as const, error: error.message }),
+    Effect.catch((error: unknown) =>
+      Effect.succeed({
+        status: "error" as const,
+        error: error instanceof Error ? error.message : String(error),
+      }),
     ),
   );
 

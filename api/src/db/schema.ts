@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  bigserial,
   boolean,
   integer,
   pgTable,
@@ -108,6 +109,7 @@ export const sourceBlobs = pgTable("source_blobs", {
  */
 export const sourceSnapshots = pgTable("source_snapshots", {
   ref: text("ref").primaryKey(),
+  seq: bigserial("seq", { mode: "number" }).notNull(),
   namespace: text("namespace").notNull(),
   account: text("account").notNull(),
   gateway: text("gateway").notNull(),

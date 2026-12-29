@@ -237,9 +237,8 @@ export function buildSourceOfRecord(
     put: (input) =>
       Effect.gen(function* () {
         if (input.files.length > maxFileCount) {
-          return yield* new SourceTooLarge({
-            totalBytes: input.files.length,
-            maxBytes: maxFileCount,
+          return yield* new SnapshotInvalid({
+            reason: `too many files: ${input.files.length} exceeds the ${maxFileCount}-snapshot-file cap`,
           });
         }
         const decoded = yield* Effect.all(
@@ -382,7 +381,7 @@ export function buildSourceOfRecord(
             })
             .from(sourceSnapshots)
             .where(and(eq(sourceSnapshots.account, account), eq(sourceSnapshots.gateway, gateway)))
-            .orderBy(desc(sourceSnapshots.createdAt));
+            .orderBy(desc(sourceSnapshots.seq));
           return rows.map((row) => ({
             ref: row.ref as ContentRef,
             fileCount: row.fileCount,
