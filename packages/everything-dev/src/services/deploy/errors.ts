@@ -22,7 +22,6 @@ export type PublishErrorKind =
   | "composition"
   | "pin-verification"
   | "platform-manifest"
-  | "manifest-record"
   | "platform-truth"
   | "compat-window"
   | "sign"

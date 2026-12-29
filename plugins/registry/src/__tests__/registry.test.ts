@@ -1143,3 +1143,156 @@ describe("standalone runtime — no auth sibling", () => {
     }
   });
 });
+
+describe("the manifest record on summaries (ADR 0066 amendment)", () => {
+  const appConfig = (accountId: string, gatewayId: string) => ({
+    account: accountId,
+    domain: domainOf(gatewayId),
+    app: {
+      host: { production: `https://${gatewayId}/host` },
+      ui: { production: `https://${gatewayId}/ui` },
+    },
+  });
+
+  const manifestRecord = {
+    schemaVersion: 1,
+    kind: "everything-dev/app-manifest",
+    generatedAt: "2026-12-29T00:00:00.000Z",
+    domainSource: "authored",
+    composition: [],
+    toolchain: { everythingDev: "0.0.0", everyPlugin: "0.0.0" },
+    listing: { description: "A listed app", category: "demo", tags: ["tiny"] },
+  };
+
+  const digest = "b".repeat(64);
+
+  const indexList = vi.fn(async (input: RegistryListInput) =>
+    input.keyPrefix === DISCOVERY_INDEX_PREFIX
+      ? listResult([
+          {
+            key: "index/good.near/good.com.json",
+            value: {
+              account: "good.near",
+              gateway: "good.com",
+              network: "mainnet",
+              publishedAt: "2026-12-29T00:00:00.000Z",
+              configDigest: "sha256-abc",
+            },
+          },
+        ])
+      : listResult([]),
+  );
+
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("walks the thin tag's manifestRecord pointer onto the summary", async () => {
+    const readOrNull = vi.fn(async (key: RegistryKey) => {
+      if (key.kind === "manifest") {
+        return { schemaVersion: 1, version: "2.0.0", digest: "platform", manifestRecord: digest };
+      }
+      if (key.kind === "manifestRecord") return manifestRecord;
+      if (key.kind === "runtimeConfig") return appConfig("good.near", "good.com");
+      return null;
+    });
+    const service = createRegistryMethods(
+      registryConfig,
+      fakeClient({ list: indexList, readOrNull }),
+    );
+    const result = await service.listRegistryApps({});
+
+    expect(result.data[0]).toMatchObject({
+      manifestDigest: digest,
+      manifestRecordUrl: expect.stringContaining(encodeURIComponent(digest)),
+      listing: { description: "A listed app", category: "demo", tags: ["tiny"] },
+    });
+  });
+
+  it("an app without a pointer or records serves null digest and no listing", async () => {
+    const readOrNull = vi.fn(async (key: RegistryKey) =>
+      key.kind === "runtimeConfig" ? appConfig("good.near", "good.com") : null,
+    );
+    const service = createRegistryMethods(
+      registryConfig,
+      fakeClient({ list: indexList, readOrNull }),
+    );
+    const result = await service.listRegistryApps({});
+
+    expect(result.data[0]).toMatchObject({ manifestDigest: null, listing: null });
+  });
+
+  it("without a tag pointer, a bounded manifests read picks the record no trail supersedes", async () => {
+    const oldDigest = "a".repeat(64);
+    const readOrNull = vi.fn(async (key: RegistryKey) =>
+      key.kind === "runtimeConfig" ? appConfig("good.near", "good.com") : null,
+    );
+    const list = vi.fn(async (input: RegistryListInput) => {
+      if (input.keyPrefix === DISCOVERY_INDEX_PREFIX) return indexList(input);
+      if (input.keyPrefix?.endsWith("/manifests/")) {
+        return listResult([
+          {
+            key: `apps/good.near/good.com/manifests/${oldDigest}.json`,
+            value: { ...manifestRecord, supersededBy: digest },
+          },
+          { key: `apps/good.near/good.com/manifests/${digest}.json`, value: manifestRecord },
+        ]);
+      }
+      return listResult([]);
+    });
+    const service = createRegistryMethods(registryConfig, fakeClient({ list, readOrNull }));
+    const result = await service.listRegistryApps({});
+
+    expect(result.data[0]).toMatchObject({
+      manifestDigest: digest,
+      listing: { description: "A listed app" },
+    });
+  });
+
+  it("metadata accepts the additive category/tags fields and tolerates malformed ones", async () => {
+    const readOrNull = vi.fn(async (key: RegistryKey) => {
+      if (key.kind === "runtimeConfig") return appConfig("good.near", "good.com");
+      if (key.kind === "appMetadata") {
+        return {
+          claimedBy: "good.near",
+          title: "Good",
+          description: "A listed app",
+          repoUrl: null,
+          homepageUrl: null,
+          imageUrl: "https://cdn.example/icon.png",
+          updatedAt: "2026-12-29T00:00:00.000Z",
+          category: "demo",
+          tags: ["tiny", "demo"],
+        };
+      }
+      return null;
+    });
+    const service = createRegistryMethods(
+      registryConfig,
+      fakeClient({ list: indexList, readOrNull }),
+    );
+    const result = await service.listRegistryApps({});
+
+    expect(result.data[0]?.metadata).toMatchObject({ category: "demo", tags: ["tiny", "demo"] });
+
+    const malformed = createRegistryMethods(
+      registryConfig,
+      fakeClient({
+        list: indexList,
+        readOrNull: async (key: RegistryKey) => {
+          if (key.kind === "runtimeConfig") return appConfig("good.near", "good.com");
+          if (key.kind === "appMetadata") {
+            return { claimedBy: "good.near", tags: "not-an-array", category: 5 };
+          }
+          return null;
+        },
+      }),
+    );
+    const bad = await malformed.listRegistryApps({});
+    expect(bad.data[0]?.metadata).toMatchObject({ category: null, tags: null });
+  });
+});

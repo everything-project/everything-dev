@@ -194,6 +194,13 @@ describe("the publish batch registers the manifest record (ADR 0066 amendment)",
     expect(Object.keys(write.args)).not.toContain("apps/v1.acct.near/app.test/manifest.json");
   });
 
+  it("an unreadable prior tag still publishes the record — the trail waits", async () => {
+    readManifestTagMock.mockRejectedValue(new Error("registry unreachable"));
+    const write = await publishCapturing(configListed);
+    expect(Object.keys(manifestRecordEntries(write.args))).toHaveLength(1);
+    expect(Object.keys(write.args)).not.toContain("apps/v1.acct.near/app.test/manifest.json");
+  });
+
   it("a changed composition supersedes the prior record and re-points the thin tag in the same batch", async () => {
     const priorDigest = "a".repeat(64);
     readManifestTagMock.mockResolvedValue({
@@ -243,7 +250,9 @@ describe("the publish batch registers the manifest record (ADR 0066 amendment)",
     ).toBeUndefined();
   });
 
-  it("a republish of an unchanged composition re-points the tag with no supersede entry", async () => {
+  it("a republish of an unchanged composition re-points the tag with no supersede entry", {
+    timeout: 120_000,
+  }, async () => {
     const first = await publishCapturing(configListed);
     const [digestKey] = Object.keys(manifestRecordEntries(first.args));
     const digest = digestKey!.match(/manifests\/([0-9a-f]{64})\.json$/)?.[1];

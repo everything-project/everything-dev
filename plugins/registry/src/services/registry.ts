@@ -131,6 +131,15 @@ export interface RegistryMetadata {
   homepageUrl: string | null;
   imageUrl: string | null;
   updatedAt: string | null;
+  category?: string | null;
+  tags?: string[] | null;
+}
+
+export interface RegistryAppListing {
+  description: string;
+  iconUrl?: string;
+  category?: string;
+  tags?: string[];
 }
 
 export interface RegistryAppSummary {
@@ -151,6 +160,11 @@ export interface RegistryAppSummary {
   depth: number;
   status: "ready" | "invalid";
   metadata: RegistryMetadata | null;
+  /** Additive distribution fields (ADR 0066 amendment): the current
+   * manifest record's stable digest, its URL, and the listing it carries. */
+  manifestDigest?: string | null;
+  manifestRecordUrl?: string | null;
+  listing?: RegistryAppListing | null;
 }
 
 export interface RegistryAppDetail extends RegistryAppSummary {
@@ -660,13 +674,112 @@ export function createRegistryMethods(
     }
   };
 
+  interface ManifestInfo {
+    digest: string;
+    listing: RegistryAppListing | null;
+  }
+
+  const toListing = (value: unknown): RegistryAppListing | null => {
+    if (!value || typeof value !== "object") return null;
+    const record = value as Record<string, unknown>;
+    if (typeof record.description !== "string" || record.description === "") return null;
+    return {
+      description: record.description,
+      ...(typeof record.iconUrl === "string" ? { iconUrl: record.iconUrl } : {}),
+      ...(typeof record.category === "string" ? { category: record.category } : {}),
+      ...(Array.isArray(record.tags)
+        ? { tags: record.tags.filter((tag): tag is string => typeof tag === "string") }
+        : {}),
+    };
+  };
+
+  const manifestInfoCache = new Map<string, { info: ManifestInfo | null; expiresAt: number }>();
+
+  /** The current manifest record per discovered app (ADR 0066 amendment):
+   * walks the thin tag's `manifestRecord` pointer when present, else falls
+   * back to a bounded read of the app's `manifests/` family picking the
+   * record no trail marks superseded. */
+  const safeManifestInfo = async (
+    accountId: string,
+    gatewayId: string,
+  ): Promise<ManifestInfo | null> => {
+    const cacheKey = `${accountId}/${gatewayId}`;
+    const cached = manifestInfoCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      return cached.info;
+    }
+    const read = async (): Promise<ManifestInfo | null> => {
+      const ref = compositionRefOf({ accountId, gatewayId });
+      const tag = await client.readOrNull<Record<string, unknown>>({ kind: "manifest", ref });
+      let digest = typeof tag?.manifestRecord === "string" ? tag.manifestRecord : null;
+      let record: Record<string, unknown> | null = null;
+      if (digest) {
+        record = await client.readOrNull<Record<string, unknown>>({
+          kind: "manifestRecord",
+          ref,
+          digest,
+        });
+      } else {
+        const prefix = `apps/${accountId}/${gatewayId}/manifests/`;
+        let pageToken: string | undefined;
+        for (;;) {
+          const page = await client.list({
+            ref,
+            keyPrefix: prefix,
+            limit: 50,
+            ...(pageToken ? { pageToken } : {}),
+          });
+          for (const entry of page.entries) {
+            const match = entry.key.match(/manifests\/([0-9a-f]{64})\.json$/);
+            if (!match) continue;
+            const candidate =
+              typeof entry.value === "string"
+                ? (JSON.parse(entry.value) as Record<string, unknown>)
+                : (entry.value as Record<string, unknown> | null);
+            if (!candidate || candidate.supersededBy !== undefined) continue;
+            digest = match[1]!;
+            record = candidate;
+            break;
+          }
+          if (record || !page.pageToken) break;
+          pageToken = page.pageToken;
+        }
+      }
+      if (!digest || !record) return null;
+      return { digest, listing: toListing(record.listing) };
+    };
+    try {
+      const info = await read();
+      manifestInfoCache.set(cacheKey, { info, expiresAt: Date.now() + CACHE_TTL_MS });
+      return info;
+    } catch (error) {
+      logRegistrySkip(`manifest record read for ${accountId}/${gatewayId} failed`, error);
+      return cached ? cached.info : null;
+    }
+  };
+
   const buildAppSummary = async (
     item: DiscoveredConfig,
     runtime: ResolvedPublishedRuntime,
-  ): Promise<RegistryAppSummary> => ({
-    ...normalizeResolvedConfig(item.accountId, item.gatewayId, runtime),
-    metadata: await safeMetadata(item.accountId, item.gatewayId),
-  });
+  ): Promise<RegistryAppSummary> => {
+    const info = await safeManifestInfo(item.accountId, item.gatewayId);
+    return {
+      ...normalizeResolvedConfig(item.accountId, item.gatewayId, runtime),
+      metadata: await safeMetadata(item.accountId, item.gatewayId),
+      manifestDigest: info?.digest ?? null,
+      manifestRecordUrl: info
+        ? latestUrlFor(
+            {
+              kind: "manifestRecord",
+              ref: compositionRefOf({ accountId: item.accountId, gatewayId: item.gatewayId }),
+              digest: info.digest,
+            },
+            { registry: namespace },
+          )
+        : null,
+      listing: info?.listing ?? null,
+    };
+  };
 
   const normalizeResolvedConfig = (
     accountId: string,
@@ -719,6 +832,10 @@ export function createRegistryMethods(
       homepageUrl: readString(normalized.homepageUrl),
       imageUrl: readString(normalized.imageUrl),
       updatedAt: readString(normalized.updatedAt),
+      category: readString(normalized.category),
+      tags: Array.isArray(normalized.tags)
+        ? normalized.tags.filter((tag): tag is string => typeof tag === "string")
+        : null,
     };
   };
 

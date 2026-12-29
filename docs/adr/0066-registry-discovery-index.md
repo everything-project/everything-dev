@@ -63,7 +63,11 @@ amendment governs the new family under the same discipline.
    current pointer rewrites the previous record's key with
    `supersededBy: <new digest>` in the same batch — the trail is a rewrite
    of an existing record, never a tombstone, and a republish of the same
-   digest writes nothing extra.
+   digest writes nothing extra. The prior-pointer reads are best-effort: a
+   registry that cannot serve the prior tag or record skips the trail (and
+   the tag's pointer ride) for that publish — the record still writes, and
+   the next publish that can read supersedes correctly. No path ever
+   deletes or tombstones a record.
 
 4. **The listing block.** Authored in `bos.app.ts` as a top-level
    `listing` (`{description, iconUrl?, category?, tags?}` — `description`

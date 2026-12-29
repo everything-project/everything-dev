@@ -29,7 +29,11 @@ import { NodeIoLayer, pathExists, runIo } from "../../platform/node-io";
 import { type ConfirmEntry, confirmPublish, describeConfirmTimeout } from "../../registry/confirm";
 import { DeployRecordSchema } from "../../registry/deploy-record";
 import { pointerDigest, remoteDigests } from "../../registry/digest";
-import { fetchBosConfigFromFastKv, fetchRegistryKey } from "../../registry/fastkv";
+import {
+  fetchBosConfigFromFastKv,
+  fetchRegistryKey,
+  fetchRegistryKeyOrNull,
+} from "../../registry/fastkv";
 import { compositionRefOf, keyPathOf, parseCompositionRef } from "../../registry/keys";
 import {
   deployAuditKeyOf,
@@ -1040,10 +1044,11 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   try {
     priorTag = await readManifestTag<Record<string, unknown>>(account, gateway, input.registry);
   } catch (error) {
-    throw fail({
-      _tag: "manifest-record",
-      error: `could not read the prior manifest tag — the supersede trail must never be guessed: ${error instanceof Error ? error.message : String(error)}`,
-    });
+    render?.line(
+      colors.dim(
+        `  Note: prior manifest tag unreadable — the supersede trail waits: ${error instanceof Error ? error.message : String(error)}`,
+      ),
+    );
   }
   const priorDigest =
     priorTag && typeof priorTag.manifestRecord === "string" ? priorTag.manifestRecord : null;
@@ -1060,11 +1065,12 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
           keyPathOf({ kind: "manifestRecord", ref: manifestRecordRef, digest: priorDigest })
         ] = JSON.stringify({ ...priorRecord, supersededBy: manifestDigest });
       }
-    } catch (error) {
-      throw fail({
-        _tag: "manifest-record",
-        error: `could not read the superseded manifest record (${priorDigest}) — the trail must never tear: ${error instanceof Error ? error.message : String(error)}`,
-      });
+    } catch {
+      render?.line(
+        colors.dim(
+          `  Note: superseded manifest record (${priorDigest}) unreadable — the trail waits`,
+        ),
+      );
     }
   }
   const pointerTagBase: Record<string, unknown> | null = platformManifest
@@ -1078,6 +1084,40 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   if (pointerTagValue) {
     registryEntries[platformManifest?.tag.key ?? getManifestKey(account, gateway)] =
       pointerTagValue;
+  }
+  const listing = appManifest.listing;
+  if (listing) {
+    let priorMeta: Record<string, unknown> | null = null;
+    try {
+      priorMeta = await fetchRegistryKeyOrNull<Record<string, unknown>>(
+        account,
+        gateway,
+        "meta.json",
+        input.registry,
+      );
+    } catch {
+      priorMeta = null;
+    }
+    const authoredName =
+      typeof (ctx.publishPayload as Record<string, unknown>).name === "string" &&
+      (ctx.publishPayload as Record<string, unknown>).name !== ""
+        ? ((ctx.publishPayload as Record<string, unknown>).name as string)
+        : gateway;
+    registryEntries[keyPathOf({ kind: "appMetadata", ref: manifestRecordRef })] = JSON.stringify({
+      claimedBy: account,
+      ...(typeof priorMeta?.repoUrl === "string" && priorMeta.repoUrl !== ""
+        ? { repoUrl: priorMeta.repoUrl }
+        : {}),
+      ...(typeof priorMeta?.homepageUrl === "string" && priorMeta.homepageUrl !== ""
+        ? { homepageUrl: priorMeta.homepageUrl }
+        : {}),
+      title: authoredName,
+      description: listing.description,
+      ...(listing.iconUrl ? { imageUrl: listing.iconUrl } : {}),
+      ...(listing.category ? { category: listing.category } : {}),
+      ...(listing.tags && listing.tags.length > 0 ? { tags: listing.tags } : {}),
+      updatedAt: publishedAt,
+    });
   }
   {
     const extra = await deps.registryKeys({
