@@ -88,6 +88,10 @@ describe("keyPathOf — golden wire keys", () => {
       "apps/dev.everything.near/everything.dev/manifest.json",
     ],
     [
+      { kind: "manifestRecord", ref: ROOT_REF, digest: "abc123" } as const,
+      "apps/dev.everything.near/everything.dev/manifests/abc123.json",
+    ],
+    [
       { kind: "version", ref: ROOT_REF, version: "2.0.0-rc.31" } as const,
       "apps/dev.everything.near/everything.dev/versions/2.0.0-rc.31.json",
     ],
@@ -115,6 +119,9 @@ describe("keyPathOf — golden wire keys", () => {
       RegistryRefError,
     );
     expect(() => keyPathOf({ kind: "deployRecord", ref: ROOT_REF, ts: "a/b" })).toThrow(
+      RegistryRefError,
+    );
+    expect(() => keyPathOf({ kind: "manifestRecord", ref: ROOT_REF, digest: "a/b" })).toThrow(
       RegistryRefError,
     );
   });

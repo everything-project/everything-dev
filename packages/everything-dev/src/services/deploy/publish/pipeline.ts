@@ -22,16 +22,18 @@ import {
   serializeLockfile,
   writeLockfileSync,
 } from "../../lockfile/schema";
+import { composeAppManifest, stableManifestDigest } from "../../manifest/app-manifest";
 import type { Manifest } from "../../platform/manifest";
 import { ManifestTagSchema } from "../../platform/manifest-schema";
 import { NodeIoLayer, pathExists, runIo } from "../../platform/node-io";
 import { type ConfirmEntry, confirmPublish, describeConfirmTimeout } from "../../registry/confirm";
 import { DeployRecordSchema } from "../../registry/deploy-record";
 import { pointerDigest, remoteDigests } from "../../registry/digest";
-import { fetchBosConfigFromFastKv } from "../../registry/fastkv";
+import { fetchBosConfigFromFastKv, fetchRegistryKey } from "../../registry/fastkv";
 import { compositionRefOf, keyPathOf, parseCompositionRef } from "../../registry/keys";
 import {
   deployAuditKeyOf,
+  getManifestKey,
   getVersionKey,
   readManifestTag,
   readVersionRecord,
@@ -1024,6 +1026,59 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   if (input.exactPayload && input.restorePlatformPointer) {
     registryEntries[input.restorePlatformPointer.key] = input.restorePlatformPointer.value;
   }
+  const manifestRecordRef = compositionRefOf({ accountId: account, gatewayId: gateway });
+  const appManifest = composeAppManifest({
+    configDir,
+    config: ctx.publishPayload as unknown as Parameters<typeof composeAppManifest>[0]["config"],
+    leafConfig: ctx.publishRawConfig as { domain?: string } | null,
+  });
+  const manifestDigest = stableManifestDigest(appManifest);
+  registryEntries[
+    keyPathOf({ kind: "manifestRecord", ref: manifestRecordRef, digest: manifestDigest })
+  ] = JSON.stringify({ ...appManifest, publishedAt });
+  let priorTag: Record<string, unknown> | null = null;
+  try {
+    priorTag = await readManifestTag<Record<string, unknown>>(account, gateway, input.registry);
+  } catch (error) {
+    throw fail({
+      _tag: "manifest-record",
+      error: `could not read the prior manifest tag — the supersede trail must never be guessed: ${error instanceof Error ? error.message : String(error)}`,
+    });
+  }
+  const priorDigest =
+    priorTag && typeof priorTag.manifestRecord === "string" ? priorTag.manifestRecord : null;
+  if (priorDigest && priorDigest !== manifestDigest) {
+    try {
+      const priorRecord = await fetchRegistryKey<Record<string, unknown>>(
+        account,
+        gateway,
+        `manifests/${priorDigest}.json`,
+        input.registry,
+      );
+      if (priorRecord && priorRecord.supersededBy === undefined) {
+        registryEntries[
+          keyPathOf({ kind: "manifestRecord", ref: manifestRecordRef, digest: priorDigest })
+        ] = JSON.stringify({ ...priorRecord, supersededBy: manifestDigest });
+      }
+    } catch (error) {
+      throw fail({
+        _tag: "manifest-record",
+        error: `could not read the superseded manifest record (${priorDigest}) — the trail must never tear: ${error instanceof Error ? error.message : String(error)}`,
+      });
+    }
+  }
+  const pointerTagBase: Record<string, unknown> | null = platformManifest
+    ? (JSON.parse(platformManifest.tag.value) as Record<string, unknown>)
+    : priorTag && typeof priorTag.version === "string" && priorTag.version !== ""
+      ? priorTag
+      : null;
+  const pointerTagValue = pointerTagBase
+    ? JSON.stringify({ ...pointerTagBase, manifestRecord: manifestDigest })
+    : null;
+  if (pointerTagValue) {
+    registryEntries[platformManifest?.tag.key ?? getManifestKey(account, gateway)] =
+      pointerTagValue;
+  }
   {
     const extra = await deps.registryKeys({
       bosConfig: ctx.publishPayload,
@@ -1217,7 +1272,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
                   kind: "manifest" as const,
                   ref: compositionRefOf({ accountId: account, gatewayId: gateway }),
                 },
-                expected: JSON.parse(platformManifest.tag.value) as unknown,
+                expected: JSON.parse(pointerTagValue!) as unknown,
                 read: () => readManifestTag<unknown>(account, gateway, input.registry),
               },
               {

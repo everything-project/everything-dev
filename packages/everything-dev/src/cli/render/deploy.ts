@@ -53,6 +53,15 @@ const PUBLISH_FAILURE_GUIDE: Record<
     matters: "Nothing was built or published — the deploy stopped before the build service.",
     todo: ["Fix the flagged credential or config value (details above)", "Re-run `bos deploy`"],
   },
+  "manifest-record": {
+    where: "Manifest record",
+    matters:
+      "Nothing was published — the manifest record (the app's registry identity) could not be composed or trailed safely.",
+    todo: [
+      "Check registry reachability, then re-run `bos deploy`",
+      "If the prior manifest tag is unreadable, inspect apps/<account>/<gateway>/manifest.json",
+    ],
+  },
   build: {
     where: "Build",
     matters: "One or more workspace bundles failed to compile — nothing was uploaded or published.",

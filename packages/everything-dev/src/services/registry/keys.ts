@@ -38,6 +38,7 @@ export type RegistryKey =
       readonly path?: readonly string[];
     }
   | { readonly kind: "manifest"; readonly ref: CompositionRef }
+  | { readonly kind: "manifestRecord"; readonly ref: CompositionRef; readonly digest: string }
   | { readonly kind: "version"; readonly ref: CompositionRef; readonly version: string }
   | { readonly kind: "deployRecord"; readonly ref: CompositionRef; readonly ts: string }
   | { readonly kind: "appMetadata"; readonly ref: CompositionRef }
@@ -166,6 +167,14 @@ export function keyPathOf(key: RegistryKey): string {
     }
     case "manifest":
       return ["apps", accountId, gatewayId, MANIFEST_TAG_REL_KEY].join("/");
+    case "manifestRecord":
+      return [
+        "apps",
+        accountId,
+        gatewayId,
+        "manifests",
+        `${singleSegment(key.digest, "manifest digest")}.json`,
+      ].join("/");
     case "version":
       return [
         "apps",

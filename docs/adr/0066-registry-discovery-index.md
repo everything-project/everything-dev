@@ -50,10 +50,12 @@ amendment governs the new family under the same discipline.
    thin `{schemaVersion, version, digest}` tag) gains an additive
    `manifestRecord` field carrying the current manifest-record digest, so
    readers walk tag → record without a scan. The field is additive: the
-   release classifier's reader ignores unknown keys, and every publish (not
-   only release legs) writes the tag with the current pointer, preserving
-   the release `version`/`digest` fields when a platform release has
-   published.
+   release classifier's reader strips unknown keys. The pointer rides the
+   tag only where a base tag exists — the release leg's platform tag, or a
+   prior pointer tag — because the tag home's three-field contract
+   (ADR 0034) is never diluted into a pointer-only tag; the manifest record
+   itself is unconditional on every publish, and discovery falls back to a
+   bounded per-app `manifests/` read when the tag carries no pointer.
 
 3. **Trails, never deletions.** The manifest record joins the same atomic
    `registryEntries` batch as the config key, the deploy audit record, and
