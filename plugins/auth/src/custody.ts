@@ -9,7 +9,7 @@ import {
   sessionMiddleware,
 } from "better-auth/api";
 import { and, eq } from "drizzle-orm";
-import { checkCustodyBalance, custodyFundUrl } from "everything-dev/auth/custody";
+import { checkCustodyBalance, custodyFundUrl, OUTLAYER_HOSTS } from "everything-dev/auth/custody";
 import { createSealedBox } from "everything-dev/crypto";
 import { z } from "zod";
 import { API_KEY_CONFIG_IDS } from "./config-schemas";
@@ -96,7 +96,10 @@ export function custody(db: Database, secret: string, defaultNetwork: (typeof NE
           }
           let registered: Awaited<ReturnType<typeof OutlayerClient.register>>;
           try {
-            registered = await OutlayerClient.register({ network });
+            registered = await OutlayerClient.register({
+              network,
+              baseUrl: OUTLAYER_HOSTS[network],
+            });
           } catch (error) {
             const { message, code, status } = error as {
               message?: string;

@@ -7,7 +7,7 @@ import type { CustodyWalletRecord } from "./session";
 const PUBLISH_GAS = "30000000000000";
 const MIN_GAS_BALANCE = 50_000_000_000_000_000_000_000n;
 
-const OUTLAYER_HOSTS: Record<NetworkId, string> = {
+export const OUTLAYER_HOSTS: Record<NetworkId, string> = {
   mainnet: "https://api.outlayer.ai",
   testnet: "https://testnet-api.outlayer.ai",
 };
