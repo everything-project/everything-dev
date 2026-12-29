@@ -1,5 +1,6 @@
 import { Data, Effect, Result } from "effect";
-import { classifyUpgrade, type Manifest, ManifestSchema } from "everything-dev/platform/manifest";
+import { type Manifest, ManifestSchema } from "everything-dev/platform/manifest-schema";
+import { classifyUpgrade } from "everything-dev/platform/upgrade-compat";
 import {
   compositionRefOf,
   keyPathOf,

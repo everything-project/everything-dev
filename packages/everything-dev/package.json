@@ -118,6 +118,24 @@
       "import": "./dist/services/platform/manifest.mjs",
       "require": "./dist/services/platform/manifest.cjs"
     },
+    "./platform/manifest-schema": {
+      "development": {
+        "types": "./src/services/platform/manifest-schema.ts",
+        "import": "./src/services/platform/manifest-schema.ts"
+      },
+      "types": "./dist/services/platform/manifest-schema.d.mts",
+      "import": "./dist/services/platform/manifest-schema.mjs",
+      "require": "./dist/services/platform/manifest-schema.cjs"
+    },
+    "./platform/upgrade-compat": {
+      "development": {
+        "types": "./src/services/platform/upgrade-compat.ts",
+        "import": "./src/services/platform/upgrade-compat.ts"
+      },
+      "types": "./dist/services/platform/upgrade-compat.d.mts",
+      "import": "./dist/services/platform/upgrade-compat.mjs",
+      "require": "./dist/services/platform/upgrade-compat.cjs"
+    },
     "./descriptor": {
       "development": {
         "types": "./src/descriptor/index.ts",
