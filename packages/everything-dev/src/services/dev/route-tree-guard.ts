@@ -1,19 +1,28 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Effect, Schedule, type Scope } from "effect";
-import type { ComposedRoute } from "../codegen/composition-map-schema";
+import { Effect, Result, Schedule, Schema, type Scope } from "effect";
+import { type ComposedRoute, ComposedRouteSchema } from "../codegen/composition-map-schema";
 import { widenRouteTreeWithComposedRoutes } from "../codegen/route-tree-composed";
 import type { LogPipeline } from "./logs";
 
 const WIDENING_BEGIN_MARKER = "/* ==== composed-plugin-route widening: BEGIN ====";
 const ROUTE_TREE_GUARD_POLL_MS = 1_000;
 
+const ComposedRouteMapSchema = Schema.Struct({
+  routes: Schema.Array(ComposedRouteSchema),
+});
+
 const readComposedRoutes = (configDir: string): ComposedRoute[] => {
   const mapPath = join(configDir, ".bos", "generated", "composition-map.json");
   if (!existsSync(mapPath)) return [];
   try {
-    const map = JSON.parse(readFileSync(mapPath, "utf8")) as { routes?: ComposedRoute[] };
-    return (map.routes ?? []).filter((route) => route && route.core === false);
+    // KEEP (#1943 review): decode via the composition-map schema — a map-shape
+    // rename must fail here, not degrade into an empty route set.
+    const decoded = Schema.decodeUnknownResult(ComposedRouteMapSchema)(
+      JSON.parse(readFileSync(mapPath, "utf8")),
+    );
+    if (Result.isFailure(decoded)) return [];
+    return decoded.success.routes.filter((route) => route && route.core === false);
   } catch {
     return [];
   }

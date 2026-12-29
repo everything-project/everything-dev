@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Cause, Config, Context, Data, Effect, Layer, Option, Redacted } from "effect";
+import { DEV_ENTRY_FILENAME } from "every-plugin/build/artifact-names";
 import type { PluginLoadFailureInfo, PluginWarningInfo } from "every-plugin/errors";
 import {
   classifyPluginFailure,
@@ -91,7 +92,7 @@ export const pluginRemoteEntryUrl = (
   // KEEP (#1946): a dev local slot registers a file entry, anchoring the dev
   // build's fs chunk loader at the settled dist.
   if (env === "development" && config.source === "local" && config.localPath) {
-    return pathToFileURL(join(config.localPath, "dist", "remoteEntry.js")).href;
+    return pathToFileURL(join(config.localPath, "dist", DEV_ENTRY_FILENAME)).href;
   }
   const remote = pluginRemote(config, key);
   const base = (remote.publicUrl ?? remote.url ?? "").replace(/\/$/, "");

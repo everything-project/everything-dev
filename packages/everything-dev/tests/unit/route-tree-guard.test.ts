@@ -44,7 +44,7 @@ const composedRoute = (overrides: Partial<ComposedRoute> = {}): ComposedRoute =>
   id: "/settings",
   owner: "auth",
   mount: "auth",
-  type: "path",
+  type: "route",
   path: "/settings",
   parentId: null,
   fullPath: "/settings",

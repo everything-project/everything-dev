@@ -10,8 +10,7 @@ import {
   uiCompanionKey,
 } from "../services/dev/service-descriptor";
 import { loadPortState, savePortState } from "../services/infra";
-import { reapTree } from "../services/processes/kill";
-import { type StaticSlotOrphan, staticSlotOrphansOf } from "../services/processes/static-orphans";
+import { reapStaticSlotOrphans, type StaticSlotOrphan } from "../services/processes/static-orphans";
 import type { RuntimeConfig } from "../types";
 import { shouldPersistPortState } from "./materializer";
 import { ownerOfPort } from "./port-ownership";
@@ -81,17 +80,14 @@ function allocateServices(
     const allocator = yield* PortAllocator;
 
     // KEEP (#1917): reap workspace-orphaned static-slot servers before the
-    // block probe — a clean boot instead of a move (or a pinned-port failure).
+    // block probe. WARN visibility: bootstrap INFO is hidden by default.
     const reapedOrphans = yield* Effect.tryPromise({
-      try: async () => {
-        const orphans = await staticSlotOrphansOf(configDir);
-        for (const orphan of orphans) reapTree(orphan.pid);
-        return orphans;
-      },
+      try: () => reapStaticSlotOrphans(configDir),
       catch: () => [] as StaticSlotOrphan[],
     });
     if (reapedOrphans.length > 0) {
-      yield* Effect.logInfo(
+      // WARN visibility: bootstrap INFO is hidden by default (#1917).
+      yield* Effect.logWarning(
         `[Dev] Reaped ${reapedOrphans.length} orphaned static-slot server(s) for this workspace before the port probe: ${reapedOrphans
           .map((orphan) => `${orphan.pid} (${orphan.dir})`)
           .join(", ")}`,

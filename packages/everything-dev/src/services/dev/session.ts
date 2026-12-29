@@ -49,7 +49,7 @@ import {
   updateChildPids,
   writeRegistry,
 } from "../processes/registry";
-import { staticSlotOrphansOf } from "../processes/static-orphans";
+import { reapStaticSlotOrphans } from "../processes/static-orphans";
 import {
   type AdoptState,
   advanceAdopt,
@@ -182,9 +182,8 @@ const adoptOrphanedChildren = async (configDir: string): Promise<void> => {
     // Registry-independent sweep (#1917): the cmdline's `--dir` is the only
     // record a static-slot orphan has once the registry entry is gone.
     try {
-      const orphans = await staticSlotOrphansOf(configDir);
+      const orphans = await reapStaticSlotOrphans(configDir);
       for (const orphan of orphans) {
-        reapTree(orphan.pid);
         reaped.push(orphan.pid);
       }
       if (orphans.length > 0) {

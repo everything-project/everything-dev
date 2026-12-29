@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { resolve } from "node:path";
+import { reapTree } from "./kill";
 import { isPidAlive } from "./registry";
 
 export interface StaticSlotOrphan {
@@ -54,6 +55,22 @@ export const staticSlotOrphansOf = async (
       ...(port !== undefined ? { port: Number(port) } : {}),
       command,
     });
+  }
+  return orphans;
+};
+
+/**
+ * The one reap-and-report step every caller shares (#1917): find the
+ * workspace's orphaned static-slot servers, kill each tree, and return the
+ * reaped orphans for the caller's report.
+ */
+export const reapStaticSlotOrphans = async (
+  configDir: string,
+  options?: { listProcessLines?: () => Promise<string[]>; pidAlive?: (pid: number) => boolean },
+): Promise<StaticSlotOrphan[]> => {
+  const orphans = await staticSlotOrphansOf(configDir, options);
+  for (const orphan of orphans) {
+    reapTree(orphan.pid);
   }
   return orphans;
 };

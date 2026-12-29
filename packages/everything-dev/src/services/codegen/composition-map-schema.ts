@@ -14,7 +14,7 @@ const RuntimeMountEntrySchema = Schema.Struct({
 });
 export type RuntimeMountEntry = DeepMutable<(typeof RuntimeMountEntrySchema)["Type"]>;
 
-const ComposedRouteSchema = Schema.Struct({
+export const ComposedRouteSchema = Schema.Struct({
   id: Schema.String,
   owner: Schema.String,
   mount: Schema.String,

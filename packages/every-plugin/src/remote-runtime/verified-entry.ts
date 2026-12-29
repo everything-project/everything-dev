@@ -84,6 +84,23 @@ export const readUnpinnedEntry = async (
 };
 
 /**
+ * Evaluate an unpinned (dev) entry with the entry URL as the anchor — the one
+ * unpinned path both loadEntry hooks share (#1946: MF's own node loader
+ * anchors chunk resolution at the process cwd). Local file entries read the
+ * settled dist; loopback entries ride the spine's fetch hook, then plain
+ * fetch. Undefined = fall back to MF's own loader.
+ */
+export const evaluateUnpinnedEntry = async (
+  url: string,
+  remoteInfo: { name: string; entryGlobalName?: string },
+  spine: { hookHandler: (url: string, init?: RequestInit) => Promise<Response> | undefined },
+): Promise<unknown | undefined> => {
+  const code = await readUnpinnedEntry(url, spine);
+  if (code === null) return undefined;
+  return evaluateEntryBytes(code, url, remoteInfo);
+};
+
+/**
  * The `loadEntry` handler the node planes register: a PINNED entry's bytes
  * are fetched through the spine's fetch hook (verified, cached — a mismatch
  * rejects before anything runs) and evaluated by the same vm.Script loader
@@ -119,18 +136,11 @@ export const verifiedEntryLoader = (
     if (typeof url !== "string" || isManifestDocumentUrl(url)) return undefined;
     const pin = spine.digestOf(url) ?? resolvePin(url);
     if (!pin) {
-      // KEEP (#1946): dev entries evaluate HERE, not through MF's own
-      // node loader — MF's `createScriptNode` evaluates the entry with a bare
-      // basename `__filename` and an empty `__dirname`, which anchors the
-      // embedded node runtime's chunk resolution at the process cwd (the
-      // reported `ENOENT … '__federation_expose_plugin.js'` on every post-purge
-      // adopt reload). A local file entry reads from disk (the dev-adopt
-      // semantics: the container runs the settled dist); a loopback entry is
-      // fetched through the spine's fetch hook, then plain fetch. A failed
-      // read falls back to MF's own loader.
-      const code = await readUnpinnedEntry(url, spine);
-      if (code === null) return undefined;
-      return evaluateEntryBytes(code, url, remoteInfo) as MF.RemoteEntryExports | undefined;
+      // KEEP (#1946): dev entries evaluate HERE, not through MF's own node
+      // loader — see evaluateUnpinnedEntry. ESM entries fall through.
+      return (await evaluateUnpinnedEntry(url, remoteInfo, spine)) as
+        | MF.RemoteEntryExports
+        | undefined;
     }
     if (spine.digestOf(url) === undefined) {
       Effect.runSync(spine.pin(url, pin));

@@ -221,6 +221,7 @@ const openPgliteInstances = new Map<
   {
     pglite: InstanceType<typeof import("@electric-sql/pglite").PGlite>;
     refs: number;
+    namespace: string | undefined;
     release: () => Promise<void>;
   }
 >();
@@ -323,14 +324,20 @@ export async function createDatabaseDriver<TSchema extends Record<string, unknow
     const cached = guardKey ? openPgliteInstances.get(guardKey) : undefined;
 
     if (cached) {
+      // KEEP (#1946 review): the shared instance carries one `search_path` —
+      // sharing across namespaces would silently re-scope the first driver's
+      // queries. A data dir is one namespace (ADR 0044); refuse otherwise.
+      if ((cached.namespace ?? undefined) !== (namespace ?? undefined)) {
+        throw new Error(
+          `[db] PGlite data dir "${dataDir}" is already open with schema namespace ` +
+            `"${cached.namespace ?? "public"}" — refusing a second driver on namespace ` +
+            `"${namespace ?? "public"}" (one data dir is one namespace, ADR 0044).`,
+        );
+      }
       const { drizzle } = await import("drizzle-orm/pglite");
       if (namespace) {
-        await (cached.pglite as { exec: (sql: string) => Promise<unknown> }).exec(
-          `CREATE SCHEMA IF NOT EXISTS "${namespace}"`,
-        );
-        await (cached.pglite as { exec: (sql: string) => Promise<unknown> }).exec(
-          `SET search_path TO "${namespace}", public`,
-        );
+        await cached.pglite.exec(`CREATE SCHEMA IF NOT EXISTS "${namespace}"`);
+        await cached.pglite.exec(`SET search_path TO "${namespace}", public`);
       }
       cached.refs += 1;
       const db = drizzle(cached.pglite, { schema: schema as never });
@@ -397,7 +404,7 @@ export async function createDatabaseDriver<TSchema extends Record<string, unknow
       if (lock) await releaseDataDirLock(lock);
     };
     if (guardKey) {
-      openPgliteInstances.set(guardKey, { pglite, refs: 1, release });
+      openPgliteInstances.set(guardKey, { pglite, refs: 1, namespace, release });
     }
     return {
       db,
