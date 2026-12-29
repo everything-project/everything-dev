@@ -676,22 +676,7 @@ export function createRegistryMethods(
 
   interface ManifestInfo {
     digest: string;
-    listing: RegistryAppListing | null;
   }
-
-  const toListing = (value: unknown): RegistryAppListing | null => {
-    if (!value || typeof value !== "object") return null;
-    const record = value as Record<string, unknown>;
-    if (typeof record.description !== "string" || record.description === "") return null;
-    return {
-      description: record.description,
-      ...(typeof record.iconUrl === "string" ? { iconUrl: record.iconUrl } : {}),
-      ...(typeof record.category === "string" ? { category: record.category } : {}),
-      ...(Array.isArray(record.tags)
-        ? { tags: record.tags.filter((tag): tag is string => typeof tag === "string") }
-        : {}),
-    };
-  };
 
   const manifestInfoCache = new Map<string, { info: ManifestInfo | null; expiresAt: number }>();
 
@@ -746,7 +731,7 @@ export function createRegistryMethods(
         }
       }
       if (!digest || !record) return null;
-      return { digest, listing: toListing(record.listing) };
+      return { digest };
     };
     try {
       const info = await read();
@@ -763,9 +748,19 @@ export function createRegistryMethods(
     runtime: ResolvedPublishedRuntime,
   ): Promise<RegistryAppSummary> => {
     const info = await safeManifestInfo(item.accountId, item.gatewayId);
+    const metadata = await safeMetadata(item.accountId, item.gatewayId);
+    const listing =
+      metadata?.description && info
+        ? {
+            description: metadata.description,
+            ...(metadata.imageUrl ? { iconUrl: metadata.imageUrl } : {}),
+            ...(metadata.category ? { category: metadata.category } : {}),
+            ...(metadata.tags && metadata.tags.length > 0 ? { tags: metadata.tags } : {}),
+          }
+        : null;
     return {
       ...normalizeResolvedConfig(item.accountId, item.gatewayId, runtime),
-      metadata: await safeMetadata(item.accountId, item.gatewayId),
+      metadata,
       manifestDigest: info?.digest ?? null,
       manifestRecordUrl: info
         ? latestUrlFor(
@@ -777,7 +772,7 @@ export function createRegistryMethods(
             { registry: namespace },
           )
         : null,
-      listing: info?.listing ?? null,
+      listing,
     };
   };
 

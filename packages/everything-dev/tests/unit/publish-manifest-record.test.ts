@@ -184,14 +184,69 @@ describe("the publish batch registers the manifest record (ADR 0066 amendment)",
     expect(Object.keys(write.args).filter((key) => key.includes("superseded"))).toEqual([]);
   });
 
-  it("an authored listing rides the manifest record", async () => {
+  it("an authored listing syncs into meta.json and never enters the manifest record", async () => {
     const write = await publishCapturing(configListed);
     const [recordKey] = Object.keys(manifestRecordEntries(write.args));
     expect(recordKey).toMatch(/^apps\/v1\.acct\.near\/app\.test\/manifests\/[0-9a-f]{64}\.json$/);
-    expect(JSON.parse(write.args[recordKey!]!)).toMatchObject({
-      listing: { description: "A listed demo app", category: "demo", tags: ["demo"] },
+    const record = JSON.parse(write.args[recordKey!]!) as Record<string, unknown>;
+    expect("listing" in record).toBe(false);
+
+    const meta = JSON.parse(write.args["apps/v1.acct.near/app.test/meta.json"]!) as Record<
+      string,
+      unknown
+    >;
+    expect(meta).toMatchObject({
+      claimedBy: "v1.acct.near",
+      title: "app.test",
+      description: "A listed demo app",
+      imageUrl: "https://cdn.example/icon.png",
+      category: "demo",
+      tags: ["demo"],
+      updatedAt: expect.any(String),
     });
     expect(Object.keys(write.args)).not.toContain("apps/v1.acct.near/app.test/manifest.json");
+  });
+
+  it("a listing-only edit mints no new manifest record and no trail", {
+    timeout: 120_000,
+  }, async () => {
+    const first = await publishCapturing(configListed);
+    const [firstDigestKey] = Object.keys(manifestRecordEntries(first.args));
+    const firstDigest = firstDigestKey!.match(/manifests\/([0-9a-f]{64})\.json$/)?.[1];
+    expect(firstDigest).toBeDefined();
+
+    const relisted = {
+      ...configListed,
+      listing: {
+        description: "Edited copy",
+        iconUrl: "https://cdn.example/icon2.png",
+        category: "demo",
+        tags: ["edited"],
+      },
+    } as BosConfig;
+    const second = await publishCapturing(relisted);
+
+    const recordKeys = Object.keys(manifestRecordEntries(second.args));
+    expect(recordKeys).toEqual([firstDigestKey]);
+    const strip = (value: Record<string, unknown>) => {
+      const { publishedAt: _p, generatedAt: _g, ...stable } = value;
+      return stable;
+    };
+    expect(strip(JSON.parse(second.args[firstDigestKey!]!) as Record<string, unknown>)).toEqual(
+      strip(JSON.parse(first.args[firstDigestKey!]!) as Record<string, unknown>),
+    );
+    expect(Object.keys(second.args)).not.toContain("apps/v1.acct.near/app.test/manifest.json");
+    for (const value of Object.values(second.args)) {
+      expect(value).not.toContain("supersededBy");
+    }
+    expect(JSON.parse(second.args["apps/v1.acct.near/app.test/meta.json"]!)).toMatchObject({
+      description: "Edited copy",
+      imageUrl: "https://cdn.example/icon2.png",
+      tags: ["edited"],
+    });
+    expect(second.args["apps/v1.acct.near/app.test/meta.json"]).not.toBe(
+      first.args["apps/v1.acct.near/app.test/meta.json"],
+    );
   });
 
   it("an unreadable prior tag still publishes the record — the trail waits", async () => {

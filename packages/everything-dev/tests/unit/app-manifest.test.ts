@@ -7,6 +7,7 @@ import { decodeAppDescriptor } from "../../src/descriptor/schema";
 import {
   APP_MANIFEST_FILE,
   composeAppManifest,
+  manifestRecordOf,
   readAppManifest,
   stableManifestDigest,
   writeAppManifest,
@@ -168,7 +169,7 @@ describe("composeAppManifest — the app-level manifest (#1892)", () => {
     });
   });
 
-  it("the stable digest is invariant across generatedAt and sensitive to content", () => {
+  it("the stable digest is invariant across generatedAt and listing-only edits, sensitive to composition", () => {
     const compose = (domain: string) =>
       composeAppManifest({
         configDir: REPO_ROOT,
@@ -184,11 +185,29 @@ describe("composeAppManifest — the app-level manifest (#1892)", () => {
     expect(stableManifestDigest(b)).toBe(stableManifestDigest(a));
     expect(stableManifestDigest(compose("other.dev"))).not.toBe(stableManifestDigest(a));
 
-    const listed = {
+    const listedOnly = {
       ...compose("child.dev"),
       listing: { description: "changed content" },
     };
-    expect(stableManifestDigest(listed)).not.toBe(stableManifestDigest(a));
+    expect(stableManifestDigest(listedOnly)).toBe(stableManifestDigest(a));
+
+    const listed = composeAppManifest({
+      configDir: REPO_ROOT,
+      config: {
+        domain: "child.dev",
+        listing: { description: "changed content" },
+        app: { ui: { development: "local:ui" } },
+      },
+      leafConfig: { domain: "child.dev" },
+    });
+    expect(stableManifestDigest(listed)).toBe(stableManifestDigest(a));
+
+    const reSlot = composeAppManifest({
+      configDir: REPO_ROOT,
+      config: { domain: "child.dev", app: { ui: { development: "local:other-ui" } } },
+      leafConfig: { domain: "child.dev" },
+    });
+    expect(stableManifestDigest(reSlot)).not.toBe(stableManifestDigest(a));
 
     const shuffled = {
       toolchain: a.toolchain,
@@ -200,5 +219,27 @@ describe("composeAppManifest — the app-level manifest (#1892)", () => {
       schemaVersion: a.schemaVersion,
     } as typeof a;
     expect(stableManifestDigest(shuffled)).toBe(stableManifestDigest(a));
+  });
+
+  it("manifestRecordOf strips the listing — record content matches the digest key", () => {
+    const manifest = composeAppManifest({
+      configDir: REPO_ROOT,
+      config: {
+        domain: "child.dev",
+        listing: { description: "A listed app" },
+        app: { ui: { development: "local:ui" } },
+      },
+      leafConfig: { domain: "child.dev" },
+    });
+    const record = manifestRecordOf(manifest);
+    expect("listing" in record).toBe(false);
+    expect(stableManifestDigest(manifest)).toBe(
+      stableManifestDigest({ ...record, listing: manifest.listing }),
+    );
+    expect(Object.keys(record).sort()).toEqual(
+      Object.keys({ ...manifest, listing: undefined })
+        .filter((k) => k !== "listing")
+        .sort(),
+    );
   });
 });

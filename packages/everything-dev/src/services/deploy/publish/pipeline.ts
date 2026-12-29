@@ -22,7 +22,11 @@ import {
   serializeLockfile,
   writeLockfileSync,
 } from "../../lockfile/schema";
-import { composeAppManifest, stableManifestDigest } from "../../manifest/app-manifest";
+import {
+  composeAppManifest,
+  manifestRecordOf,
+  stableManifestDigest,
+} from "../../manifest/app-manifest";
 import type { Manifest } from "../../platform/manifest";
 import { ManifestTagSchema } from "../../platform/manifest-schema";
 import { NodeIoLayer, pathExists, runIo } from "../../platform/node-io";
@@ -1039,7 +1043,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   const manifestDigest = stableManifestDigest(appManifest);
   registryEntries[
     keyPathOf({ kind: "manifestRecord", ref: manifestRecordRef, digest: manifestDigest })
-  ] = JSON.stringify({ ...appManifest, publishedAt });
+  ] = JSON.stringify({ ...manifestRecordOf(appManifest), publishedAt });
   let priorTag: Record<string, unknown> | null = null;
   try {
     priorTag = await readManifestTag<Record<string, unknown>>(account, gateway, input.registry);

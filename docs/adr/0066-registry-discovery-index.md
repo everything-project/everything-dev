@@ -38,12 +38,15 @@ amendment governs the new family under the same discipline.
    A new key kind `manifestRecord` in the typed key model (`keys.ts`), where
    `<digest>` is the **stable digest** of the deploying checkout's
    `bos.manifest.json`: sha256 over the canonical JSON of the manifest minus
-   `generatedAt`. Stripping the generation timestamp is the identity
-   contract — a republish of unchanged composition re-derives the same
-   digest (idempotent, additive); only real content change moves identity.
-   Every future manifest field must decide whether it is identity-relevant
-   before landing. The record holds the full manifest plus
-   `{publishedAt, supersededBy?}`.
+   `generatedAt` and `listing`. Stripping the generation timestamp and the
+   listing is the identity contract — identity is the composition, listing
+   is mutable display metadata. A republish of unchanged composition
+   re-derives the same digest (idempotent, additive); a listing-only edit
+   mints no new digest and no trail. Every future manifest field must decide
+   whether it is identity-relevant before landing. The record holds exactly
+   the identity-covered fields (the manifest minus `listing`) plus
+   `{publishedAt, supersededBy?}` — content-addressed: a record's content
+   never diverges from its digest key.
 
 2. **The thin tag gains a pointer.** The existing
    `apps/<account>/<gateway>/manifest.json` home (the platform release's
@@ -72,17 +75,17 @@ amendment governs the new family under the same discipline.
 4. **The listing block.** Authored in `bos.app.ts` as a top-level
    `listing` (`{description, iconUrl?, category?, tags?}` — `description`
    required *to publish with* a listing; the block itself optional). It
-   flows into `bos.manifest.json` at generation and into the manifest
-   record at publish. Because the manifest embeds `generatedAt`, a
-   listing-only edit would otherwise mint a new digest for a
-   non-identity change — under the stable digest it does not: listing-only
-   edits ride the app-metadata record (`meta.json`) without a new manifest
-   record. The train is the automation path: when the manifest carries a
-   listing, the publish batch writes the metadata fields (`title` from the
-   authored app name, `description`, `imageUrl` from `iconUrl`, plus
-   additive `category`/`tags`), winning over manually prepared metadata.
-   The manual `prepareRegistryMetadataWrite` relay route stays for accounts
-   publishing outside the train.
+   flows into `bos.manifest.json` at generation for local reference, but it
+   is NOT identity: the stable digest excludes it, so a listing-only edit
+   updates the app-metadata record (`meta.json`) and mints no new manifest
+   record and no supersede trail. The record itself never carries the
+   `listing` field — its content is the identity-covered fields only. The
+   train is the automation path: when the manifest carries a listing, the
+   publish batch writes the metadata fields (`title` from the authored app
+   name, `description`, `imageUrl` from `iconUrl`, plus additive
+   `category`/`tags`), winning over manually prepared metadata. The manual
+   `prepareRegistryMetadataWrite` relay route stays for accounts publishing
+   outside the train.
 
 5. **Reads stay public.** Like every registry key family (the book's
    publishing chapter), the manifest records are anonymously readable;

@@ -143,13 +143,22 @@ function canonicalJson(value: unknown): string {
 
 /**
  * The stable digest (ADR 0066 amendment): sha256 over the canonical JSON of
- * the manifest minus `generatedAt` — the identity the publish train and the
- * registry share. Republishing an unchanged composition re-derives the same
- * digest; only identity-relevant content moves it.
+ * the manifest minus `generatedAt` and `listing` — the identity the publish
+ * train and the registry share. Identity is the composition: republishing an
+ * unchanged composition re-derives the same digest, and a listing-only edit
+ * (mutable display metadata, truth `meta.json`) does not move it.
  */
 export function stableManifestDigest(manifest: AppManifest): string {
-  const { generatedAt: _generatedAt, ...stable } = manifest;
+  const { generatedAt: _generatedAt, listing: _listing, ...stable } = manifest;
   return createHash("sha256").update(canonicalJson(stable)).digest("hex");
+}
+
+/** The manifest minus `listing` — the exact content a manifest record
+ * carries: the record keyed by `<digest>.json` holds precisely the fields
+ * the digest covers, so its content can never diverge from its key. */
+export function manifestRecordOf(manifest: AppManifest): Omit<AppManifest, "listing"> {
+  const { listing: _listing, ...record } = manifest;
+  return record;
 }
 
 export function writeAppManifest(configDir: string, manifest: AppManifest): string {

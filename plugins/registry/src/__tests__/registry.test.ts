@@ -1161,7 +1161,18 @@ describe("the manifest record on summaries (ADR 0066 amendment)", () => {
     domainSource: "authored",
     composition: [],
     toolchain: { everythingDev: "0.0.0", everyPlugin: "0.0.0" },
-    listing: { description: "A listed app", category: "demo", tags: ["tiny"] },
+  };
+
+  const listedMetadata = {
+    claimedBy: "good.near",
+    title: "Good",
+    description: "A listed app",
+    repoUrl: null,
+    homepageUrl: null,
+    imageUrl: "https://cdn.example/icon.png",
+    updatedAt: "2026-12-29T00:00:00.000Z",
+    category: "demo",
+    tags: ["tiny"],
   };
 
   const digest = "b".repeat(64);
@@ -1196,7 +1207,11 @@ describe("the manifest record on summaries (ADR 0066 amendment)", () => {
       if (key.kind === "manifest") {
         return { schemaVersion: 1, version: "2.0.0", digest: "platform", manifestRecord: digest };
       }
-      if (key.kind === "manifestRecord") return manifestRecord;
+      if (key.kind === "manifestRecord") {
+        expect("listing" in manifestRecord).toBe(false);
+        return manifestRecord;
+      }
+      if (key.kind === "appMetadata") return listedMetadata;
       if (key.kind === "runtimeConfig") return appConfig("good.near", "good.com");
       return null;
     });
@@ -1209,7 +1224,12 @@ describe("the manifest record on summaries (ADR 0066 amendment)", () => {
     expect(result.data[0]).toMatchObject({
       manifestDigest: digest,
       manifestRecordUrl: expect.stringContaining(encodeURIComponent(digest)),
-      listing: { description: "A listed app", category: "demo", tags: ["tiny"] },
+      listing: {
+        description: "A listed app",
+        iconUrl: "https://cdn.example/icon.png",
+        category: "demo",
+        tags: ["tiny"],
+      },
     });
   });
 
@@ -1228,9 +1248,11 @@ describe("the manifest record on summaries (ADR 0066 amendment)", () => {
 
   it("without a tag pointer, a bounded manifests read picks the record no trail supersedes", async () => {
     const oldDigest = "a".repeat(64);
-    const readOrNull = vi.fn(async (key: RegistryKey) =>
-      key.kind === "runtimeConfig" ? appConfig("good.near", "good.com") : null,
-    );
+    const readOrNull = vi.fn(async (key: RegistryKey) => {
+      if (key.kind === "runtimeConfig") return appConfig("good.near", "good.com");
+      if (key.kind === "appMetadata") return listedMetadata;
+      return null;
+    });
     const list = vi.fn(async (input: RegistryListInput) => {
       if (input.keyPrefix === DISCOVERY_INDEX_PREFIX) return indexList(input);
       if (input.keyPrefix?.endsWith("/manifests/")) {
@@ -1249,7 +1271,12 @@ describe("the manifest record on summaries (ADR 0066 amendment)", () => {
 
     expect(result.data[0]).toMatchObject({
       manifestDigest: digest,
-      listing: { description: "A listed app" },
+      listing: {
+        description: "A listed app",
+        iconUrl: "https://cdn.example/icon.png",
+        category: "demo",
+        tags: ["tiny"],
+      },
     });
   });
 
