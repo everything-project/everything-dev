@@ -93,28 +93,25 @@ function DeploysPage() {
     () => [
       {
         accessorKey: "publishedAt",
-        header: "Published",
-        cell: ({ row }) => <LocalDate value={row.original.publishedAt} format="datetime" />,
-      },
-      {
-        accessorKey: "pointerDigest",
-        header: "Pointer",
-        cell: ({ row }) => {
-          const digest = row.original.pointerDigest;
-          return digest ? (
-            <span className="font-mono break-all" title={digest}>
-              {digest.slice(0, 12)}…
-            </span>
-          ) : null;
-        },
-      },
-      {
-        accessorKey: "releaseVersion",
-        header: "Release",
-        cell: ({ row }) =>
-          row.original.releaseVersion ? (
-            <span className="font-mono">{row.original.releaseVersion}</span>
-          ) : null,
+        header: "Deploy",
+        cell: ({ row }) => (
+          <div className="flex flex-col gap-0.5">
+            <LocalDate value={row.original.publishedAt} format="datetime" />
+            {row.original.pointerDigest && (
+              <span
+                className="font-mono text-xs text-muted-foreground"
+                title={row.original.pointerDigest}
+              >
+                {row.original.pointerDigest.slice(0, 12)}…
+              </span>
+            )}
+            {row.original.releaseVersion && (
+              <span className="font-mono text-xs text-muted-foreground">
+                release {row.original.releaseVersion}
+              </span>
+            )}
+          </div>
+        ),
       },
       {
         id: "actions",
@@ -219,7 +216,10 @@ function DeploysPage() {
             <FleetSection />
           </div>
         </div>
-        <aside id="history" className="order-1 flex flex-col gap-6 scroll-mt-24 lg:order-2">
+        <aside
+          id="history"
+          className="order-1 flex flex-col gap-6 scroll-mt-24 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:order-2 lg:overflow-y-auto lg:pr-1"
+        >
           <SectionHeader title="History" sectionTestId="deploys.section.history" />
           {deploys.isPending ? (
             <div className="flex flex-col gap-3">
@@ -395,6 +395,72 @@ function StagesSection({
     <section className="flex flex-col gap-6">
       <SectionHeader title="Stages & domains" sectionTestId="deploys.section.stages" />
 
+      <SectionHeader title="Deploy a stage" sectionTestId="deploys.section.deploy" />
+      {fleet.isPending ? null : fleetRows.length === 0 ? null : (
+        <div className="flex flex-col gap-3">
+          {fleetRows.map((row) => (
+            <button
+              key={row.stage}
+              type="button"
+              className="flex flex-wrap items-center gap-3 rounded-2xl border border-border p-4 text-left"
+              data-testid={`deploys-fleet-${row.stage}`}
+              onClick={() => setActiveStage(row.stage)}
+            >
+              <span className="font-mono text-foreground">{row.stage}</span>
+              <Badge variant={row.lastStatus === "deployed" ? "default" : "outline"}>
+                {row.lastStatus}
+              </Badge>
+              <Badge variant="outline">{row.data}</Badge>
+              <span className="text-sm text-muted-foreground">
+                {row.account}/{row.gateway}
+              </span>
+              {row.lastDeployedAt && (
+                <span className="ml-auto text-sm text-muted-foreground">
+                  <LocalDate value={row.lastDeployedAt} format="datetime" />
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <form
+        className="flex flex-wrap items-end gap-3"
+        data-testid="deploys-stage-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          const stage = data.get("stage");
+          if (typeof stage === "string" && stage.trim()) {
+            deploy.mutate({ stage: stage.trim() });
+          }
+        }}
+      >
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="deploys-stage-name">Stage name</Label>
+          <Input
+            id="deploys-stage-name"
+            name="stage"
+            required
+            placeholder="tenant-acme"
+            className="w-56 font-mono"
+            data-testid="deploys-stage-name-input"
+          />
+        </div>
+        <Button type="submit" disabled={deploy.isPending} data-testid="deploys-stage-deploy">
+          {deploy.isPending ? "Deploying…" : "Deploy stage"}
+        </Button>
+        {latestImage ? (
+          <span className="text-sm text-muted-foreground">
+            image pin: the namespace's latest published pointer
+          </span>
+        ) : (
+          <span className="text-sm text-muted-foreground">
+            no published pointer for this namespace yet; deploy one first
+          </span>
+        )}
+      </form>
+
       <form
         className="flex flex-wrap items-end gap-3"
         data-testid="deploys-domain-form"
@@ -503,72 +569,6 @@ function StagesSection({
           ))}
         </div>
       )}
-
-      <SectionHeader title="Stages" sectionTestId="deploys.section.stages" />
-      {fleet.isPending ? null : fleetRows.length === 0 ? null : (
-        <div className="flex flex-col gap-3">
-          {fleetRows.map((row) => (
-            <button
-              key={row.stage}
-              type="button"
-              className="flex flex-wrap items-center gap-3 rounded-2xl border border-border p-4 text-left"
-              data-testid={`deploys-fleet-${row.stage}`}
-              onClick={() => setActiveStage(row.stage)}
-            >
-              <span className="font-mono text-foreground">{row.stage}</span>
-              <Badge variant={row.lastStatus === "deployed" ? "default" : "outline"}>
-                {row.lastStatus}
-              </Badge>
-              <Badge variant="outline">{row.data}</Badge>
-              <span className="text-sm text-muted-foreground">
-                {row.account}/{row.gateway}
-              </span>
-              {row.lastDeployedAt && (
-                <span className="ml-auto text-sm text-muted-foreground">
-                  <LocalDate value={row.lastDeployedAt} format="datetime" />
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <form
-        className="flex flex-wrap items-end gap-3"
-        data-testid="deploys-stage-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          const stage = data.get("stage");
-          if (typeof stage === "string" && stage.trim()) {
-            deploy.mutate({ stage: stage.trim() });
-          }
-        }}
-      >
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="deploys-stage-name">Stage name</Label>
-          <Input
-            id="deploys-stage-name"
-            name="stage"
-            required
-            placeholder="tenant-acme"
-            className="w-56 font-mono"
-            data-testid="deploys-stage-name-input"
-          />
-        </div>
-        <Button type="submit" disabled={deploy.isPending} data-testid="deploys-stage-deploy">
-          {deploy.isPending ? "Deploying…" : "Deploy stage"}
-        </Button>
-        {latestImage ? (
-          <span className="text-sm text-muted-foreground">
-            image pin: the namespace's latest published pointer
-          </span>
-        ) : (
-          <span className="text-sm text-muted-foreground">
-            no published pointer for this namespace yet; deploy one first
-          </span>
-        )}
-      </form>
 
       {activeStage !== null && (
         <div
