@@ -23,8 +23,6 @@ const testDb = async () => {
   return Context.get(getTestEffectContext() as never, DatabaseTag);
 };
 
-const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
-
 /** Run an effect expected to fail; resolve to the typed error for assertions. */
 const failureOf = async <A, E>(
   effect: Effect.Effect<A, E>,
