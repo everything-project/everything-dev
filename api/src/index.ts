@@ -21,6 +21,7 @@ import {
   BuildOrchestrator,
   BuildOrchestratorLive,
   type BuildStoreError,
+  buildJobWire,
   stubBuildExecutor,
 } from "./lib/build-orchestrator";
 import { ContextSchema } from "./lib/context";
@@ -372,7 +373,8 @@ export default createPlugin.withPlugins<PluginsClient>()({
               const builds = yield* BuildOrchestrator;
               const job = yield* builds
                 .enqueue({
-                  namespace: `${input.account}/${input.gateway}`,
+                  account: input.account,
+                  gateway: input.gateway,
                   source: input.source,
                   release: input.release,
                 })
@@ -384,18 +386,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
                     }),
                   ),
                 );
-              return {
-                id: job.id,
-                namespace: job.namespace,
-                source: job.source,
-                release: job.release,
-                state: job.state,
-                leaseHeartbeatAt: job.leaseHeartbeatAt ?? null,
-                resultRef: job.resultRef ?? null,
-                error: job.error ?? null,
-                createdAt: job.createdAt,
-                updatedAt: job.updatedAt,
-              };
+              return buildJobWire(job);
             }),
 
           get: builder.hosting.builds.get.use(requireAuthOrApiKey).effect(function* ({
@@ -418,18 +409,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
                 });
               }),
             );
-            return {
-              id: job.id,
-              namespace: job.namespace,
-              source: job.source,
-              release: job.release,
-              state: job.state,
-              leaseHeartbeatAt: job.leaseHeartbeatAt ?? null,
-              resultRef: job.resultRef ?? null,
-              error: job.error ?? null,
-              createdAt: job.createdAt,
-              updatedAt: job.updatedAt,
-            };
+            return buildJobWire(job);
           }),
 
           list: builder.hosting.builds.list
@@ -442,7 +422,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
             )
             .effect(function* ({ input, errors }) {
               const builds = yield* BuildOrchestrator;
-              const jobs = yield* builds.list(`${input.account}/${input.gateway}`).pipe(
+              const jobs = yield* builds.list(input.account, input.gateway).pipe(
                 Effect.mapError((error: BuildStoreError) =>
                   errors.CONNECTION_ERROR({
                     message: error.message,
@@ -450,20 +430,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
                   }),
                 ),
               );
-              return {
-                builds: jobs.map((job) => ({
-                  id: job.id,
-                  namespace: job.namespace,
-                  source: job.source,
-                  release: job.release,
-                  state: job.state,
-                  leaseHeartbeatAt: job.leaseHeartbeatAt ?? null,
-                  resultRef: job.resultRef ?? null,
-                  error: job.error ?? null,
-                  createdAt: job.createdAt,
-                  updatedAt: job.updatedAt,
-                })),
-              };
+              return { builds: jobs.map(buildJobWire) };
             }),
         },
 

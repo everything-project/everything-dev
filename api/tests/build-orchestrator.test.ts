@@ -1,4 +1,4 @@
-import { Context, Effect } from "effect";
+import { Context, Effect, Exit } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { DatabaseTag } from "@/db/layer";
 import {
@@ -8,6 +8,7 @@ import {
   type BuildJobState,
   type BuildResult,
   buildBuildOrchestrator,
+  buildJobWire,
   nextJobState,
   stubBuildExecutor,
 } from "@/lib/build-orchestrator";
@@ -92,8 +93,7 @@ describe("the orchestrator over the store", () => {
         executed.push(job.source);
         return yield* new BuildFailed({ reason: "NotBuilt: stub" });
       });
-    const orchestrator = buildBuildOrchestrator({
-      db,
+    const orchestrator = buildBuildOrchestrator(db, {
       executor,
       leaseTimeoutMs: 60000,
       now: () => Date.parse("2026-12-29T00:00:00Z"),
@@ -102,16 +102,19 @@ describe("the orchestrator over the store", () => {
 
     const first = await run(
       orchestrator.enqueue({
-        namespace: `${NS.account}/${NS.gateway}`,
+        account: NS.account,
+        gateway: NS.gateway,
         source: SOURCE,
         release: RELEASE,
       }),
     );
     expect(first.state).toBe("queued");
+    expect(first.namespace).toBe(`${NS.account}/${NS.gateway}`);
 
     const repeat = await run(
       orchestrator.enqueue({
-        namespace: `${NS.account}/${NS.gateway}`,
+        account: NS.account,
+        gateway: NS.gateway,
         source: SOURCE,
         release: RELEASE,
       }),
@@ -120,7 +123,8 @@ describe("the orchestrator over the store", () => {
 
     const sameSourceOtherRelease = await run(
       orchestrator.enqueue({
-        namespace: `${NS.account}/${NS.gateway}`,
+        account: NS.account,
+        gateway: NS.gateway,
         source: SOURCE,
         release: "other",
       }),
@@ -136,24 +140,37 @@ describe("the orchestrator over the store", () => {
     expect(job.error).toBe("NotBuilt: stub");
     expect(job.leaseHeartbeatAt).toBeUndefined();
 
-    const listed = await run(orchestrator.list(`${NS.account}/${NS.gateway}`));
+    const listed = await run(orchestrator.list(NS.account, NS.gateway));
     expect(listed.map((entry) => entry.id)).toContain(first.id);
     expect(listed.map((entry) => entry.id)).toContain(sameSourceOtherRelease.id);
+
+    expect(buildJobWire(job)).toEqual({
+      id: job.id,
+      namespace: job.namespace,
+      source: job.source,
+      release: job.release,
+      state: "dead-letter",
+      leaseHeartbeatAt: null,
+      resultRef: null,
+      error: "NotBuilt: stub",
+      createdAt: job.createdAt,
+      updatedAt: job.updatedAt,
+    });
   });
 
   it("a failing store read surfaces BuildStoreError, not a crash", async () => {
-    const orchestrator = buildBuildOrchestrator({
-      db: {
+    const orchestrator = buildBuildOrchestrator(
+      {
         select: () => {
           throw new Error("boom");
         },
       } as never,
-      executor: stubBuildExecutor,
-    });
-    const outcome = await Effect.runPromiseExit(
-      orchestrator.enqueue({ namespace: "n", source: "s", release: "r" }),
+      { executor: stubBuildExecutor },
     );
-    expect(outcome._tag).toBe("Failure");
+    const outcome = await Effect.runPromiseExit(
+      orchestrator.enqueue({ account: "n", gateway: "g", source: "s", release: "r" }),
+    );
+    expect(Exit.isFailure(outcome)).toBe(true);
   });
 });
 

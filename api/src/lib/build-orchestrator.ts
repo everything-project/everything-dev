@@ -3,16 +3,16 @@ import { Context, Data, Effect, Fiber, Layer, Result } from "effect";
 import { type Database, DatabaseTag } from "../db/layer";
 import { buildJobs } from "../db/schema";
 
-export const DEFAULT_BUILD_POLL_INTERVAL_MS = 5000;
-export const DEFAULT_BUILD_LEASE_TIMEOUT_MS = 120000;
-export const DEFAULT_BUILD_HEARTBEAT_INTERVAL_MS = 15000;
-export const DEFAULT_BUILD_BATCH_SIZE = 4;
+const DEFAULT_BUILD_POLL_INTERVAL_MS = 5000;
+const DEFAULT_BUILD_LEASE_TIMEOUT_MS = 120000;
+const DEFAULT_BUILD_HEARTBEAT_INTERVAL_MS = 15000;
+const DEFAULT_BUILD_BATCH_SIZE = 4;
 
 const MIN_BUILD_POLL_INTERVAL_MS = 1000;
 const clampPollInterval = (pollIntervalMs: number): number =>
   Math.max(MIN_BUILD_POLL_INTERVAL_MS, pollIntervalMs);
 
-export const BUILD_JOB_STATES = ["queued", "running", "succeeded", "dead-letter"] as const;
+const BUILD_JOB_STATES = ["queued", "running", "succeeded", "dead-letter"] as const;
 export type BuildJobState = (typeof BUILD_JOB_STATES)[number];
 
 export class BuildStoreError extends Data.TaggedError("BuildStoreError")<{
@@ -175,41 +175,66 @@ export interface BuildOrchestratorConfig {
   readonly now?: (() => number) | undefined;
 }
 
-export interface BuildOrchestratorDeps extends BuildOrchestratorConfig {
-  readonly db: Database;
-}
-
-export interface BuildTickSummary {
+interface BuildTickSummary {
   readonly leased: number;
   readonly reaped: number;
 }
 
 export interface BuildOrchestratorService {
-  /** Idempotent: a repeat enqueue of the same (source, release) returns the existing job. */
+  /**
+   * Idempotent: a repeat enqueue of the same (source, release) returns the
+   * existing job. The namespace key composes from (account, gateway) here —
+   * callers never see the format.
+   */
   readonly enqueue: (input: {
-    namespace: string;
+    account: string;
+    gateway: string;
     source: string;
     release: string;
   }) => Effect.Effect<BuildJob, BuildStoreError>;
   readonly get: (jobId: string) => Effect.Effect<BuildJob, BuildStoreError | BuildJobNotFound>;
-  readonly list: (namespace: string) => Effect.Effect<BuildJob[], BuildStoreError>;
+  readonly list: (account: string, gateway: string) => Effect.Effect<BuildJob[], BuildStoreError>;
   /** The reconcile-tick driver: reap expired leases, lease queued jobs, drive execution. */
   readonly tick: () => Effect.Effect<BuildTickSummary, BuildStoreError>;
 }
 
-export function buildBuildOrchestrator(deps: BuildOrchestratorDeps): BuildOrchestratorService {
-  const db = deps.db;
-  const executor = deps.executor;
-  const nowMs = deps.now ?? Date.now;
-  const now = (): string => new Date(nowMs()).toISOString();
-  const leaseTimeoutMs = deps.leaseTimeoutMs ?? DEFAULT_BUILD_LEASE_TIMEOUT_MS;
-  const heartbeatIntervalMs = deps.heartbeatIntervalMs ?? DEFAULT_BUILD_HEARTBEAT_INTERVAL_MS;
-  const batchSize = deps.batchSize ?? DEFAULT_BUILD_BATCH_SIZE;
+/**
+ * The job's wire shape — the module owns its output mapping, so the route
+ * handlers stay one call deep.
+ */
+export const buildJobWire = (job: BuildJob) => ({
+  id: job.id,
+  namespace: job.namespace,
+  source: job.source,
+  release: job.release,
+  state: job.state,
+  leaseHeartbeatAt: job.leaseHeartbeatAt ?? null,
+  resultRef: job.resultRef ?? null,
+  error: job.error ?? null,
+  createdAt: job.createdAt,
+  updatedAt: job.updatedAt,
+});
 
-  const readJob = (jobId: string) =>
+export function buildBuildOrchestrator(
+  db: Database,
+  config: BuildOrchestratorConfig,
+): BuildOrchestratorService {
+  const executor = config.executor;
+  const nowMs = config.now ?? Date.now;
+  const now = (): string => new Date(nowMs()).toISOString();
+  const leaseTimeoutMs = config.leaseTimeoutMs ?? DEFAULT_BUILD_LEASE_TIMEOUT_MS;
+  const heartbeatIntervalMs = config.heartbeatIntervalMs ?? DEFAULT_BUILD_HEARTBEAT_INTERVAL_MS;
+  const batchSize = config.batchSize ?? DEFAULT_BUILD_BATCH_SIZE;
+  const namespaceOf = (account: string, gateway: string): string => `${account}/${gateway}`;
+
+  const selectJob = (where: { source: string; release: string }) =>
     Effect.tryPromise({
       try: async () => {
-        const rows = await db.select().from(buildJobs).where(eq(buildJobs.id, jobId)).limit(1);
+        const rows = await db
+          .select()
+          .from(buildJobs)
+          .where(and(eq(buildJobs.source, where.source), eq(buildJobs.release, where.release)))
+          .limit(1);
         return rows[0];
       },
       catch: (cause) => new BuildStoreError({ message: "Failed to read the build job", cause }),
@@ -298,42 +323,23 @@ export function buildBuildOrchestrator(deps: BuildOrchestratorDeps): BuildOrches
       catch: (cause) =>
         new BuildStoreError({ message: "Failed to lease queued build jobs", cause }),
     });
+    const rows = (leased as { rows: BuildJobRef[] }).rows;
 
-    for (const row of (leased as { rows: BuildJobRef[] }).rows) {
-      yield* Effect.scoped(
-        executeJob({
-          id: row.id,
-          namespace: row.namespace,
-          source: row.source,
-          release: row.release,
-        }),
-      );
+    for (const row of rows) {
+      yield* Effect.scoped(executeJob(row));
     }
-    return { leased: (leased as { rows: BuildJobRef[] }).rows.length, reaped: reaped.length };
+    return { leased: rows.length, reaped: reaped.length };
   });
 
   return {
     enqueue: (input) =>
       Effect.gen(function* () {
-        const existing = yield* Effect.tryPromise({
-          try: async () => {
-            const rows = await db
-              .select()
-              .from(buildJobs)
-              .where(and(eq(buildJobs.source, input.source), eq(buildJobs.release, input.release)))
-              .limit(1);
-            return rows[0];
-          },
-          catch: (cause) =>
-            new BuildStoreError({ message: "Failed to read the existing build job", cause }),
-        });
-        if (existing) return toBuildJob(existing);
         const inserted = yield* Effect.tryPromise({
           try: () =>
             db
               .insert(buildJobs)
               .values({
-                namespace: input.namespace,
+                namespace: namespaceOf(input.account, input.gateway),
                 source: input.source,
                 release: input.release,
               })
@@ -343,38 +349,31 @@ export function buildBuildOrchestrator(deps: BuildOrchestratorDeps): BuildOrches
             new BuildStoreError({ message: "Failed to enqueue the build job", cause }),
         });
         if (inserted[0]) return toBuildJob(inserted[0]);
-        const raced = yield* Effect.tryPromise({
-          try: async () => {
-            const rows = await db
-              .select()
-              .from(buildJobs)
-              .where(and(eq(buildJobs.source, input.source), eq(buildJobs.release, input.release)))
-              .limit(1);
-            return rows[0];
-          },
-          catch: (cause) =>
-            new BuildStoreError({ message: "Failed to read the raced build job", cause }),
-        });
-        if (!raced) {
+        const existing = yield* selectJob(input);
+        if (!existing) {
           return yield* new BuildStoreError({
             message: "Build job vanished after an enqueue conflict",
           });
         }
-        return toBuildJob(raced);
+        return toBuildJob(existing);
       }),
     get: (jobId) =>
       Effect.gen(function* () {
-        const row = yield* readJob(jobId);
+        const rows = yield* Effect.tryPromise({
+          try: () => db.select().from(buildJobs).where(eq(buildJobs.id, jobId)).limit(1),
+          catch: (cause) => new BuildStoreError({ message: "Failed to read the build job", cause }),
+        });
+        const row = rows[0];
         if (!row) return yield* new BuildJobNotFound({ jobId });
         return toBuildJob(row);
       }),
-    list: (namespace) =>
+    list: (account, gateway) =>
       Effect.tryPromise({
         try: async () => {
           const rows = await db
             .select()
             .from(buildJobs)
-            .where(eq(buildJobs.namespace, namespace))
+            .where(eq(buildJobs.namespace, namespaceOf(account, gateway)))
             .orderBy(desc(buildJobs.createdAt));
           return rows.map(toBuildJob);
         },
@@ -406,7 +405,7 @@ export const BuildOrchestratorLive = (config: BuildOrchestratorConfig) =>
     BuildOrchestrator,
     Effect.gen(function* () {
       const db = yield* DatabaseTag;
-      const orchestrator = buildBuildOrchestrator({ ...config, db });
+      const orchestrator = buildBuildOrchestrator(db, config);
       yield* loopEffect(
         orchestrator,
         clampPollInterval(config.pollIntervalMs ?? DEFAULT_BUILD_POLL_INTERVAL_MS),
@@ -414,13 +413,3 @@ export const BuildOrchestratorLive = (config: BuildOrchestratorConfig) =>
       return BuildOrchestrator.of(orchestrator);
     }),
   );
-
-export const BuildOrchestratorDisabled = Layer.succeed(
-  BuildOrchestrator,
-  BuildOrchestrator.of({
-    enqueue: () => Effect.die("build plane disabled"),
-    get: () => Effect.die("build plane disabled"),
-    list: () => Effect.die("build plane disabled"),
-    tick: () => Effect.die("build plane disabled"),
-  }),
-);
