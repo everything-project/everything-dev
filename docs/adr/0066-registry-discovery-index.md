@@ -53,12 +53,13 @@ amendment governs the new family under the same discipline.
    thin `{schemaVersion, version, digest}` tag) gains an additive
    `manifestRecord` field carrying the current manifest-record digest, so
    readers walk tag → record without a scan. The field is additive: the
-   release classifier's reader strips unknown keys. The pointer rides the
-   tag only where a base tag exists — the release leg's platform tag, or a
-   prior pointer tag — because the tag home's three-field contract
-   (ADR 0034) is never diluted into a pointer-only tag; the manifest record
-   itself is unconditional on every publish, and discovery falls back to a
-   bounded per-app `manifests/` read when the tag carries no pointer.
+   release classifier's reader strips unknown keys. The pointer rides **only
+   the release leg's platform tag** — ADR 0034's three-field tag contract is
+   never touched on a non-release publish, and a rollback/promote
+   republishes a prior snapshot verbatim (`exactPayload`), writing no
+   manifest-record state of its own. Runtimes whose tag carries no pointer
+   are covered by discovery's bounded per-app `manifests/` fallback; the
+   manifest record itself is unconditional on every non-rollback publish.
 
 3. **Trails, never deletions.** The manifest record joins the same atomic
    `registryEntries` batch as the config key, the deploy audit record, and
@@ -66,11 +67,16 @@ amendment governs the new family under the same discipline.
    current pointer rewrites the previous record's key with
    `supersededBy: <new digest>` in the same batch — the trail is a rewrite
    of an existing record, never a tombstone, and a republish of the same
-   digest writes nothing extra. The prior-pointer reads are best-effort: a
-   registry that cannot serve the prior tag or record skips the trail (and
-   the tag's pointer ride) for that publish — the record still writes, and
-   the next publish that can read supersedes correctly. No path ever
-   deletes or tombstones a record.
+   digest writes nothing extra. The one deletion path is the smoke
+   rollback's own inversion (#1031): a first-release rollback tombstones the
+   failed release's record, and a restore rollback also restores the prior
+   record's pre-trail bytes — the rollback undoes exactly its release's
+   manifest-record hunks, and a record that entered the trail for an
+   already-served release is never deleted. The prior-pointer reads are
+   best-effort: a registry that cannot serve the prior tag or record skips
+   the trail (and the pointer ride) for that publish — the record still
+   writes, and the next publish that can read supersedes correctly. No
+   other path ever deletes or tombstones a record.
 
 4. **The listing block.** Authored in `bos.app.ts` as a top-level
    `listing` (`{description, iconUrl?, category?, tags?}` — `description`

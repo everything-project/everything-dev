@@ -41,7 +41,6 @@ import {
 import { compositionRefOf, keyPathOf, parseCompositionRef } from "../../registry/keys";
 import {
   deployAuditKeyOf,
-  getManifestKey,
   getVersionKey,
   readManifestTag,
   readVersionRecord,
@@ -1034,94 +1033,95 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   if (input.exactPayload && input.restorePlatformPointer) {
     registryEntries[input.restorePlatformPointer.key] = input.restorePlatformPointer.value;
   }
-  const manifestRecordRef = compositionRefOf({ accountId: account, gatewayId: gateway });
-  const appManifest = composeAppManifest({
-    configDir,
-    config: ctx.publishPayload as unknown as Parameters<typeof composeAppManifest>[0]["config"],
-    leafConfig: ctx.publishRawConfig as { domain?: string } | null,
-  });
-  const manifestDigest = stableManifestDigest(appManifest);
-  registryEntries[
-    keyPathOf({ kind: "manifestRecord", ref: manifestRecordRef, digest: manifestDigest })
-  ] = JSON.stringify({ ...manifestRecordOf(appManifest), publishedAt });
-  let priorTag: Record<string, unknown> | null = null;
-  try {
-    priorTag = await readManifestTag<Record<string, unknown>>(account, gateway, input.registry);
-  } catch (error) {
-    render?.line(
-      colors.dim(
-        `  Note: prior manifest tag unreadable — the supersede trail waits: ${error instanceof Error ? error.message : String(error)}`,
-      ),
-    );
+  for (const restore of input.manifestRecordRestores ?? []) {
+    registryEntries[restore.key] = restore.value;
   }
-  const priorDigest =
-    priorTag && typeof priorTag.manifestRecord === "string" ? priorTag.manifestRecord : null;
-  if (priorDigest && priorDigest !== manifestDigest) {
+  let pointerTagValue: string | null = null;
+  if (input.exactPayload !== true) {
+    const manifestRecordRef = compositionRefOf({ accountId: account, gatewayId: gateway });
+    const appManifest = composeAppManifest({
+      configDir,
+      config: ctx.publishPayload as unknown as Parameters<typeof composeAppManifest>[0]["config"],
+      leafConfig: ctx.publishRawConfig as { domain?: string } | null,
+    });
+    const manifestDigest = stableManifestDigest(appManifest);
+    registryEntries[
+      keyPathOf({ kind: "manifestRecord", ref: manifestRecordRef, digest: manifestDigest })
+    ] = JSON.stringify({ ...manifestRecordOf(appManifest), publishedAt });
+    let priorTag: Record<string, unknown> | null = null;
     try {
-      const priorRecord = await fetchRegistryKey<Record<string, unknown>>(
-        account,
-        gateway,
-        `manifests/${priorDigest}.json`,
-        input.registry,
-      );
-      if (priorRecord && priorRecord.supersededBy === undefined) {
-        registryEntries[
-          keyPathOf({ kind: "manifestRecord", ref: manifestRecordRef, digest: priorDigest })
-        ] = JSON.stringify({ ...priorRecord, supersededBy: manifestDigest });
-      }
-    } catch {
+      priorTag = await readManifestTag<Record<string, unknown>>(account, gateway, input.registry);
+    } catch (error) {
       render?.line(
         colors.dim(
-          `  Note: superseded manifest record (${priorDigest}) unreadable — the trail waits`,
+          `  Note: prior manifest tag unreadable — the supersede trail waits: ${error instanceof Error ? error.message : String(error)}`,
         ),
       );
     }
-  }
-  const pointerTagBase: Record<string, unknown> | null = platformManifest
-    ? (JSON.parse(platformManifest.tag.value) as Record<string, unknown>)
-    : priorTag && typeof priorTag.version === "string" && priorTag.version !== ""
-      ? priorTag
-      : null;
-  const pointerTagValue = pointerTagBase
-    ? JSON.stringify({ ...pointerTagBase, manifestRecord: manifestDigest })
-    : null;
-  if (pointerTagValue) {
-    registryEntries[platformManifest?.tag.key ?? getManifestKey(account, gateway)] =
-      pointerTagValue;
-  }
-  const listing = appManifest.listing;
-  if (listing) {
-    let priorMeta: Record<string, unknown> | null = null;
-    try {
-      priorMeta = await fetchRegistryKeyOrNull<Record<string, unknown>>(
-        account,
-        gateway,
-        "meta.json",
-        input.registry,
-      );
-    } catch {
-      priorMeta = null;
+    const priorDigest =
+      priorTag && typeof priorTag.manifestRecord === "string" ? priorTag.manifestRecord : null;
+    if (priorDigest && priorDigest !== manifestDigest) {
+      try {
+        const priorRecord = await fetchRegistryKey<Record<string, unknown>>(
+          account,
+          gateway,
+          `manifests/${priorDigest}.json`,
+          input.registry,
+        );
+        if (priorRecord && priorRecord.supersededBy === undefined) {
+          registryEntries[
+            keyPathOf({ kind: "manifestRecord", ref: manifestRecordRef, digest: priorDigest })
+          ] = JSON.stringify({ ...priorRecord, supersededBy: manifestDigest });
+        }
+      } catch {
+        render?.line(
+          colors.dim(
+            `  Note: superseded manifest record (${priorDigest}) unreadable — the trail waits`,
+          ),
+        );
+      }
     }
-    const authoredName =
-      typeof (ctx.publishPayload as Record<string, unknown>).name === "string" &&
-      (ctx.publishPayload as Record<string, unknown>).name !== ""
-        ? ((ctx.publishPayload as Record<string, unknown>).name as string)
-        : gateway;
-    registryEntries[keyPathOf({ kind: "appMetadata", ref: manifestRecordRef })] = JSON.stringify({
-      claimedBy: account,
-      ...(typeof priorMeta?.repoUrl === "string" && priorMeta.repoUrl !== ""
-        ? { repoUrl: priorMeta.repoUrl }
-        : {}),
-      ...(typeof priorMeta?.homepageUrl === "string" && priorMeta.homepageUrl !== ""
-        ? { homepageUrl: priorMeta.homepageUrl }
-        : {}),
-      title: authoredName,
-      description: listing.description,
-      ...(listing.iconUrl ? { imageUrl: listing.iconUrl } : {}),
-      ...(listing.category ? { category: listing.category } : {}),
-      ...(listing.tags && listing.tags.length > 0 ? { tags: listing.tags } : {}),
-      updatedAt: publishedAt,
-    });
+    if (platformManifest) {
+      pointerTagValue = JSON.stringify({
+        ...(JSON.parse(platformManifest.tag.value) as Record<string, unknown>),
+        manifestRecord: manifestDigest,
+      });
+      registryEntries[platformManifest.tag.key] = pointerTagValue;
+    }
+    const listing = appManifest.listing;
+    if (listing) {
+      let priorMeta: Record<string, unknown> | null = null;
+      try {
+        priorMeta = await fetchRegistryKeyOrNull<Record<string, unknown>>(
+          account,
+          gateway,
+          "meta.json",
+          input.registry,
+        );
+      } catch {
+        priorMeta = null;
+      }
+      const authoredName =
+        typeof (ctx.publishPayload as Record<string, unknown>).name === "string" &&
+        (ctx.publishPayload as Record<string, unknown>).name !== ""
+          ? ((ctx.publishPayload as Record<string, unknown>).name as string)
+          : gateway;
+      registryEntries[keyPathOf({ kind: "appMetadata", ref: manifestRecordRef })] = JSON.stringify({
+        claimedBy: account,
+        ...(typeof priorMeta?.repoUrl === "string" && priorMeta.repoUrl !== ""
+          ? { repoUrl: priorMeta.repoUrl }
+          : {}),
+        ...(typeof priorMeta?.homepageUrl === "string" && priorMeta.homepageUrl !== ""
+          ? { homepageUrl: priorMeta.homepageUrl }
+          : {}),
+        title: authoredName,
+        description: listing.description,
+        ...(listing.iconUrl ? { imageUrl: listing.iconUrl } : {}),
+        ...(listing.category ? { category: listing.category } : {}),
+        ...(listing.tags && listing.tags.length > 0 ? { tags: listing.tags } : {}),
+        updatedAt: publishedAt,
+      });
+    }
   }
   {
     const extra = await deps.registryKeys({

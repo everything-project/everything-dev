@@ -256,7 +256,7 @@ describe("the publish batch registers the manifest record (ADR 0066 amendment)",
     expect(Object.keys(write.args)).not.toContain("apps/v1.acct.near/app.test/manifest.json");
   });
 
-  it("a changed composition supersedes the prior record and re-points the thin tag in the same batch", async () => {
+  it("a changed composition supersedes the prior record; a non-release publish never touches the thin tag", async () => {
     const priorDigest = "a".repeat(64);
     readManifestTagMock.mockResolvedValue({
       schemaVersion: 1,
@@ -289,23 +289,16 @@ describe("the publish batch registers the manifest record (ADR 0066 amendment)",
       supersededBy: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
 
-    const tag = JSON.parse(write.args["apps/v1.acct.near/app.test/manifest.json"]!) as Record<
-      string,
-      unknown
-    >;
-    expect(tag).toMatchObject({
-      schemaVersion: 1,
-      version: "2.0.0-rc.52",
-      digest: "platform-digest",
-      manifestRecord: expect.stringMatching(/^[0-9a-f]{64}$/),
-    });
-    expect(tag.manifestRecord).toEqual(expect.stringMatching(/^[0-9a-f]{64}$/));
+    expect(
+      Object.keys(write.args),
+      "the tag pointer rides only the release leg's platform tag (ADR 0034)",
+    ).not.toContain("apps/v1.acct.near/app.test/manifest.json");
     expect(
       (JSON.parse(write.args[newDigest!]!) as Record<string, unknown>).supersededBy,
     ).toBeUndefined();
   });
 
-  it("a republish of an unchanged composition re-points the tag with no supersede entry", {
+  it("a republish of an unchanged composition re-derives the same digest with no supersede entry and no tag write", {
     timeout: 120_000,
   }, async () => {
     const first = await publishCapturing(configListed);
@@ -331,15 +324,10 @@ describe("the publish batch registers the manifest record (ADR 0066 amendment)",
     expect(Object.keys(second.args).filter((key) => key.includes("/manifests/"))).toEqual([
       digestKey,
     ]);
-    const tag = JSON.parse(second.args["apps/v1.acct.near/app.test/manifest.json"]!) as Record<
-      string,
-      unknown
-    >;
-    expect(tag).toMatchObject({
-      version: "2.0.0-rc.52",
-      digest: "platform-digest",
-      manifestRecord: digest,
-    });
+    expect(
+      Object.keys(second.args),
+      "the tag pointer rides only the release leg's platform tag (ADR 0034)",
+    ).not.toContain("apps/v1.acct.near/app.test/manifest.json");
     for (const value of Object.values(second.args)) {
       expect(value).not.toContain("supersededBy");
     }
