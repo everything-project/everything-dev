@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableColumnDef } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ViewportAside } from "@/components/ui/viewport-aside";
 import {
   deployQueryKeys,
   deploysQueryOptions,
@@ -207,8 +208,8 @@ function DeploysPage() {
         </Button>
       </form>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] items-start">
-        <div className="order-2 flex flex-col gap-6 min-w-0 lg:order-1">
+      <div className="grid grid-cols-1 gap-6 items-start lg:grid-cols-12">
+        <div className="order-2 flex flex-col gap-6 min-w-0 lg:order-1 lg:col-span-7">
           <div id="stages" className="scroll-mt-24">
             <StagesSection account={account} gateway={gateway} latestImage={rows[0]?.imageRef} />
           </div>
@@ -216,10 +217,7 @@ function DeploysPage() {
             <FleetSection />
           </div>
         </div>
-        <aside
-          id="history"
-          className="order-1 flex flex-col gap-6 scroll-mt-24 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:order-2 lg:overflow-y-auto lg:pr-1"
-        >
+        <ViewportAside id="history" className="order-1 scroll-mt-24 lg:order-2 lg:col-span-5">
           <SectionHeader title="History" sectionTestId="deploys.section.history" />
           {deploys.isPending ? (
             <div className="flex flex-col gap-3">
@@ -248,7 +246,7 @@ function DeploysPage() {
               testId="deploys.table.history"
             />
           )}
-        </aside>
+        </ViewportAside>
       </div>
 
       <div id="custody" className="scroll-mt-24">
