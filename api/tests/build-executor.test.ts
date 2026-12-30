@@ -106,6 +106,7 @@ const runFail = async <A, E>(effect: Effect.Effect<A, E>) =>
     _tag?: string;
     reason?: string;
     ref?: string;
+    diagnostics?: unknown[];
   };
 
 describe("the bundle-set ref derivation", () => {
@@ -227,7 +228,13 @@ describe("the lease-backed executor", () => {
     );
     expect(failure._tag).toBe("BuildFailed");
     expect(failure.reason).toContain("src/broken.ts");
-    expect(failure.reason).toContain("narrow the type");
+    expect(failure.diagnostics).toEqual([
+      {
+        file: "src/broken.ts",
+        message: "Type 'string' is not assignable",
+        remediation: "narrow the type",
+      },
+    ]);
   });
 });
 

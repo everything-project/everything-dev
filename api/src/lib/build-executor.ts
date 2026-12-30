@@ -142,6 +142,7 @@ const failWithDiagnostics = (
       diagnostics.length > 0
         ? `diagnostics: ${diagnostics.map(formatDiagnostic).join(" | ")}`
         : `the build exited ${exitCode} without diagnostics`,
+    diagnostics,
   });
 
 export const buildLeaseExecutor = (deps: LeaseExecutorDeps): BuildExecutor => {
