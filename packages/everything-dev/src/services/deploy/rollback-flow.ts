@@ -3,7 +3,6 @@ import {
   type ConfigHistoryEntry,
   fetchBosConfigFromFastKv,
   fetchConfigHistory,
-  fetchRegistryKey,
 } from "../registry/fastkv";
 import { compositionRefOf, keyPathOf } from "../registry/keys";
 import { getManifestKey, MANIFEST_TAG_REL_KEY, readManifestTag } from "../registry/pointer";

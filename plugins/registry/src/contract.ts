@@ -127,8 +127,8 @@ const registryRelayResultSchema = Schema.Struct({
 const kvEntrySchema = Schema.Struct({
   key: Schema.String,
   value: Schema.Unknown,
-  blockHeight: Schema.optional(Schema.Number),
-  blockTimestamp: Schema.optional(Schema.Number),
+  blockHeight: Schema.optional(Schema.Finite),
+  blockTimestamp: Schema.optional(Schema.Finite),
   txHash: Schema.optional(Schema.String),
   signerId: Schema.optional(Schema.String),
 });
