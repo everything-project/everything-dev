@@ -15,7 +15,7 @@ import {
 import { purgeInstanceRemotes } from "../../remote-runtime/instance-internals";
 import type { SharedMapEntry } from "../../remote-runtime/remote-runtime";
 import { coreShareEntries } from "../../remote-runtime/shared-contract";
-import { evaluateEntryBytes } from "../../remote-runtime/verified-entry";
+import { evaluateEntryBytes, evaluateUnpinnedEntry } from "../../remote-runtime/verified-entry";
 import type { AnyPlugin } from "../../types";
 import { isManifestDocumentUrl } from "../../ui/manifest/contract";
 import { coreModuleLoaders } from "../core-loaders";
@@ -183,8 +183,14 @@ export const ModuleFederationServiceLayer = (options: ModuleFederationLayerOptio
           const pin = resolveEntryPin(url);
           if (!pin) {
             state.verified.delete(url);
+            // KEEP (#1946): unpinned (dev) entries evaluate HERE — MF's own
+            // node loader anchors chunk resolution at the process cwd.
+            if (typeof url !== "string" || isManifestDocumentUrl(url)) return undefined;
+            const entryExports = (await evaluateUnpinnedEntry(url, args.remoteInfo, spine)) as
+              | VerifiedEntryExports
+              | undefined;
             state.loadedUrl = url;
-            return undefined;
+            return entryExports;
           }
           if (spine.digestOf(url) === undefined) {
             Effect.runSync(spine.pin(url, pin));

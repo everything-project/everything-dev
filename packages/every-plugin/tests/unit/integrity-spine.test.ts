@@ -130,6 +130,31 @@ describe("IntegritySpine — the one verified-fetch pipeline", () => {
     });
   });
 
+  it("a 0-byte 200 fails loud even against a digest-of-empty pin (#1938) — never served", async () => {
+    const empty = "";
+    const fake = fakeVerifiedFetch(async () => new Response(empty));
+    const spine = build({ verifiedFetch: fake.service, cache: BundleCacheNone });
+    // The raced-read worst case: the ledger itself holds the empty body's
+    // digest, so the SRI compare alone would pass and serve an empty script.
+    await Effect.runPromise(spine.pin("https://cdn.example/entry.js", computeSri(empty)));
+    await expect(spine.hookHandler("https://cdn.example/entry.js")).rejects.toMatchObject({
+      _tag: "VerifiedBytesError",
+      tag: "integrity-mismatch",
+      url: "https://cdn.example/entry.js",
+    });
+  });
+
+  it("an empty 200 falls back to last-known-good bundle-cache bytes instead of throwing through", async () => {
+    const cache = memoryCache();
+    cache.written.set("https://cdn.example/entry.js", new TextEncoder().encode(ENTRY_BODY));
+    const fake = fakeVerifiedFetch(async () => new Response(""));
+    const spine = build({ verifiedFetch: fake.service, cache: cache.service });
+    const digest = computeSri(ENTRY_BODY);
+    await Effect.runPromise(spine.pin("https://cdn.example/entry.js", digest));
+    const res = await spine.hookHandler("https://cdn.example/entry.js");
+    expect(await res?.text()).toBe(ENTRY_BODY);
+  });
+
   it("normalizes manifest documents before the ledger consult", async () => {
     const manifest = JSON.stringify({
       metaData: { publicPath: "auto" },

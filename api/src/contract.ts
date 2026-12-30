@@ -157,7 +157,7 @@ export const contract = oc.router({
         )
         .output(
           z.object({
-            status: z.enum(["deployed", "error"]),
+            status: z.enum(["deployed", "deploying", "error"]),
             stage: z.string().optional(),
             url: z.string().optional(),
             image: z.string().optional(),

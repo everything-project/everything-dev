@@ -585,9 +585,25 @@ export default createPlugin.withPlugins<PluginsClient>()({
                 },
                 stored,
               );
+              const actor = context.user?.id ?? context.apiKey?.id ?? null;
+              const deployDomain = input.domain ? input.domain.toLowerCase() : undefined;
+              const stageMeta = {
+                actor,
+                image,
+                ...(deployDomain ? { domain: deployDomain } : {}),
+              };
+              yield* recordStage(db, input.stage, input.account, input.gateway, {
+                ...stageMeta,
+                lastStatus: "deploying",
+              }).pipe(Effect.ignore);
               const adapter = yield* HostingAdapter;
               const deployed = yield* Effect.result(adapter.deploy(descriptor));
               if (Result.isFailure(deployed)) {
+                yield* recordStage(db, input.stage, input.account, input.gateway, {
+                  ...stageMeta,
+                  url: owner?.url ?? undefined,
+                  lastStatus: "error",
+                }).pipe(Effect.ignore);
                 return {
                   status: "error" as const,
                   stage: input.stage,
@@ -595,12 +611,9 @@ export default createPlugin.withPlugins<PluginsClient>()({
                   error: describeStageError(deployed.failure),
                 };
               }
-              const actor = context.user?.id ?? context.apiKey?.id ?? null;
               yield* recordStage(db, input.stage, input.account, input.gateway, {
-                actor,
+                ...stageMeta,
                 url: deployed.success.url,
-                image,
-                ...(input.domain ? { domain: input.domain.toLowerCase() } : {}),
                 lastStatus: "deployed",
               }).pipe(Effect.ignore);
               return {

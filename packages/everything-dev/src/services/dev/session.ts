@@ -8,6 +8,7 @@ import {
   Exit,
   Fiber,
   Layer,
+  Option,
   Schedule,
   type Scope,
   Stream,
@@ -48,6 +49,7 @@ import {
   updateChildPids,
   writeRegistry,
 } from "../processes/registry";
+import { reapStaticSlotOrphans } from "../processes/static-orphans";
 import {
   type AdoptState,
   advanceAdopt,
@@ -89,6 +91,7 @@ import {
   type RestartPolicy,
   restartDelayMs,
 } from "./restart-policy";
+import { forkRouteTreeGuard } from "./route-tree-guard";
 import {
   type AppOrchestrator,
   DevGeneratedEnvLive,
@@ -153,7 +156,7 @@ export function getProcessStates(
   });
 }
 
-const adoptOrphanedChildren = (configDir: string): void => {
+const adoptOrphanedChildren = async (configDir: string): Promise<void> => {
   try {
     const entries = readRegistry().filter(
       (entry) => entry.pid > 1 && entry.configDir === configDir && !isPidAlive(entry.pid),
@@ -176,10 +179,36 @@ const adoptOrphanedChildren = (configDir: string): void => {
     }
     const deadPids = new Set(entries.map((entry) => entry.pid));
     writeRegistry(readRegistry().filter((entry) => !deadPids.has(entry.pid)));
+    // Registry-independent sweep (#1917): the cmdline's `--dir` is the only
+    // record a static-slot orphan has once the registry entry is gone.
+    try {
+      const orphans = await reapStaticSlotOrphans(configDir);
+      for (const orphan of orphans) {
+        reaped.push(orphan.pid);
+      }
+      if (orphans.length > 0) {
+        console.error(
+          `[Dev] Reaped ${orphans.length} orphaned static-slot server(s) for this workspace: ${orphans
+            .map((orphan) => `${orphan.pid} (${orphan.dir})`)
+            .join(", ")}`,
+        );
+      }
+    } catch (cause) {
+      console.error(`[Dev] static-slot orphan scan skipped: ${formatUnknownError(cause)}`);
+    }
   } catch (cause) {
     console.error(`[Dev] orphan adoption skipped: ${formatUnknownError(cause)}`);
   }
 };
+
+/** KEEP (#1917): a restart-limited unit usually lost its port — name the holder. */
+const holderSuffixOf = (port: number): Effect.Effect<string> =>
+  Effect.gen(function* () {
+    if (!port) return "";
+    const holder = yield* ownerOfPort(port).pipe(Effect.option);
+    if (Option.isNone(holder) || holder.value === null) return "";
+    return ` — port ${port} is held by pid ${holder.value.pid} (${holder.value.command})`;
+  }).pipe(Effect.orElseSucceed(() => ""));
 
 const isInteractiveSupported = (): boolean => {
   return process.stdin.isTTY === true && process.stdout.isTTY === true;
@@ -268,7 +297,7 @@ export const runDevSession = (
 ) =>
   Effect.gen(function* () {
     const bootStartedAtMs = yield* Clock.currentTimeMillis;
-    adoptOrphanedChildren(configDir);
+    void adoptOrphanedChildren(configDir);
     const services = yield* ServiceDescriptorMap;
     const runtimeConfig = yield* DevRuntimeConfig;
     const renderer = yield* DevRenderer;
@@ -778,7 +807,7 @@ export const runDevSession = (
               }
               callbacks.onLog(
                 pkg,
-                `restart limit reached (${restartPolicy.maxRestarts}) — ${pkg} stays down`,
+                `restart limit reached (${restartPolicy.maxRestarts}) — ${pkg} stays down${yield* holderSuffixOf(services.get(pkg)?.port ?? services.get(pkg)?.defaultPort ?? 0)}`,
                 true,
               );
               callbacks.onStatus(pkg, "error", "restart limit");
@@ -995,6 +1024,13 @@ export const runDevSession = (
       services,
       runtimeConfig,
       replaceUnit,
+      pipeline,
+    });
+
+    yield* forkRouteTreeGuard({
+      configDir,
+      services,
+      runtimeEnv: runtimeConfig.env,
       pipeline,
     });
 

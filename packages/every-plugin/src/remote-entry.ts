@@ -3,6 +3,10 @@
  * the dev stack shares. Waits gate on the dev generation marker; marker-less
  * targets poll the entry. The purge below is mf#5006 drift insurance.
  */
+
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Duration, Effect, Schedule } from "effect";
 import { DEV_ENTRY_FILENAME } from "./build/artifact-names";
 import { DEV_GENERATION_FILENAME, type DevGeneration, parseDevGeneration } from "./dev/generation";
@@ -62,6 +66,26 @@ export const waitForRemoteEntryReady = async (
   url: string,
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<string | null> => {
+  // KEEP (#1946): a local file entry gates on the file existing — the dev
+  // generation marker and the entry itself are both plain fs paths, and the
+  // fetch probes below cannot address file: URLs.
+  if (url.startsWith("file:")) {
+    const entryPath = fileURLToPath(new URL(url));
+    const markerPath = join(dirname(entryPath), DEV_GENERATION_FILENAME);
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        const marker = JSON.parse(readFileSync(markerPath, "utf8")) as DevGeneration;
+        const generation = parseDevGeneration(marker);
+        if (generation?.status === "ready") return generation.digest ?? null;
+      } catch {}
+      if (existsSync(entryPath)) return null;
+      await sleep(POLL_INTERVAL_MS);
+    }
+    throw new Error(
+      `${label} remote entry never became ready at ${url} after ${Math.round(timeoutMs / 1000)}s (the file is missing)`,
+    );
+  }
   const markerUrl = devGenerationUrlOf(url);
   const deadline = Date.now() + timeoutMs;
   let announced = false;

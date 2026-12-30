@@ -278,7 +278,13 @@ function StagesSection({
 
   const nodes = useQuery(nodesListQueryOptions(apiClient, gateway));
   const nodeRows = nodes.data?.nodes ?? [];
-  const fleet = useQuery(stagesListQueryOptions(apiClient));
+  const fleet = useQuery({
+    ...stagesListQueryOptions(apiClient),
+    refetchInterval: (query) =>
+      (query.state.data?.stages ?? []).some((row) => row.lastStatus === "deploying")
+        ? 5_000
+        : false,
+  });
   const fleetRows = fleet.data?.stages ?? [];
 
   const status = useQuery({
@@ -335,16 +341,22 @@ function StagesSection({
       if (result.status === "deployed") {
         setActiveStage(result.stage ?? null);
         toast.success(`Stage ${result.stage} deployed${result.url ? ` · ${result.url}` : ""}`);
-        void queryClient.invalidateQueries({ queryKey: stageQueryKeys.list });
-        void queryClient.invalidateQueries({
-          queryKey: stageQueryKeys.status(result.stage ?? ""),
-        });
+      } else if (result.status === "deploying") {
+        setActiveStage(result.stage ?? null);
+        toast.success(`Stage ${result.stage} is deploying — the fleet list settles it`);
       } else {
         toast.error(result.error ?? "Stage deploy failed");
       }
+      void queryClient.invalidateQueries({ queryKey: stageQueryKeys.list });
+      void queryClient.invalidateQueries({
+        queryKey: stageQueryKeys.status(result.stage ?? ""),
+      });
     },
     onError: (error) => {
-      toast.error(error instanceof Error ? error.message : "Stage deploy failed");
+      void queryClient.invalidateQueries({ queryKey: stageQueryKeys.list });
+      toast.error(
+        `${error instanceof Error ? error.message : "Stage deploy failed"} — the deploy may still be settling on the substrate`,
+      );
     },
   });
 
@@ -494,7 +506,15 @@ function StagesSection({
               onClick={() => setActiveStage(row.stage)}
             >
               <span className="font-mono text-foreground">{row.stage}</span>
-              <Badge variant={row.lastStatus === "deployed" ? "default" : "outline"}>
+              <Badge
+                variant={
+                  row.lastStatus === "deployed"
+                    ? "default"
+                    : row.lastStatus === "deploying"
+                      ? "warning"
+                      : "outline"
+                }
+              >
                 {row.lastStatus}
               </Badge>
               <Badge variant="outline">{row.data}</Badge>

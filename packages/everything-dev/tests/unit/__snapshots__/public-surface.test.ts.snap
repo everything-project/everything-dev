@@ -695,6 +695,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "DeployMap",
   },
   {
+    "kind": "reexport",
+    "name": "DevOverlay",
+  },
+  {
     "kind": "reexport-type",
     "name": "HostInput",
   },
