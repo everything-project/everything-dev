@@ -128,6 +128,12 @@ export const fleetLeaseBinding = (
             catch: (cause) =>
               new LeaseFailedError({ leaseId, reason: `status read failed: ${String(cause)}` }),
           }),
+        logs: () =>
+          Effect.tryPromise({
+            try: () => api.logs(options.app, machineId),
+            catch: (cause) =>
+              new LeaseFailedError({ leaseId, reason: `log fetch failed: ${String(cause)}` }),
+          }),
         run: (ttlMs) =>
           Effect.gen(function* () {
             const exitCode = yield* Effect.tryPromise({
