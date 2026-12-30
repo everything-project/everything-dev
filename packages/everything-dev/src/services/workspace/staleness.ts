@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { Effect, type Layer, Option } from "effect";
+import { Deferred, Effect, type Layer, Option, Semaphore } from "effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { formatUnknownError } from "../../utils/errors";
@@ -313,8 +313,11 @@ export function contentHashStalenessOracle(
   const onWarn = opts?.onWarn ?? ((message: string) => console.warn(message));
   const ioLayer = opts?.io ?? NodeIoLayer;
   const runOn = <A>(effect: Effect.Effect<A, unknown, Io>): Promise<A> => runIo(effect, ioLayer);
-  const remoteRestores = remote ? new Map<string, Promise<boolean>>() : null;
-  const writeChain: { promise: Promise<void> } = { promise: Promise.resolve() };
+  const onIo = <A>(effect: Effect.Effect<A, unknown, Io>): Effect.Effect<A, unknown, never> =>
+    Effect.provide(effect, ioLayer);
+  /** Serializes cache writes so later cache reads always see earlier writes. */
+  const writeThrough = Semaphore.makeUnsafe(1);
+  const remoteRestores = remote ? new Map<string, Deferred.Deferred<boolean, unknown>>() : null;
 
   const readCacheEffect: Effect.Effect<BuildCacheFile, unknown, Io> = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -359,51 +362,48 @@ export function contentHashStalenessOracle(
       Effect.ignore,
     );
 
-  const enqueueWriteThrough = (name: string, entry: BuildCacheEntry): Promise<void> => {
-    const task = writeChain.promise.then(() =>
-      runOn(
-        Effect.gen(function* () {
-          const cacheNow = yield* readCacheEffect;
-          cacheNow.members[name] = entry;
-          yield* writeCacheEffect(cacheNow);
-        }),
-      ),
+  const enqueueWriteThrough = (
+    name: string,
+    entry: BuildCacheEntry,
+  ): Effect.Effect<void, unknown, never> =>
+    writeThrough.withPermits(1)(
+      Effect.gen(function* () {
+        const cacheNow = yield* onIo(readCacheEffect);
+        cacheNow.members[name] = entry;
+        yield* onIo(writeCacheEffect(cacheNow));
+      }),
     );
-    writeChain.promise = task;
-    return task;
-  };
 
   interface MemberJudgement {
     verdict: StalenessVerdict;
     inputHash: string;
   }
 
-  const createJudgementPass = (cache: Record<string, BuildCacheEntry>) => {
-    // Fresh memo per pass; a previous pass's hashes must not leak.
-    const memo = new Map<string, Promise<MemberJudgement>>();
-
-    const resolveSelfHash = async (
-      member: WorkspaceMember,
-      entry: BuildCacheEntry | undefined,
-    ): Promise<{ selfHash: string; files: FileStatsManifest }> => {
+  const resolveSelfHash = (
+    member: WorkspaceMember,
+    entry: BuildCacheEntry | undefined,
+  ): Effect.Effect<{ selfHash: string; files: FileStatsManifest }, unknown, never> =>
+    Effect.gen(function* () {
       if (entry?.selfHash && entry.envKey === envKey && entry.files) {
-        if (statsManifestEquals(entry.files, await runOn(inputStatsManifest(member.dir)))) {
+        const current = yield* onIo(inputStatsManifest(member.dir));
+        if (statsManifestEquals(entry.files, current)) {
           return { selfHash: entry.selfHash, files: entry.files };
         }
       }
-      return runOn(computeSelfHash(member, envKey));
-    };
+      return yield* onIo(computeSelfHash(member, envKey));
+    });
 
-    const judgeVerdict = async (
-      member: WorkspaceMember,
-      entry: BuildCacheEntry | undefined,
-      depEntries: readonly [string, string][],
-      inputHash: string,
-    ): Promise<StalenessVerdict> => {
+  const judgeVerdict = (
+    member: WorkspaceMember,
+    entry: BuildCacheEntry | undefined,
+    depEntries: readonly [string, string][],
+    inputHash: string,
+  ): Effect.Effect<StalenessVerdict, unknown, never> =>
+    Effect.gen(function* () {
       const distEntry = distOracle(member.dir);
       const distOnDisk =
         distEntry &&
-        (await runOn(
+        (yield* onIo(
           Effect.gen(function* () {
             const fs = yield* FileSystem.FileSystem;
             const path = yield* Path.Path;
@@ -424,107 +424,139 @@ export function contentHashStalenessOracle(
       if (entry.hash !== inputHash) {
         return { stale: true, reason: "input-hash-mismatch", oracle: "content-hash" };
       }
-      const distReason = await runOn(distIntegrityReason(member.dir, distEntry, entry.dist));
+      const distReason = yield* onIo(distIntegrityReason(member.dir, distEntry, entry.dist));
       if (distReason) return { stale: true, reason: distReason, oracle: "content-hash" };
       return { stale: false, reason: null, oracle: "content-hash" };
-    };
+    });
 
-    const discardRestoredDist = (memberDir: string, distEntry: string): Promise<void> =>
-      runOn(
+  const discardRestoredDist = (
+    memberDir: string,
+    distEntry: string,
+  ): Effect.Effect<void, unknown, never> =>
+    onIo(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = distRootSegment(distEntry);
+        if (root) {
+          yield* fs.remove(path.join(memberDir, root), { recursive: true, force: true });
+        } else {
+          yield* fs.remove(path.join(memberDir, distEntry), { force: true });
+        }
+      }),
+    );
+
+  const restoreFromRemote = (
+    member: WorkspaceMember,
+    inputHash: string,
+    depEntries: readonly [string, string][],
+    self: { selfHash: string; files: FileStatsManifest },
+  ): Effect.Effect<boolean, unknown, never> =>
+    Effect.gen(function* () {
+      if (!remote) return false;
+      const distEntry = distOracle(member.dir);
+      if (!distEntry) return false;
+      const key: RemoteBuildCacheKey = { member: member.name, inputHash, envKey };
+      const hit = yield* Effect.tryPromise({
+        try: () => remote.restore(key),
+        catch: (error) => error,
+      });
+      if (!hit || hit.dist.entry !== distEntry) return false;
+      yield* discardRestoredDist(member.dir, distEntry);
+      yield* onIo(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const root = distRootSegment(distEntry);
-          if (root) {
-            yield* fs.remove(path.join(memberDir, root), { recursive: true, force: true });
-          } else {
-            yield* fs.remove(path.join(memberDir, distEntry), { force: true });
+          for (const file of hit.files) {
+            const target = path.join(member.dir, file.path);
+            yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+            yield* fs.writeFile(target, file.bytes);
           }
         }),
       );
-
-    const restoreFromRemote = async (
-      member: WorkspaceMember,
-      inputHash: string,
-      depEntries: readonly [string, string][],
-      self: { selfHash: string; files: FileStatsManifest },
-    ): Promise<boolean> => {
-      if (!remote) return false;
-      try {
-        const distEntry = distOracle(member.dir);
-        if (!distEntry) return false;
-        const key: RemoteBuildCacheKey = { member: member.name, inputHash, envKey };
-        const hit = await remote.restore(key);
-        if (!hit || hit.dist.entry !== distEntry) return false;
-        await discardRestoredDist(member.dir, distEntry);
-        await runOn(
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            const path = yield* Path.Path;
-            for (const file of hit.files) {
-              const target = path.join(member.dir, file.path);
-              yield* fs.makeDirectory(path.dirname(target), { recursive: true });
-              yield* fs.writeFile(target, file.bytes);
-            }
-          }),
-        );
-        const recomputed: RemoteBuildCacheDistRecord = await runOn(
-          hashDistOutput(member.dir, distEntry),
-        );
-        if (recomputed.hash !== hit.dist.hash || recomputed.anchorHash !== hit.dist.anchorHash) {
-          await discardRestoredDist(member.dir, distEntry);
-          onWarn(
-            `[build-cache] remote restore for ${member.name} failed verification — discarding the restore`,
-          );
-          return false;
-        }
-        await enqueueWriteThrough(member.name, {
-          hash: inputHash,
-          selfHash: self.selfHash,
-          envKey,
-          files: self.files,
-          deps: Object.fromEntries(depEntries),
-          dist: recomputed,
-        });
-        return true;
-      } catch (error) {
+      const recomputed: RemoteBuildCacheDistRecord = yield* onIo(
+        hashDistOutput(member.dir, distEntry),
+      );
+      if (recomputed.hash !== hit.dist.hash || recomputed.anchorHash !== hit.dist.anchorHash) {
+        yield* discardRestoredDist(member.dir, distEntry);
         onWarn(
-          `[build-cache] remote restore failed for ${member.name} — judging stale: ` +
-            `${error instanceof Error ? error.message : String(error)}`,
+          `[build-cache] remote restore for ${member.name} failed verification — discarding the restore`,
         );
         return false;
       }
-    };
+      yield* enqueueWriteThrough(member.name, {
+        hash: inputHash,
+        selfHash: self.selfHash,
+        envKey,
+        files: self.files,
+        deps: Object.fromEntries(depEntries),
+        dist: recomputed,
+      });
+      return true;
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          onWarn(
+            `[build-cache] remote restore failed for ${member.name} — judging stale: ` +
+              `${error instanceof Error ? error.message : String(error)}`,
+          );
+          return false;
+        }),
+      ),
+    );
 
-    const judgeMember = (member: WorkspaceMember): Promise<MemberJudgement> => {
-      const cached = memo.get(member.name);
-      if (cached) return cached;
-      const computed = (async (): Promise<MemberJudgement> => {
+  const createJudgementPass = (cache: Record<string, BuildCacheEntry>) => {
+    // Fresh memo per pass; a previous pass's hashes must not leak.
+    const memo = new Map<string, Deferred.Deferred<MemberJudgement, unknown>>();
+
+    const judgeMemberUncached = (
+      member: WorkspaceMember,
+    ): Effect.Effect<MemberJudgement, unknown, never> =>
+      Effect.gen(function* () {
         const entry = cache[member.name];
         const depEntries: [string, string][] = [];
         for (const dep of member.localDeps) {
           const depMember = byName.get(dep);
           if (!depMember) continue;
-          depEntries.push([dep, (await judgeMember(depMember)).inputHash]);
+          depEntries.push([dep, (yield* judgeMember(depMember)).inputHash]);
         }
-        const self = await resolveSelfHash(member, entry);
+        const self = yield* resolveSelfHash(member, entry);
         const inputHash = composeInputHash(self.selfHash, depEntries);
-        let verdict = await judgeVerdict(member, entry, depEntries, inputHash);
+        let verdict = yield* judgeVerdict(member, entry, depEntries, inputHash);
         if (verdict.stale && remoteRestores) {
           const memoKey = `${member.name}:${inputHash}`;
           let pending = remoteRestores.get(memoKey);
           if (!pending) {
-            pending = restoreFromRemote(member, inputHash, depEntries, self);
+            pending = Deferred.makeUnsafe<boolean, unknown>();
             remoteRestores.set(memoKey, pending);
+            yield* Effect.flatMap(
+              restoreFromRemote(member, inputHash, depEntries, self),
+              (restored) => Effect.as(Deferred.succeed(pending!, restored), restored),
+            ).pipe(
+              Effect.onError(() =>
+                Deferred.failSync(pending!, () => new Error("restore interrupted")),
+              ),
+            );
           }
-          if (await pending) {
+          if (yield* Deferred.await(pending)) {
             verdict = { stale: false, reason: null, oracle: "content-hash" };
           }
         }
         return { verdict, inputHash };
-      })();
-      memo.set(member.name, computed);
-      return computed;
+      });
+
+    const judgeMember = (
+      member: WorkspaceMember,
+    ): Effect.Effect<MemberJudgement, unknown, never> => {
+      const cached = memo.get(member.name);
+      if (cached) return Deferred.await(cached);
+      const completed = Deferred.makeUnsafe<MemberJudgement, unknown>();
+      memo.set(member.name, completed);
+      return Effect.flatMap(judgeMemberUncached(member), (judgement) =>
+        Effect.as(Deferred.succeed(completed, judgement), judgement),
+      ).pipe(
+        Effect.onError(() => Deferred.failSync(completed, () => new Error("judgement failed"))),
+      );
     };
 
     return judgeMember;
@@ -533,8 +565,8 @@ export function contentHashStalenessOracle(
   const judge = async (member: WorkspaceMember): Promise<StalenessVerdict> => {
     try {
       const cache = await runOn(readCacheEffect);
-      const judgeMember = createJudgementPass(cache.members);
-      return (await judgeMember(member)).verdict;
+      const verdict = await runOn(createJudgementPass(cache.members)(member));
+      return verdict.verdict;
     } catch {
       // Unreadable state judges stale; explain must never crash the caller.
       return { stale: true, reason: "input-hash-mismatch", oracle: "content-hash" };
@@ -565,7 +597,7 @@ export function contentHashStalenessOracle(
         for (const dep of member.localDeps) {
           const depMember = byName.get(dep);
           if (!depMember) continue;
-          depEntries.push([dep, (await judgeMember(depMember)).inputHash]);
+          depEntries.push([dep, (await runOn(judgeMember(depMember))).inputHash]);
         }
         const { selfHash, files } = await runOn(computeSelfHash(member, envKey));
         const distEntry = distOracle(member.dir);
