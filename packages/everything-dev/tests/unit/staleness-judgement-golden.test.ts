@@ -111,56 +111,34 @@ const fakeIoLayer = (): {
   const ops: string[] = [];
   const track = <A>(
     name: string,
-    effect: Effect.Effect<A, unknown, never>,
-  ): Effect.Effect<A, unknown, never> =>
+    effect: Effect.Effect<A, PlatformError.PlatformError, never>,
+  ): Effect.Effect<A, PlatformError.PlatformError, never> =>
     Effect.tap(effect, () => Effect.sync(() => ops.push(name)));
+  const io = <A>(name: string, thunk: () => A): Effect.Effect<A, PlatformError.PlatformError> =>
+    track(
+      name,
+      Effect.mapError(Effect.try(thunk), (error) => error as PlatformError.PlatformError),
+    );
   const memory = FileSystem.layerNoop({
     exists: (path) => Effect.sync(() => existsSync(path)),
-    stat: (path) =>
-      track(
-        "stat",
-        Effect.try(() => fileInfo(path)),
-      ),
-    readFile: (path) =>
-      track(
-        "readFile",
-        Effect.try(() => new Uint8Array(readFileSync(path))),
-      ),
-    writeFile: (path, data) =>
-      track(
-        "writeFile",
-        Effect.try(() => writeFileSync(path, data)),
-      ),
-    readFileString: (path) =>
-      track(
-        "readFileString",
-        Effect.try(() => readFileSync(path, "utf8")),
-      ),
+    stat: (path) => io("stat", () => fileInfo(path)),
+    readFile: (path) => io("readFile", () => new Uint8Array(readFileSync(path))),
+    readFileString: (path) => io("readFileString", () => readFileSync(path, "utf8")),
     writeFileString: (path, data) =>
       track(
         "writeFileString",
         Effect.sync(() => writeFileSync(path, data)),
       ),
-    makeDirectory: (path) =>
-      track(
-        "makeDirectory",
-        Effect.try(() => mkdirSync(path, { recursive: true })),
-      ),
+    writeFile: (path, data) => io("writeFile", () => writeFileSync(path, data)),
+    makeDirectory: (path) => io("makeDirectory", () => mkdirSync(path, { recursive: true })),
     readDirectoryEntries: (dir) =>
-      track(
-        "readDirectoryEntries",
-        Effect.try(() =>
-          readdirSync(dir, { withFileTypes: true }).map((entry) => ({
-            name: entry.name,
-            type: entry.isDirectory() ? ("Directory" as const) : ("File" as const),
-          })),
-        ),
+      io("readDirectoryEntries", () =>
+        readdirSync(dir, { withFileTypes: true }).map((entry) => ({
+          name: entry.name,
+          type: entry.isDirectory() ? ("Directory" as const) : ("File" as const),
+        })),
       ),
-    remove: (path) =>
-      track(
-        "remove",
-        Effect.try(() => rmSync(path, { recursive: true, force: true })),
-      ),
+    remove: (path) => io("remove", () => rmSync(path, { recursive: true, force: true })),
   });
   return { layer: Layer.mergeAll(memory, Path.layer), ops };
 };

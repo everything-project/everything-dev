@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { Deferred, Effect, type Layer, Option, Semaphore } from "effect";
+import { Cause, Deferred, Effect, type Layer, Option, Semaphore } from "effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { formatUnknownError } from "../../utils/errors";
@@ -278,9 +278,10 @@ interface BuildCacheEntry {
 }
 
 /** Keys the ADR 0018 build shape, never the ambient NODE_ENV label (vitest forces `test`). */
-function buildShapeEnvKey(
-  env: { NODE_ENV?: string | undefined; DEPLOY?: string | undefined } = process.env,
-): string {
+function buildShapeEnvKey(env: {
+  NODE_ENV?: string | undefined;
+  DEPLOY?: string | undefined;
+}): string {
   const shape = env.NODE_ENV === "production" ? "production" : "development";
   return `${shape}|${env.DEPLOY ?? ""}`;
 }
@@ -292,6 +293,10 @@ interface BuildCacheFile {
   version: number;
   members: Record<string, BuildCacheEntry>;
 }
+
+/** The in-flight remote-restore dedup identity: the full cache key, not a member:hash substring. */
+const restoreKey = (key: RemoteBuildCacheKey): string =>
+  `${key.member}|${key.envKey}|${key.inputHash}`;
 
 /**
  * Content-hash oracle (#430): fresh when the recorded input hash and the dist
@@ -315,7 +320,7 @@ export function contentHashStalenessOracle(
   const runOn = <A>(effect: Effect.Effect<A, unknown, Io>): Promise<A> => runIo(effect, ioLayer);
   const onIo = <A>(effect: Effect.Effect<A, unknown, Io>): Effect.Effect<A, unknown, never> =>
     Effect.provide(effect, ioLayer);
-  /** Serializes cache writes so later cache reads always see earlier writes. */
+  /** KEEP: Serializes cache writes so later cache reads always see earlier writes. */
   const writeThrough = Semaphore.makeUnsafe(1);
   const remoteRestores = remote ? new Map<string, Deferred.Deferred<boolean, unknown>>() : null;
 
@@ -379,6 +384,32 @@ export function contentHashStalenessOracle(
     inputHash: string;
   }
 
+  const distOnDisk = (
+    memberDir: string,
+    distEntry: string,
+  ): Effect.Effect<boolean, unknown, never> =>
+    onIo(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        return yield* fs.exists(path.join(memberDir, distEntry));
+      }),
+    );
+
+  const collectDepEntries = (
+    member: WorkspaceMember,
+    judgeMember: (member: WorkspaceMember) => Effect.Effect<MemberJudgement, unknown, never>,
+  ): Effect.Effect<[string, string][], unknown, never> =>
+    Effect.gen(function* () {
+      const depEntries: [string, string][] = [];
+      for (const dep of member.localDeps) {
+        const depMember = byName.get(dep);
+        if (!depMember) continue;
+        depEntries.push([dep, (yield* judgeMember(depMember)).inputHash]);
+      }
+      return depEntries;
+    });
+
   const resolveSelfHash = (
     member: WorkspaceMember,
     entry: BuildCacheEntry | undefined,
@@ -401,16 +432,8 @@ export function contentHashStalenessOracle(
   ): Effect.Effect<StalenessVerdict, unknown, never> =>
     Effect.gen(function* () {
       const distEntry = distOracle(member.dir);
-      const distOnDisk =
-        distEntry &&
-        (yield* onIo(
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            const path = yield* Path.Path;
-            return yield* fs.exists(path.join(member.dir, distEntry));
-          }),
-        ));
-      if (!distEntry || !distOnDisk) {
+      const distPresent = distEntry && (yield* distOnDisk(member.dir, distEntry));
+      if (!distEntry || !distPresent) {
         return { stale: true, reason: "missing-dist", oracle: "content-hash" };
       }
       if (!entry?.hash) {
@@ -494,11 +517,11 @@ export function contentHashStalenessOracle(
       });
       return true;
     }).pipe(
-      Effect.catch((error) =>
+      Effect.catchCause((cause) =>
         Effect.sync(() => {
           onWarn(
             `[build-cache] remote restore failed for ${member.name} — judging stale: ` +
-              `${error instanceof Error ? error.message : String(error)}`,
+              `${formatUnknownError(Cause.squash(cause))}`,
           );
           return false;
         }),
@@ -506,7 +529,7 @@ export function contentHashStalenessOracle(
     );
 
   const createJudgementPass = (cache: Record<string, BuildCacheEntry>) => {
-    // Fresh memo per pass; a previous pass's hashes must not leak.
+    // KEEP: Fresh memo per pass; a previous pass's hashes must not leak.
     const memo = new Map<string, Deferred.Deferred<MemberJudgement, unknown>>();
 
     const judgeMemberUncached = (
@@ -514,17 +537,12 @@ export function contentHashStalenessOracle(
     ): Effect.Effect<MemberJudgement, unknown, never> =>
       Effect.gen(function* () {
         const entry = cache[member.name];
-        const depEntries: [string, string][] = [];
-        for (const dep of member.localDeps) {
-          const depMember = byName.get(dep);
-          if (!depMember) continue;
-          depEntries.push([dep, (yield* judgeMember(depMember)).inputHash]);
-        }
+        const depEntries = yield* collectDepEntries(member, judgeMember);
         const self = yield* resolveSelfHash(member, entry);
         const inputHash = composeInputHash(self.selfHash, depEntries);
         let verdict = yield* judgeVerdict(member, entry, depEntries, inputHash);
         if (verdict.stale && remoteRestores) {
-          const memoKey = `${member.name}:${inputHash}`;
+          const memoKey = restoreKey({ member: member.name, inputHash, envKey });
           let pending = remoteRestores.get(memoKey);
           if (!pending) {
             pending = Deferred.makeUnsafe<boolean, unknown>();
@@ -532,11 +550,7 @@ export function contentHashStalenessOracle(
             yield* Effect.flatMap(
               restoreFromRemote(member, inputHash, depEntries, self),
               (restored) => Effect.as(Deferred.succeed(pending!, restored), restored),
-            ).pipe(
-              Effect.onError(() =>
-                Deferred.failSync(pending!, () => new Error("restore interrupted")),
-              ),
-            );
+            ).pipe(Effect.onError((cause) => Deferred.failCause(pending!, cause)));
           }
           if (yield* Deferred.await(pending)) {
             verdict = { stale: false, reason: null, oracle: "content-hash" };
@@ -554,9 +568,7 @@ export function contentHashStalenessOracle(
       memo.set(member.name, completed);
       return Effect.flatMap(judgeMemberUncached(member), (judgement) =>
         Effect.as(Deferred.succeed(completed, judgement), judgement),
-      ).pipe(
-        Effect.onError(() => Deferred.failSync(completed, () => new Error("judgement failed"))),
-      );
+      ).pipe(Effect.onError((cause) => Deferred.failCause(completed, cause)));
     };
 
     return judgeMember;
@@ -568,7 +580,7 @@ export function contentHashStalenessOracle(
       const verdict = await runOn(createJudgementPass(cache.members)(member));
       return verdict.verdict;
     } catch {
-      // Unreadable state judges stale; explain must never crash the caller.
+      // KEEP: Unreadable state judges stale; explain must never crash the caller.
       return { stale: true, reason: "input-hash-mismatch", oracle: "content-hash" };
     }
   };
@@ -593,25 +605,12 @@ export function contentHashStalenessOracle(
       try {
         const cache = await runOn(readCacheEffect);
         const judgeMember = createJudgementPass(cache.members);
-        const depEntries: [string, string][] = [];
-        for (const dep of member.localDeps) {
-          const depMember = byName.get(dep);
-          if (!depMember) continue;
-          depEntries.push([dep, (await runOn(judgeMember(depMember))).inputHash]);
-        }
+        const depEntries = await runOn(collectDepEntries(member, judgeMember));
         const { selfHash, files } = await runOn(computeSelfHash(member, envKey));
         const distEntry = distOracle(member.dir);
-        const distOnDisk =
-          distEntry &&
-          (await runOn(
-            Effect.gen(function* () {
-              const fs = yield* FileSystem.FileSystem;
-              const path = yield* Path.Path;
-              return yield* fs.exists(path.join(member.dir, distEntry));
-            }),
-          ));
+        const distPresent = distEntry && (await runOn(distOnDisk(member.dir, distEntry)));
         const dist =
-          distEntry && distOnDisk ? await runOn(hashDistOutput(member.dir, distEntry)) : undefined;
+          distEntry && distPresent ? await runOn(hashDistOutput(member.dir, distEntry)) : undefined;
         const inputHash = composeInputHash(selfHash, depEntries);
         cache.members[member.name] = {
           hash: inputHash,
