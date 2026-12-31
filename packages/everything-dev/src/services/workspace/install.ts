@@ -7,8 +7,8 @@ import { run } from "../../utils/run";
 import { generateCodeArtifacts } from "../codegen/artifacts";
 import { NodeIoLayer, pathExists } from "../platform/node-io";
 import { openResolution } from "../resolution/session";
+import { findWorkspaceRoot } from "./discovery";
 import { syncResolvedSharedDeps } from "./shared-deps";
-import { findWorkspaceRoot } from "./workspace";
 
 interface InstallDriftEntry {
   surface: "authored-config" | "workspace-catalog";

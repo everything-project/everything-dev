@@ -10,7 +10,7 @@ import { readInstalledFrameworkVersion, resolveFrameworkPackage } from "./framew
 import { fetchBosConfigFromFastKv } from "./registry/fastkv";
 import { recommendableRelease } from "./release/recommendable";
 import { readSnapshot } from "./scaffold/snapshot";
-import { findWorkspaceRoot } from "./workspace/workspace";
+import { findWorkspaceRoot } from "./workspace/discovery";
 
 const CATALOG_TOOL_PACKAGES = [
   "@rspack/core",

@@ -10,14 +10,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { WorkspaceMember } from "../../src/services/workspace/discovery";
 import {
   contentHashStalenessOracle,
   isWorkspaceDistStale,
   judgeStaleness,
   mtimeStalenessOracle,
   type StalenessVerdict,
-  type WorkspaceMember,
-} from "../../src/services/workspace/workspace";
+} from "../../src/services/workspace/staleness";
 
 const tmpDirs: string[] = [];
 

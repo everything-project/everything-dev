@@ -17,7 +17,7 @@ import {
 } from "../services/scaffold/upgrade-audit";
 import { renderCause, UpgradePhaseFailure } from "../services/scaffold/upgrade-phases";
 import { readWorkspaceCatalog } from "../services/workspace/catalog";
-import { findWorkspaceRoot } from "../services/workspace/workspace";
+import { findWorkspaceRoot } from "../services/workspace/discovery";
 import type { BosBuilder } from "./shared";
 
 const _nodeEnvProduction = (): boolean => process.env.NODE_ENV === "production";

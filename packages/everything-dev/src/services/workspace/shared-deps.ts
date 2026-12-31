@@ -12,7 +12,7 @@ import {
   rebuildOrderedConfig,
 } from "../resolution/merge";
 import { readWorkspaceCatalog, writeWorkspaceCatalog } from "./catalog";
-import { findWorkspaceRoot } from "./workspace";
+import { findWorkspaceRoot } from "./discovery";
 
 interface SharedDepRef {
   source: string;

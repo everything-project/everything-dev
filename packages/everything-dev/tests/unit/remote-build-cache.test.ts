@@ -8,6 +8,7 @@ import {
   buildWorkspaceTargets,
   type WorkspaceStalenessRow,
 } from "../../src/services/workspace/build";
+import type { WorkspaceMember } from "../../src/services/workspace/discovery";
 import {
   BUILD_CACHE_REMOTE_ENV,
   createRemoteBuildCache,
@@ -22,8 +23,7 @@ import {
 import {
   contentHashStalenessOracle,
   type StalenessVerdict,
-  type WorkspaceMember,
-} from "../../src/services/workspace/workspace";
+} from "../../src/services/workspace/staleness";
 import type { BosConfig } from "../../src/types";
 
 const tmpDirs: string[] = [];

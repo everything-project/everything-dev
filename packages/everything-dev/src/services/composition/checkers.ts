@@ -6,7 +6,7 @@ import { checkFederationCompat, checkUiCompositionCompat } from "../federation/s
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { checkPlatformCompat, resolvePlatformManifest } from "../platform/manifest";
 import { readWorkspaceCatalog } from "../workspace/catalog";
-import { findWorkspaceRoot } from "../workspace/workspace";
+import { findWorkspaceRoot } from "../workspace/discovery";
 import { type CompositionChecker, declareChecker, type RequirementCheck } from "./verdict";
 
 type Plane = "boot" | "load" | "publish" | "serve" | "audit";

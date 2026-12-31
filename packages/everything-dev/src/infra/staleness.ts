@@ -5,13 +5,12 @@ import { parse } from "yaml";
 import type { StalenessFinding } from "../contract";
 import { CHILD_FRAMEWORK_PACKAGE_NAMES } from "../services/framework-packages";
 import { getRegistryPath, isEntryLive, type PidEntry } from "../services/processes/registry";
+import { findWorkspaceRoot, type WorkspaceMember } from "../services/workspace/discovery";
 import {
-  findWorkspaceRoot,
   isWorkspaceDistStale,
   judgeStaleness,
   mtimeStalenessOracle,
-  type WorkspaceMember,
-} from "../services/workspace/workspace";
+} from "../services/workspace/staleness";
 
 export type { StalenessFinding };
 
