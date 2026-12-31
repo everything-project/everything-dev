@@ -11,7 +11,8 @@ import {
 import { domainOf } from "everything-dev/types";
 import { encodeSignedDelegateAction } from "near-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import RegistryPlugin, { relayRefusalToContractError } from "../index";
+import { relayRefusalToContractError } from "../errors";
+import RegistryPlugin from "../index";
 import { DEFAULT_REGISTRY_NAMESPACE, type RegistryConfig } from "../services/config";
 import {
   createRegistryMethods,
