@@ -1,4 +1,4 @@
-import { Context, Effect, Exit, type Layer } from "effect";
+import { Context, Effect, Exit } from "effect";
 import type * as Wf from "effect/workflow";
 import { describe, expect, it, vi } from "vitest";
 
@@ -238,7 +238,7 @@ describe("the builds routes", () => {
 describe("workflow mode — the durable-execution swap", () => {
   it("the engine executes the build: queued → running → succeeded with the derived ref", async () => {
     const db = await testDb();
-    const SOURCE_WF = "sha256:" + "b".repeat(63) + "b";
+    const SOURCE_WF = `sha256:${"b".repeat(63)}b`;
     const RELEASE_WF = "wf-1";
     const executed: string[] = [];
     const executor: BuildExecutor = (job) =>
@@ -280,7 +280,7 @@ describe("workflow mode — the durable-execution swap", () => {
 
   it("a failing executor dead-letters with the diagnostics attached", async () => {
     const db = await testDb();
-    const SOURCE_WF2 = "sha256:" + "c".repeat(63) + "c";
+    const SOURCE_WF2 = `sha256:${"c".repeat(63)}c`;
     const RELEASE_WF2 = "wf-2";
     const executor: BuildExecutor = () =>
       Effect.fail(
