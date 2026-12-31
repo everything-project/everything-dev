@@ -498,6 +498,16 @@ describe("release-train registry legs (#578) — the real train over a fake Fast
       Object.keys(restore).filter((key) => /\/versions\//.test(key)),
       "the rollback writes no new version records — slots are append-only",
     ).toEqual([]);
+    const restoredRecordDigest = restoredTag.manifestRecord as string;
+    const sharedRecordKey = Object.keys(writtenArgs[0]!).find((key) =>
+      key.includes(`/manifests/${restoredRecordDigest}.json`),
+    );
+    expect(sharedRecordKey, "the restored pointer names a record that is still live").toBeDefined();
+    expect(registry.latest.get(sharedRecordKey!)).not.toBeNull();
+    expect(
+      Object.keys(restore).filter((key) => /\/manifests\//.test(key)),
+      "both releases share the composition record — the rollback inverts nothing",
+    ).toEqual([]);
   });
 
   it("a first release's smoke rollback deletes the pointer instead of restoring one — no residue points at a release whose deploy failed (#1031)", async () => {
@@ -543,5 +553,14 @@ describe("release-train registry legs (#578) — the real train over a fake Fast
       registry.latest.get(POINTER_KEY),
       "the failed version is no longer the live release",
     ).toBe(null);
+    const failedDigest = Object.keys(writtenArgs[0]!).find((key) =>
+      /\/manifests\/[0-9a-f]{64}\.json$/.test(key),
+    );
+    expect(failedDigest).toBeDefined();
+    expect(
+      unpublish[failedDigest!],
+      "the failed release's manifest record is tombstoned with its pointer — no residue",
+    ).toBe(null);
+    expect(registry.latest.get(failedDigest!)).toBe(null);
   });
 });

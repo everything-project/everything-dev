@@ -38,6 +38,18 @@ const registryMetadataSchema = Schema.Struct({
   homepageUrl: Schema.NullOr(urlString),
   imageUrl: Schema.NullOr(urlString),
   updatedAt: Schema.NullOr(isoDateTimeString),
+  /** Additive listing fields (ADR 0066 amendment) — written by the publish
+   * train from the authored listing; optional so manually prepared records
+   * pre-dating them stay valid. */
+  category: Schema.optional(Schema.NullOr(Schema.String)),
+  tags: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+});
+
+const registryListingSchema = Schema.Struct({
+  description: Schema.String,
+  iconUrl: Schema.optional(Schema.String),
+  category: Schema.optional(Schema.String),
+  tags: Schema.optional(Schema.Array(Schema.String)),
 });
 
 const registryAppSummaryFields = {
@@ -58,6 +70,10 @@ const registryAppSummaryFields = {
   depth: Schema.Natural,
   status: Schema.Literals(["ready", "invalid"]),
   metadata: Schema.NullOr(registryMetadataSchema),
+  /** Additive distribution fields (ADR 0066 amendment). */
+  manifestDigest: Schema.optional(Schema.NullOr(Schema.String)),
+  manifestRecordUrl: Schema.optional(Schema.NullOr(urlString)),
+  listing: Schema.optional(Schema.NullOr(registryListingSchema)),
 };
 
 const registryAppSummarySchema = Schema.Struct(registryAppSummaryFields);
@@ -111,8 +127,8 @@ const registryRelayResultSchema = Schema.Struct({
 const kvEntrySchema = Schema.Struct({
   key: Schema.String,
   value: Schema.Unknown,
-  blockHeight: Schema.optional(Schema.Number),
-  blockTimestamp: Schema.optional(Schema.Number),
+  blockHeight: Schema.optional(Schema.Finite),
+  blockTimestamp: Schema.optional(Schema.Finite),
   txHash: Schema.optional(Schema.String),
   signerId: Schema.optional(Schema.String),
 });

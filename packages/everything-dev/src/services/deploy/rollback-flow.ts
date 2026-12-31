@@ -4,7 +4,8 @@ import {
   fetchBosConfigFromFastKv,
   fetchConfigHistory,
 } from "../registry/fastkv";
-import { getManifestKey, MANIFEST_TAG_REL_KEY } from "../registry/pointer";
+import { compositionRefOf, keyPathOf } from "../registry/keys";
+import { getManifestKey, MANIFEST_TAG_REL_KEY, readManifestTag } from "../registry/pointer";
 import { verifyBootPayload } from "../resolution/boot-check";
 import type { PublishBridge, PublishInput, PublishOutcome } from "./publish/pipeline";
 import { buildRollbackPayload, verifyRollbackSnapshot } from "./rollback";
@@ -105,6 +106,7 @@ export async function publishRollbackSnapshot(
   opts?: {
     skipVerify?: boolean;
     restorePlatformPointer?: { key: string; value: string | null };
+    manifestRecordRestores?: ReadonlyArray<{ key: string; value: string | null }>;
     /** Promote framing (ADR 0042): activate a recorded deployment
      * without the rollback branding — the payload republishes verbatim with
      * NO rolledBackFrom stamp (a promotion is not a rollback). */
@@ -174,6 +176,9 @@ export async function publishRollbackSnapshot(
         ...(opts?.restorePlatformPointer
           ? { restorePlatformPointer: opts.restorePlatformPointer }
           : {}),
+        ...(opts?.manifestRecordRestores && opts.manifestRecordRestores.length > 0
+          ? { manifestRecordRestores: opts.manifestRecordRestores }
+          : {}),
       }),
     opts?.retryDelaysMs ?? ROLLBACK_RETRY_DELAYS_MS,
   );
@@ -229,6 +234,62 @@ export async function resolvePointerRestore(
   }
 }
 
+function safeParsePointerValue(value: string | null): unknown {
+  if (!value) return undefined;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The manifest-record inversion for a smoke-failed release (#1031): tombstone
+ * the failed release's record and — when a prior pointer is restored — restore
+ * that record's pre-trail bytes; already-served records are never touched. */
+async function resolveManifestRecordRestores(
+  account: string,
+  domain: string,
+  registry?: string,
+  opts?: { restoredPointerValue?: unknown },
+): Promise<Array<{ key: string; value: string | null }>> {
+  try {
+    const tag = await readManifestTag<Record<string, unknown>>(account, domain, registry);
+    const digest = typeof tag?.manifestRecord === "string" ? tag.manifestRecord : null;
+    if (!digest) return [];
+    const restored = opts?.restoredPointerValue;
+    const priorDigest =
+      restored && typeof restored === "object"
+        ? typeof (restored as Record<string, unknown>).manifestRecord === "string"
+          ? ((restored as Record<string, unknown>).manifestRecord as string)
+          : null
+        : null;
+    if (priorDigest === digest) return [];
+
+    const ref = compositionRefOf({ accountId: account, gatewayId: domain });
+    const tombstone = { key: keyPathOf({ kind: "manifestRecord", ref, digest }), value: null };
+    if (!priorDigest) return [tombstone];
+    const priorKey = keyPathOf({ kind: "manifestRecord", ref, digest: priorDigest });
+    const history = await fetchConfigHistory({
+      accountId: account,
+      gatewayId: domain,
+      registry,
+      limit: 20,
+      keyPath: `manifests/${priorDigest}.json`,
+    });
+    const original = history.find(
+      (entry) =>
+        entry.value !== null &&
+        typeof entry.value === "object" &&
+        (entry.value as Record<string, unknown>).supersededBy === undefined,
+    );
+    if (!original) return [tombstone];
+    return [tombstone, { key: priorKey, value: JSON.stringify(original.value) }];
+  } catch {
+    console.warn("  manifest-record cleanup unavailable — the drift alarm will catch any residue");
+    return [];
+  }
+}
+
 /** The post-publish smoke failure protocol (ADR 0021): roll the registry
  * config back to the previous snapshot — a red boot gate must never leave a
  * new config live against an old image. #573: the platform pointer rolls
@@ -279,9 +340,20 @@ export async function rollbackToPreviousSnapshot(
     input.registry,
     { allowDelete: true },
   );
+  const manifestRecordRestores = await resolveManifestRecordRestores(
+    input.account,
+    input.domain,
+    input.registry,
+    {
+      restoredPointerValue: restorePlatformPointer
+        ? safeParsePointerValue(restorePlatformPointer.value)
+        : undefined,
+    },
+  );
 
   const result = await publishRollbackSnapshot(target.value, input, publish, {
     restorePlatformPointer,
+    manifestRecordRestores,
   });
   if (result.ok) {
     return {

@@ -132,6 +132,19 @@ const stagingSchema = Schema.Struct({
   account: Schema.optional(Schema.String),
 });
 
+/**
+ * The authored listing (ADR 0066 amendment, plan 126): the app's
+ * self-description — flows into `bos.manifest.json` and the registry's
+ * manifest record; the publish train syncs it into the app-metadata record.
+ */
+export const listingSchema = Schema.Struct({
+  description: Schema.String.check(Schema.isMinLength(1)),
+  iconUrl: Schema.optional(Schema.String),
+  category: Schema.optional(Schema.String),
+  tags: Schema.optional(Schema.Array(Schema.String)),
+});
+export type ListingConfig = DeepMutable<(typeof listingSchema)["Type"]>;
+
 const publishConfigSchema = Schema.Struct({
   auth: Schema.optional(Schema.Literals(["session", "key", "custody"])),
   /** Publish per-workspace source archives beside the dists (#406). */
@@ -564,6 +577,7 @@ export const AuthoredRootFields = {
   cdn: cdnConfigSchema,
   publish: publishConfigSchema,
   seed: seedConfigSchema,
+  listing: listingSchema,
   types: TypeDeclarationsSchema,
   /** The authored leaf value is the literal; chain and resolved stages wrap
    * a union with the parent-published pruning object (`starterSchema`). */
@@ -613,9 +627,10 @@ export const BosConfigInputSchema = Schema.Struct({
   plugins: nullOr(Schema.Record(Schema.String, Schema.Unknown)),
   types: nullOr(AuthoredRootFields.types),
   publish: nullOr(AuthoredRootFields.publish),
-  /** The authored release (ADR 0034) and seed declaration (#865). */
+  /** The authored release and seed declaration (#865). */
   release: nullOr(AuthoredRootFields.release),
   seed: nullOr(AuthoredRootFields.seed),
+  listing: nullOr(AuthoredRootFields.listing),
   ci: nullOr(AuthoredRootFields.ci),
   cdn: nullOr(AuthoredRootFields.cdn),
   /** Chain nodes may carry a parent-published starter-pruning object
@@ -656,6 +671,8 @@ export interface BosConfigInput {
   release?: string;
   /** The authored seed declaration (#865). */
   seed?: SeedConfig;
+  /** The authored listing (ADR 0066 amendment, plan 126). */
+  listing?: ListingConfig;
   ci?: CiConfig;
   cdn?: CdnConfig;
   rolledBackFrom?: string;
@@ -709,6 +726,7 @@ export const BosConfigSchema = Schema.Struct({
   /** The authored seed declaration (#865) — dev boots seed automatically;
    * the published payload strips it (workspace-relative steps). */
   seed: Schema.optional(AuthoredRootFields.seed),
+  listing: Schema.optional(AuthoredRootFields.listing),
   ci: Schema.optional(AuthoredRootFields.ci),
   cdn: Schema.optional(AuthoredRootFields.cdn),
   rolledBackFrom: Schema.optional(Schema.String),

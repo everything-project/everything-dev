@@ -17,9 +17,10 @@ The front door is five commands, in loop order: spawn, compose, run, gate, ship.
 | Loop step | Command |
 |---|---|
 | Spawn | `bos init`: scaffold a project that extends a published runtime |
+| Discover | `bos search [query]`: list published apps (key, title, digest, description) to adopt |
 | Compose | `bos plugin add <key>`: a plugin joins; types regenerate, the delta prints |
 | Run | `bos dev`: the app serves locally |
-| Gate | `bos verify`: the integrity chain walk plus the composition verdict (release-manifest compat, route-tree parity, federated-remotes compat, declared-version coherence); one exit code |
+| Gate | `bos check`: the one verdict command — manifest refresh, install/lock drift, composition integrity, published pins, routes parity, types; one exit code, narrowed with `--leg` |
 | Ship | `bos deploy`: build, publish, and deploy |
 
 Everything else is advanced, grouped under **Advanced** in `bos --help`:
@@ -33,7 +34,7 @@ Everything else is advanced, grouped under **Advanced** in `bos --help`:
 | Freeze and inspect | `bos lock` (`--check`) · `bos manifest` (`--check`) · `bos status` |
 | Inspect composition | `bos compose status` (session-aware) · `bos compose log` · `bos compose explain` |
 | Publish | `bos login` · `bos secrets set\|list\|remove` · `bos publish` · `bos deploy` · `bos plugin publish` |
-| Verify | `bos verify` · `bos mf check` · `bos upgrade --check` |
+| Verify | `bos check --leg <leg>` · `bos upgrade --check` |
 | Types and data | `bos check --leg manifest` · `bos db studio\|doctor\|repair` · `bos seed` |
 
 Flags and options for each are in the

@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
+import { type ListingConfig, listingSchema } from "../../types";
 import { resolveFrameworkPackage } from "../framework-version";
 
 /**
@@ -10,6 +12,8 @@ import { resolveFrameworkPackage } from "../framework-version";
  * the built/runtime-side view every verification reads — no consumer
  * re-resolves the world.
  */
+const AppListingSchema = listingSchema;
+
 const AppManifestSchema = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   kind: Schema.Literal("everything-dev/app-manifest"),
@@ -28,6 +32,7 @@ const AppManifestSchema = Schema.Struct({
     }),
   ),
   built: Schema.optional(Schema.Array(Schema.String)),
+  listing: Schema.optional(AppListingSchema),
   toolchain: Schema.Struct({
     everythingDev: Schema.String,
     everyPlugin: Schema.String,
@@ -45,6 +50,7 @@ interface AppManifestInput {
   config: {
     release?: string;
     domain?: string;
+    listing?: ListingConfig;
     app?: Record<string, unknown>;
     plugins?: Record<string, unknown>;
   };
@@ -68,6 +74,7 @@ export function composeAppManifest(input: AppManifestInput): AppManifest {
     return typeof input.config.domain === "string" ? ("inherited" as const) : ("absent" as const);
   })();
 
+  const listing = input.config.listing;
   const composition: Array<Mutable<AppManifest["composition"][number]>> = [];
   const app = (input.config.app ?? {}) as Record<
     string,
@@ -112,8 +119,46 @@ export function composeAppManifest(input: AppManifestInput): AppManifest {
     domainSource,
     composition,
     ...(input.built && input.built.length > 0 ? { built: input.built } : {}),
+    ...(listing && typeof listing.description === "string" && listing.description !== ""
+      ? { listing }
+      : {}),
     toolchain: { everythingDev: everythingDev, everyPlugin: everyPlugin },
   };
+}
+
+/** Canonical JSON — object keys sorted recursively, so equal values always
+ * serialize to equal bytes regardless of construction order. */
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalJson).join(",")}]`;
+  }
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/**
+ * The stable digest (ADR 0066 amendment): sha256 over the canonical JSON of
+ * the manifest minus `generatedAt` and `listing` — the identity the publish
+ * train and the registry share. Identity is the composition: republishing an
+ * unchanged composition re-derives the same digest, and a listing-only edit
+ * (mutable display metadata, truth `meta.json`) does not move it.
+ */
+export function stableManifestDigest(manifest: AppManifest): string {
+  const { generatedAt: _generatedAt, listing: _listing, ...stable } = manifest;
+  return createHash("sha256").update(canonicalJson(stable)).digest("hex");
+}
+
+/** The manifest minus `listing` — the exact content a manifest record
+ * carries: the record keyed by `<digest>.json` holds precisely the fields
+ * the digest covers, so its content can never diverge from its key. */
+export function manifestRecordOf(manifest: AppManifest): Omit<AppManifest, "listing"> {
+  const { listing: _listing, ...record } = manifest;
+  return record;
 }
 
 export function writeAppManifest(configDir: string, manifest: AppManifest): string {

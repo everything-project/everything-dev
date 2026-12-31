@@ -63,9 +63,14 @@ export interface PublishInput {
   exactPayloadConfig?: BosConfigInput;
   /** Rollback-only pointer restore (#573): a smoke-failed release rolls the
    * config AND the platform pointer back in the same atomic write; `value:
-   * null` is the FastKV tombstone — a first-release rollback deletes the
+   * null` is the FastKV null tombstone — a first-release rollback deletes the
    * failed release's activation (#1031). Ignored unless exactPayload. */
   restorePlatformPointer?: { key: string; value: string | null };
+  /** Rollback-only manifest-record inversion (#1031): the failed release's
+   * record tombstoned, the prior record's pre-trail bytes restored — the
+   * rollback undoes exactly its release's manifest-record hunks. Ignored
+   * unless exactPayload. */
+  manifestRecordRestores?: ReadonlyArray<{ key: string; value: string | null }>;
 }
 
 /**
