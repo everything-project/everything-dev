@@ -79,7 +79,7 @@ export const TestPlugin = createPlugin({
       });
 
       const publisher = new MemoryPublisher<BackgroundEvents>({
-        resume: { enabled: true, ttl: 60 * 2 * 1000 },
+        resume: { ttl: 60 * 2 * 1000 },
       });
 
       if (config.variables.backgroundEnabled) {

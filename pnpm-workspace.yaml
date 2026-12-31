@@ -47,16 +47,16 @@ catalog:
   "@module-federation/sdk": 2.9.7
   "@near-intents-agent-api/sdk": ^0.4.1
   "@opentelemetry/api": ^1.9.0
-  "@orpc/client": 2.0.0-beta.45
-  "@orpc/contract": 2.0.0-beta.45
-  "@orpc/experimental-effect": 2.0.0-beta.45
-  "@orpc/json-schema": 2.0.0-beta.45
-  "@orpc/mcp": 2.0.0-beta.45
-  "@orpc/openapi": 2.0.0-beta.45
-  "@orpc/publisher": 2.0.0-beta.45
-  "@orpc/server": 2.0.0-beta.45
-  "@orpc/tanstack-query": 2.0.0-beta.45
-  "@orpc/zod": 2.0.0-beta.45
+  "@orpc/client": 2.0.1
+  "@orpc/contract": 2.0.1
+  "@orpc/effect": 2.0.1
+  "@orpc/json-schema": 2.0.1
+  "@orpc/mcp": 2.0.1
+  "@orpc/openapi": 2.0.1
+  "@orpc/publisher": 2.0.1
+  "@orpc/server": 2.0.1
+  "@orpc/tanstack-query": 2.0.1
+  "@orpc/zod": 2.0.1
   "@outlayer/sdk": 0.1.0-alpha.4
   "@rsbuild/core": 2.4.0
   "@rsbuild/plugin-react": 2.1.2
@@ -135,3 +135,17 @@ minimumReleaseAgeExclude:
   - "@effect/platform-node@4.2.3"
   - "@effect/vitest@4.2.3"
   - effect@4.2.3
+  - "@openapi-spec/downgrader@0.12.0"
+  - "@openapi-spec/router@0.12.0"
+  - "@openapi-spec/types@0.12.0"
+  - "@orpc/client@2.0.1"
+  - "@orpc/contract@2.0.1"
+  - "@orpc/effect@2.0.1"
+  - "@orpc/json-schema@2.0.1"
+  - "@orpc/mcp@2.0.1"
+  - "@orpc/openapi@2.0.1"
+  - "@orpc/publisher@2.0.1"
+  - "@orpc/server@2.0.1"
+  - "@orpc/shared@2.0.1"
+  - "@orpc/tanstack-query@2.0.1"
+  - "@orpc/zod@2.0.1"

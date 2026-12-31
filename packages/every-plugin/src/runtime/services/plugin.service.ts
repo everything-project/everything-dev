@@ -37,7 +37,7 @@ export interface PluginServiceShape {
     config: any,
     plugins?: Record<string, unknown>,
   ) => Effect.Effect<InitializedPlugin<T>, PluginRuntimeError>;
-  registerPlugin: (plugin: InitializedPlugin<AnyPlugin>) => Effect.Effect<void>;
+  registerPlugin: <T extends AnyPlugin>(plugin: InitializedPlugin<T>) => Effect.Effect<void>;
   shutdownPlugin: (plugin: InitializedPlugin<AnyPlugin>) => Effect.Effect<void>;
   /** Drop a remote plugin's Module Federation container so its next load
    * re-fetches fresh bytes — the dev reload's purge step (issue #942). */

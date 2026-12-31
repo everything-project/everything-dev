@@ -1,4 +1,6 @@
+import type { ORPCErrorFromErrorMap } from "@orpc/contract";
 import { ORPCError } from "@orpc/server";
+import type { AuthErrorConfig } from "../contract/errors";
 import { Data, Effect, Schema } from "effect";
 import { MEMBERSHIP_ENDED_ACTION } from "../onboard-config";
 
@@ -253,15 +255,28 @@ export type AuthFailure =
   | RateLimitExceeded
   | DeployKeyAccountNotLinked;
 
-export function toTransportError(error: AuthFailure): ORPCError<string, unknown> {
+/**
+ * The declared auth error union — the same map the contracts expose, so a
+ * handler's failure channel always fits its `.errors(...)` declaration
+ * (oRPC v2 enforces this for Effectful handlers).
+ */
+export type AuthTransportError = ORPCErrorFromErrorMap<AuthErrorConfig>;
+
+export function toTransportError(error: AuthFailure): AuthTransportError {
   switch (error._tag) {
     case "AuthApiError": {
-      const code = typeof error.data?.code === "string" ? error.data.code : error.code;
-      return new ORPCError(code, { message: error.message, data: error.data });
+      // The Better Auth code is runtime data, not a declared contract code —
+      // it travels in data.upstreamCode under the declared AUTH_UPSTREAM error.
+      const upstreamCode = typeof error.data?.code === "string" ? error.data.code : error.code;
+      return new ORPCError("AUTH_UPSTREAM", {
+        message: error.message,
+        data: { upstreamCode },
+      });
     }
     case "DbError":
       return new ORPCError("INTERNAL_SERVER_ERROR", {
         message: error.message,
+        data: {},
         ...(error.cause !== undefined ? { cause: error.cause } : {}),
       });
     case "OrgNotFound":
@@ -294,7 +309,7 @@ export function toTransportError(error: AuthFailure): ORPCError<string, unknown>
         data: { resource: "team", resourceId: error.teamId },
       });
     case "TeamUpdateFailed":
-      return new ORPCError("INTERNAL_SERVER_ERROR", { message: error.message });
+      return new ORPCError("INTERNAL_SERVER_ERROR", { message: error.message, data: {} });
     case "NotOrgMember":
       return new ORPCError("FORBIDDEN", { message: error.message, data: {} });
     case "MembershipEnded":
@@ -315,7 +330,7 @@ export function toTransportError(error: AuthFailure): ORPCError<string, unknown>
     case "EventEnded":
       return new ORPCError("BAD_REQUEST", { message: error.message, data: {} });
     case "CodeCreateFailed":
-      return new ORPCError("INTERNAL_SERVER_ERROR", { message: error.message });
+      return new ORPCError("INTERNAL_SERVER_ERROR", { message: error.message, data: {} });
     case "CodeNotFound":
       return new ORPCError("CODE_NOT_FOUND", {
         message: error.message,
@@ -345,7 +360,7 @@ export function toTransportError(error: AuthFailure): ORPCError<string, unknown>
     case "OrgFull":
       return new ORPCError("ORG_FULL", { message: error.message, data: {} });
     case "EventTeamCreateFailed":
-      return new ORPCError("INTERNAL_SERVER_ERROR", { message: error.message });
+      return new ORPCError("INTERNAL_SERVER_ERROR", { message: error.message, data: {} });
     case "InviteeAmbiguous":
       return new ORPCError("BAD_REQUEST", { message: error.message, data: {} });
     case "NearNetworkOnEmailInvite":
@@ -382,7 +397,7 @@ export function toTransportError(error: AuthFailure): ORPCError<string, unknown>
     case "RateLimitExceeded":
       return new ORPCError("RATE_LIMITED", {
         message: error.message,
-        data: { retryAfterSeconds: error.retryAfterSeconds, limitType: "requests" },
+        data: { retryAfterSeconds: error.retryAfterSeconds, limitType: "requests" as const },
       });
     case "DeployKeyAccountNotLinked":
       return new ORPCError("FORBIDDEN", {
@@ -394,6 +409,6 @@ export function toTransportError(error: AuthFailure): ORPCError<string, unknown>
 
 export function mapDomainError<A, E extends AuthFailure>(
   self: Effect.Effect<A, E, never>,
-): Effect.Effect<A, ORPCError<string, unknown>, never> {
+): Effect.Effect<A, AuthTransportError, never> {
   return Effect.mapError(self, (error) => toTransportError(error));
 }

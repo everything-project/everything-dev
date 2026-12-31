@@ -1,4 +1,4 @@
-import type { WithEffectContext } from "@orpc/experimental-effect";
+import type { WithEffectContext } from "@orpc/effect";
 import type { DecoratedMiddleware, Implementer } from "@orpc/server";
 import { ORPCError } from "@orpc/server";
 import { Context } from "effect";

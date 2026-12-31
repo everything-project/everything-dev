@@ -84,7 +84,7 @@ function getHandler(name: string): (args: unknown) => Promise<any> {
           return { route: prop, handler };
         },
         effect: (gen: (opts: unknown, input: unknown) => Generator) => {
-          // Mirrors @orpc/experimental-effect's handlerGen: run the generator
+          // Mirrors @orpc/effect's handlerGen: run the generator
           // with (opts, input), provide the plugin services, return a promise.
           const fn = (args: { input: unknown }) =>
             Effect.runPromise(

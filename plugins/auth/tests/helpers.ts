@@ -1,4 +1,4 @@
-import "@orpc/experimental-effect/extensions/effect";
+import "@orpc/effect/extensions/effect";
 import { join } from "node:path";
 import { call, implement } from "@orpc/server";
 import { and, eq } from "drizzle-orm";
