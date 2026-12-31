@@ -27,7 +27,6 @@ export interface ListThingsResult {
   meta: { total: number; hasMore: boolean; nextCursor: string | null };
 }
 
-type ThingsError = ORPCError<"NOT_FOUND" | "CONFLICT" | "INTERNAL_SERVER_ERROR", unknown>;
 type NotFoundOrInternal =
   | ORPCError<"NOT_FOUND", unknown>
   | ORPCError<"INTERNAL_SERVER_ERROR", unknown>;

@@ -73,7 +73,8 @@ export const parseBuildOutcome = (
   logs: string,
   exitCode: number,
 ): { outcome: BuildOutcome } | { diagnostics: readonly BuildDiagnostic[] } => {
-  const markerLine = [...logs.split("\n")]
+  const markerLine = logs
+    .split("\n")
     .reverse()
     .find((line) => line.startsWith(`${BUILD_RESULT_MARKER}:`));
   if (!markerLine) {

@@ -70,7 +70,7 @@ const fakeLease = (logs: string, exitCode = 0, onSpec?: (spec: unknown) => void)
     active: new Map(),
     reap: () => Effect.succeed({ reaped: 0 }),
     lease: (input) =>
-      Effect.gen(function* () {
+      Effect.sync(() => {
         spec = input;
         onSpec?.(spec);
         return {
