@@ -1252,7 +1252,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
-<<<<<<< HEAD
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./platform/manifest 1`] = `
 [
   {
@@ -1318,35 +1317,11 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "function",
     "name": "serializePlatformManifest",
-=======
-exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./platform/rehearsal-gate 1`] = `
-[
-  {
-    "kind": "type",
-    "name": "RehearsalBuildState",
-  },
-  {
-    "kind": "interface",
-    "name": "RehearsalChildResult",
-  },
-  {
-    "kind": "type",
-    "name": "RehearsalChildVerdict",
-  },
-  {
-    "kind": "function",
-    "name": "rehearsalGate",
-  },
-  {
-    "kind": "interface",
-    "name": "RehearsalGateVerdict",
->>>>>>> origin/main
   },
   {
     "kind": "reexport-type",
     "name": "UpgradeClass",
   },
-<<<<<<< HEAD
   {
     "kind": "reexport-type",
     "name": "UpgradeClassification",
@@ -1395,6 +1370,35 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./platform/rehearsal-gate 1`] = `
+[
+  {
+    "kind": "type",
+    "name": "RehearsalBuildState",
+  },
+  {
+    "kind": "interface",
+    "name": "RehearsalChildResult",
+  },
+  {
+    "kind": "type",
+    "name": "RehearsalChildVerdict",
+  },
+  {
+    "kind": "function",
+    "name": "rehearsalGate",
+  },
+  {
+    "kind": "interface",
+    "name": "RehearsalGateVerdict",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "UpgradeClass",
+  },
+]
+`;
+
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./platform/upgrade-compat 1`] = `
 [
   {
@@ -1413,8 +1417,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "kind": "interface",
     "name": "UpgradeVerdict",
   },
-=======
->>>>>>> origin/main
 ]
 `;
 
