@@ -14,7 +14,9 @@ import {
   type BuildJob,
   type BuildResult,
   buildBuildOrchestrator,
+  getMemoryEngine,
   ReleaseNotResolvable,
+  registerBuildWorkflow,
 } from "@/lib/build-orchestrator";
 import type { SnapshotManifest, VerifiedSourceSnapshot } from "@/lib/source-of-record";
 import { authedContext, getPluginClient, getTestEffectContext } from "./setup";
@@ -242,22 +244,29 @@ describe("the orchestrator over the lease executor", () => {
   it("a build succeeds: state succeeded, resultRef carries the bundle-set ref", async () => {
     const db = await testDb();
     const ref = bundleSetRefOf(SOURCE, RELEASE);
-    const executor = buildLeaseExecutor(deps({}, fakeLease(okLogs(ref))));
-    const orchestrator = buildBuildOrchestrator(db, {
-      executor: (job: Parameters<ReturnType<typeof buildLeaseExecutor>>[0]) =>
-        executor(job) as Effect.Effect<BuildResult, never>,
-      pollIntervalMs: 60000,
-    });
-    const enqueued = await run(
-      orchestrator.enqueue({
-        account: "lb.near",
-        gateway: "lb.dev",
-        source: SOURCE,
-        release: RELEASE,
-      }),
+    const job = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const engine = yield* getMemoryEngine;
+          const executor = buildLeaseExecutor(deps({}, fakeLease(okLogs(ref))));
+          yield* registerBuildWorkflow(db, executor, engine);
+          const orchestrator = buildBuildOrchestrator(db, {
+            executor: (inner: Parameters<typeof executor>[0]) =>
+              executor(inner) as Effect.Effect<BuildResult, never>,
+            workflowEngine: engine,
+            pollIntervalMs: 60000,
+          });
+          const enqueued = yield* orchestrator.enqueue({
+            account: "lb.near",
+            gateway: "lb.dev",
+            source: SOURCE,
+            release: RELEASE,
+          });
+          yield* orchestrator.tick();
+          return yield* orchestrator.get(enqueued.id);
+        }).pipe(Effect.provide((await import("effect/workflow")).WorkflowEngine.layerMemory)),
+      ) as Effect.Effect<BuildJob>,
     );
-    await run(orchestrator.tick());
-    const job: BuildJob = await run(orchestrator.get(enqueued.id));
     expect(job.state).toBe("succeeded");
     expect(job.resultRef).toBe(ref);
   });
@@ -270,22 +279,29 @@ describe("the orchestrator over the lease executor", () => {
         diagnostics: [{ file: "src/broken.ts", message: "boom" }],
       })}`,
     ].join("\n");
-    const executor = buildLeaseExecutor(deps({}, fakeLease(logs, 2)));
-    const orchestrator = buildBuildOrchestrator(db, {
-      executor: (job: Parameters<ReturnType<typeof buildLeaseExecutor>>[0]) =>
-        executor(job) as Effect.Effect<BuildResult, never>,
-      pollIntervalMs: 60000,
-    });
-    const enqueued = await run(
-      orchestrator.enqueue({
-        account: "lb.near",
-        gateway: "lb.dev",
-        source: SOURCE,
-        release: "broken",
-      }),
+    const job = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const engine = yield* getMemoryEngine;
+          const executor = buildLeaseExecutor(deps({}, fakeLease(logs, 2)));
+          yield* registerBuildWorkflow(db, executor, engine);
+          const orchestrator = buildBuildOrchestrator(db, {
+            executor: (inner: Parameters<typeof executor>[0]) =>
+              executor(inner) as Effect.Effect<BuildResult, never>,
+            workflowEngine: engine,
+            pollIntervalMs: 60000,
+          });
+          const enqueued = yield* orchestrator.enqueue({
+            account: "lb.near",
+            gateway: "lb.dev",
+            source: SOURCE,
+            release: "broken",
+          });
+          yield* orchestrator.tick();
+          return yield* orchestrator.get(enqueued.id);
+        }).pipe(Effect.provide((await import("effect/workflow")).WorkflowEngine.layerMemory)),
+      ) as Effect.Effect<BuildJob>,
     );
-    await run(orchestrator.tick());
-    const job: BuildJob = await run(orchestrator.get(enqueued.id));
     expect(job.state).toBe("dead-letter");
     expect(job.error).toContain("src/broken.ts");
   });

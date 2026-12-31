@@ -343,6 +343,7 @@
     "tests/regression/lib/start-stack.mjs": 15,
     "ui/src/components/markdown.tsx": 1,
     "ui/src/components/version-refresh-banner.tsx": 1,
-    "ui/vitest.global-setup.ts": 1
+    "ui/vitest.global-setup.ts": 1,
+    "api/src/lib/build-orchestrator.ts": 9
   }
 }

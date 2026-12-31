@@ -309,6 +309,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
         hostingLayers(substrate, {
           region: reconciler?.fly?.region,
           data: reconciler?.fly?.data,
+          stateDatabaseUrl: config.secrets.API_DATABASE_URL,
         }),
       );
       const adapterLayer = Result.isSuccess(loaded)
