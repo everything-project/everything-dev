@@ -118,12 +118,19 @@ describe("resolvePasskeyRelyingPartyOptions", () => {
     });
   });
 
-  it("skips a custom rpID on localhost dev origins", () => {
+  it("falls back to the hostname on localhost dev origins without an authored rpID", () => {
     const options = resolvePasskeyRelyingPartyOptions({
       baseUrl: "http://localhost:3000",
-      passkey: { rpID: "https://" },
     });
     expect(options.rpID).toBe("localhost");
+  });
+
+  it("honors an authored rpID on localhost dev origins (no env override needed)", () => {
+    const options = resolvePasskeyRelyingPartyOptions({
+      baseUrl: "http://localhost:3000",
+      passkey: { rpID: "everything.dev" },
+    });
+    expect(options.rpID).toBe("everything.dev");
   });
 });
 

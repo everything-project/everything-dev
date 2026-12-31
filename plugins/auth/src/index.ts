@@ -57,6 +57,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
 
       const auth = createAuthInstance(authConfig, db, {
         email: { resend: config.secrets.RESEND_API_KEY },
+        rateLimitDisabled: config.secrets.BETTER_AUTH_RATE_LIMIT_DISABLED === "1",
       });
       const handler = (req: Request) => auth.handler(req);
       const membershipPolicy = createOrganizationMembershipPolicy(

@@ -110,7 +110,7 @@ export function resolvePasskeyRelyingPartyOptions(
 ): PasskeyRelyingPartyOptions {
   const passkey = config.passkey;
   const origin = normalizeOrigin(passkey?.origin?.trim() || config.baseUrl);
-  const localDev = isLocalOrigin(origin) && process.env.PASSKEY_RPID === undefined;
+  const localDev = isLocalOrigin(origin) && !passkey?.rpID?.trim();
   const rpID =
     !localDev && passkey?.rpID?.trim()
       ? normalizeRpId(passkey.rpID.trim())
@@ -270,7 +270,7 @@ async function sendSMS(
 export function createAuthInstance(
   config: AuthConfig,
   db: AuthDatabase,
-  secrets?: { email?: { resend?: string } },
+  secrets?: { email?: { resend?: string }; rateLimitDisabled?: boolean },
 ) {
   const { ac: orgAc, roles: orgRoles } = buildOrganizationAccess(config.siwn.permissions);
   const emailApiKey = secrets?.email?.resend;
@@ -321,10 +321,11 @@ export function createAuthInstance(
     // better-auth's core limiter defaults to enabled in production with a
     // single shared per-path bucket when no client IP is resolvable — the
     // regression container's whole /api/auth/* traffic shares one bucket and
-    // trips it within seconds. Test environments opt out explicitly; authored
-    // config (#688) tunes window/max/storage for the deployment. Absent config
-    // leaves better-auth's own defaults.
-    ...(process.env.BETTER_AUTH_RATE_LIMIT_DISABLED === "1"
+    // trips it within seconds. Test environments opt out explicitly (the
+    // BETTER_AUTH_RATE_LIMIT_DISABLED secret); authored config (#688) tunes
+    // window/max/storage for the deployment. Absent config leaves
+    // better-auth's own defaults.
+    ...(secrets?.rateLimitDisabled
       ? { rateLimit: { enabled: false } }
       : compactRateLimit(config.rateLimit)),
     socialProviders,
