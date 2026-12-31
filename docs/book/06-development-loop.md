@@ -87,9 +87,9 @@ what a session would run before booting it. One object per unit:
 
 | Field | Meaning |
 |---|---|
-| `unit` | the unit key — `host`, `ui`, `api`, `auth`, `plugin:<id>`, or a derived sibling (`plugin-ui:*`, `builder:*`, `ui-static:*`) |
+| `unit` | the unit key: `host`, `ui`, `api`, `auth`, `plugin:<id>`, or a derived sibling (`plugin-ui:*`, `builder:*`, `ui-static:*`) |
 | `kind` | `serve`, `watch`, `oneshot` or `probe` |
-| `owner` | the name the operator gave it — a plugin id, or the core unit's own name |
+| `owner` | the name the operator gave it: a plugin id, or the core unit's own name |
 | `source` | `local` or `remote` |
 | `command` | command and arguments; absent for a remote unit |
 | `port` | the planned port, `0` when the unit serves nothing |
