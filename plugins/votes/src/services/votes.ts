@@ -195,7 +195,7 @@ export const VoteServiceLive = Layer.effect(
   Effect.gen(function* () {
     const db = yield* DatabaseTag;
     const publisher = new MemoryPublisher<VoteEvents>({
-      resume: { enabled: true, ttl: 120 * 1000 },
+      resume: { ttl: 120 * 1000 },
     });
     const methods = createVoteMethods(db, publisher);
     return { ...methods, publisher };

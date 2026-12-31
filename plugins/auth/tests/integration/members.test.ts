@@ -143,7 +143,10 @@ describe("member handlers", () => {
             input: { userId: newcomer.userId, role: "member", organizationId: org.id },
             context: { reqHeaders: owner.reqHeaders },
           }),
-        ).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+        ).rejects.toMatchObject({
+          code: "AUTH_UPSTREAM",
+          data: { upstreamCode: "INTERNAL_SERVER_ERROR" },
+        });
       } finally {
         spy.mockRestore();
       }
@@ -360,7 +363,10 @@ describe("member handlers", () => {
           input: { memberIdOrEmail: m1MemberId, organizationId: org.id },
           context: { reqHeaders: member2.reqHeaders },
         }),
-      ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+      ).rejects.toMatchObject({
+        code: "AUTH_UPSTREAM",
+        data: { upstreamCode: "UNAUTHORIZED" },
+      });
 
       const stillMember = await services.services.db.query.member.findFirst({
         where: eq(schema.member.id, m1MemberId),
@@ -467,7 +473,10 @@ describe("member handlers", () => {
           input: { memberId: targetMemberId, organizationId: org.id, role: "admin" },
           context: { reqHeaders: member.reqHeaders },
         }),
-      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      ).rejects.toMatchObject({
+        code: "AUTH_UPSTREAM",
+        data: { upstreamCode: "FORBIDDEN" },
+      });
 
       const unchanged = await services.services.db.query.member.findFirst({
         where: eq(schema.member.id, targetMemberId),

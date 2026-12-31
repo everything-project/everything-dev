@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseDotenv } from "dotenv";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { MISSING_CONFIG_MESSAGE } from "../config";
 import { ResolutionSessionService } from "../services/resolution/session";
 import {
@@ -61,14 +61,23 @@ export function registerSeed(builder: BosBuilder) {
       }
       const configDir = input.configDir ?? session.root ?? process.cwd();
 
-      const runtime = yield* Effect.tryPromise({
-        try: async () => session.buildRuntime(),
-        catch: (error) => ({
+      const runtimeResult = yield* Effect.result(
+        Effect.tryPromise({
+          try: async () => session.buildRuntime(),
+          catch: (error) =>
+            new Error(
+              `building the runtime config failed: ${error instanceof Error ? error.message : String(error)}`,
+            ),
+        }),
+      );
+      if (Result.isFailure(runtimeResult)) {
+        return {
           status: "error" as const,
           env: input.env,
-          error: `building the runtime config failed: ${error instanceof Error ? error.message : String(error)}`,
-        }),
-      });
+          error: runtimeResult.failure.message,
+        };
+      }
+      const runtime = runtimeResult.success;
 
       const env = loadProjectEnv(configDir);
 
@@ -105,35 +114,41 @@ export function registerSeed(builder: BosBuilder) {
         | { siwn?: { recipient?: string; recipients?: Record<string, string> } }
         | undefined;
 
-      return yield* Effect.tryPromise({
-        try: async () => {
-          const result = await runSeedPhase({
-            configDir,
-            seed,
-            runtime,
-            fallbackAccount: session.config?.account,
-            siwnRecipient:
-              authVariables?.siwn?.recipients?.[runtime.networkId] ??
-              authVariables?.siwn?.recipient,
-            env,
-            ownerOverride,
-            force: input.force,
-          });
-          return {
-            status: result.status,
-            env: input.env,
-            version: result.version,
-            workspaces: result.workspaces,
-            owner: result.owner,
-            steps: result.steps,
-          };
-        },
-        catch: (error) => ({
+      const seeded = yield* Effect.result(
+        Effect.tryPromise({
+          try: async () => {
+            const result = await runSeedPhase({
+              configDir,
+              seed,
+              runtime,
+              fallbackAccount: session.config?.account,
+              siwnRecipient:
+                authVariables?.siwn?.recipients?.[runtime.networkId] ??
+                authVariables?.siwn?.recipient,
+              env,
+              ownerOverride,
+              force: input.force,
+            });
+            return {
+              status: result.status,
+              env: input.env,
+              version: result.version,
+              workspaces: result.workspaces,
+              owner: result.owner,
+              steps: result.steps,
+            };
+          },
+          catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+        }),
+      );
+      if (Result.isFailure(seeded)) {
+        return {
           status: "error" as const,
           env: input.env,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      });
+          error: seeded.failure.message,
+        };
+      }
+      return seeded.success;
     }),
   };
 }

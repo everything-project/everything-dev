@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import { RateLimitExceededError } from "../../src/errors";
 import { createRateLimiter } from "../../src/services/rate-limit";
 import { createTestHandlers, createTestOrg, createTestServices, createTestUser } from "../helpers";
 
@@ -11,8 +12,9 @@ describe("rate limiter", () => {
       .enforce("createOrganization", "user-1")
       .pipe(
         Effect.map(() => "allowed"),
-        Effect.catchTag("RateLimitExceeded", (error) =>
-          Effect.succeed(`blocked:${error.retryAfterSeconds}`),
+        Effect.catchIf(
+          (error) => error instanceof RateLimitExceededError,
+          (error) => Effect.succeed(`blocked:${error.data.retryAfterSeconds}`),
         ),
       )
       .pipe(Effect.runPromise);
@@ -23,8 +25,9 @@ describe("rate limiter", () => {
       .enforce("createOrganization", "user-1")
       .pipe(
         Effect.map(() => "allowed"),
-        Effect.catchTag("RateLimitExceeded", (error) =>
-          Effect.succeed(`blocked:${error.retryAfterSeconds}`),
+        Effect.catchIf(
+          (error) => error instanceof RateLimitExceededError,
+          (error) => Effect.succeed(`blocked:${error.data.retryAfterSeconds}`),
         ),
       )
       .pipe(Effect.runPromise);

@@ -5,6 +5,7 @@ import { createPlugin } from "every-plugin";
 import { z } from "zod";
 import { contract, type ProposalEventSchema } from "./contract";
 import { DatabaseLive } from "./db/layer";
+import { ProposalInvalidError } from "./errors";
 import type { AuthPluginContext as AuthContext } from "./lib/auth-types.gen";
 import { ProposalService, ProposalServiceLive } from "./services/proposals";
 
@@ -48,7 +49,7 @@ export default createPlugin({
     Effect.gen(function* () {
       const Database = DatabaseLive(config);
       const publisher = new MemoryPublisher<ProposalEvents>({
-        resume: { enabled: true, ttl: 120 * 1000 },
+        resume: { ttl: 120 * 1000 },
       });
 
       yield* Effect.log("[Proposals] Services Initialized");
@@ -139,8 +140,9 @@ export default createPlugin({
         const { privatePluginIds } = yield* ProposalPluginConfig;
         if (privatePluginIds.has(input.pluginId) && !context.allowPrivateSubmission) {
           return yield* Effect.fail(
-            new ORPCError("BAD_REQUEST", {
+            new ProposalInvalidError({
               message: "Use the plugin's dedicated proposal endpoint",
+              data: {},
             }),
           );
         }
@@ -233,6 +235,7 @@ export default createPlugin({
         const { privatePluginIds } = yield* ProposalPluginConfig;
         const proposal = yield* ProposalService;
         const isAdmin = context.user?.role === "admin";
+        const viewer = viewerId(context);
         const result = yield* proposal.getProposals({
           ...input,
           ...proposalScope(privatePluginIds, context),
@@ -241,6 +244,7 @@ export default createPlugin({
         return {
           data: result.data.map(
             (entry: { createdBy: string; payload: unknown; [key: string]: unknown }) => {
+              if (entry.createdBy === viewer) return entry;
               const { createdBy: _createdBy, payload: _payload, ...proposal } = entry;
               return { ...proposal, payload: null, createdBy: "[hidden]" as const };
             },
@@ -257,7 +261,7 @@ export default createPlugin({
         return yield* proposal.getProposalCount(input);
       }),
 
-      getAuditLog: builder.getAuditLog.use(requireAdmin).effect(function* ({ input, context }) {
+      getAuditLog: builder.getAuditLog.effect(function* ({ input, context }) {
         if (!(yield* canReadProposal(context, input.pluginId, input.entityId))) {
           return {
             data: [],

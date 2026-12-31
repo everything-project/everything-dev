@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Context, Data, Deferred, Effect, Layer, Schema } from "effect";
+import { Context, Deferred, Effect, Layer, Schema } from "effect";
 
 /**
  * The one-shot execution seam (ADR 0079 decision 5) — a sibling seam to the

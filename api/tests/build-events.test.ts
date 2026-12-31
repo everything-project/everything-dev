@@ -21,7 +21,7 @@ const testDb = async () => {
 const job = (overrides: Partial<BuildJob> = {}): BuildJob => ({
   id: "job-1",
   namespace: "ns",
-  source: "sha256:" + "a".repeat(64),
+  source: `sha256:${"a".repeat(64)}`,
   release: "1.1.0-rc.3",
   state: "queued",
   leaseHeartbeatAt: undefined,
@@ -77,11 +77,11 @@ describe("event derivation", () => {
 
   it("a succeeded job closes with the structured result event", async () => {
     const frames = await collect(
-      job({ state: "succeeded", resultRef: "sha256:" + "b".repeat(64) }),
+      job({ state: "succeeded", resultRef: `sha256:${"b".repeat(64)}` }),
     );
     expect(frames[frames.length - 1]!.event).toEqual({
       type: "result",
-      resultRef: "sha256:" + "b".repeat(64),
+      resultRef: `sha256:${"b".repeat(64)}`,
     });
   });
 
@@ -134,7 +134,7 @@ describe("event derivation", () => {
         orchestrator.enqueue({
           account: "stream-test.near",
           gateway: "stream-test.dev",
-          source: "sha256:" + "c".repeat(64),
+          source: `sha256:${"c".repeat(64)}`,
           release: "1.1.0-rc.3",
         }),
       );

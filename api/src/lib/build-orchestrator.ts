@@ -1,5 +1,5 @@
-import { and, desc, eq, lt, sql } from "drizzle-orm";
-import { Context, Data, Effect, Fiber, Layer, Result } from "effect";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { Context, Data, Effect, Layer, Result } from "effect";
 import * as Wf from "effect/workflow";
 
 type WorkflowEngineInstance = InstanceType<
@@ -309,10 +309,10 @@ export function buildBuildOrchestrator(
   db: Database,
   config: BuildOrchestratorConfig,
 ): BuildOrchestratorService {
-  const executor = config.executor;
+  const _executor = config.executor;
   const workflowEngine = config.workflowEngine;
   const nowMs = config.now ?? Date.now;
-  const now = (): string => new Date(nowMs()).toISOString();
+  const _now = (): string => new Date(nowMs()).toISOString();
   const batchSize = config.batchSize ?? DEFAULT_BUILD_BATCH_SIZE;
   const namespaceOf = (account: string, gateway: string): string => `${account}/${gateway}`;
 
@@ -329,7 +329,7 @@ export function buildBuildOrchestrator(
       catch: (cause) => new BuildStoreError({ message: "Failed to read the build job", cause }),
     });
 
-  const applyTransition = applyTransitionWith(db);
+  const _applyTransition = applyTransitionWith(db);
 
   // The workflow-mode execution: the durable `build` workflow runs the
   // executor (registered by the layer); tick awaits its result and the

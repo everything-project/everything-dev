@@ -62,7 +62,7 @@ export interface ApiSlotCell {
 
 const buildRpcHandler = (router: unknown) =>
   new RPCHandler(router as any, {
-    errorStatusMap: PLUGIN_ERROR_STATUS_MAP,
+    errorStatuses: PLUGIN_ERROR_STATUS_MAP,
     plugins: [new BatchHandlerPlugin()],
     interceptors: [
       onError((error: unknown) => {
@@ -117,7 +117,7 @@ export class PluginRpcServing {
       converters: [new StandardJsonSchemaConverter(), new ZodToJsonSchemaConverter()],
     });
     const apiHandler = new OpenAPIHandler(apiRouter as any, {
-      errorStatusMap: PLUGIN_ERROR_STATUS_MAP,
+      errorStatuses: PLUGIN_ERROR_STATUS_MAP,
       plugins: [
         new ResponseHeadersHandlerPlugin(),
         new OpenAPIReferenceHandlerPlugin({

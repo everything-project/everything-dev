@@ -1,9 +1,9 @@
 import { Context, Effect } from "effect";
 import { attemptAuth } from "../attempts";
 import type { InferOutput } from "../contract";
+import type { AuthFailure } from "../errors";
 import { toPasskey } from "../serializers";
 import type { PluginServices } from "../service-types";
-import type { AuthFailure } from "./domain-errors";
 
 type Auth = PluginServices["auth"];
 

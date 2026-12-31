@@ -4,6 +4,14 @@ import { attemptAuth } from "../attempts";
 import type { InferOutput } from "../contract";
 import * as schema from "../db/schema";
 import {
+  type AuthFailure,
+  AuthUpstreamError,
+  InvalidNearAccountIdError,
+  InviteeAmbiguousError,
+  NearNetworkOnEmailInviteError,
+  NearNetworkRequiredError,
+} from "../errors";
+import {
   isNearNetwork,
   listPendingNearInvitations,
   nearInvitationEmail,
@@ -12,14 +20,6 @@ import {
 import { toInvitation } from "../serializers";
 import type { PluginServices } from "../service-types";
 import { canReadMemberEmails, type EmailVisibilityContext } from "../utils";
-import {
-  AuthApiError,
-  type AuthFailure,
-  InvalidNearAccountId,
-  InviteeAmbiguous,
-  NearNetworkOnEmailInvite,
-  NearNetworkRequired,
-} from "./domain-errors";
 
 type Auth = PluginServices["auth"];
 type Db = PluginServices["db"];
@@ -136,8 +136,8 @@ export const buildInvitationsService = ({ auth, db }: { auth: Auth; db: Db }) =>
       }).pipe(
         Effect.catchIf(
           (error) =>
-            error instanceof AuthApiError &&
-            (error.code === "NOT_FOUND" || error.code === "BAD_REQUEST"),
+            error instanceof AuthUpstreamError &&
+            (error.data.upstreamCode === "NOT_FOUND" || error.data.upstreamCode === "BAD_REQUEST"),
           () => Effect.succeed(null),
         ),
       ),
@@ -214,25 +214,31 @@ export const buildInvitationsService = ({ auth, db }: { auth: Auth; db: Db }) =>
 
 function resolveInvitee(input: { email?: string; nearAccountId?: string; nearNetwork?: string }) {
   if (!!input.email === !!input.nearAccountId) {
-    throw new InviteeAmbiguous({ message: "Provide either an email address or a NEAR account id" });
+    throw new InviteeAmbiguousError({
+      message: "Provide either an email address or a NEAR account id",
+      data: {},
+    });
   }
   if (input.email) {
     if (input.nearNetwork !== undefined) {
-      throw new NearNetworkOnEmailInvite({
+      throw new NearNetworkOnEmailInviteError({
         message: "A NEAR network can only be supplied for wallet invitations",
+        data: {},
       });
     }
     return { email: input.email };
   }
   const nearAccountId = normalizeNearAccountId(input.nearAccountId ?? "");
   if (!nearAccountId) {
-    throw new InvalidNearAccountId({
+    throw new InvalidNearAccountIdError({
       message: `"${input.nearAccountId}" is not a valid NEAR account id`,
+      data: {},
     });
   }
   if (!isNearNetwork(input.nearNetwork)) {
-    throw new NearNetworkRequired({
+    throw new NearNetworkRequiredError({
       message: "A wallet invitation requires a mainnet or testnet network",
+      data: {},
     });
   }
   return {

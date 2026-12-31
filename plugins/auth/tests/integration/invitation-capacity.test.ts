@@ -63,13 +63,19 @@ describe("organization invitation capacity", () => {
         input: { invitationId: second.invitation.id },
         context: { reqHeaders: second.user.reqHeaders },
       }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    ).rejects.toMatchObject({
+      code: "AUTH_UPSTREAM",
+      data: { upstreamCode: "FORBIDDEN" },
+    });
     await expect(
       handlers.invitations.acceptInvitation({
         input: { invitationId: emailInvitation.id },
         context: { reqHeaders: emailUser.reqHeaders },
       }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    ).rejects.toMatchObject({
+      code: "AUTH_UPSTREAM",
+      data: { upstreamCode: "FORBIDDEN" },
+    });
 
     const listed = await handlers.invitations.listInvitations({
       input: { organizationId: organization.id },
@@ -95,7 +101,12 @@ describe("organization invitation capacity", () => {
     );
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     expect(results.filter((result) => result.status === "rejected")).toEqual([
-      expect.objectContaining({ reason: expect.objectContaining({ code: "FORBIDDEN" }) }),
+      expect.objectContaining({
+        reason: expect.objectContaining({
+          code: "AUTH_UPSTREAM",
+          data: { upstreamCode: "FORBIDDEN" },
+        }),
+      }),
     ]);
     const members = await fixture.services.auth.api.listMembers({
       headers: owner.headers,

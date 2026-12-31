@@ -1,6 +1,6 @@
 import { dirname, resolve } from "node:path";
 import process from "node:process";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { planUpgradeInteraction } from "../cli/upgrade-plan";
 import { findConfigPath, MISSING_CONFIG_MESSAGE, readAuthoredConfigInput } from "../config";
 import type { UpgradeOptions, UpgradeResult } from "../contract";
@@ -120,10 +120,16 @@ const v1Train = Effect.fn("upgrade.v1Train")(function* (
 export function registerUpgrade(builder: BosBuilder) {
   return {
     upgrade: builder.upgrade.effect(function* (_opts, input) {
-      const configPath = yield* Effect.try({
-        try: () => findConfigPath(),
-        catch: (cause) => new UpgradePhaseFailure({ phase: "prepare", cause }),
-      });
+      const configPathResult = yield* Effect.result(
+        Effect.try({
+          try: () => findConfigPath(),
+          catch: (cause) => new UpgradePhaseFailure({ phase: "prepare", cause }),
+        }),
+      );
+      if (Result.isFailure(configPathResult)) {
+        return toErrorResult(renderCause(configPathResult.failure)) satisfies UpgradeResult;
+      }
+      const configPath = configPathResult.success;
       if (!configPath) {
         return {
           status: "error",
@@ -143,10 +149,16 @@ export function registerUpgrade(builder: BosBuilder) {
         );
       }
 
-      const decision = yield* Effect.tryPromise({
-        try: () => planUpgradeInteraction(projectDir, input),
-        catch: (cause) => new UpgradePhaseFailure({ phase: "prepare", cause }),
-      });
+      const decisionResult = yield* Effect.result(
+        Effect.tryPromise({
+          try: () => planUpgradeInteraction(projectDir, input),
+          catch: (cause) => new UpgradePhaseFailure({ phase: "prepare", cause }),
+        }),
+      );
+      if (Result.isFailure(decisionResult)) {
+        return toErrorResult(renderCause(decisionResult.failure)) satisfies UpgradeResult;
+      }
+      const decision = decisionResult.success;
       if (decision === null) {
         return { status: "cancelled", packages: [] } satisfies UpgradeResult;
       }

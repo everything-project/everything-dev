@@ -67,6 +67,11 @@ export type GateClassification = CatalogUnresolved | SharedSingletonSkew;
 export const SHARED_SKEW_RE =
   /Version (\S+) from \S+ of shared singleton module (\S+) does not satisfy[^\n]*needs (\S+)/;
 
+/** The manifest gate's compat verdict — the same one-publish-ahead window,
+ * seen through `bos check --leg manifest` instead of a dev boot. */
+export const MANIFEST_SHARED_DEP_RE =
+  /shared-dep: strict singleton "([^"]+)" is (\S+), the release pins (\S+)/;
+
 export const skewSummary = (classification: SharedSingletonSkew): string =>
   `${classification.kind}: ${classification.provided} provided, baseline needs ${classification.required} — ${classification.hint}`;
 
@@ -95,6 +100,15 @@ export const classifyGateError = (error: GateError): GateClassification | undefi
       kind: "shared-singleton-skew",
       provided: `${skew[2]}@${skew[1]}`,
       required: skew[3],
+      hint: "the source tree is one publish ahead of the inherited baseline — the nightly proves the composition once the train lands",
+    };
+  }
+  const manifestSkew = MANIFEST_SHARED_DEP_RE.exec(error.output);
+  if (manifestSkew) {
+    return {
+      kind: "shared-singleton-skew",
+      provided: `${manifestSkew[1]}@${manifestSkew[2]}`,
+      required: manifestSkew[3],
       hint: "the source tree is one publish ahead of the inherited baseline — the nightly proves the composition once the train lands",
     };
   }

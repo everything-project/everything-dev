@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { MISSING_CONFIG_MESSAGE } from "../config";
 import { generateCodeArtifacts } from "../services/codegen/artifacts";
 import { composeAppManifest, writeAppManifest } from "../services/manifest/app-manifest";
@@ -43,40 +43,57 @@ export function registerBuild(builder: BosBuilder) {
         };
       }
 
-      const runtimeConfig = yield* Effect.tryPromise({
-        try: () =>
-          session.buildRuntime({
-            uiSource: bosConfig.app.ui?.development ? "local" : "remote",
-            apiSource: bosConfig.app.api?.development ? "local" : "remote",
-            authSource: bosConfig.app.auth?.development ? "local" : "remote",
-            hostSource: bosConfig.app.host?.development ? "local" : "remote",
-            env: buildEnv,
-            plugins: session.runtime?.plugins,
-          }),
-        catch: (error) => ({
+      const runtimeConfigResult = yield* Effect.result(
+        Effect.tryPromise({
+          try: () =>
+            session.buildRuntime({
+              uiSource: bosConfig.app.ui?.development ? "local" : "remote",
+              apiSource: bosConfig.app.api?.development ? "local" : "remote",
+              authSource: bosConfig.app.auth?.development ? "local" : "remote",
+              hostSource: bosConfig.app.host?.development ? "local" : "remote",
+              env: buildEnv,
+              plugins: session.runtime?.plugins,
+            }),
+          catch: (error) =>
+            new Error(
+              `Could not build the runtime config: ${error instanceof Error ? error.message : String(error)}`,
+            ),
+        }),
+      );
+      if (Result.isFailure(runtimeConfigResult)) {
+        return {
           status: "error" as const,
-          error: `Could not build the runtime config: ${error instanceof Error ? error.message : String(error)}`,
+          error: runtimeConfigResult.failure.message,
           built: [],
           skipped: [],
-        }),
-      });
+        };
+      }
+      const runtimeConfig = runtimeConfigResult.success;
       for (const message of session.warnings) {
         notices.push(message);
       }
 
-      yield* Effect.tryPromise({
-        try: () =>
-          generateCodeArtifacts(session.root, bosConfig, {
-            env: buildEnv,
-            runtimeConfig,
-          }),
-        catch: (error) => ({
+      const artifactsResult = yield* Effect.result(
+        Effect.tryPromise({
+          try: () =>
+            generateCodeArtifacts(session.root, bosConfig, {
+              env: buildEnv,
+              runtimeConfig,
+            }),
+          catch: (error) =>
+            new Error(
+              `Could not generate code artifacts: ${error instanceof Error ? error.message : String(error)}`,
+            ),
+        }),
+      );
+      if (Result.isFailure(artifactsResult)) {
+        return {
           status: "error" as const,
-          error: `Could not generate code artifacts: ${error instanceof Error ? error.message : String(error)}`,
+          error: artifactsResult.failure.message,
           built: [],
           skipped: [],
-        }),
-      });
+        };
+      }
 
       const buildInput: BuildTargetsInput = {
         configDir: session.root,
@@ -86,15 +103,21 @@ export function registerBuild(builder: BosBuilder) {
         deploy: false,
         dryRun: input.dryRun,
       };
-      const { built, skipped } = yield* Effect.tryPromise({
-        try: () => train.buildTargets(buildInput),
-        catch: (error) => ({
+      const targetsResult = yield* Effect.result(
+        Effect.tryPromise({
+          try: () => train.buildTargets(buildInput),
+          catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+        }),
+      );
+      if (Result.isFailure(targetsResult)) {
+        return {
           status: "error" as const,
-          error: error instanceof Error ? error.message : "Unknown error",
+          error: targetsResult.failure.message,
           built: [],
           skipped: [],
-        }),
-      });
+        };
+      }
+      const { built, skipped } = targetsResult.success;
 
       if (input.dryRun) {
         return { status: "success" as const, built: [], skipped, notices };

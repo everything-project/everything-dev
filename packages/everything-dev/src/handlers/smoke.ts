@@ -1,7 +1,8 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { runSmoke } from "../services/deploy/smoke";
 import { runBrowserMountGate } from "../services/dev/browser-gate";
 import { ResolutionSessionService } from "../services/resolution/session";
+import { formatUnknownError } from "../utils/errors";
 import type { BosBuilder } from "./shared";
 
 export function registerSmoke(builder: BosBuilder) {
@@ -17,7 +18,16 @@ export function registerSmoke(builder: BosBuilder) {
       const gateOrigin = input.url;
       if (gateOrigin) {
         console.log(`smoke: browser mount gate against ${gateOrigin}`);
-        const result = yield* Effect.tryPromise(() => runBrowserMountGate({ origin: gateOrigin }));
+        const gate = yield* Effect.result(
+          Effect.tryPromise(() => runBrowserMountGate({ origin: gateOrigin })),
+        );
+        if (Result.isFailure(gate)) {
+          return {
+            status: "error" as const,
+            error: `browser mount gate crashed: ${formatUnknownError(gate.failure)}`,
+          };
+        }
+        const result = gate.success;
         const consoleNotes = (result.consoleErrors ?? []).map((line) => `  ${line}`);
         if (result.status === "passed") {
           return {
@@ -52,17 +62,26 @@ export function registerSmoke(builder: BosBuilder) {
       }
 
       console.log(`smoke: booting ${image} on :${input.port}`);
-      const result = yield* Effect.tryPromise(() =>
-        runSmoke({
-          image,
-          port: input.port,
-          keep: input.keep,
-          ...(account ? { account } : {}),
-          ...(gateway ? { gateway } : {}),
-          ...(input.apiDatabaseUrl ? { apiDatabaseUrl: input.apiDatabaseUrl } : {}),
-          ...(input.authDatabaseUrl ? { authDatabaseUrl: input.authDatabaseUrl } : {}),
-        }),
+      const smoke = yield* Effect.result(
+        Effect.tryPromise(() =>
+          runSmoke({
+            image,
+            port: input.port,
+            keep: input.keep,
+            ...(account ? { account } : {}),
+            ...(gateway ? { gateway } : {}),
+            ...(input.apiDatabaseUrl ? { apiDatabaseUrl: input.apiDatabaseUrl } : {}),
+            ...(input.authDatabaseUrl ? { authDatabaseUrl: input.authDatabaseUrl } : {}),
+          }),
+        ),
       );
+      if (Result.isFailure(smoke)) {
+        return {
+          status: "error" as const,
+          error: `smoke run crashed: ${formatUnknownError(smoke.failure)}`,
+        };
+      }
+      const result = smoke.success;
 
       if (result.ok) {
         return {

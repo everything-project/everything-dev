@@ -1,10 +1,11 @@
-import type { InferSchemaInput, InferSchemaOutput } from "@orpc/contract";
+import type { InferSchemaInput } from "@orpc/contract";
 import { Context, Effect, Exit, Layer, Scope } from "effect";
 import type { z } from "zod";
 import { PluginIdTag } from "../../plugin";
 import type {
   AnyPlugin,
   AnyPluginConstructor,
+  InferSchemaOutputCovariant,
   InitializedPlugin,
   LoadedPlugin,
   PinnedRemote,
@@ -268,7 +269,7 @@ export const PluginLoaderServiceDefault = Layer.effect(
 
           const validatedVariables = yield* validate(
             plugin.configSchema.variables as z.ZodSchema<
-              InferSchemaOutput<T["configSchema"]["variables"]>
+              InferSchemaOutputCovariant<T["configSchema"]["variables"]>
             >,
             config.variables,
             plugin.id,
@@ -286,7 +287,7 @@ export const PluginLoaderServiceDefault = Layer.effect(
 
           const validatedSecrets = yield* validate(
             plugin.configSchema.secrets as z.ZodSchema<
-              InferSchemaOutput<T["configSchema"]["secrets"]>
+              InferSchemaOutputCovariant<T["configSchema"]["secrets"]>
             >,
             config.secrets,
             plugin.id,
@@ -309,7 +310,7 @@ export const PluginLoaderServiceDefault = Layer.effect(
 
           const _variables = yield* validate(
             plugin.configSchema.variables as z.ZodSchema<
-              InferSchemaOutput<T["configSchema"]["variables"]>
+              InferSchemaOutputCovariant<T["configSchema"]["variables"]>
             >,
             hydratedConfig.variables,
             plugin.id,

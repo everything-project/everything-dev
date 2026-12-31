@@ -1,6 +1,6 @@
 import type { AnyContractRouter, AnySchema, InferSchemaOutput } from "@orpc/contract";
-import type { WithEffectContext } from "@orpc/experimental-effect";
-import "@orpc/experimental-effect/extensions/effect";
+import type { WithEffectContext } from "@orpc/effect";
+import "@orpc/effect/extensions/effect";
 import type { ContractedRouter, Implementer } from "@orpc/server";
 import { implement } from "@orpc/server";
 import type { Scope } from "effect";

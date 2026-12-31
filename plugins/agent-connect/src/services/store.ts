@@ -1,19 +1,14 @@
-import { ORPCError } from "@orpc/server";
 import { and, eq } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { DatabaseTag } from "../db/layer";
 import { agentAccount, agentGrant, ownerIntent } from "../db/schema";
+import { type StoreError, StorePersistenceError } from "../errors";
 
 /**
  * Control-plane store over the plugin's own schema. Every query that reads a
  * user-owned row scopes by `userId` — the ownership invariant lives here, in
  * the query, not in the caller.
  */
-
-export type StoreError = ORPCError<
-  "NOT_FOUND" | "CONFLICT" | "INTERNAL_SERVER_ERROR",
-  { message: string }
->;
 
 export interface AgentAccountRow {
   id: string;
@@ -57,7 +52,7 @@ export interface AgentGrantRow {
 }
 
 const storeError = (message: string, cause: unknown): StoreError =>
-  new ORPCError("INTERNAL_SERVER_ERROR", {
+  new StorePersistenceError({
     message,
     data: { message, cause: cause instanceof Error ? cause.message : String(cause) },
   });

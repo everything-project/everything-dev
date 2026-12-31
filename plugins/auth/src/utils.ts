@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { AuthApiError } from "./services/domain-errors";
+import { AuthUpstreamError } from "./errors";
 export function toError(e: unknown): Error {
   if (typeof e === "object" && e !== null && "message" in e) {
     return new Error(String(e.message));
@@ -109,7 +109,18 @@ function mapAuthError(error: unknown): {
         : typeof apiError.status === "number"
           ? apiError.status
           : undefined;
-    if (status) {
+    if (typeof status === "string") {
+      if (
+        status === "BAD_REQUEST" ||
+        status === "UNAUTHORIZED" ||
+        status === "FORBIDDEN" ||
+        status === "NOT_FOUND" ||
+        status === "INTERNAL_SERVER_ERROR" ||
+        status === "SERVICE_UNAVAILABLE"
+      ) {
+        return { code: status, message: apiError.message || "Auth API error", data: {} };
+      }
+    } else if (status) {
       const statusMap: Record<
         number,
         {
@@ -154,12 +165,11 @@ export function toORPCError(error: unknown) {
   return new ORPCError(mapped.code, { message: mapped.message, data: mapped.data });
 }
 
-export function toAuthApiError(error: unknown): AuthApiError {
+export function toAuthUpstreamError(error: unknown): InstanceType<typeof AuthUpstreamError> {
   const mapped = mapAuthError(error);
-  return new AuthApiError({
-    code: mapped.code,
-    data: mapped.data,
+  return new AuthUpstreamError({
     message: mapped.message,
+    data: { upstreamCode: mapped.code },
     cause: error,
   });
 }
@@ -211,7 +221,7 @@ export interface OrgPermissionAuth {
 
 export interface OrgPermissionResult {
   permitted: boolean;
-  failure?: AuthApiError;
+  failure?: InstanceType<typeof AuthUpstreamError>;
 }
 
 export async function hasOrgPermission(
@@ -228,7 +238,7 @@ export async function hasOrgPermission(
     });
     return { permitted: result.success === true };
   } catch (error) {
-    return { permitted: false, failure: toAuthApiError(error) };
+    return { permitted: false, failure: toAuthUpstreamError(error) };
   }
 }
 

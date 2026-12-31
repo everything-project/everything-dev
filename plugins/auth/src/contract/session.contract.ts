@@ -7,7 +7,8 @@ import { requestContextSchema, sessionDataSchema } from "./schemas";
 export const sessionRoutes = {
   health: oc
     .route({ method: "GET", path: "/v1/auth/health" })
-    .output(z.object({ status: z.literal("ok"), timestamp: z.string() })),
+    .output(z.object({ status: z.literal("ok"), timestamp: z.string() }))
+    .errors(Errors),
 
   getSession: oc
     .route({ method: "GET", path: "/v1/auth/session" })

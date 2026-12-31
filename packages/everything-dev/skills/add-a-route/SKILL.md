@@ -28,7 +28,11 @@ Feature routes live in plugins; `api/` is a slim shell. New plugins: copy
 ```ts
 import { oc } from "@orpc/contract";
 import { z } from "zod";
-import { FORBIDDEN, NOT_FOUND, UNAUTHORIZED } from "every-plugin/errors";
+import { error } from "@orpc/server";
+
+const ForbiddenError = error("FORBIDDEN");
+const NotFoundError = error("NOT_FOUND");
+const UnauthorizedError = error("UNAUTHORIZED");
 
 export const WidgetSchema = z.object({
   id: z.string(),
@@ -40,7 +44,7 @@ export const contract = oc.router({
     .route({ method: "GET", path: "/widgets/{id}" })
     .input(z.object({ id: z.string().min(1) }))
     .output(z.object({ widget: WidgetSchema }))
-    .errors({ NOT_FOUND, UNAUTHORIZED, FORBIDDEN }),
+    .errors({ NOT_FOUND: NotFoundError, UNAUTHORIZED: UnauthorizedError, FORBIDDEN: ForbiddenError }),
 });
 
 export type ContractType = typeof contract;
@@ -99,7 +103,7 @@ pnpm run deploy       # preflight → build → upload → publish → image
 ## The tasks you will actually be given
 
 **"Add a read-only endpoint for X."** Contract → handler → UI query. No auth
-schema needed; still add `.errors({ NOT_FOUND })` for typed misses.
+schema needed; still add `.errors({ NOT_FOUND: NotFoundError })` for typed misses.
 
 **"Add an endpoint only signed-in users can write."** Same slice, plus the
 `context.userId` guard from step 2. For roles, orgs, or API-key permissions,
@@ -125,7 +129,7 @@ name is wrong, the plugin key in `bos.app.ts` is the namespace.
   from `yield* Tag` in generators; `Context.get(context["effect/context"], Tag)`
   is reserved for streaming (async-generator) handlers.
 - **`Effect.fail`, not throws.** Definitive failure exits are
-  `return yield* Effect.fail(...)`; shared shapes come from `every-plugin/errors`.
+  `return yield* Effect.fail(new NotFoundError({ message }))` — `error()` factories declared in the contract, constructed everywhere (`plugins/_template/src/errors.ts` is the reference).
 - **No `Effect.provide(Tag, Layer.effect(...))` for persistent deps.** Build
   scoped services with `buildScoped(...)` inside `initialize` — transient
   scopes release immediately.
