@@ -22,6 +22,7 @@ export const stageQueryKeys = {
   all: ["stages"] as const,
   list: ["stages", "list"] as const,
   status: (stage: string) => ["stages", "status", stage] as const,
+  fleet: ["stages", "fleet"] as const,
 };
 
 export const nodeQueryKeys = {
@@ -55,6 +56,14 @@ export function stagesListQueryOptions(apiClient: ApiClient) {
   return queryOptions({
     queryKey: stageQueryKeys.list,
     queryFn: () => apiClient.hosting.stages.list(),
+    staleTime: STAGE_STALE_TIME,
+  });
+}
+
+export function fleetQueryOptions(apiClient: ApiClient) {
+  return queryOptions({
+    queryKey: stageQueryKeys.fleet,
+    queryFn: () => apiClient.hosting.fleet(),
     staleTime: STAGE_STALE_TIME,
   });
 }

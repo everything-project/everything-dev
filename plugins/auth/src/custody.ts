@@ -9,7 +9,7 @@ import {
   sessionMiddleware,
 } from "better-auth/api";
 import { and, eq } from "drizzle-orm";
-import { checkCustodyBalance, custodyFundUrl } from "everything-dev/auth/custody";
+import { checkCustodyBalance, custodyFundUrl, OUTLAYER_HOSTS } from "everything-dev/auth/custody";
 import { createSealedBox } from "everything-dev/crypto";
 import { z } from "zod";
 import { API_KEY_CONFIG_IDS } from "./config-schemas";
@@ -94,7 +94,29 @@ export function custody(db: Database, secret: string, defaultNetwork: (typeof NE
           if (existing) {
             return ctx.json({ registered: false, network, ...existing });
           }
-          const registered = await OutlayerClient.register({ network });
+          let registered: Awaited<ReturnType<typeof OutlayerClient.register>>;
+          try {
+            registered = await OutlayerClient.register({
+              network,
+              baseUrl: OUTLAYER_HOSTS[network],
+            });
+          } catch (error) {
+            const { message, code, status } = error as {
+              message?: string;
+              code?: string;
+              status?: number;
+            };
+            const detail = [
+              status ? `HTTP ${status}` : undefined,
+              code ? `[${code}]` : undefined,
+              message || undefined,
+            ]
+              .filter(Boolean)
+              .join(" ");
+            throw new APIError("BAD_GATEWAY", {
+              message: `Custody wallet registration failed at OutLayer${detail ? ` (${detail})` : ""}`,
+            });
+          }
           if (!registered.api_key) {
             throw new APIError("BAD_GATEWAY", {
               message: "OutLayer wallet registration returned no API key",

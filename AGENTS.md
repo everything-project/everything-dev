@@ -35,10 +35,13 @@ there instead of restating them.
 
 ## Quick Reference
 
+**Run the CLI from this checkout — never a globally installed `bos`.** A global `bos` is a published release (rc.50 or older): it silently runs different code than the tree you are editing, and framework changes only appear through `pnpm run dev` / `pnpm run bos …`. If `which bos` resolves outside the repo, remove it (`npm rm -g everything-dev` for the mise-managed npm global) and use the scripts below.
+
 **Start an app:**
 
 ```bash
-bos init        # Scaffold a child app from a published runtime (--extends/--domain/--overrides/--level/--no-interactive)
+pnpm run dev         # bos dev, from this checkout's source
+pnpm run bos init    # Scaffold a child app from a published runtime (--extends/--domain/--overrides/--level/--no-interactive)
 ```
 
 Never hand-write an app; hand-written apps have no sync baseline and `bos upgrade`
@@ -219,19 +222,10 @@ For full per-request host/plugin/auth/api swapping, see `docs/plans/` for design
 
 ### Typical Session
 
-1. `pnpm run dev` to start development
-2. Open the composed app: http://localhost:3000 (API :3001, auth :3002) — :3003 is build output, not the app
-3. Check `.bos/logs/` for process logs if issues occur
-4. Use `bos kill` to clean up processes when done
-
-**SSR:** dev sessions with local ui render through SSR — no flag needed;
-`--no-ssr` opts a session out (web-only build + CSR shell); `--ssr` is a compat
-no-op. Remote ui sessions keep the CSR shell (production does the same for
-unpinned remotes) and say so in a startup notice.
-
-**Seeding:** declare a `seed` block in `bos.app.ts` — `bos dev` seeds before services
-spawn; production is explicit only (`bos seed --env production`). Detail:
-[the seed phase](docs/seed-phase.md).
+`pnpm run dev` → the composed app at http://localhost:3000 (API :3001, auth
+:3002; :3003 is build output). Logs in `.bos/logs/`; `bos kill` cleans up.
+Local ui renders through SSR (no flag needed); `--no-ssr` opts a session out.
+Seeding: a `seed` block in `bos.app.ts` — [the seed phase](docs/seed-phase.md).
 
 ### Self-Deployed Development
 

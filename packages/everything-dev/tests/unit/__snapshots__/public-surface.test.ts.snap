@@ -48,6 +48,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "ensureCustodyBalance",
   },
   {
+    "kind": "const",
+    "name": "OUTLAYER_HOSTS",
+  },
+  {
     "kind": "function",
     "name": "signManifestPayloadCustody",
   },
@@ -1248,6 +1252,124 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./platform/manifest 1`] = `
+[
+  {
+    "kind": "function",
+    "name": "chainHeadPinLagNotice",
+  },
+  {
+    "kind": "function",
+    "name": "checkPlatformCompat",
+  },
+  {
+    "kind": "reexport",
+    "name": "classifyUpgrade",
+  },
+  {
+    "kind": "function",
+    "name": "composePlatformManifest",
+  },
+  {
+    "kind": "function",
+    "name": "computeTemplateInventory",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "Manifest",
+  },
+  {
+    "kind": "reexport",
+    "name": "ManifestSchema",
+  },
+  {
+    "kind": "class",
+    "name": "ManifestService",
+  },
+  {
+    "kind": "interface",
+    "name": "PlatformCompatViolation",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "PlatformManifestCache",
+  },
+  {
+    "kind": "function",
+    "name": "readInImagePlatformManifest",
+  },
+  {
+    "kind": "interface",
+    "name": "RemoteRecord",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "ResolvedPlatformManifest",
+  },
+  {
+    "kind": "reexport",
+    "name": "resolvePlatformManifest",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "ResolvePlatformManifestOptions",
+  },
+  {
+    "kind": "function",
+    "name": "serializePlatformManifest",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "UpgradeClass",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "UpgradeClassification",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "UpgradeVerdict",
+  },
+  {
+    "kind": "reexport",
+    "name": "walkExtendsChain",
+  },
+]
+`;
+
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./platform/manifest-schema 1`] = `
+[
+  {
+    "kind": "const",
+    "name": "CUTOVER_RELEASE",
+  },
+  {
+    "kind": "function",
+    "name": "digestOfManifest",
+  },
+  {
+    "kind": "type",
+    "name": "Manifest",
+  },
+  {
+    "kind": "const",
+    "name": "ManifestSchema",
+  },
+  {
+    "kind": "type",
+    "name": "ManifestTag",
+  },
+  {
+    "kind": "function",
+    "name": "manifestTagOf",
+  },
+  {
+    "kind": "const",
+    "name": "ManifestTagSchema",
+  },
+]
+`;
+
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./platform/rehearsal-gate 1`] = `
 [
   {
@@ -1273,6 +1395,27 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "reexport-type",
     "name": "UpgradeClass",
+  },
+]
+`;
+
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./platform/upgrade-compat 1`] = `
+[
+  {
+    "kind": "function",
+    "name": "classifyUpgrade",
+  },
+  {
+    "kind": "type",
+    "name": "UpgradeClass",
+  },
+  {
+    "kind": "interface",
+    "name": "UpgradeClassification",
+  },
+  {
+    "kind": "interface",
+    "name": "UpgradeVerdict",
   },
 ]
 `;

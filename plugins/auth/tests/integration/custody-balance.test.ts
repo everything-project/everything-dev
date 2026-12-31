@@ -135,4 +135,39 @@ describe("custody balance route (#1251)", () => {
     expect(second).toMatchObject({ registered: false, nearAccountId: "custody-idem.testnet" });
     expect(registerMock).toHaveBeenCalledTimes(1);
   });
+
+  it("names an upstream outage instead of answering an empty 500", async () => {
+    registerMock.mockClear();
+    registerMock.mockRejectedValueOnce(new Error("upstream returned 525"));
+    const { services } = await createTestServices();
+    const user = await createTestUser(services);
+
+    const response = await services.auth.handler(
+      new Request("http://localhost:3000/api/auth/custody/register", {
+        method: "POST",
+        headers: new Headers({ "Content-Type": "application/json", ...user.reqHeaders }),
+        body: JSON.stringify({}),
+      }),
+    );
+
+    expect(response.status).toBe(502);
+    const body = (await response.json()) as { message?: string };
+    expect(body.message).toContain("Custody wallet registration failed at OutLayer");
+    expect(body.message).toContain("upstream returned 525");
+  });
+
+  it("still says what happened when the SDK error carries no message (a non-JSON gateway error)", async () => {
+    registerMock.mockClear();
+    registerMock.mockRejectedValueOnce(
+      Object.assign(new Error(""), { code: "internal_error", status: 525 }),
+    );
+    const { services } = await createTestServices();
+    const user = await createTestUser(services);
+
+    const result = await custodyCall(services, user, "register");
+
+    expect(result.message).toBe(
+      "Custody wallet registration failed at OutLayer (HTTP 525 [internal_error])",
+    );
+  });
 });
