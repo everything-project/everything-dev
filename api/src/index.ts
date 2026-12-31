@@ -284,6 +284,12 @@ export default createPlugin.withPlugins<PluginsClient>()({
       .describe(
         "NEAR private key (ed25519:/secp256k1:) signing this runtime's rollback republishes. Generate with `bos login --key`. Absent — the rollback route refuses.",
       ),
+    FLY_API_TOKEN: z
+      .string()
+      .optional()
+      .describe(
+        "Fly.io API token for the stage plane — dedicated tenant stages on Fly Machines (hosting.reconciler.substrate: fly). Absent — the substrate degrades to the unavailable adapter and every hosting operation reports why.",
+      ),
   }),
 
   context: ContextSchema,
@@ -317,6 +323,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
           region: reconciler?.fly?.region,
           data: reconciler?.fly?.data,
           stateDatabaseUrl: config.secrets.API_DATABASE_URL,
+          apiKey: config.secrets.FLY_API_TOKEN,
         }),
       );
       const adapterLayer = Result.isSuccess(loaded)

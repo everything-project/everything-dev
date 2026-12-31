@@ -14,6 +14,9 @@ export interface FlyStageOptions {
   readonly data?: "pglite" | "neon" | undefined;
   /** Shared alchemy state store connection (#1233) — stage state in Postgres. */
   readonly stateDatabaseUrl?: string | undefined;
+  /** The stage plane's Fly credentials (plugin secret FLY_API_TOKEN). Absent —
+   * the substrate degrades to the unavailable adapter. */
+  readonly apiKey?: string | undefined;
 }
 
 export const unavailableHostingLayers = (
@@ -53,11 +56,17 @@ export const hostingLayers = (
   Effect.tryPromise({
     try: async () => {
       if (substrate === "fly") {
+        if (!fly.apiKey) {
+          return unavailableHostingLayers(
+            "the Fly hosting adapter has no credentials — set the FLY_API_TOKEN plugin secret, or point hosting.reconciler.substrate at docker",
+          );
+        }
         const mod = await import("everything-dev/hosting/fly");
         return mod.flyHostingLayers({
           region: fly.region,
           data: fly.data,
           stateDatabaseUrl: fly.stateDatabaseUrl,
+          apiKey: fly.apiKey,
         });
       }
       const mod = await import("everything-dev/hosting/docker");
