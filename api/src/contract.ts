@@ -1,5 +1,5 @@
 import "@orpc/openapi/extensions/route";
-import { oc } from "@orpc/contract";
+import { asyncIteratorObject, oc } from "@orpc/contract";
 import {
   BAD_REQUEST,
   CONNECTION_ERROR,
@@ -60,6 +60,19 @@ const BuildJobSchema = z.object({
   error: z.string().nullish(),
   createdAt: z.string(),
   updatedAt: z.string(),
+});
+
+const BuildEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("enqueued"), state: z.literal("queued") }),
+  z.object({ type: z.literal("leased"), state: z.literal("running") }),
+  z.object({ type: z.literal("log-chunk"), ref: z.string() }),
+  z.object({ type: z.literal("result"), resultRef: z.string() }),
+  z.object({ type: z.literal("failed"), error: z.string() }),
+]);
+
+const BuildEventFrameSchema = z.object({
+  id: z.string().describe("The event's cursor — pass it back on reconnect to resume without gaps"),
+  event: BuildEventSchema,
 });
 
 export const contract = oc.router({
@@ -261,6 +274,27 @@ export const contract = oc.router({
         )
         .output(z.object({ builds: z.array(BuildJobSchema) }))
         .errors({ UNAUTHORIZED, CONNECTION_ERROR }),
+
+      events: oc
+        .route({
+          method: "GET",
+          path: "/hosting/builds/{id}/events",
+          summary: "Stream a build's events (SSE)",
+          description:
+            "Server-sent events for one build job (ADR 0079 ticket 13): a typed event union — enqueued / leased / log-chunk / result / failed — derived from job state, never a parallel event store. Each frame carries a cursor id; reconnecting with it resumes without gaps (a missed event is recoverable because events derive from state — polling builds.get works too, the stream is never required). The stream closes when the job reaches its terminal event. Live log-chunk events flow once a builder streams them (tickets 09/11).",
+          tags: ["Hosting", "Builds"],
+        })
+        .input(
+          z.object({
+            id: z.string().uuid().describe("The build job's id"),
+            cursor: z
+              .string()
+              .optional()
+              .describe("Resume from this event cursor (the last frame's id)"),
+          }),
+        )
+        .output(asyncIteratorObject(BuildEventFrameSchema))
+        .errors({ UNAUTHORIZED, NOT_FOUND, CONNECTION_ERROR }),
     }),
 
     source: oc.router({
