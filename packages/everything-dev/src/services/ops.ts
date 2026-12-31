@@ -9,6 +9,7 @@ import { formatEvent } from "./dev/log-format";
 import { readDevLatestEvents, resolveDevLatestFile } from "./dev/logs";
 import { killProcessGroupEscalating, reapTree } from "./processes/kill";
 import { isPidAlive, readRegistry, unregisterPid } from "./processes/registry";
+import { reapStaticSlotOrphans } from "./processes/static-orphans";
 import { pointerDigest } from "./registry/digest";
 import { fetchBosConfigFromFastKv } from "./registry/fastkv";
 import type { ResolutionSession } from "./resolution/session";
@@ -155,6 +156,19 @@ export class OpsService extends Context.Service<
                   reason: `process already exited; reaped orphaned children ${reapedChildren.join(", ")}`,
                 });
               }
+            }
+
+            // Registry-independent sweep (#1917): static-slot servers whose
+            // session's registry entry is already gone (or `--all` across
+            // projects) — the cmdline's `--dir` names the workspace they
+            // served, and a reparented pid is the orphan marker.
+            const staticOrphans = await reapStaticSlotOrphans(targetConfigDir ?? process.cwd());
+            for (const orphan of staticOrphans) {
+              reapTree(orphan.pid);
+              skipped.push({
+                pid: orphan.pid,
+                reason: `reaped orphaned static-slot server (${orphan.dir})`,
+              });
             }
 
             return {

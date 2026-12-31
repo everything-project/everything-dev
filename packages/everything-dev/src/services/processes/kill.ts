@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { Clock, Effect } from "effect";
+import { formatUnknownError } from "../../utils/errors";
 import { isPidAlive } from "./registry";
 
 interface KillEscalationOptions {
@@ -16,7 +17,11 @@ const groupKill = (pid: number, signal: NodeJS.Signals): void => {
   } catch {
     try {
       process.kill(pid, signal);
-    } catch {}
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== "ESRCH") {
+        console.warn(`[processes] kill ${pid} (${signal}) failed: ${formatUnknownError(cause)}`);
+      }
+    }
   }
 };
 

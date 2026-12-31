@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import * as dnsPromises from "node:dns/promises";
 import process from "node:process";
-import { ORPCError } from "@orpc/server";
+import { AsyncIteratorClass, ORPCError, withEventMeta } from "@orpc/server";
 import { eq } from "drizzle-orm";
 import { Effect, Layer, Result } from "effect";
 import { createPlugin } from "every-plugin";
@@ -17,6 +17,15 @@ import { z } from "zod";
 import { contract } from "./contract";
 import { type Database, DatabaseLive, DatabaseTag } from "./db/layer";
 import { nodes, stageDeployments } from "./db/schema";
+import { type BuildEventFrame, buildEventStream } from "./lib/build-events";
+import {
+  type BuildJob,
+  BuildOrchestrator,
+  BuildOrchestratorLive,
+  type BuildStoreError,
+  buildJobWire,
+  stubBuildExecutor,
+} from "./lib/build-orchestrator";
 import { ContextSchema } from "./lib/context";
 import { DeployHistoryService, type DeploySummary } from "./lib/deploy-history";
 import { buildFleet, makeFleetRecordReader, type PlatformRelease } from "./lib/fleet";
@@ -28,6 +37,12 @@ import {
   ReconcilerLive,
   ReconcilerService,
 } from "./lib/reconciler";
+import {
+  Rehearsal,
+  RehearsalLive,
+  type RehearsalStoreError,
+  rehearsalStatusWire,
+} from "./lib/rehearsal";
 import { RollbackService, RollbackServiceLive } from "./lib/rollback-service";
 import {
   isValidSecretName,
@@ -35,6 +50,17 @@ import {
   type SecretsStoreError,
   SecretsStoreLive,
 } from "./lib/secrets-store";
+import {
+  type ContentRef,
+  type SnapshotInvalid,
+  SourceOfRecord,
+  SourceOfRecordLive,
+  type SourceStoreError,
+  type SourceTooLarge,
+  sourcePutWire,
+  sourceSnapshotWire,
+  sourceSummaryWire,
+} from "./lib/source-of-record";
 
 const toNodeBinding = (row: typeof nodes.$inferSelect) => ({
   hostname: row.hostname,
@@ -289,6 +315,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
         hostingLayers(substrate, {
           region: reconciler?.fly?.region,
           data: reconciler?.fly?.data,
+          stateDatabaseUrl: config.secrets.API_DATABASE_URL,
         }),
       );
       const adapterLayer = Result.isSuccess(loaded)
@@ -304,6 +331,9 @@ export default createPlugin.withPlugins<PluginsClient>()({
             });
       return reconcilerLayer.pipe(
         Layer.provideMerge(adapterLayer),
+        Layer.provideMerge(RehearsalLive()),
+        Layer.provideMerge(BuildOrchestratorLive({ executor: stubBuildExecutor })),
+        Layer.provideMerge(SourceOfRecordLive()),
         Layer.provideMerge(base),
         Layer.provideMerge(rollbackLayer),
       );
@@ -452,6 +482,298 @@ export default createPlugin.withPlugins<PluginsClient>()({
             stages: view.stages.filter(visible),
           };
         }),
+        builds: {
+          enqueue: builder.hosting.builds.enqueue
+            .use(requireAuthOrApiKey)
+            .use(
+              requireNamespace(
+                { account: (i) => i.account, gateway: (i) => i.gateway },
+                { allowLinkedAccount: true },
+              ),
+            )
+            .effect(function* ({ input, errors }) {
+              const builds = yield* BuildOrchestrator;
+              const job = yield* builds
+                .enqueue({
+                  account: input.account,
+                  gateway: input.gateway,
+                  source: input.source,
+                  release: input.release,
+                })
+                .pipe(
+                  Effect.mapError((error: BuildStoreError) =>
+                    errors.CONNECTION_ERROR({
+                      message: error.message,
+                      data: { errorCode: "build_enqueue_failed" },
+                    }),
+                  ),
+                );
+              return buildJobWire(job);
+            }),
+
+          get: builder.hosting.builds.get.use(requireAuthOrApiKey).effect(function* ({
+            input,
+            errors,
+          }) {
+            const builds = yield* BuildOrchestrator;
+            const job = yield* builds.get(input.id).pipe(
+              Effect.mapError((error) => {
+                if (error._tag === "BuildJobNotFound") {
+                  return errors.NOT_FOUND({
+                    message: `No build job ${input.id}`,
+                    data: { resource: "build_job", resourceId: input.id },
+                  });
+                }
+                const storeError = error as BuildStoreError;
+                return errors.CONNECTION_ERROR({
+                  message: storeError.message,
+                  data: { errorCode: "build_job_read_failed" },
+                });
+              }),
+            );
+            return buildJobWire(job);
+          }),
+
+          list: builder.hosting.builds.list
+            .use(requireAuthOrApiKey)
+            .use(
+              requireNamespace(
+                { account: (i) => i.account, gateway: (i) => i.gateway },
+                { allowLinkedAccount: true },
+              ),
+            )
+            .effect(function* ({ input, errors }) {
+              const builds = yield* BuildOrchestrator;
+              const jobs = yield* builds.list(input.account, input.gateway).pipe(
+                Effect.mapError((error: BuildStoreError) =>
+                  errors.CONNECTION_ERROR({
+                    message: error.message,
+                    data: { errorCode: "build_list_failed" },
+                  }),
+                ),
+              );
+              return { builds: jobs.map(buildJobWire) };
+            }),
+
+          events: builder.hosting.builds.events.use(requireAuthOrApiKey).effect(function* ({
+            input,
+            errors,
+          }) {
+            const builds = yield* BuildOrchestrator;
+            const job = yield* builds.get(input.id).pipe(
+              Effect.mapError((error) => {
+                if (error._tag === "BuildJobNotFound") {
+                  return errors.NOT_FOUND({
+                    message: `No build job ${input.id}`,
+                    data: { resource: "build_job", resourceId: input.id },
+                  });
+                }
+                const storeError = error as BuildStoreError;
+                return errors.CONNECTION_ERROR({
+                  message: storeError.message,
+                  data: { errorCode: "build_job_read_failed" },
+                });
+              }),
+            );
+            const frames = buildEventStream(job as BuildJob, {
+              cursor: input.cursor,
+              readJob: () =>
+                Effect.runPromise(
+                  builds.get(input.id).pipe(
+                    Effect.map((fresh) => fresh as BuildJob),
+                    Effect.catch(() => Effect.succeed(undefined)),
+                  ),
+                ),
+            });
+            return new AsyncIteratorClass<BuildEventFrame>(
+              async () => {
+                const result = await frames.next();
+                if (result.done) return result;
+                return {
+                  done: false,
+                  value: withEventMeta(result.value, { id: result.value.id }),
+                };
+              },
+              async () => {
+                await frames.return(undefined);
+              },
+            );
+          }),
+        },
+
+        source: {
+          put: builder.hosting.source.put
+            .use(requireAuthOrApiKey)
+            .use(
+              requireNamespace(
+                { account: (i) => i.account, gateway: (i) => i.gateway },
+                { allowLinkedAccount: true },
+              ),
+            )
+            .effect(function* ({ input, errors }) {
+              const source = yield* SourceOfRecord;
+              const result = yield* source
+                .put({
+                  account: input.account,
+                  gateway: input.gateway,
+                  config: input.config,
+                  files: input.files,
+                })
+                .pipe(
+                  Effect.mapError((error) => {
+                    if (error._tag === "SnapshotInvalid") {
+                      return errors.BAD_REQUEST({
+                        message: `Invalid snapshot: ${(error as SnapshotInvalid).reason}`,
+                        data: {},
+                      });
+                    }
+                    if (error._tag === "SourceTooLarge") {
+                      const tooLarge = error as SourceTooLarge;
+                      return errors.BAD_REQUEST({
+                        message: `Snapshot too large: ${tooLarge.totalBytes} bytes exceeds the ${tooLarge.maxBytes}-byte cap`,
+                        data: {},
+                      });
+                    }
+                    return errors.CONNECTION_ERROR({
+                      message: (error as SourceStoreError).message,
+                      data: { errorCode: "source_put_failed" },
+                    });
+                  }),
+                );
+              return sourcePutWire(result);
+            }),
+
+          get: builder.hosting.source.get
+            .use(requireAuthOrApiKey)
+            .use(
+              requireNamespace(
+                { account: (i) => i.account, gateway: (i) => i.gateway },
+                { allowLinkedAccount: true },
+              ),
+            )
+            .effect(function* ({ input, errors }) {
+              const source = yield* SourceOfRecord;
+              const snapshot = yield* source
+                .get({
+                  ref: input.ref as ContentRef,
+                  account: input.account,
+                  gateway: input.gateway,
+                })
+                .pipe(
+                  Effect.mapError((error) => {
+                    if (error._tag === "SourceNotFound") {
+                      return errors.NOT_FOUND({
+                        message: `No source snapshot ${input.ref}`,
+                        data: { resource: "source_snapshot", resourceId: input.ref },
+                      });
+                    }
+                    if (error._tag === "SourceVerificationFailed") {
+                      return errors.CONNECTION_ERROR({
+                        message: `Snapshot verification failed: ${error.reason}`,
+                        data: { errorCode: "source_verification_failed" },
+                      });
+                    }
+                    return errors.CONNECTION_ERROR({
+                      message: error.message,
+                      data: { errorCode: "source_get_failed" },
+                    });
+                  }),
+                );
+              return sourceSnapshotWire(snapshot);
+            }),
+
+          list: builder.hosting.source.list
+            .use(requireAuthOrApiKey)
+            .use(
+              requireNamespace(
+                { account: (i) => i.account, gateway: (i) => i.gateway },
+                { allowLinkedAccount: true },
+              ),
+            )
+            .effect(function* ({ input, errors }) {
+              const source = yield* SourceOfRecord;
+              const snapshots = yield* source.list(input.account, input.gateway).pipe(
+                Effect.mapError((error: SourceStoreError) =>
+                  errors.CONNECTION_ERROR({
+                    message: error.message,
+                    data: { errorCode: "source_list_failed" },
+                  }),
+                ),
+              );
+              return { snapshots: snapshots.map(sourceSummaryWire) };
+            }),
+        },
+
+        rehearsals: {
+          start: builder.hosting.rehearsals.start.use(requireAuthOrApiKey).effect(function* ({
+            context,
+            input,
+            errors,
+          }) {
+            const grants = callerNamespaceGrants(context);
+            const granted = (account: string, gateway: string): boolean =>
+              grants.some((grant) =>
+                grant.gateway
+                  ? grant.account === account && grant.gateway === gateway
+                  : grant.account === account,
+              );
+            const unauthorized = input.children.find(
+              (child) => !granted(child.account, child.gateway),
+            );
+            if (unauthorized) {
+              return yield* Effect.fail(
+                errors.FORBIDDEN({
+                  message: `This namespace is not yours — ${unauthorized.account}/${unauthorized.gateway} is outside your grants`,
+                  data: {},
+                }),
+              );
+            }
+            const rehearsals = yield* Rehearsal;
+            const record = yield* rehearsals
+              .start({
+                release: input.release,
+                upgradeClass: input.upgradeClass,
+                children: input.children,
+              })
+              .pipe(
+                Effect.mapError((error: RehearsalStoreError) =>
+                  errors.CONNECTION_ERROR({
+                    message: error.message,
+                    data: { errorCode: "rehearsal_start_failed" },
+                  }),
+                ),
+              );
+            return {
+              id: record.id,
+              release: record.release,
+              upgradeClass: record.upgradeClass,
+              startedAt: record.startedAt,
+              children: record.children.map((child) => ({ ...child })),
+            };
+          }),
+
+          get: builder.hosting.rehearsals.get.use(requireAuthOrApiKey).effect(function* ({
+            input,
+            errors,
+          }) {
+            const rehearsals = yield* Rehearsal;
+            const status = yield* rehearsals.get(input.id).pipe(
+              Effect.mapError((error) => {
+                if (error._tag === "RehearsalRecordNotFound") {
+                  return errors.NOT_FOUND({
+                    message: `No rehearsal ${input.id}`,
+                    data: { resource: "rehearsal", resourceId: input.id },
+                  });
+                }
+                return errors.CONNECTION_ERROR({
+                  message: error.message,
+                  data: { errorCode: "rehearsal_read_failed" },
+                });
+              }),
+            );
+            return rehearsalStatusWire(status);
+          }),
+        },
 
         rollback: builder.hosting.rollback
           .use(requireAuthOrApiKey)
@@ -604,9 +926,25 @@ export default createPlugin.withPlugins<PluginsClient>()({
                 },
                 stored,
               );
+              const actor = context.user?.id ?? context.apiKey?.id ?? null;
+              const deployDomain = input.domain ? input.domain.toLowerCase() : undefined;
+              const stageMeta = {
+                actor,
+                image,
+                ...(deployDomain ? { domain: deployDomain } : {}),
+              };
+              yield* recordStage(db, input.stage, input.account, input.gateway, {
+                ...stageMeta,
+                lastStatus: "deploying",
+              }).pipe(Effect.ignore);
               const adapter = yield* HostingAdapter;
               const deployed = yield* Effect.result(adapter.deploy(descriptor));
               if (Result.isFailure(deployed)) {
+                yield* recordStage(db, input.stage, input.account, input.gateway, {
+                  ...stageMeta,
+                  url: owner?.url ?? undefined,
+                  lastStatus: "error",
+                }).pipe(Effect.ignore);
                 return {
                   status: "error" as const,
                   stage: input.stage,
@@ -614,12 +952,9 @@ export default createPlugin.withPlugins<PluginsClient>()({
                   error: describeStageError(deployed.failure),
                 };
               }
-              const actor = context.user?.id ?? context.apiKey?.id ?? null;
               yield* recordStage(db, input.stage, input.account, input.gateway, {
-                actor,
+                ...stageMeta,
                 url: deployed.success.url,
-                image,
-                ...(input.domain ? { domain: input.domain.toLowerCase() } : {}),
                 lastStatus: "deployed",
               }).pipe(Effect.ignore);
               return {

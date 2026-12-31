@@ -29,10 +29,22 @@ export type NearAtomsSource = {
 
 export function getNearAtoms(client: NearAtomsSource): NearClientAtoms {
   const atoms = client?.$store?.atoms;
-  if (!atoms?.nearState || !atoms.walletConnected || !atoms.activeNetwork || !atoms.gasKeyState) {
-    throw new Error("Missing near atoms — add siwnClient() to your createAuthClient plugins");
-  }
-  return atoms as unknown as NearClientAtoms;
+  const requireAtom = (key: keyof NearClientAtoms, isShapeOf: (value: unknown) => boolean) => {
+    const atom = atoms?.[key];
+    if (!atom || !isShapeOf(atom.get())) {
+      throw new Error("Missing near atoms — add siwnClient() to your createAuthClient plugins");
+    }
+    return atom;
+  };
+  return {
+    nearState: requireAtom("nearState", (value) => value === null || typeof value === "object"),
+    walletConnected: requireAtom("walletConnected", (value) => typeof value === "boolean"),
+    activeNetwork: requireAtom(
+      "activeNetwork",
+      (value) => value === "mainnet" || value === "testnet",
+    ),
+    gasKeyState: requireAtom("gasKeyState", (value) => value === null || typeof value === "object"),
+  } as NearClientAtoms;
 }
 
 /**

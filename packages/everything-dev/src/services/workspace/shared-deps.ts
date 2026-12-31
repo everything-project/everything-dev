@@ -12,7 +12,7 @@ import {
   rebuildOrderedConfig,
 } from "../resolution/merge";
 import { readWorkspaceCatalog, writeWorkspaceCatalog } from "./catalog";
-import { findWorkspaceRoot } from "./workspace";
+import { findWorkspaceRoot } from "./discovery";
 
 interface SharedDepRef {
   source: string;
@@ -112,7 +112,9 @@ const writeFileIfChanged = (filePath: string, nextContent: string) =>
     const fs = yield* FileSystem.FileSystem;
     const changed = yield* fs.readFileString(filePath, "utf-8").pipe(
       Effect.map((current) => current !== nextContent),
-      Effect.catch(() => Effect.succeed(true)),
+      Effect.catch((error) =>
+        error.reason._tag === "NotFound" ? Effect.succeed(true) : Effect.fail(error),
+      ),
     );
     if (changed) yield* fs.writeFileString(filePath, nextContent);
     return changed;
@@ -120,6 +122,17 @@ const writeFileIfChanged = (filePath: string, nextContent: string) =>
 
 function generatedDigestOf(deps: Record<string, ResolvedSharedDep>): string {
   return sha256(JSON.stringify(stableDepsObject(deps)));
+}
+
+/** The prior run's digest — `null` when the raw text is malformed or carries
+ * no digest string (both regenerate; an unreadable file fails the sync). */
+function priorGeneratedDigestOf(raw: string): string | null {
+  try {
+    const parsed = JSON.parse(raw) as { generatedDigest?: unknown };
+    return typeof parsed.generatedDigest === "string" ? parsed.generatedDigest : null;
+  } catch {
+    return null;
+  }
 }
 
 function isSameSharedDepConfig(a: SharedDepConfig, b: SharedDepConfig): boolean {
@@ -330,13 +343,13 @@ export const syncResolvedSharedDeps = (opts: {
     let prevGeneratedDigest: string | null = null;
     const prevRaw = yield* fs
       .readFileString(generatedPath, "utf-8")
-      .pipe(Effect.orElseSucceed(() => null));
+      .pipe(
+        Effect.catch((error) =>
+          error.reason._tag === "NotFound" ? Effect.succeed(null) : Effect.fail(error),
+        ),
+      );
     if (prevRaw !== null) {
-      const prev = yield* Effect.try({
-        try: () => JSON.parse(prevRaw) as { generatedDigest?: string },
-        catch: () => ({}),
-      });
-      prevGeneratedDigest = prev?.generatedDigest ?? null;
+      prevGeneratedDigest = priorGeneratedDigestOf(prevRaw);
     }
 
     yield* fs.makeDirectory(path.dirname(generatedPath), { recursive: true });

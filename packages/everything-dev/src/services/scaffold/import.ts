@@ -33,7 +33,7 @@ import { LOCAL_PREFIX } from "../resolution/load";
 import { resolveExtendsRef } from "../resolution/merge";
 import type { ResolutionIo } from "../resolution/session";
 import { type WalkLink, walkExtendsChain } from "../resolution/session";
-import { findWorkspaceRoot } from "../workspace/workspace";
+import { findWorkspaceRoot } from "../workspace/discovery";
 import { claimWorkspace } from "./claim";
 import {
   downloadTarball,

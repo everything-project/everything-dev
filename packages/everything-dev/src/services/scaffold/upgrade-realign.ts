@@ -5,7 +5,7 @@ import process from "node:process";
 import { auditSessionComposition } from "../resolution/composition-audit";
 import { type CompositionAuditLine, workspaceKeyOfRemote } from "../resolution/release-composition";
 import type { ResolutionSession } from "../resolution/session";
-import { findWorkspaceRoot } from "../workspace/workspace";
+import { findWorkspaceRoot } from "../workspace/discovery";
 import { quietSpawnEnv } from "./quiet-spawn";
 
 /**

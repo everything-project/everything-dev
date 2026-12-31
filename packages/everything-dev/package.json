@@ -217,6 +217,33 @@
       "import": "./dist/services/hosting/fly.mjs",
       "require": "./dist/services/hosting/fly.cjs"
     },
+    "./hosting/lease": {
+      "development": {
+        "types": "./src/services/hosting/lease.ts",
+        "import": "./src/services/hosting/lease.ts"
+      },
+      "types": "./dist/services/hosting/lease.d.mts",
+      "import": "./dist/services/hosting/lease.mjs",
+      "require": "./dist/services/hosting/lease.cjs"
+    },
+    "./hosting/lease-fly": {
+      "development": {
+        "types": "./src/services/hosting/lease-fly.ts",
+        "import": "./src/services/hosting/lease-fly.ts"
+      },
+      "types": "./dist/services/hosting/lease-fly.d.mts",
+      "import": "./dist/services/hosting/lease-fly.mjs",
+      "require": "./dist/services/hosting/lease-fly.cjs"
+    },
+    "./platform/rehearsal-gate": {
+      "development": {
+        "types": "./src/services/platform/rehearsal-gate.ts",
+        "import": "./src/services/platform/rehearsal-gate.ts"
+      },
+      "types": "./dist/services/platform/rehearsal-gate.d.mts",
+      "import": "./dist/services/platform/rehearsal-gate.mjs",
+      "require": "./dist/services/platform/rehearsal-gate.cjs"
+    },
     "./hosting/secrets": {
       "development": {
         "types": "./src/services/hosting/secrets.ts",
@@ -551,6 +578,7 @@
   "dependencies": {
     "@alchemy.run/fly": "catalog:",
     "@alchemy.run/neon": "catalog:",
+    "@alchemy.run/sql": "catalog:",
     "@ast-grep/napi": "catalog:",
     "@clack/prompts": "^0.10.1",
     "@distilled.cloud/fly-io": "catalog:",

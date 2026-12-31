@@ -87,7 +87,7 @@ export const writeBundleCache = Effect.fn("BundleCache.write")(function* (
 
 /** The bundle cache as the seam's `BundleCacheService` — failures are
  * REPORTED (`BundleCacheError`), never swallowed here: the spine owns the
- * best-effort policy (reads log-and-miss, writes are ignored), so the
+ * best-effort policy (reads log-and-miss, writes log-and-skip), so the
  * decision is visible at the consumer. One adapter for both planes that hold
  * a disk cache (everything-dev's boot spine, the host's SSR spine); the
  * seam stays ignorant of the storage layout. */

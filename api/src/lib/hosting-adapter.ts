@@ -11,6 +11,8 @@ export type HostingSubstrate = "docker" | "fly";
 export interface FlyStageOptions {
   readonly region?: string | undefined;
   readonly data?: "pglite" | "neon" | undefined;
+  /** Shared alchemy state store connection (#1233) — stage state in Postgres. */
+  readonly stateDatabaseUrl?: string | undefined;
 }
 
 export const unavailableHostingLayers = (
@@ -51,7 +53,11 @@ export const hostingLayers = (
     try: async () => {
       if (substrate === "fly") {
         const mod = await import("everything-dev/hosting/fly");
-        return mod.flyHostingLayers({ region: fly.region, data: fly.data });
+        return mod.flyHostingLayers({
+          region: fly.region,
+          data: fly.data,
+          stateDatabaseUrl: fly.stateDatabaseUrl,
+        });
       }
       const mod = await import("everything-dev/hosting/docker");
       return mod.dockerHostingLayers({ adopt: true });

@@ -21,8 +21,8 @@ import { loadInProcessDescriptor } from "../resolution/load";
 import { isPlainObject as isPlainObjectFromMerge, resolveExtendsRef } from "../resolution/merge";
 import { openResolution } from "../resolution/session";
 import { readWorkspaceCatalog } from "../workspace/catalog";
+import { findWorkspaceRoot } from "../workspace/discovery";
 import { syncResolvedSharedDeps } from "../workspace/shared-deps";
-import { findWorkspaceRoot } from "../workspace/workspace";
 import {
   childAgentSurfaceApp,
   driftedChildAgentSurfaces,

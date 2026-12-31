@@ -9,6 +9,7 @@ import { readWorkspaceCatalog } from "./init-source";
 import {
   ConfigNotfoundError,
   DEV_OVERLAY_FILENAME,
+  DevOverlayError,
   defaultConfigEnv,
   emitConfigWarning,
   parseDevOverlayModule,
@@ -239,11 +240,26 @@ export async function openResolution(
         if (env === "development" && !dispatch.remote) {
           const overlayPath = join(dirname(dispatch.entry), DEV_OVERLAY_FILENAME);
           if ((await resolvedIo.readFileOrNull(overlayPath)) !== null) {
-            devOverlay = parseDevOverlayModule(
-              await resolvedIo.importModule(overlayPath),
-              overlayPath,
-            );
-            overlayMerged = applyDevOverlay(mergedRaw, devOverlay);
+            let overlayModule: Record<string, unknown>;
+            try {
+              overlayModule = await resolvedIo.importModule(overlayPath);
+              devOverlay = parseDevOverlayModule(overlayModule, overlayPath);
+            } catch (error) {
+              // KEEP (#1942): the common misuse is authoring the overlay with
+              // `App(...)` — the strict authored constructor, whose identity
+              // keys the partial cannot satisfy. Name the remedy.
+              throw new DevOverlayError({
+                path: overlayPath,
+                message:
+                  `${overlayPath} is not a valid dev overlay — a dev overlay is a Partial<AppDescriptor>: ` +
+                  `export the partial directly (no constructor needed) or wrap it in DevOverlay({ ... }) ` +
+                  `from "everything-dev/descriptor"; App(...) requires the full descriptor. Cause: ${String(error)}`,
+                cause: error,
+              });
+            }
+            // Merge over the stamped tree when one exists — the overlay is
+            // the dev's final word on the resolved shape (#1942 ordering).
+            overlayMerged = applyDevOverlay(overlayMerged, devOverlay);
           }
         }
 

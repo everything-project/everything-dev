@@ -11,12 +11,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { afterEach, describe, expect, it } from "vitest";
+import { resolveMemberInputs, type WorkspaceMember } from "../../src/services/workspace/discovery";
 import {
   contentHashStalenessOracle,
-  resolveMemberInputs,
   type StalenessVerdict,
-  type WorkspaceMember,
-} from "../../src/services/workspace/workspace";
+} from "../../src/services/workspace/staleness";
 
 const tmpDirs: string[] = [];
 

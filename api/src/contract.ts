@@ -1,5 +1,5 @@
 import "@orpc/openapi/extensions/route";
-import { oc } from "@orpc/contract";
+import { asyncIteratorObject, oc } from "@orpc/contract";
 import {
   BAD_REQUEST,
   CONNECTION_ERROR,
@@ -44,6 +44,100 @@ const NodeBindingSchema = z.object({
     .describe(
       "For a BYO domain pending proof: publish it as a TXT record at _bos-verify.<hostname>",
     ),
+});
+
+const BuildJobSchema = z.object({
+  id: z.string().uuid(),
+  namespace: z.string(),
+  source: z.string().describe("Content-addressed source ref (the build's input)"),
+  release: z.string().describe("Release pin the bundle builds against"),
+  state: z.enum(["queued", "running", "succeeded", "dead-letter"]),
+  leaseHeartbeatAt: z.string().nullish(),
+  resultRef: z
+    .string()
+    .nullish()
+    .describe(
+      "Content-addressed bundle-set ref on success — it derives from (source, release), so identical inputs name identical outputs",
+    ),
+  error: z.string().nullish(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+const BuildEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("enqueued"), state: z.literal("queued") }),
+  z.object({ type: z.literal("leased"), state: z.literal("running") }),
+  z.object({ type: z.literal("log-chunk"), ref: z.string() }),
+  z.object({ type: z.literal("result"), resultRef: z.string() }),
+  z.object({ type: z.literal("failed"), error: z.string() }),
+]);
+
+const BuildEventFrameSchema = z.object({
+  id: z.string().describe("The event's cursor — pass it back on reconnect to resume without gaps"),
+  event: BuildEventSchema,
+});
+
+const RehearsalChildInputSchema = z.object({
+  account: z.string().min(1).describe("Runtime account of the managed child"),
+  gateway: z.string().min(1).describe("Runtime gateway of the managed child"),
+  source: z
+    .string()
+    .regex(/^sha256:[a-f0-9]{64}$/)
+    .describe("The child's content-addressed source snapshot to rebuild"),
+  canary: z
+    .boolean()
+    .optional()
+    .describe("Ring-0 (canary) cohort — gates a rebuild-required release"),
+});
+
+const RehearsalRecordSchema = z.object({
+  id: z.string(),
+  release: z.string(),
+  upgradeClass: z.enum(["converge-only", "rebuild-required"]),
+  startedAt: z.string(),
+  children: z.array(
+    z.object({
+      account: z.string(),
+      gateway: z.string(),
+      namespace: z.string(),
+      source: z.string(),
+      canary: z.boolean(),
+      jobId: z.string().uuid(),
+    }),
+  ),
+});
+
+const RehearsalStatusSchema = z.object({
+  id: z.string(),
+  release: z.string(),
+  upgradeClass: z.enum(["converge-only", "rebuild-required"]),
+  startedAt: z.string(),
+  gate: z.object({
+    fleetEligible: z.boolean(),
+    allSettled: z.boolean(),
+    canariesPassed: z.boolean(),
+    children: z.array(
+      z.object({
+        namespace: z.string(),
+        verdict: z.enum(["passed", "failed", "pending"]),
+        flagged: z.boolean(),
+        resultRef: z.string().nullish(),
+        error: z.string().nullish(),
+      }),
+    ),
+  }),
+  children: z.array(
+    z.object({
+      account: z.string(),
+      gateway: z.string(),
+      namespace: z.string(),
+      jobId: z.string().uuid(),
+      canary: z.boolean(),
+      state: z.enum(["queued", "running", "succeeded", "dead-letter"]),
+      resultRef: z.string().nullish(),
+      error: z.string().nullish(),
+    }),
+  ),
 });
 
 export const contract = oc.router({
@@ -141,7 +235,7 @@ export const contract = oc.router({
         )
         .output(
           z.object({
-            status: z.enum(["deployed", "error"]),
+            status: z.enum(["deployed", "deploying", "error"]),
             stage: z.string().optional(),
             url: z.string().optional(),
             image: z.string().optional(),
@@ -214,6 +308,224 @@ export const contract = oc.router({
       })
       .output(FleetViewSchema)
       .errors({ UNAUTHORIZED, CONNECTION_ERROR }),
+    builds: oc.router({
+      enqueue: oc
+        .route({
+          method: "POST",
+          path: "/hosting/builds",
+          summary: "Enqueue a managed build",
+          description:
+            "Build a namespace's bundle-set from a content-addressed source ref against a release pin (ADR 0079's build plane, ticket 08). Idempotent: a repeat enqueue of the same (source, release) returns the existing job. Execution rides the orchestrator's lease loop — until a builder binds behind the seam (tickets 09/11), jobs dead-letter with NotBuilt. The route is one of the composed router's MCP tools.",
+          tags: ["Hosting", "Builds"],
+        })
+        .input(
+          z.object({
+            source: z.string().min(1).describe("Content-addressed source ref"),
+            release: z
+              .string()
+              .min(1)
+              .describe("Release pin (the framework release to build against)"),
+            account: z.string().min(1).describe("Runtime account owning the build (BOS_ACCOUNT)"),
+            gateway: z.string().min(1).describe("Runtime gateway owning the build (BOS_GATEWAY)"),
+          }),
+        )
+        .output(BuildJobSchema)
+        .errors({ UNAUTHORIZED, FORBIDDEN, BAD_REQUEST, NOT_FOUND, CONNECTION_ERROR }),
+
+      get: oc
+        .route({
+          method: "GET",
+          path: "/hosting/builds/{id}",
+          summary: "Read a build job",
+          description:
+            "One build job's state-machine verdict — the job's current state, result ref, and error. The state machine: queued → running → succeeded | dead-letter.",
+          tags: ["Hosting", "Builds"],
+        })
+        .input(z.object({ id: z.string().uuid() }))
+        .output(BuildJobSchema)
+        .errors({ UNAUTHORIZED, NOT_FOUND, CONNECTION_ERROR }),
+
+      list: oc
+        .route({
+          method: "GET",
+          path: "/hosting/builds",
+          summary: "List a namespace's build jobs",
+          description:
+            "The namespace's build jobs, newest first — the fleet console's build inventory.",
+          tags: ["Hosting", "Builds"],
+        })
+        .input(
+          z.object({
+            account: z.string().min(1).describe("Runtime account"),
+            gateway: z.string().min(1).describe("Runtime gateway"),
+          }),
+        )
+        .output(z.object({ builds: z.array(BuildJobSchema) }))
+        .errors({ UNAUTHORIZED, CONNECTION_ERROR }),
+
+      events: oc
+        .route({
+          method: "GET",
+          path: "/hosting/builds/{id}/events",
+          summary: "Stream a build's events (SSE)",
+          description:
+            "Server-sent events for one build job (ADR 0079 ticket 13): a typed event union — enqueued / leased / log-chunk / result / failed — derived from job state, never a parallel event store. Each frame carries a cursor id; reconnecting with it resumes without gaps (a missed event is recoverable because events derive from state — polling builds.get works too, the stream is never required). The stream closes when the job reaches its terminal event. Live log-chunk events flow once a builder streams them (tickets 09/11).",
+          tags: ["Hosting", "Builds"],
+        })
+        .input(
+          z.object({
+            id: z.string().uuid().describe("The build job's id"),
+            cursor: z
+              .string()
+              .optional()
+              .describe("Resume from this event cursor (the last frame's id)"),
+          }),
+        )
+        .output(asyncIteratorObject(BuildEventFrameSchema))
+        .errors({ UNAUTHORIZED, NOT_FOUND, CONNECTION_ERROR }),
+    }),
+
+    source: oc.router({
+      put: oc
+        .route({
+          method: "POST",
+          path: "/hosting/sources",
+          summary: "Put a source snapshot",
+          description:
+            "Store the authored surface as a content-addressed snapshot (ADR 0079 ticket 10): per-file sha256 digests plus the authored config, in a versioned manifest. Append-only and idempotent — identical content derives the identical ContentRef and comes back unchanged. This is the build plane's input: builds.enqueue takes the returned ref.",
+          tags: ["Hosting", "Sources"],
+        })
+        .input(
+          z.object({
+            account: z.string().min(1).describe("Runtime account owning the snapshot"),
+            gateway: z.string().min(1).describe("Runtime gateway owning the snapshot"),
+            config: z.string().describe("The authored config's bytes (bos.app.ts)"),
+            files: z
+              .array(
+                z.object({
+                  path: z.string().min(1).describe("Relative posix path"),
+                  contentBase64: z.string().describe("File bytes, base64-encoded"),
+                }),
+              )
+              .describe("The snapshot's files"),
+          }),
+        )
+        .output(
+          z.object({
+            ref: z
+              .string()
+              .regex(/^sha256:[a-f0-9]{64}$/)
+              .describe("The snapshot's ContentRef"),
+            unchanged: z.boolean().describe("True when the snapshot already existed"),
+            fileCount: z.number().int(),
+            totalBytes: z.number().int(),
+            integrity: z.record(z.string(), z.string()).describe("path → sha256 hex digest"),
+          }),
+        )
+        .errors({ UNAUTHORIZED, FORBIDDEN, BAD_REQUEST, CONNECTION_ERROR }),
+
+      get: oc
+        .route({
+          method: "GET",
+          path: "/hosting/sources/{ref}",
+          summary: "Get a verified source snapshot",
+          description:
+            "Read a snapshot by ContentRef with verification (ADR 0046's Verified discipline): the manifest is re-digested against the ref and every file against its entry before returning — tampered bytes fail loud, never flow into a build. A foreign namespace's snapshot reads as not-found.",
+          tags: ["Hosting", "Sources"],
+        })
+        .input(
+          z.object({
+            ref: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+            account: z.string().min(1).describe("Runtime account"),
+            gateway: z.string().min(1).describe("Runtime gateway"),
+          }),
+        )
+        .output(
+          z.object({
+            ref: z.string(),
+            manifest: z.object({
+              schemaVersion: z.number().int(),
+              account: z.string(),
+              gateway: z.string(),
+              config: z.string(),
+              files: z.array(z.object({ path: z.string(), digest: z.string() })),
+            }),
+            files: z.array(
+              z.object({
+                path: z.string(),
+                digest: z.string(),
+                contentBase64: z.string(),
+              }),
+            ),
+          }),
+        )
+        .errors({ UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONNECTION_ERROR }),
+
+      list: oc
+        .route({
+          method: "GET",
+          path: "/hosting/sources",
+          summary: "List a namespace's source snapshots",
+          description:
+            "The namespace's snapshot history, newest first — puts are append-only, so namespaces keep history for free.",
+          tags: ["Hosting", "Sources"],
+        })
+        .input(
+          z.object({
+            account: z.string().min(1).describe("Runtime account"),
+            gateway: z.string().min(1).describe("Runtime gateway"),
+          }),
+        )
+        .output(
+          z.object({
+            snapshots: z.array(
+              z.object({
+                ref: z.string(),
+                fileCount: z.number().int(),
+                totalBytes: z.number().int(),
+                createdAt: z.string(),
+              }),
+            ),
+          }),
+        )
+        .errors({ UNAUTHORIZED, CONNECTION_ERROR }),
+    }),
+
+    rehearsals: oc.router({
+      start: oc
+        .route({
+          method: "POST",
+          path: "/hosting/rehearsals",
+          summary: "Start the release rehearsal",
+          description:
+            "The release train's rehearsal leg (ADR 0079 ticket 12): enqueue rebuilds for managed children — canaries first — against the candidate release pin, before the fleet moves. Speaks BuildOrchestrator only. Fleet-eligibility is the pure gate's verdict over (upgrade class, live build states) — read it with hosting.rehearsals.get; the gate verifies again at convergence.",
+          tags: ["Hosting", "Rehearsals"],
+        })
+        .input(
+          z.object({
+            release: z.string().min(1).describe("The candidate release pin"),
+            upgradeClass: z
+              .enum(["converge-only", "rebuild-required"])
+              .describe("The upgrade class (ticket 02's classification)"),
+            children: z.array(RehearsalChildInputSchema).describe("Managed children to rebuild"),
+          }),
+        )
+        .output(RehearsalRecordSchema)
+        .errors({ UNAUTHORIZED, FORBIDDEN, CONNECTION_ERROR }),
+
+      get: oc
+        .route({
+          method: "GET",
+          path: "/hosting/rehearsals/{id}",
+          summary: "Read a rehearsal's live verdict",
+          description:
+            "Per-child live build states with the gate's fleet-eligibility verdict — the release record's rehearsal section and the fleet console's flagged-children feed.",
+          tags: ["Hosting", "Rehearsals"],
+        })
+        .input(z.object({ id: z.string().min(1) }))
+        .output(RehearsalStatusSchema)
+        .errors({ UNAUTHORIZED, NOT_FOUND, CONNECTION_ERROR }),
+    }),
 
     rollback: oc
       .route({

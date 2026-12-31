@@ -2,7 +2,7 @@ import type { BosConfigInput } from "../../types";
 import { collectRemoteDescriptors } from "../deploy/rollback";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { walkRemotes } from "../remotes";
-import { findWorkspaceRoot } from "../workspace/workspace";
+import { findWorkspaceRoot } from "../workspace/discovery";
 import {
   auditReleaseComposition,
   authoredRemoteKeys,

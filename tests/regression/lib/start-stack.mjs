@@ -37,7 +37,9 @@ async function waitForDatabases(dbUrls) {
       const parsed = new URL(url);
       if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") continue;
       targets.set(`${parsed.hostname}:${parsed.port || "5432"}`, secret);
-    } catch {}
+    } catch {
+      log(`unparseable ${secret} URL — skipped from the reachability probe: ${url}`);
+    }
   }
   if (targets.size === 0) return;
 

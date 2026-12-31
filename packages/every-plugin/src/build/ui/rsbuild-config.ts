@@ -195,6 +195,23 @@ export function createUiRsbuildConfig(options: UiRsbuildConfigOptions): RsbuildC
           cssPlugin.options ??= {};
           cssPlugin.options.chunkFilename = "static/css/async/[name].[contenthash].css";
         }
+        // KEEP (#1943/#1817): the dev-session route-tree guard re-applies the
+        // composed-route widening to routeTree.gen.ts within its poll
+        // interval; a watcher rebuild triggered by that write regenerates the
+        // tree (stripping the widening again) — an endless widen→rebuild→strip
+        // loop. Route-FILE edits still trigger a regen.
+        if (!config.watchOptions) config.watchOptions = {};
+        const ignored = config.watchOptions.ignored;
+        const genIgnore = path.join(workspaceRootAbsolute, "src/routeTree.gen.ts");
+        const ignoredList: string[] =
+          ignored === undefined
+            ? []
+            : typeof ignored === "string"
+              ? [ignored]
+              : Array.isArray(ignored)
+                ? ignored.filter((entry): entry is string => typeof entry === "string")
+                : [];
+        config.watchOptions.ignored = [...ignoredList, genIgnore];
         Object.assign(config, {
           target: "web",
           output: {

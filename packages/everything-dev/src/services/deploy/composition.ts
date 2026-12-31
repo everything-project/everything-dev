@@ -9,7 +9,7 @@ import {
 } from "../platform/manifest";
 import { stampInheritedRemotes } from "../resolution/release-composition";
 import { readWorkspaceCatalog } from "../workspace/catalog";
-import { findWorkspaceRoot } from "../workspace/workspace";
+import { findWorkspaceRoot } from "../workspace/discovery";
 import { collectRemoteDescriptors } from "./rollback";
 import { resolveRemoteVersion } from "./version-manifest";
 

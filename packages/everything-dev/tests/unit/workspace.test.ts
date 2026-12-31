@@ -3,15 +3,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  buildLayers,
   clearWorkspaceRootCache,
-  DepsBuildFailure,
-  ensureFreshDeps,
   findWorkspaceRoot,
   localDepsOf,
-  mtimeStalenessOracle,
   type WorkspaceMember,
   type WorkspaceRoot,
+} from "../../src/services/workspace/discovery";
+import { mtimeStalenessOracle } from "../../src/services/workspace/staleness";
+import {
+  buildLayers,
+  DepsBuildFailure,
+  ensureFreshDeps,
 } from "../../src/services/workspace/workspace";
 
 const tmpDirs: string[] = [];

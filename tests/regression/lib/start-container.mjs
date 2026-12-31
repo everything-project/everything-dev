@@ -44,11 +44,8 @@ const waitForDatabases = async () => {
   for (const url of Object.values(regressionEnv.dbUrls)) {
     // PGlite URLs (`.bos/db` data dirs, `:memory:`) are in-process — the
     // container's services boot their own database, nothing to probe here.
-    try {
-      const protocol = new URL(url).protocol;
-      if (protocol !== "postgres:" && protocol !== "postgresql:") continue;
-    } catch {}
     const parsed = new URL(url);
+    if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") continue;
     let reachable = false;
     while (Date.now() < deadline && !reachable) {
       reachable = await new Promise((resolve) => {
@@ -240,10 +237,8 @@ const main = async () => {
       );
       break;
     }
-    try {
-      const res = await fetch(`${regressionEnv.baseUrl}/health`);
-      ready = res.ok;
-    } catch {}
+    const res = await fetch(`${regressionEnv.baseUrl}/health`).catch(() => null);
+    ready = res?.ok === true;
     if (!ready && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 1_000));
     }

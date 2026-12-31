@@ -10,6 +10,7 @@ import {
   uiCompanionKey,
 } from "../services/dev/service-descriptor";
 import { loadPortState, savePortState } from "../services/infra";
+import { reapStaticSlotOrphans, type StaticSlotOrphan } from "../services/processes/static-orphans";
 import type { RuntimeConfig } from "../types";
 import { shouldPersistPortState } from "./materializer";
 import { ownerOfPort } from "./port-ownership";
@@ -77,6 +78,21 @@ function allocateServices(
     const wKey = workspaceKey(configDir);
     const persisted = loadPortState(configDir).devPorts;
     const allocator = yield* PortAllocator;
+
+    // KEEP (#1917): reap workspace-orphaned static-slot servers before the
+    // block probe. WARN visibility: bootstrap INFO is hidden by default.
+    const reapedOrphans = yield* Effect.tryPromise({
+      try: () => reapStaticSlotOrphans(configDir),
+      catch: () => [] as StaticSlotOrphan[],
+    });
+    if (reapedOrphans.length > 0) {
+      // WARN visibility: bootstrap INFO is hidden by default (#1917).
+      yield* Effect.logWarning(
+        `[Dev] Reaped ${reapedOrphans.length} orphaned static-slot server(s) for this workspace before the port probe: ${reapedOrphans
+          .map((orphan) => `${orphan.pid} (${orphan.dir})`)
+          .join(", ")}`,
+      );
+    }
 
     const base = cliPorts.host ?? persisted?.host ?? DEFAULT_HOST_PORT;
     const pluginStartPreferred =

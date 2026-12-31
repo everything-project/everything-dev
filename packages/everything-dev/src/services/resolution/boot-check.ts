@@ -227,7 +227,9 @@ export async function verifyPublishedBoot(
   let shape: ResolvedBootShape | null = null;
   try {
     shape = await resolveBootShape(payload, identity, options);
-  } catch {}
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+  }
   const check = shape
     ? verifyResolvedBootShape(payload, shape)
     : await verifyBootPayload(payload, identity, options);

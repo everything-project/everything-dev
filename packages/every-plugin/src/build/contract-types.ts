@@ -134,16 +134,28 @@ export function contractTypesUpToDate(cwd: string): boolean {
   return fs.statSync(outFile).mtimeMs >= fs.statSync(entry).mtimeMs;
 }
 
+function isModuleNotFound(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === "MODULE_NOT_FOUND";
+}
+
+function resolveTscFrom(from: string): string | undefined {
+  try {
+    const req = createRequire(path.resolve(from));
+    const pkgJsonPath = req.resolve("typescript/package.json");
+    return path.join(path.dirname(pkgJsonPath), "bin", "tsc");
+  } catch (error) {
+    if (!isModuleNotFound(error)) throw error;
+    return undefined;
+  }
+}
+
 export function resolveTscBinary(cwd: string): string {
   for (const from of [
     path.join(cwd, "package.json"),
     path.join(import.meta.dirname, "..", "..", "..", "package.json"),
   ]) {
-    try {
-      const req = createRequire(path.resolve(from));
-      const pkgJsonPath = req.resolve("typescript/package.json");
-      return path.join(path.dirname(pkgJsonPath), "bin", "tsc");
-    } catch {}
+    const resolved = resolveTscFrom(from);
+    if (resolved) return resolved;
   }
   return "tsc";
 }

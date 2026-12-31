@@ -699,6 +699,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "DeployMap",
   },
   {
+    "kind": "reexport",
+    "name": "DevOverlay",
+  },
+  {
     "kind": "reexport-type",
     "name": "HostInput",
   },
@@ -1105,6 +1109,124 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./hosting/lease 1`] = `
+[
+  {
+    "kind": "function",
+    "name": "buildSandboxLease",
+  },
+  {
+    "kind": "interface",
+    "name": "ExecutionFile",
+  },
+  {
+    "kind": "interface",
+    "name": "ExecutionRuntime",
+  },
+  {
+    "kind": "interface",
+    "name": "ExecutionSpec",
+  },
+  {
+    "kind": "class",
+    "name": "ImagePullFailed",
+  },
+  {
+    "kind": "const",
+    "name": "LEASE_SIZES",
+  },
+  {
+    "kind": "interface",
+    "name": "LeaseBinding",
+  },
+  {
+    "kind": "class",
+    "name": "LeaseFailed",
+  },
+  {
+    "kind": "interface",
+    "name": "LeaseHandle",
+  },
+  {
+    "kind": "interface",
+    "name": "LeaseResult",
+  },
+  {
+    "kind": "interface",
+    "name": "LeaseRuntime",
+  },
+  {
+    "kind": "type",
+    "name": "LeaseSize",
+  },
+  {
+    "kind": "type",
+    "name": "LeaseState",
+  },
+  {
+    "kind": "class",
+    "name": "LeaseTimeout",
+  },
+  {
+    "kind": "const",
+    "name": "logsRefOf",
+  },
+  {
+    "kind": "class",
+    "name": "RuntimeUnsupported",
+  },
+  {
+    "kind": "class",
+    "name": "SandboxLease",
+  },
+  {
+    "kind": "interface",
+    "name": "SandboxLeaseConfig",
+  },
+  {
+    "kind": "const",
+    "name": "SandboxLeaseLive",
+  },
+  {
+    "kind": "interface",
+    "name": "SandboxLeaseService",
+  },
+]
+`;
+
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./hosting/lease-fly 1`] = `
+[
+  {
+    "kind": "const",
+    "name": "builderImageFor",
+  },
+  {
+    "kind": "const",
+    "name": "fleetLeaseBinding",
+  },
+  {
+    "kind": "interface",
+    "name": "FleetLeaseOptions",
+  },
+  {
+    "kind": "interface",
+    "name": "FlyMachineConfig",
+  },
+  {
+    "kind": "interface",
+    "name": "FlyMachinesApi",
+  },
+  {
+    "kind": "class",
+    "name": "FlyWaitTimeout",
+  },
+  {
+    "kind": "const",
+    "name": "jobScript",
+  },
+]
+`;
+
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./hosting/secrets 1`] = `
 [
   {
@@ -1130,6 +1252,7 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
+<<<<<<< HEAD
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./platform/manifest 1`] = `
 [
   {
@@ -1195,11 +1318,35 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "function",
     "name": "serializePlatformManifest",
+=======
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./platform/rehearsal-gate 1`] = `
+[
+  {
+    "kind": "type",
+    "name": "RehearsalBuildState",
+  },
+  {
+    "kind": "interface",
+    "name": "RehearsalChildResult",
+  },
+  {
+    "kind": "type",
+    "name": "RehearsalChildVerdict",
+  },
+  {
+    "kind": "function",
+    "name": "rehearsalGate",
+  },
+  {
+    "kind": "interface",
+    "name": "RehearsalGateVerdict",
+>>>>>>> origin/main
   },
   {
     "kind": "reexport-type",
     "name": "UpgradeClass",
   },
+<<<<<<< HEAD
   {
     "kind": "reexport-type",
     "name": "UpgradeClassification",
@@ -1266,6 +1413,8 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "kind": "interface",
     "name": "UpgradeVerdict",
   },
+=======
+>>>>>>> origin/main
 ]
 `;
 
@@ -1810,6 +1959,14 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./types 1`] = `
 [
   {
+    "kind": "const",
+    "name": "AuthoredProjectionFields",
+  },
+  {
+    "kind": "const",
+    "name": "AuthoredRootFields",
+  },
+  {
     "kind": "type",
     "name": "BosConfig",
   },
@@ -1966,10 +2123,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "SeedOwnerAdmin",
   },
   {
-    "kind": "const",
-    "name": "SeedPairSchema",
-  },
-  {
     "kind": "type",
     "name": "SharedConfig",
   },
@@ -1992,10 +2145,6 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   {
     "kind": "const",
     "name": "STRICT_CONFIG_PATHS",
-  },
-  {
-    "kind": "const",
-    "name": "TypeDeclarationsSchema",
   },
 ]
 `;

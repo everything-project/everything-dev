@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import type { types as MF } from "@module-federation/runtime-core";
 import { Effect } from "effect";
@@ -11,6 +13,19 @@ import type { IntegritySpine } from "./integrity-spine";
  * node loader uses (`createScriptNode`), resolving the container exports the
  * way `handleRemoteEntryLoaded` does: the entry-global assignment the
  * bootstrap made, else the evaluated `module.exports`.
+ *
+ * KEEP (#1946): the script's `__filename`/`__dirname` are ANCHORED at the
+ * entry URL, not basename-relative. MF's own node loader passes a bare
+ * basename and an empty/partial dirname, so the embedded node runtime's chunk
+ * handler probes `path.join(__dirname, rootOutputDir + chunkName)` against
+ * the PROCESS CWD — and the container's auto public path falls back to the
+ * bare `__filename` when the federation-global lookup misses (exactly the
+ * post-purge state of a dev adopt reload) — producing the reported
+ * `ENOENT … '__federation_expose_plugin.js'` against a cwd-relative virtual
+ * path. With an absolute `__filename` the auto public path derives the served
+ * origin, and the fs probe never matches a cwd-relative path. A `file:` entry
+ * keeps on-disk semantics: real absolute paths, so the fs branch still finds
+ * sibling chunks in the dist it was loaded from.
  */
 export const evaluateEntryBytes = (
   code: string,
@@ -19,7 +34,11 @@ export const evaluateEntryBytes = (
 ): unknown => {
   const urlObj = new URL(url);
   const scriptContext = { exports: {}, module: { exports: {} } };
-  const filename = path.basename(urlObj.pathname);
+  const isFileEntry = urlObj.protocol === "file:";
+  const filename = isFileEntry ? urlObj.pathname : urlObj.href;
+  const dirname = isFileEntry
+    ? path.dirname(urlObj.pathname)
+    : `${urlObj.origin}${urlObj.pathname.slice(0, urlObj.pathname.lastIndexOf("/") + 1)}`;
   const script = new vm.Script(
     `(function(exports, module, require, __dirname, __filename) {${code}\n})`,
     {
@@ -32,12 +51,53 @@ export const evaluateEntryBytes = (
     scriptContext.exports,
     scriptContext.module,
     requireFn,
-    urlObj.pathname.split("/").slice(0, -1).join("/"),
+    dirname,
     filename,
   );
   const remoteEntryKey = remoteInfo.entryGlobalName ?? `__FEDERATION_${remoteInfo.name}:custom__`;
   const fromGlobal = (globalThis as Record<string, unknown>)[remoteEntryKey];
   return fromGlobal ?? scriptContext.module.exports ?? scriptContext.exports;
+};
+
+/**
+ * Read an unpinned (dev) entry's bytes: a local `file:` entry reads from
+ * disk, an http entry goes through the spine's fetch hook first, then a
+ * plain fetch. Null when nothing answers — the caller falls back to MF's own
+ * loader.
+ */
+export const readUnpinnedEntry = async (
+  url: string,
+  spine: { hookHandler: (url: string, init?: RequestInit) => Promise<Response> | undefined },
+): Promise<string | null> => {
+  const urlObj = new URL(url);
+  if (urlObj.protocol === "file:") {
+    try {
+      return await readFile(fileURLToPath(urlObj), "utf8");
+    } catch {
+      return null;
+    }
+  }
+  const hooked = await Promise.resolve(spine.hookHandler(url, {})).catch(() => null);
+  const res = hooked ?? (typeof fetch === "function" ? await fetch(url) : null);
+  if (!res || !res.ok) return null;
+  return res.text();
+};
+
+/**
+ * Evaluate an unpinned (dev) entry with the entry URL as the anchor — the one
+ * unpinned path both loadEntry hooks share (#1946: MF's own node loader
+ * anchors chunk resolution at the process cwd). Local file entries read the
+ * settled dist; loopback entries ride the spine's fetch hook, then plain
+ * fetch. Undefined = fall back to MF's own loader.
+ */
+export const evaluateUnpinnedEntry = async (
+  url: string,
+  remoteInfo: { name: string; entryGlobalName?: string },
+  spine: { hookHandler: (url: string, init?: RequestInit) => Promise<Response> | undefined },
+): Promise<unknown | undefined> => {
+  const code = await readUnpinnedEntry(url, spine);
+  if (code === null) return undefined;
+  return evaluateEntryBytes(code, url, remoteInfo);
 };
 
 /**
@@ -51,9 +111,12 @@ export const evaluateEntryBytes = (
  * so without this handler the entry bootstrap would execute from an
  * unverified raw fetch while only its chunks were pinned.
  *
- * Unpinned entries return `undefined` and MF loads them its own way (the dev
- * loopback has no digest, by design). ESM entries also fall through — their
- * module loader has no verified path here yet.
+ * Unpinned entries evaluate HERE too — MF's own node loader would anchor the
+ * container's chunk resolution at the process cwd (bare `__filename`), the
+ * `#1946` ENOENT — fetched through the spine's fetch hook (dev has no digest,
+ * by design) and evaluated with the entry URL as the anchor. A missing fetch
+ * response falls back to MF's own loader. ESM entries also fall through —
+ * their module loader has no verified path here yet.
  */
 export const verifiedEntryLoader = (
   spine: IntegritySpine["Service"],
@@ -72,7 +135,13 @@ export const verifiedEntryLoader = (
     const url = remoteInfo.entry;
     if (typeof url !== "string" || isManifestDocumentUrl(url)) return undefined;
     const pin = spine.digestOf(url) ?? resolvePin(url);
-    if (!pin) return undefined;
+    if (!pin) {
+      // KEEP (#1946): dev entries evaluate HERE, not through MF's own node
+      // loader — see evaluateUnpinnedEntry. ESM entries fall through.
+      return (await evaluateUnpinnedEntry(url, remoteInfo, spine)) as
+        | MF.RemoteEntryExports
+        | undefined;
+    }
     if (spine.digestOf(url) === undefined) {
       Effect.runSync(spine.pin(url, pin));
     }

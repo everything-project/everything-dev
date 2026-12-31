@@ -18,21 +18,31 @@ function tempDir(name: string): string {
 }
 
 describe("pglite double-open guard (ADR 0044)", () => {
-  it("refuses a second concurrent driver on the same data dir", async () => {
+  it("shares one live instance across concurrent opens and closes on the last reference (#1946)", async () => {
     const dir = tempDir("everything-dev-pglite-guard-");
     const url = `pglite:file://${dir}`;
 
+    // The dev-adopt reload instantiates the fresh generation before the
+    // previous one closes — both drivers must share the live PGlite, and the
+    // dir frees only when the LAST reference drops.
     const first = await createDatabaseDriver(url, {}, undefined);
-    try {
-      await expect(createDatabaseDriver(url, {}, undefined)).rejects.toThrow(
-        /already open in this process.*silently corrupt/s,
-      );
-    } finally {
-      await first.close();
-    }
+    const second = await createDatabaseDriver(url, {}, undefined);
+
+    await first.db.execute(sql`create table if not exists probe (v text)`);
+    await first.db.execute(sql`insert into probe values ('shared')`);
+    const rows = await second.db.execute(sql`select v from probe`);
+    expect((rows as unknown as { rows: Array<{ v: string }> }).rows[0]?.v).toBe("shared");
+
+    await first.close();
+    const after = await second.db.execute(sql`select v from probe`);
+    expect((after as unknown as { rows: Array<{ v: string }> }).rows.length).toBe(1);
+    await second.close();
+
+    const third = await createDatabaseDriver(url, {}, undefined);
+    await third.close();
   });
 
-  it("normalizes relative and absolute spellings to the same guard key", async () => {
+  it("normalizes relative and absolute spellings to the same shared instance", async () => {
     // Isolated tmp dir: a real pglite data dir used to live under the
     // workspace's shared `.bos/db/guard-probe`, and its close-checkpoint
     // raced the cleanup rm into cross-file ENOENT suite-deaths. Relative
@@ -48,13 +58,13 @@ describe("pglite double-open guard (ADR 0044)", () => {
     const probeDir = join(process.cwd(), ".bos", "db", "guard-probe");
     try {
       const first = await createDatabaseDriver("pglite:.bos/db/guard-probe", {}, undefined);
-      try {
-        await expect(
-          createDatabaseDriver(`pglite:file://${probeDir}`, {}, undefined),
-        ).rejects.toThrow(/already open in this process/);
-      } finally {
-        await first.close();
-      }
+      const second = await createDatabaseDriver(`pglite:file://${probeDir}`, {}, undefined);
+      await first.db.execute(sql`create table if not exists probe (v text)`);
+      await first.db.execute(sql`insert into probe values ('same-dir')`);
+      const rows = await second.db.execute(sql`select v from probe`);
+      expect((rows as unknown as { rows: Array<{ v: string }> }).rows[0]?.v).toBe("same-dir");
+      await first.close();
+      await second.close();
     } finally {
       process.chdir(previousCwd);
     }

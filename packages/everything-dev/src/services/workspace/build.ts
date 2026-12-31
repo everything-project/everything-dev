@@ -9,18 +9,17 @@ import type { BosConfig, BosPluginRef, RuntimeConfig } from "../../types";
 import { run } from "../../utils/run";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { NodeIoLayer, runIo } from "../platform/node-io";
+import { findWorkspaceRoot, localDepsOf, type WorkspaceMember } from "./discovery";
 import { type RemoteBuildCache, remoteBuildCacheFromEnv } from "./remote-build-cache";
 import { syncResolvedSharedDeps } from "./shared-deps";
 import {
   contentHashStalenessOracle,
-  ensureFreshDeps,
-  findWorkspaceRoot,
   judgeStaleness,
-  localDepsOf,
   mtimeStalenessOracle,
   type StalenessOracleKind,
   type StalenessReason,
-} from "./workspace";
+} from "./staleness";
+import { ensureFreshDeps } from "./workspace";
 
 const buildCommands: Record<string, { cmd: string; args: string[] }> = {
   host: { cmd: "pnpm", args: ["run", "build"] },

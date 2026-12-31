@@ -407,7 +407,9 @@ function toImportPath(fromFile: string, targetFile: string): string {
 function writeFileIfChanged(filePath: string, content: string) {
   try {
     if (readFileSync(filePath, "utf8") === content) return false;
-  } catch {}
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
+  }
 
   writeFileSync(filePath, content);
   return true;

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import * as Fly from "@alchemy.run/fly";
 import * as Neon from "@alchemy.run/neon";
+import { postgresState } from "@alchemy.run/sql/PostgresState";
 import {
   type Credentials,
   CredentialsFromEnv,
@@ -49,6 +50,12 @@ export interface FlyHostingOptions {
   readonly neonOrgId?: string | undefined;
   readonly neonHistoryRetentionSeconds?: number | undefined;
   readonly stateDir?: string | undefined;
+  /**
+   * Postgres connection string for the shared alchemy state store (#1233) —
+   * stage state leaves local files so platform-side convergence sees every
+   * stage. Absent: localState (single-operator legacy behavior).
+   */
+  readonly stateDatabaseUrl?: string | undefined;
   readonly adopt?: boolean | undefined;
   readonly apiKey?: string | undefined;
 }
@@ -192,6 +199,15 @@ const alchemyContextLayer = (options: FlyHostingOptions) =>
 
 const platformLayer = Layer.mergeAll(PlatformServices, FetchHttpClient.layer);
 
+/** The stack's state store: shared Postgres when a state database is
+ * configured (#1233), local files otherwise. */
+const stackState = (options: FlyHostingOptions) =>
+  options.stateDatabaseUrl
+    ? postgresState({
+        url: Effect.succeed(Redacted.make(options.stateDatabaseUrl)),
+      })
+    : State.localState();
+
 const runtimeLayer = (options: FlyHostingOptions, stage: string) =>
   Layer.mergeAll(
     alchemyContextLayer(options),
@@ -200,7 +216,7 @@ const runtimeLayer = (options: FlyHostingOptions, stage: string) =>
     Layer.succeed(AdoptPolicy, options.adopt ?? false),
     Layer.succeed(Stage, stage),
     AuthProvidersLive,
-    State.localState(),
+    stackState(options),
   ).pipe(Layer.provideMerge(platformLayer));
 
 const machineServices = (internalPort: number) => [
@@ -233,7 +249,7 @@ const stageStack = (stage: string, descriptor: RuntimeDescriptor, options: FlyHo
         RandomProvider(),
         ...(options.data === "neon" ? [Neon.providers()] : []),
       ).pipe(Layer.provide(Layer.succeed(Stage, stage))),
-      state: State.localState(),
+      state: stackState(options),
     },
     Effect.gen(function* () {
       const app = yield* Fly.App("Runtime", {

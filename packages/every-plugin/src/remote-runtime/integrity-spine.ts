@@ -57,9 +57,21 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
     Effect.gen(function* () {
       const res = yield* deps.verifiedFetch.fetch(url, init);
       const bytes = new Uint8Array(yield* Effect.promise(() => res.arrayBuffer()));
-      const computed = computeSri(bytes);
-      if (computed === digest) {
-        yield* deps.cache.write(url, bytes).pipe(Effect.ignore);
+      // KEEP (#1938): a 0-byte 200 must never verify — even against a
+      // digest-of-empty pinned by a raced read — because `serve` would hand
+      // the hook's caller an empty script and the loader would evaluate it.
+      // Treat empty as a mismatch so the bundle-cache fallback below still
+      // has a chance to serve last-known-good.
+      const isEmpty = bytes.length === 0;
+      const computed = isEmpty ? null : computeSri(bytes);
+      if (!isEmpty && computed === digest) {
+        yield* deps.cache
+          .write(url, bytes)
+          .pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning(`[SRI] bundle-cache write failed for ${url}: ${cause.message}`),
+            ),
+          );
         return bytes;
       }
       const cached = yield* deps.cache
@@ -75,7 +87,11 @@ export const makeIntegritySpine = (deps: IntegritySpineDeps): IntegritySpine["Se
         );
         return cached;
       }
-      return yield* new IntegrityMismatch({ url, expected: digest, actual: computed });
+      return yield* new IntegrityMismatch({
+        url,
+        expected: digest,
+        actual: isEmpty ? `${computeSri(bytes)} (0-byte response)` : (computed ?? ""),
+      });
     });
 
   const requestInitOf = new Map<string, RequestInit | undefined>();

@@ -8,7 +8,7 @@ import { satisfiesConstraint } from "../../utils/semver";
 import { CHILD_FRAMEWORK_PACKAGE_NAMES } from "../framework-packages";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { readWorkspaceCatalog, writeWorkspaceCatalog } from "../workspace/catalog";
-import { findWorkspaceRoot, workspaceDirOf } from "../workspace/workspace";
+import { findWorkspaceRoot, workspaceDirOf } from "../workspace/discovery";
 import { buildChildRootScripts, getParentOnlyScriptKeys } from "./init";
 
 const AUTH_CORE_PACKAGE = "@better-auth/core";
