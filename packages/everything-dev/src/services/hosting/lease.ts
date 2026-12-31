@@ -81,6 +81,8 @@ export interface LeaseHandle {
   status(): Effect.Effect<LeaseState, LeaseFailed>;
   /** Resolves on exit; fails with `LeaseTimeout` at the TTL — the lease is destroyed, not left running. */
   wait(): Effect.Effect<LeaseResult, LeaseFailed | LeaseTimeout | ImagePullFailed>;
+  /** The job's combined output so far (complete after `wait`). The runner parses its result envelope from this. */
+  logs(): Effect.Effect<string, LeaseFailed>;
   logsRef(): string | undefined;
   result(): LeaseResult | undefined;
 }
@@ -94,6 +96,8 @@ export interface LeaseHandle {
  */
 export interface LeaseRuntime {
   status(): Effect.Effect<LeaseState, LeaseFailed>;
+  /** The job's combined output so far (complete once the job has exited). */
+  logs(): Effect.Effect<string, LeaseFailed>;
   /** Run the job to exit within `ttlMs` — the substrate destroys its resources on the way out. */
   run(
     ttlMs: number,
@@ -203,6 +207,7 @@ export function buildSandboxLease(
           logsRef: () => logsRef,
           result: () => result,
           status: (): Effect.Effect<LeaseState, LeaseFailed> => runtime.status(),
+          logs: () => runtime.logs(),
           wait: () =>
             Effect.gen(function* () {
               if (result) return result;
