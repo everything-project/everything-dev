@@ -34,7 +34,7 @@ const handlers: { rpc: any; api: any } = { rpc: null, api: null };
 const effectContextHolder: { context: unknown } = { context: loaded.initialized.effectContext };
 
 handlers.api = new OpenAPIHandler(loaded.router, {
-  errorStatusMap: {},
+  errorStatuses: {},
   plugins: [
     new ResponseHeadersHandlerPlugin(),
     new OpenAPIReferenceHandlerPlugin({

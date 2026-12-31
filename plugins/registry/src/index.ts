@@ -4,6 +4,7 @@ import { createPlugin } from "every-plugin";
 import { RegistryClient } from "everything-dev/registry";
 import { z } from "zod";
 import { contract } from "./contract";
+import { relayRefusalToContractError } from "./errors";
 import type { AuthPluginContext as AuthContext } from "./lib/auth-types.gen";
 import { ContextSchema } from "./lib/context";
 import type { PluginsClient } from "./lib/plugins-client.gen";
@@ -17,23 +18,6 @@ import {
   RegistryRelayRefused,
   RegistryService,
 } from "./services/registry";
-
-const RELAY_REFUSAL_CODE = {
-  forbidden: "FORBIDDEN",
-  bad_request: "BAD_REQUEST",
-  unauthorized: "UNAUTHORIZED",
-  unavailable: "SERVICE_UNAVAILABLE",
-} as const satisfies Record<RegistryRelayRefused["status"], string>;
-
-export function relayRefusalToContractError(
-  refusal: RegistryRelayRefused,
-): ORPCError<string, unknown> {
-  return new ORPCError(RELAY_REFUSAL_CODE[refusal.status], {
-    message: refusal.message,
-    data: { action: "relay" },
-    cause: refusal,
-  });
-}
 
 function headersToRecord(
   reqHeaders: Headers | Record<string, string> | undefined,
