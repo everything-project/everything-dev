@@ -213,6 +213,12 @@ export const authVariablesSchema = z.object({
 });
 
 export const authSecretsSchema = z.object({
+  BETTER_AUTH_RATE_LIMIT_DISABLED: z
+    .string()
+    .optional()
+    .describe(
+      "Set to 1 to disable better-auth's core rate limiter — test environments only (the regression container's /api/auth/* traffic trips the shared production bucket). Authored config tunes window/max/storage for real deployments.",
+    ),
   AUTH_DATABASE_URL: z
     .string()
     .optional()
