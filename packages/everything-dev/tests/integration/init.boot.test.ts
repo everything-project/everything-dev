@@ -266,27 +266,24 @@ describe("init — born healthy (boot lane)", () => {
     expect(classification?.required).toMatch(/^\d+\.\d+\.\d+/);
   });
 
-  // When the boot gate itself is a documented defect, the lane never reaches
-  // the server — the evidence is undefined and these rows are vacuous.
-  it.skipIf(findKnownDefect("boot") !== undefined)(
-    "the ui, api, and host answer before their budgets",
-    () => {
-      expect(evidence?.uiStatus).toBe(200);
-      expect(evidence?.apiStatus).toBeGreaterThan(0);
-      expect(evidence?.hostStatus).toBeGreaterThan(0);
-    },
-  );
+  // Vacuous when the lane never reached boot — defect or mid-train stop.
+  const bootEvidenceVacuous =
+    findKnownDefect("boot") !== undefined ||
+    reports.some((entry) => entry.classification !== undefined);
 
-  it.skipIf(findKnownDefect("boot") !== undefined)(
-    "the boot log carries no known failure classes",
-    () => {
-      const log = evidence?.log ?? "";
-      expect(releaseWindowDefects(log)).toEqual([]);
-      expect(log).not.toContain("pool.end() called from");
-    },
-  );
+  it.skipIf(bootEvidenceVacuous)("the ui, api, and host answer before their budgets", () => {
+    expect(evidence?.uiStatus).toBe(200);
+    expect(evidence?.apiStatus).toBeGreaterThan(0);
+    expect(evidence?.hostStatus).toBeGreaterThan(0);
+  });
 
-  it.skipIf(findKnownDefect("boot") !== undefined)("SIGTERM was enough — graceful quit", () => {
+  it.skipIf(bootEvidenceVacuous)("the boot log carries no known failure classes", () => {
+    const log = evidence?.log ?? "";
+    expect(releaseWindowDefects(log)).toEqual([]);
+    expect(log).not.toContain("pool.end() called from");
+  });
+
+  it.skipIf(bootEvidenceVacuous)("SIGTERM was enough — graceful quit", () => {
     expect(evidence?.quitCleanly).toBe(true);
   });
 });
