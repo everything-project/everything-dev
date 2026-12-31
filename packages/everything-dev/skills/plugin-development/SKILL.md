@@ -50,11 +50,12 @@ Use `oc.router()` to define typed routes. Each route has a method, path, optiona
 import { eventIterator, oc } from "@orpc/contract";
 import { z } from "zod";
 
-// Define errors this plugin throws
-const Errors = {
-  NOT_FOUND: { status: 404, message: "Item not found" },
-  UNAUTHORIZED: { status: 401, message: "User ID required" },
-};
+// One factory per error — declared in `.errors(...)`, constructed by
+// services and handlers. `status` is not declared; handlers resolve it
+// from `errorStatuses`.
+const ItemNotFoundError = error("NOT_FOUND", { message: "Item not found" });
+const UnauthorizedError = error("UNAUTHORIZED", { message: "User ID required" });
+const Errors = { NOT_FOUND: ItemNotFoundError, UNAUTHORIZED: UnauthorizedError };
 
 export const ItemSchema = z.object({
   id: z.string(),
@@ -88,10 +89,10 @@ export type ContractType = typeof contract;
 ```
 
 Key rules:
-- Import `z` from `zod`, `oc`/`eventIterator` from `@orpc/contract`, and `Effect`/`Layer` from `effect` directly — the `every-plugin/zod`, `every-plugin/orpc`, and `every-plugin/effect` facade barrels were deleted. Use `every-plugin/errors` for the shared error shapes
+- Import `z` from `zod`, `oc`/`eventIterator` from `@orpc/contract`, `error` from `@orpc/server`, and `Effect`/`Layer` from `effect` directly (the facade barrels were deleted). Errors are `error()` factories declared in the contract and constructed by services — see `plugins/_template/src/errors.ts`
 - Path params (`{id}`) automatically bind to Zod input keys
 - `.output(eventIterator(Schema))` enables SSE streaming routes
-- `.errors(Errors)` enables typed error handling in generated clients
+- `.errors(Errors)` (the factory map) enables typed error handling in generated clients
 
 **Schema systems:** the template uses Zod. `every-plugin/schema` exports `orpcSchema`, a bridge that lets Effect Schema definitions (`Schema.Struct`, custom `Schema.makeFilter` checks with `toJsonSchema`) serve as oRPC schemas — `plugins/registry` is written entirely this way. Pick one system per plugin and stay consistent.
 
@@ -132,11 +133,11 @@ Use `Effect.runPromise(service.method())` to bridge Effect and async handlers in
 
 ```ts
 import { MemoryPublisher } from "@orpc/publisher/memory";
-import { ORPCError } from "@orpc/server";
 import { Context, Effect, Layer, type Cause } from "effect";
 import { createPlugin } from "every-plugin";
 import { z } from "zod";
 import { contract } from "./contract";
+import { InternalError } from "./errors";
 import type { PluginsClient } from "./plugins-client.gen";
 import { TemplateService } from "./service";
 
@@ -197,7 +198,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
         if (!context.userId) return yield* Effect.fail(errors.UNAUTHORIZED({ message: "User ID required" }));
         const service = yield* TemplateServiceTag;
         const item = yield* service.getById(input.id).pipe(
-          Effect.mapError((error) => new ORPCError("INTERNAL_SERVER_ERROR", { message: error.message })),
+          Effect.mapError((error) => new InternalError({ message: error.message })),
         );
         return { item, userId: context.userId };
       }),

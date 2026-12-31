@@ -38,9 +38,14 @@ Fields: `variables` (public config), `secrets` (private env), `context` (per-req
 Defined in `api/src/contract.ts`:
 
 ```ts
-import { BAD_REQUEST, NOT_FOUND, UNAUTHORIZED } from "every-plugin/errors";
+import { error } from "@orpc/server";
 import { eventIterator, oc } from "@orpc/contract";
 import { z } from "zod";
+
+// One factory per error — declared in `.errors(...)`, constructed by
+// services and handlers.
+const BadRequestError = error("BAD_REQUEST");
+const UnauthorizedError = error("UNAUTHORIZED");
 
 export const contract = oc.router({
   ping: oc.route({ method: "GET", path: "/ping" }).output(
@@ -50,12 +55,12 @@ export const contract = oc.router({
     .route({ method: "POST", path: "/upvotes" })
     .input(z.object({ thingId: z.string() }))
     .output(z.object({ thingId: z.string(), userId: z.string(), totalCount: z.number().int().nonnegative() }))
-    .errors({ UNAUTHORIZED, BAD_REQUEST }),
+    .errors({ UNAUTHORIZED: UnauthorizedError, BAD_REQUEST: BadRequestError }),
   getUserVote: oc
     .route({ method: "GET", path: "/upvotes/{thingId}/me" })
     .input(z.object({ thingId: z.string() }))
     .output(z.object({ thingId: z.string(), hasUpvote: z.boolean() }))
-    .errors({ UNAUTHORIZED }),
+    .errors({ UNAUTHORIZED: UnauthorizedError }),
   getUpvoteFeed: oc
     .route({ method: "GET", path: "/upvotes/feed" })
     .input(z.object({ limit: z.number().int().min(1).max(100).optional(), cursor: z.string().optional() }))
@@ -117,19 +122,12 @@ See [middleware](references/middleware.md) for the full middleware table, org me
 
 ## Error Handling
 
-Use `ORPCError` from `every-plugin/errors`:
-
-```ts
-import { ORPCError } from "@orpc/server";
-import { BAD_REQUEST, UNAUTHORIZED } from "every-plugin/errors";
-
-throw new ORPCError("UNAUTHORIZED", {
-  message: "Authentication required",
-  data: { hint: "Sign in or provide an API key" },
-});
-```
-
-Declare throwable errors in the contract via `.errors({ UNAUTHORIZED, BAD_REQUEST })`. Client-side errors are intercepted by `onError` in `createRpcLink` (`ui/src/lib/api.ts`).
+Errors are `error()` factories from `@orpc/server`: one factory per error,
+declared directly in the contract's `.errors(...)`, constructed by services,
+middleware, and handlers alike — `throw new UnauthorizedError({ message })` or
+`return yield* Effect.fail(new BadRequestError({ message, data: {} }))`. Full standard: `docs/agents/patterns.md` → "Transport errors".
+Client-side errors are intercepted by `onError` in `createRpcLink`
+(`ui/src/lib/api.ts`). Reference: `plugins/_template/src/errors.ts`.
 
 ## Auth Plugin Architecture
 
@@ -280,7 +278,7 @@ When the API owns the durable registry and a plugin owns the semantic payload:
 ```ts
 const provider = thingProviders[input.pluginId];
 if (!provider) {
-  throw new ORPCError("BAD_REQUEST", { message: `Unsupported pluginId: ${input.pluginId}` });
+  throw new BadRequestError({ message: `Unsupported pluginId: ${input.pluginId}` });
 }
 ```
 
@@ -363,7 +361,7 @@ const requireTenant = builder.middleware(async ({ context, next }) => {
     ? await plugins.api().resolveTenantByOrgId({ orgId: activeOrgId }).catch(() => null)
     : null;
   if (!tenant) {
-    throw new ORPCError("FORBIDDEN", { message: "No tenant found for this organization" });
+    throw new ForbiddenError({ message: "No tenant found for this organization" });
   }
   return next({ context: { ...context, tenant } });
 });

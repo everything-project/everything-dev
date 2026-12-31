@@ -29,13 +29,15 @@ Import `zod`, `effect`, and `@orpc/*` directly — the `every-plugin/zod`, `ever
 ## Step 1: Define the Contract
 
 ```typescript
+import { error } from "@orpc/server";
 import { eventIterator, oc } from "@orpc/contract";
 import { z } from "zod";
 
-const Errors = {
-  UNAUTHORIZED: { status: 401, message: "Auth required" },
-  NOT_FOUND: { status: 404, message: "Not found" },
-};
+// One factory per error — code, default message, and data shape live in
+// the declaration; services construct the same instances.
+const UnauthorizedError = error("UNAUTHORIZED", { message: "Auth required" });
+const ItemNotFoundError = error("NOT_FOUND", { message: "Not found" });
+const Errors = { UNAUTHORIZED: UnauthorizedError, NOT_FOUND: ItemNotFoundError };
 
 export const contract = oc.router({
   getById: oc
@@ -60,8 +62,8 @@ export type ContractType = typeof contract;
 Key points:
 - Import `oc`/`eventIterator` from `@orpc/contract`, `z` from `zod`, `Effect`/`Layer`/`Context` from `effect`
 - Use `eventIterator(schema)` for streaming responses
-- Define error objects with `status` + `message` and pass via `.errors()`
-- Use `PluginErrors` from `every-plugin/errors` for standard UNAUTHORIZED/FORBIDDEN/NOT_FOUND/BAD_REQUEST
+- Errors are `error()` factories declared in the contract and constructed by services — never `ORPCError<string>` aliases, hand unions, or `{status, message}` maps (`status` is dead in v2)
+- Fail services with factory instances (`Effect.fail(new ItemNotFoundError({ message }))`); in handlers, `errors.X({ ... })` from the declared map does the same
 
 **Schema systems:** Zod is the template default. `every-plugin/schema` exports `orpcSchema`, a bridge that lets Effect Schema definitions (`Schema.Struct`, custom `Schema.makeFilter` checks with `toJsonSchema`) serve as oRPC schemas — `plugins/registry` is written entirely this way. Pick one system per plugin and stay consistent.
 
@@ -304,5 +306,5 @@ export default createPluginBaseConfig({
 | `No valid plugin constructor found for '<id>'` / `missing the required 'binding' property` | the remote module's export was not created by `createPlugin()` | `export default createPlugin({...})` from `src/index.ts`, rebuild |
 | `PluginRuntimeError` with operation `validate-config` or `validate-secrets` and a Zod cause | runtime config violates the plugin's `variables`/`secrets` schemas (secrets hydrate into variables, then re-validate) | fix `bos.dev.ts` in dev, or the runtime config entry; read the Zod issue paths in the error |
 | `Plugin ID '<id>' not found in registry.` | registry key mismatch | align the key used with the plugins/ directory key and package.json `name` |
-| 401 `UNAUTHORIZED` with data `{ apiKeyProvided: boolean, ... }` | no session or API key reached the handler (see `every-plugin/errors`) | caller-side problem — sign in or send `x-api-key`; do not catch it in the plugin |
-| 503 `SERVICE_UNAVAILABLE` / 502 `CONNECTION_ERROR` shapes from `every-plugin/errors` | upstream dependency of the service failed | surface them via `.errors(...)` on the contract, not ad-hoc ORPCError codes |
+| 401 `UNAUTHORIZED` with data `{ apiKeyProvided: boolean, ... }` | no session or API key reached the handler (see `every-plugin/errors` — legacy surfaces; new plugins declare factories) | caller-side problem — sign in or send `x-api-key`; do not catch it in the plugin |
+| 503 `SERVICE_UNAVAILABLE` / 502 `CONNECTION_ERROR` shapes from `every-plugin/errors` | upstream dependency of the service failed | surface them via `.errors(...)` factories on the contract, not ad-hoc ORPCError codes |
