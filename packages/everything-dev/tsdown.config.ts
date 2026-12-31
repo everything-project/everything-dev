@@ -174,6 +174,7 @@ export default defineConfig({
     "src/services/hosting/lease.ts",
     "src/services/hosting/lease-fly.ts",
     "src/services/platform/rehearsal-gate.ts",
+    "src/services/platform/upgrade-compat.ts",
     "src/services/hosting/secrets.ts",
   ],
   format: ["cjs", "esm"],
