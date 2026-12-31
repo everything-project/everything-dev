@@ -1,5 +1,6 @@
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { Context, Data, Effect, Fiber, Layer, Result } from "effect";
+import * as Wf from "effect/workflow";
 
 type WorkflowEngineInstance = InstanceType<
   typeof import("effect/workflow/WorkflowEngine")["WorkflowEngine"]
@@ -10,8 +11,6 @@ import { buildJobs } from "../db/schema";
 import { BuildWorkflow } from "./build-workflow";
 
 const DEFAULT_BUILD_POLL_INTERVAL_MS = 5000;
-const DEFAULT_BUILD_LEASE_TIMEOUT_MS = 120000;
-const DEFAULT_BUILD_HEARTBEAT_INTERVAL_MS = 15000;
 const DEFAULT_BUILD_BATCH_SIZE = 4;
 
 const MIN_BUILD_POLL_INTERVAL_MS = 1000;
@@ -104,10 +103,8 @@ export const stubBuildExecutor: BuildExecutor = () =>
 
 export type BuildJobEvent =
   | { readonly type: "leased"; readonly at: string }
-  | { readonly type: "heartbeat"; readonly at: string }
   | { readonly type: "succeeded"; readonly at: string; readonly result: BuildResult }
-  | { readonly type: "failed"; readonly at: string; readonly reason: string }
-  | { readonly type: "lease-expired"; readonly at: string };
+  | { readonly type: "failed"; readonly at: string; readonly reason: string };
 
 export interface BuildJobTransition {
   readonly state: BuildJobState;
@@ -118,9 +115,10 @@ export interface BuildJobTransition {
 
 /**
  * The state machine's pure half, exported for the unit tests: states are
- * queued → running → succeeded | dead-letter. The stub's executor failure
- * dead-letters the job; a lease whose heartbeat expires dead-letters too —
- * crash recovery is a lease timeout. Terminal states ignore further events.
+ * queued → running → succeeded | dead-letter. An executor failure
+ * dead-letters the job; liveness (lease expiry, resumption after a crash)
+ * is the workflow engine's, not this machine's. Terminal states ignore
+ * further events.
  */
 export function nextJobState(state: BuildJobState, event: BuildJobEvent): BuildJobTransition {
   const cleared: BuildJobTransition = {
@@ -135,10 +133,6 @@ export function nextJobState(state: BuildJobState, event: BuildJobEvent): BuildJ
       return state === "queued"
         ? { state: "running", leaseHeartbeatAt: event.at, resultRef: undefined, error: undefined }
         : cleared;
-    case "heartbeat":
-      return state === "running"
-        ? { state, leaseHeartbeatAt: event.at, resultRef: undefined, error: undefined }
-        : cleared;
     case "succeeded":
       return {
         state: "succeeded",
@@ -152,13 +146,6 @@ export function nextJobState(state: BuildJobState, event: BuildJobEvent): BuildJ
         leaseHeartbeatAt: undefined,
         resultRef: undefined,
         error: event.reason,
-      };
-    case "lease-expired":
-      return {
-        state: "dead-letter",
-        leaseHeartbeatAt: undefined,
-        resultRef: undefined,
-        error: "lease expired",
       };
   }
 }
@@ -181,23 +168,18 @@ const toBuildJob = (row: typeof buildJobs.$inferSelect): BuildJob => ({
 export interface BuildOrchestratorConfig {
   readonly executor: BuildExecutor;
   /**
-   * The `effect/workflow` engine (the durable-execution swap, ADR 0079 ticket
-   * 11 follow-up): when provided, leased jobs are executed as registered
-   * `build` workflow runs — resumable, interruptible, clock-owned — instead
-   * of inline fibers. Absent: the inline fiber path (the queue stays the
-   * source of truth either way; dedupe and rows don't change).
+   * The durable-execution host (ADR 0079 ticket 11): leased jobs run as
+   * registered `build` workflow runs — resumable, interruptible, clock-owned.
+   * Liveness is the engine's; the rows are the projection.
    */
-  readonly workflowEngine?: WorkflowEngineInstance | undefined;
+  readonly workflowEngine: WorkflowEngineInstance;
   readonly pollIntervalMs?: number | undefined;
-  readonly leaseTimeoutMs?: number | undefined;
-  readonly heartbeatIntervalMs?: number | undefined;
   readonly batchSize?: number | undefined;
   readonly now?: (() => number) | undefined;
 }
 
 interface BuildTickSummary {
   readonly leased: number;
-  readonly reaped: number;
 }
 
 export interface BuildOrchestratorService {
@@ -331,8 +313,6 @@ export function buildBuildOrchestrator(
   const workflowEngine = config.workflowEngine;
   const nowMs = config.now ?? Date.now;
   const now = (): string => new Date(nowMs()).toISOString();
-  const leaseTimeoutMs = config.leaseTimeoutMs ?? DEFAULT_BUILD_LEASE_TIMEOUT_MS;
-  const heartbeatIntervalMs = config.heartbeatIntervalMs ?? DEFAULT_BUILD_HEARTBEAT_INTERVAL_MS;
   const batchSize = config.batchSize ?? DEFAULT_BUILD_BATCH_SIZE;
   const namespaceOf = (account: string, gateway: string): string => `${account}/${gateway}`;
 
@@ -350,33 +330,6 @@ export function buildBuildOrchestrator(
     });
 
   const applyTransition = applyTransitionWith(db);
-
-  const executeJob = (ref: BuildJobRef) =>
-    Effect.gen(function* () {
-      const heartbeat = yield* Effect.gen(function* () {
-        while (true) {
-          yield* Effect.sleep(heartbeatIntervalMs);
-          yield* applyTransition(ref.id, nextJobState("running", { type: "heartbeat", at: now() }));
-        }
-      }).pipe(Effect.forkScoped);
-      const outcome = yield* Effect.result(executor(ref));
-      yield* Fiber.interrupt(heartbeat);
-      if (Result.isSuccess(outcome)) {
-        yield* applyTransition(
-          ref.id,
-          nextJobState("running", { type: "succeeded", at: now(), result: outcome.success }),
-        );
-        return;
-      }
-      yield* applyTransition(
-        ref.id,
-        nextJobState("running", {
-          type: "failed",
-          at: now(),
-          reason: describeExecutorError(outcome.failure),
-        }),
-      );
-    });
 
   // The workflow-mode execution: the durable `build` workflow runs the
   // executor (registered by the layer); tick awaits its result and the
@@ -404,20 +357,13 @@ export function buildBuildOrchestrator(
           console.warn(`[builds] workflow execution failed: ${error?.reason ?? String(error)}`);
           return Effect.void;
         }),
+        Effect.catch((error: unknown) => {
+          console.warn(`[builds] workflow execution failed: ${String(error)}`);
+          return Effect.void;
+        }),
       );
 
-  const tick = Effect.gen(function* () {
-    const cutoff = new Date(nowMs() - leaseTimeoutMs);
-    const reaped = yield* Effect.tryPromise({
-      try: () =>
-        db
-          .update(buildJobs)
-          .set({ state: "dead-letter", error: "lease expired", updatedAt: new Date() })
-          .where(and(eq(buildJobs.state, "running"), lt(buildJobs.leaseHeartbeatAt, cutoff)))
-          .returning({ id: buildJobs.id }),
-      catch: (cause) => new BuildStoreError({ message: "Failed to reap expired leases", cause }),
-    });
-
+  const tick: Effect.Effect<BuildTickSummary, BuildStoreError> = Effect.gen(function* () {
     const leased = yield* Effect.tryPromise({
       try: () =>
         db.execute(
@@ -434,13 +380,9 @@ export function buildBuildOrchestrator(
     const rows = (leased as { rows: BuildJobRef[] }).rows;
 
     for (const row of rows) {
-      if (workflowEngine) {
-        yield* runWorkflowActivity(workflowEngine, row.id, row);
-      } else {
-        yield* Effect.scoped(executeJob(row));
-      }
+      yield* runWorkflowActivity(workflowEngine, row.id, row);
     }
-    return { leased: rows.length, reaped: reaped.length };
+    return { leased: rows.length };
   });
 
   return {
@@ -500,6 +442,32 @@ export class BuildOrchestrator extends Context.Service<
   BuildOrchestratorService
 >()("api/BuildOrchestrator") {}
 
+/** The in-process engine layer — tests and alternative runtimes build on it. */
+export const memoryEngineLayer = Wf.WorkflowEngine.layerMemory;
+
+/**
+ * Test convenience: the orchestrator built on the memory engine, with the
+ * workflow registered — the whole thing inside one scope, so enqueue/tick
+ * must run inside the same scoped effect (the engine's lifetime = the scope).
+ */
+export const buildMemoryOrchestrator = (
+  db: Database,
+  config: Omit<BuildOrchestratorConfig, "workflowEngine">,
+): Effect.Effect<BuildOrchestratorService, never, never> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const engine = yield* getMemoryEngine;
+      yield* registerBuildWorkflow(db, config.executor, engine);
+      return buildBuildOrchestrator(db, { ...config, workflowEngine: engine });
+    }).pipe(Effect.provide(memoryEngineLayer)),
+  ) as Effect.Effect<BuildOrchestratorService>;
+
+/** Resolve the memory engine instance (scoped: wrap in Effect.scoped). */
+export const getMemoryEngine: Effect.Effect<WorkflowEngineInstance, never, never> = Effect.map(
+  Layer.build(memoryEngineLayer),
+  (ctx) => Context.get(ctx, Wf.WorkflowEngine.WorkflowEngine),
+) as Effect.Effect<WorkflowEngineInstance>;
+
 const loopEffect = (
   orchestrator: { tick: () => Effect.Effect<BuildTickSummary, BuildStoreError> },
   pollIntervalMs: number,
@@ -512,12 +480,19 @@ const loopEffect = (
     yield* Effect.sleep(pollIntervalMs);
   }).pipe(Effect.forever);
 
-export const BuildOrchestratorLive = (config: BuildOrchestratorConfig) =>
+export const BuildOrchestratorLive = (config: Omit<BuildOrchestratorConfig, "workflowEngine">) =>
   Layer.effect(
     BuildOrchestrator,
     Effect.gen(function* () {
       const db = yield* DatabaseTag;
-      const orchestrator = buildBuildOrchestrator(db, config);
+      // The memory engine: in-process durable execution. The storage-backed
+      // engine (SqlMessageStorage + Sharding over this same data plane) is
+      // the multi-runner follow-up; the rows stay the projection either way.
+      const engine = yield* Effect.map(Layer.build(Wf.WorkflowEngine.layerMemory), (ctx) =>
+        Context.get(ctx, Wf.WorkflowEngine.WorkflowEngine),
+      );
+      yield* registerBuildWorkflow(db, config.executor, engine);
+      const orchestrator = buildBuildOrchestrator(db, { ...config, workflowEngine: engine });
       yield* loopEffect(
         orchestrator,
         clampPollInterval(config.pollIntervalMs ?? DEFAULT_BUILD_POLL_INTERVAL_MS),

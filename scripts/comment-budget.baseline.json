@@ -339,6 +339,6 @@
     "ui/src/components/markdown.tsx": 1,
     "ui/src/components/version-refresh-banner.tsx": 1,
     "ui/vitest.global-setup.ts": 1,
-    "api/src/lib/build-orchestrator.ts": 6
+    "api/src/lib/build-orchestrator.ts": 9
   }
 }

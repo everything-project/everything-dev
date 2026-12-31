@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 // The barrel's `export * as` members are resolved at runtime (dynamic import)
 // — the static interop under vitest hides them.
 const wfModule = async (): Promise<typeof Wf> => await import("effect/workflow");
+const stubEngine = await Effect.runPromise(Effect.scoped(getMemoryEngine));
 
 import { DatabaseTag } from "@/db/layer";
 import {
@@ -16,6 +17,7 @@ import {
   type BuildResult,
   buildBuildOrchestrator,
   buildJobWire,
+  getMemoryEngine,
   nextJobState,
   registerBuildWorkflow,
   stubBuildExecutor,
@@ -43,12 +45,6 @@ describe("the build state machine", () => {
       resultRef: undefined,
       error: undefined,
     });
-    expect(nextJobState("running", { type: "heartbeat", at: "t2" })).toEqual({
-      state: "running",
-      leaseHeartbeatAt: "t2",
-      resultRef: undefined,
-      error: undefined,
-    });
     expect(nextJobState("running", { type: "failed", at: "t3", reason: "NotBuilt" })).toEqual({
       state: "dead-letter",
       leaseHeartbeatAt: undefined,
@@ -70,20 +66,11 @@ describe("the build state machine", () => {
     });
   });
 
-  it("an expired lease dead-letters a running job", () => {
-    expect(nextJobState("running", { type: "lease-expired", at: "t5" })).toMatchObject({
-      state: "dead-letter",
-      error: "lease expired",
-    });
-  });
-
   const terminal: BuildJobState[] = ["succeeded", "dead-letter"];
   const events: BuildJobEvent[] = [
     { type: "leased", at: "t" },
-    { type: "heartbeat", at: "t" },
     { type: "succeeded", at: "t", result: { bundleSetRef: "r", sriManifests: {} } },
     { type: "failed", at: "t", reason: "x" },
-    { type: "lease-expired", at: "t" },
   ];
   for (const state of terminal) {
     for (const event of events) {
@@ -105,7 +92,7 @@ describe("the orchestrator over the store", () => {
       });
     const orchestrator = buildBuildOrchestrator(db, {
       executor,
-      leaseTimeoutMs: 60000,
+      workflowEngine: stubEngine,
       now: () => Date.parse("2026-12-29T00:00:00Z"),
     });
     const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
@@ -175,7 +162,7 @@ describe("the orchestrator over the store", () => {
           throw new Error("boom");
         },
       } as never,
-      { executor: stubBuildExecutor },
+      { executor: stubBuildExecutor, workflowEngine: stubEngine },
     );
     const outcome = await Effect.runPromiseExit(
       orchestrator.enqueue({ account: "n", gateway: "g", source: "s", release: "r" }),
