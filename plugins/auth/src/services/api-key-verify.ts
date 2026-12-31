@@ -1,6 +1,6 @@
 import { API_KEY_CONFIG_IDS } from "../config-schemas";
+import { ApiKeyNotFoundError, isAuthFailure } from "../errors";
 import type { PluginServices } from "../service-types";
-import { ApiKeyNotFound, isAuthFailure } from "./domain-errors";
 
 type Auth = PluginServices["auth"];
 
@@ -153,7 +153,7 @@ export async function deleteKeyAcrossConfigs(
     });
     return;
   } catch (firstError) {
-    if (isAuthFailure(firstError) && firstError._tag !== "ApiKeyNotFound") {
+    if (isAuthFailure(firstError) && !(firstError instanceof ApiKeyNotFoundError)) {
       throw firstError;
     }
     for (const fallbackConfigId of API_KEY_CONFIG_IDS) {
@@ -166,6 +166,9 @@ export async function deleteKeyAcrossConfigs(
         return;
       } catch {}
     }
-    throw new ApiKeyNotFound({ message: "API key not found", keyId: input.id });
+    throw new ApiKeyNotFoundError({
+      message: "API key not found",
+      data: { resource: "apiKey", resourceId: input.id },
+    });
   }
 }

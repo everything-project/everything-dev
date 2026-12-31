@@ -79,7 +79,7 @@ export const readUnpinnedEntry = async (
   }
   const hooked = await Promise.resolve(spine.hookHandler(url, {})).catch(() => null);
   const res = hooked ?? (typeof fetch === "function" ? await fetch(url) : null);
-  if (!res || !res.ok) return null;
+  if (!res?.ok) return null;
   return res.text();
 };
 

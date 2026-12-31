@@ -24,7 +24,7 @@ import { authedContext, getPluginClient, getTestEffectContext } from "./setup";
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
 
 const NS = "lease-build-test.near/lease-build-test.dev";
-const SOURCE = "sha256:" + "d".repeat(64);
+const SOURCE = `sha256:${"d".repeat(64)}`;
 const RELEASE = "1.1.0-rc.3";
 
 const testDb = async () => {
@@ -70,17 +70,17 @@ const fakeLease = (logs: string, exitCode = 0, onSpec?: (spec: unknown) => void)
     active: new Map(),
     reap: () => Effect.succeed({ reaped: 0 }),
     lease: (input) =>
-      Effect.gen(function* () {
+      Effect.sync(() => {
         spec = input;
         onSpec?.(spec);
         return {
           id: "lease-1",
           spec: input,
           status: () => Effect.succeed("exited" as const),
-          wait: () => Effect.succeed({ exitCode, logsRef: "sha256:" + "f".repeat(64) }),
+          wait: () => Effect.succeed({ exitCode, logsRef: `sha256:${"f".repeat(64)}` }),
           logs: () => Effect.succeed(logs),
-          logsRef: () => "sha256:" + "f".repeat(64),
-          result: () => ({ exitCode, logsRef: "sha256:" + "f".repeat(64) }),
+          logsRef: () => `sha256:${"f".repeat(64)}`,
+          result: () => ({ exitCode, logsRef: `sha256:${"f".repeat(64)}` }),
         };
       }),
   };
@@ -98,7 +98,7 @@ const deps = (
     ...overrides.sourceOfRecord,
   } as LeaseExecutorDeps["sourceOfRecord"],
   lease:
-    overrides.lease ?? leaseSetup?.lease ?? fakeLease(okLogs("sha256:" + "1".repeat(64))).lease,
+    overrides.lease ?? leaseSetup?.lease ?? fakeLease(okLogs(`sha256:${"1".repeat(64)}`)).lease,
   resolveRuntime: overrides.resolveRuntime ?? (() => Effect.succeed("22")),
 });
 
@@ -117,17 +117,17 @@ describe("the bundle-set ref derivation", () => {
     expect(bundleSetRefOf(SOURCE, RELEASE)).toMatch(/^sha256:[a-f0-9]{64}$/);
     expect(bundleSetRefOf(SOURCE, RELEASE)).not.toBe(bundleSetRefOf(SOURCE, "other"));
     expect(bundleSetRefOf(SOURCE, RELEASE)).not.toBe(
-      bundleSetRefOf("sha256:" + "0".repeat(64), RELEASE),
+      bundleSetRefOf(`sha256:${"0".repeat(64)}`, RELEASE),
     );
   });
 });
 
 describe("the runner outcome envelope", () => {
   it("parses a successful envelope into the structured result", () => {
-    const parsed = parseBuildOutcome(okLogs("sha256:" + "1".repeat(64)), 0);
+    const parsed = parseBuildOutcome(okLogs(`sha256:${"1".repeat(64)}`), 0);
     expect("outcome" in parsed && parsed.outcome.ok).toBe(true);
     if ("outcome" in parsed) {
-      expect(parsed.outcome.bundleSetRef).toBe("sha256:" + "1".repeat(64));
+      expect(parsed.outcome.bundleSetRef).toBe(`sha256:${"1".repeat(64)}`);
       expect(parsed.outcome.sriManifests).toEqual({ "ui/bundle.mjs": "sha384-abc" });
     }
   });
@@ -161,12 +161,12 @@ describe("the runner outcome envelope", () => {
 
 describe("the lease-backed executor", () => {
   it("resolves the verified snapshot into the lease spec and returns the structured result", async () => {
-    const setup = fakeLease(okLogs("sha256:" + "1".repeat(64)));
+    const setup = fakeLease(okLogs(`sha256:${"1".repeat(64)}`));
     const executor = buildLeaseExecutor(deps({}, setup));
     const result = await run(
       executor({ id: "job-1", namespace: NS, source: SOURCE, release: RELEASE }),
     );
-    expect(result.bundleSetRef).toBe("sha256:" + "1".repeat(64));
+    expect(result.bundleSetRef).toBe(`sha256:${"1".repeat(64)}`);
     expect(result.sriManifests).toEqual({ "ui/bundle.mjs": "sha384-abc" });
     const spec = setup.spec() as {
       runtime: { node: string };
@@ -197,7 +197,7 @@ describe("the lease-backed executor", () => {
   });
 
   it("an unresolvable release pin fails typed before any lease", async () => {
-    const setup = fakeLease(okLogs("sha256:" + "1".repeat(64)));
+    const setup = fakeLease(okLogs(`sha256:${"1".repeat(64)}`));
     const executor = buildLeaseExecutor(
       deps(
         { resolveRuntime: () => Effect.fail(new ReleaseNotResolvable({ release: "9.9.9" })) },

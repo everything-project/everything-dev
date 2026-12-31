@@ -172,7 +172,10 @@ describe("NEAR-account invitations", () => {
         input: { invitationId: testnetInvitation.id },
         context: { reqHeaders: mainnetUser.reqHeaders },
       }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    ).rejects.toMatchObject({
+      code: "AUTH_UPSTREAM",
+      data: { upstreamCode: "FORBIDDEN" },
+    });
   });
 
   it("validates and canonicalizes wallet fields through the Better Auth endpoint", async () => {
@@ -369,7 +372,10 @@ describe("NEAR-account invitations", () => {
         input: { invitationId: invitation.id },
         context: { reqHeaders: impostor.reqHeaders },
       }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    ).rejects.toMatchObject({
+      code: "AUTH_UPSTREAM",
+      data: { upstreamCode: "FORBIDDEN" },
+    });
   });
 
   it("rejects expired and already-accepted invitations", async () => {
@@ -386,7 +392,10 @@ describe("NEAR-account invitations", () => {
         input: { invitationId: invitation.id },
         context: { reqHeaders: invitee.reqHeaders },
       }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    ).rejects.toMatchObject({
+      code: "AUTH_UPSTREAM",
+      data: { upstreamCode: "BAD_REQUEST" },
+    });
 
     const expired = await walletInvitation();
     await linkWallet(invitee, expired.nearAccountId);
@@ -399,7 +408,10 @@ describe("NEAR-account invitations", () => {
         input: { invitationId: expired.invitation.id },
         context: { reqHeaders: invitee.reqHeaders },
       }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    ).rejects.toMatchObject({
+      code: "AUTH_UPSTREAM",
+      data: { upstreamCode: "BAD_REQUEST" },
+    });
   });
 
   it("does not let a stale rejection overwrite an accepted invitation", async () => {
@@ -548,7 +560,10 @@ describe("NEAR-account invitations", () => {
         input: { invitationId: invitation.id },
         context: { reqHeaders: invitee.reqHeaders },
       }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    ).rejects.toMatchObject({
+      code: "AUTH_UPSTREAM",
+      data: { upstreamCode: "BAD_REQUEST" },
+    });
 
     const stored = await services.services.db.query.invitation.findFirst({
       where: eq(schema.invitation.id, invitation.id),
@@ -574,7 +589,10 @@ describe("NEAR-account invitations", () => {
         input: { invitationId: invitation.id },
         context: { reqHeaders: invitee.reqHeaders },
       }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    ).rejects.toMatchObject({
+      code: "AUTH_UPSTREAM",
+      data: { upstreamCode: "BAD_REQUEST" },
+    });
   });
 
   it("surfaces pending wallet invitations once the wallet is linked", async () => {

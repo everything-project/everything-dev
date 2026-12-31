@@ -9,7 +9,7 @@ import type { BosConfig, BosPluginRef, RuntimeConfig } from "../../types";
 import { run } from "../../utils/run";
 import { readInstalledFrameworkVersion } from "../framework-version";
 import { NodeIoLayer, runIo } from "../platform/node-io";
-import { findWorkspaceRoot, localDepsOf, type WorkspaceMember } from "./discovery";
+import { findWorkspaceRoot, localDepsOf } from "./discovery";
 import { type RemoteBuildCache, remoteBuildCacheFromEnv } from "./remote-build-cache";
 import { syncResolvedSharedDeps } from "./shared-deps";
 import {

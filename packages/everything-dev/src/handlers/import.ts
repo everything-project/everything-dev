@@ -1,11 +1,12 @@
 import { dirname } from "node:path";
 import process from "node:process";
 import * as p from "@clack/prompts";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import type { ImportDeps } from "../cli/import";
 import { runImports } from "../cli/import";
 import { findConfigPath, MISSING_CONFIG_MESSAGE } from "../config";
 import type { ImportOptions } from "../contract";
+import { formatUnknownError } from "../utils/errors";
 import type { BosBuilder } from "./shared";
 
 export function registerImport(builder: BosBuilder) {
@@ -52,7 +53,18 @@ export function registerImport(builder: BosBuilder) {
           }
         : undefined;
 
-      return yield* Effect.tryPromise(() => runImports(projectDir, options, { confirm }));
+      const imported = yield* Effect.result(
+        Effect.tryPromise(() => runImports(projectDir, options, { confirm })),
+      );
+      if (Result.isFailure(imported)) {
+        return {
+          status: "error" as const,
+          workspaces: [],
+          results: [],
+          error: formatUnknownError(imported.failure),
+        };
+      }
+      return imported.success;
     }),
   };
 }

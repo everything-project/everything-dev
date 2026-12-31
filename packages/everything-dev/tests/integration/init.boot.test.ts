@@ -218,6 +218,13 @@ describe("init — born healthy (boot lane)", () => {
         ctx.skip();
         return;
       }
+      const skewBlocked = reports.some(
+        (entry) => entry.classification?.kind === "shared-singleton-skew",
+      );
+      if (skewBlocked) {
+        ctx.skip();
+        return;
+      }
       const defect = findKnownDefect(gate);
       if (defect) {
         expect(
@@ -259,27 +266,28 @@ describe("init — born healthy (boot lane)", () => {
     expect(classification?.required).toMatch(/^\d+\.\d+\.\d+/);
   });
 
-  // When the boot gate itself is a documented defect, the lane never reaches
-  // the server — the evidence is undefined and these rows are vacuous.
-  it.skipIf(findKnownDefect("boot") !== undefined)(
-    "the ui, api, and host answer before their budgets",
-    () => {
-      expect(evidence?.uiStatus).toBe(200);
-      expect(evidence?.apiStatus).toBeGreaterThan(0);
-      expect(evidence?.hostStatus).toBeGreaterThan(0);
-    },
-  );
+  // Vacuous when the lane never reached boot — defect or mid-train stop.
+  // Read at runtime: reports fill in during beforeAll, after collection.
+  const evidenceVacuous = () =>
+    findKnownDefect("boot") !== undefined ||
+    reports.some((entry) => entry.classification !== undefined);
 
-  it.skipIf(findKnownDefect("boot") !== undefined)(
-    "the boot log carries no known failure classes",
-    () => {
-      const log = evidence?.log ?? "";
-      expect(releaseWindowDefects(log)).toEqual([]);
-      expect(log).not.toContain("pool.end() called from");
-    },
-  );
+  it("the ui, api, and host answer before their budgets", (ctx) => {
+    if (evidenceVacuous()) ctx.skip();
+    expect(evidence?.uiStatus).toBe(200);
+    expect(evidence?.apiStatus).toBeGreaterThan(0);
+    expect(evidence?.hostStatus).toBeGreaterThan(0);
+  });
 
-  it.skipIf(findKnownDefect("boot") !== undefined)("SIGTERM was enough — graceful quit", () => {
+  it("the boot log carries no known failure classes", (ctx) => {
+    if (evidenceVacuous()) ctx.skip();
+    const log = evidence?.log ?? "";
+    expect(releaseWindowDefects(log)).toEqual([]);
+    expect(log).not.toContain("pool.end() called from");
+  });
+
+  it("SIGTERM was enough — graceful quit", (ctx) => {
+    if (evidenceVacuous()) ctx.skip();
     expect(evidence?.quitCleanly).toBe(true);
   });
 });

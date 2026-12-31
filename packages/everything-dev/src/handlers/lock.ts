@@ -21,12 +21,15 @@ import type { BosBuilder } from "./shared";
 const lockWrite = (write: () => Promise<LockWriteResult>) =>
   Effect.tryPromise({
     try: write,
-    catch: (error) => ({
-      status: "error" as const,
-      path: "",
-      error: error instanceof Error ? error.message : String(error),
-    }),
+    catch: (error) => (error instanceof Error ? error : new Error(String(error))),
   }).pipe(
+    Effect.catch((error) =>
+      Effect.succeed({
+        status: "error" as const,
+        path: "",
+        error: error.message,
+      } satisfies LockResult),
+    ),
     Effect.map(
       (result) =>
         ({

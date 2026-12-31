@@ -3,16 +3,16 @@ import { Context, Effect } from "effect";
 import { attemptAuth, attemptDb } from "../attempts";
 import type { InferOutput } from "../contract";
 import * as schema from "../db/schema";
+import {
+  type AuthFailure,
+  NotOrgMemberError,
+  TeamNotFoundError,
+  TeamUpdateFailedError,
+  UnknownTeamRoleError,
+} from "../errors";
 import { toDate, toTeam } from "../serializers";
 import type { PermissionRegistry, PluginServices } from "../service-types";
 import { serializeTeamAreas, withoutSessionDataCookie } from "../utils";
-import {
-  type AuthFailure,
-  NotOrgMember,
-  TeamNotFound,
-  TeamUpdateFailed,
-  UnknownTeamRole,
-} from "./domain-errors";
 
 type Auth = PluginServices["auth"];
 type Db = PluginServices["db"];
@@ -148,7 +148,7 @@ export const buildTeamsService = ({
         Effect.flatMap((result) =>
           result
             ? Effect.succeed(toTeam(result))
-            : Effect.fail(new TeamUpdateFailed({ message: "Team not found" })),
+            : Effect.fail(new TeamUpdateFailedError({ message: "Team not found", data: {} })),
         ),
       ),
 
@@ -195,7 +195,12 @@ export const buildTeamsService = ({
         }),
       );
       if (!team) {
-        return yield* new TeamNotFound({ message: "Team not found", teamId });
+        return yield* Effect.fail(
+          new TeamNotFoundError({
+            message: "Team not found",
+            data: { resource: "team", resourceId: teamId },
+          }),
+        );
       }
       const membership = yield* attemptDb(() =>
         db.query.member.findFirst({
@@ -206,9 +211,12 @@ export const buildTeamsService = ({
         }),
       );
       if (!membership) {
-        return yield* new NotOrgMember({
-          message: "You are not a member of this team's organization",
-        });
+        return yield* Effect.fail(
+          new NotOrgMemberError({
+            message: "You are not a member of this team's organization",
+            data: {},
+          }),
+        );
       }
       const rows = yield* attemptDb(() =>
         db.query.teamMember.findMany({
@@ -229,9 +237,12 @@ export const buildTeamsService = ({
       input: { teamId: string; userId: string; organizationId?: string; role?: string },
     ) {
       if (input.role !== undefined && !(input.role in registry.roleGrants)) {
-        return yield* new UnknownTeamRole({
-          message: `Unknown team role "${input.role}" — declare it in siwn.permissions.roles (valid: ${Object.keys(registry.roleGrants).join(", ")})`,
-        });
+        return yield* Effect.fail(
+          new UnknownTeamRoleError({
+            message: `Unknown team role "${input.role}" — declare it in siwn.permissions.roles (valid: ${Object.keys(registry.roleGrants).join(", ")})`,
+            data: {},
+          }),
+        );
       }
       const result = yield* addMemberCall(headers, {
         teamId: input.teamId,

@@ -1,8 +1,8 @@
-import { ORPCError } from "@orpc/server";
 import { and, count, desc, eq, ilike, inArray, lte, notInArray, or } from "drizzle-orm";
 import { Clock, Context, DateTime, Effect, Layer } from "effect";
 import { DatabaseTag } from "../db/layer";
 import { proposalAuditLog, proposalSubmissions, proposals } from "../db/schema";
+import { ProposalInvalidError, ProposalMissingError } from "../errors";
 
 type ReviewStatus = "pending" | "approved" | "rejected" | "removed";
 type ApplyStatus = "not_started" | "applying" | "applied" | "failed";
@@ -48,11 +48,15 @@ function actorLabel(user?: { name?: string; email?: string }, source?: string): 
 }
 
 function staleProposal() {
-  return new ORPCError("BAD_REQUEST", {
+  return new ProposalInvalidError({
     message: "This proposal changed. Refresh and try again.",
     data: { reason: "STALE_PROPOSAL" },
   });
 }
+
+type BadRequestError = InstanceType<typeof ProposalInvalidError>;
+type NotFoundError = InstanceType<typeof ProposalMissingError>;
+type ProposalMutationError = BadRequestError | NotFoundError;
 
 function resubmissionError(reviewStatus: ReviewStatus, removeStatus: RemoveStatus) {
   if (reviewStatus === "removed" || removeStatus === "removed") {
@@ -140,14 +144,14 @@ export class ProposalService extends Context.Service<
       actorId: string;
       actor?: { name?: string; email?: string };
       resubmissionPolicy?: ResubmissionPolicy;
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, BadRequestError>;
     approve: (input: {
       pluginId: string;
       entityId: string;
       expectedUpdatedAt: string;
       actorId: string;
       actor?: { name?: string; email?: string };
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, ProposalMutationError>;
     reject: (input: {
       pluginId: string;
       entityId: string;
@@ -155,44 +159,44 @@ export class ProposalService extends Context.Service<
       reason?: string;
       actorId: string;
       actor?: { name?: string; email?: string };
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, ProposalMutationError>;
     reopen: (input: {
       pluginId: string;
       entityId: string;
       expectedUpdatedAt: string;
       actorId: string;
       actor?: { name?: string; email?: string };
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, ProposalMutationError>;
     remove: (input: {
       pluginId: string;
       entityId: string;
       expectedUpdatedAt: string;
       actorId: string;
       actor?: { name?: string; email?: string };
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, ProposalMutationError>;
     markApplied: (input: {
       pluginId: string;
       entityId: string;
       expectedUpdatedAt: string;
       appliedResourceId?: string;
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, ProposalMutationError>;
     markApplyFailed: (input: {
       pluginId: string;
       entityId: string;
       expectedUpdatedAt: string;
       error: string;
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, ProposalMutationError>;
     markRemoved: (input: {
       pluginId: string;
       entityId: string;
       expectedUpdatedAt: string;
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, ProposalMutationError>;
     markRemoveFailed: (input: {
       pluginId: string;
       entityId: string;
       expectedUpdatedAt: string;
       error: string;
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, ProposalMutationError>;
     getProposals: (input: {
       pluginId?: string;
       entityId?: string;
@@ -204,33 +208,30 @@ export class ProposalService extends Context.Service<
       privatePluginIds?: string[];
       viewerId?: string;
       isAdmin?: boolean;
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
-    getProposalCount: (input: {
-      pluginId: string;
-      entityId: string;
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, never>;
+    getProposalCount: (input: { pluginId: string; entityId: string }) => Effect.Effect<any, never>;
     getAuditLog: (input: {
       pluginId: string;
       entityId: string;
       limit?: number;
       cursor?: string;
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, never>;
     getSubmissions: (input: {
       pluginId: string;
       entityId: string;
       limit?: number;
       cursor?: string;
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, never>;
     getMySubmission: (input: {
       pluginId: string;
       entityId: string;
       submittedBy: string[];
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, never>;
     getReviewHistory: (input: {
       pluginId?: string;
       limit?: number;
       cursor?: string;
-    }) => Effect.Effect<any, ORPCError<string, unknown>>;
+    }) => Effect.Effect<any, never>;
   }
 >()("proposals/ProposalService") {}
 
@@ -268,8 +269,9 @@ export const ProposalServiceLive = Layer.effect(
                 existingSubmission.submittedBy !== input.actorId
               ) {
                 return yield* Effect.fail(
-                  new ORPCError("BAD_REQUEST", {
+                  new ProposalInvalidError({
                     message: "Idempotency key was already used for another submission",
+                    data: {},
                   }),
                 );
               }
@@ -298,8 +300,9 @@ export const ProposalServiceLive = Layer.effect(
             (existing.applyStatus === "applying" || existing.removeStatus === "removing")
           ) {
             return yield* Effect.fail(
-              new ORPCError("BAD_REQUEST", {
+              new ProposalInvalidError({
                 message: "A lifecycle action is already in progress",
+                data: {},
               }),
             );
           }
@@ -310,11 +313,12 @@ export const ProposalServiceLive = Layer.effect(
             existing.reviewStatus !== "rejected"
           ) {
             return yield* Effect.fail(
-              new ORPCError("BAD_REQUEST", {
+              new ProposalInvalidError({
                 message: resubmissionError(
                   existing.reviewStatus as ReviewStatus,
                   (existing.removeStatus as RemoveStatus) ?? "not_started",
                 ),
+                data: {},
               }),
             );
           }
@@ -327,11 +331,12 @@ export const ProposalServiceLive = Layer.effect(
             existing.removeStatus !== "removed"
           ) {
             return yield* Effect.fail(
-              new ORPCError("BAD_REQUEST", {
+              new ProposalInvalidError({
                 message: resubmissionError(
                   existing.reviewStatus as ReviewStatus,
                   (existing.removeStatus as RemoveStatus) ?? "not_started",
                 ),
+                data: {},
               }),
             );
           }
@@ -428,7 +433,7 @@ export const ProposalServiceLive = Layer.effect(
 
           if (!existing) {
             return yield* Effect.fail(
-              new ORPCError("NOT_FOUND", { message: "Proposal not found" }),
+              new ProposalMissingError({ message: "Proposal not found", data: {} }),
             );
           }
 
@@ -438,7 +443,10 @@ export const ProposalServiceLive = Layer.effect(
 
           if (existing.reviewStatus === "removed") {
             return yield* Effect.fail(
-              new ORPCError("BAD_REQUEST", { message: "Removed proposals cannot be approved" }),
+              new ProposalInvalidError({
+                message: "Removed proposals cannot be approved",
+                data: {},
+              }),
             );
           }
 
@@ -452,7 +460,10 @@ export const ProposalServiceLive = Layer.effect(
               (existing.applyStatus === "applying" && lifecycleTimedOut(existing.updatedAt)));
           if (existing.reviewStatus !== "pending" && !retrying) {
             return yield* Effect.fail(
-              new ORPCError("BAD_REQUEST", { message: "Only pending proposals can be approved" }),
+              new ProposalInvalidError({
+                message: "Only pending proposals can be approved",
+                data: {},
+              }),
             );
           }
 
@@ -505,7 +516,7 @@ export const ProposalServiceLive = Layer.effect(
 
           if (!existing) {
             return yield* Effect.fail(
-              new ORPCError("NOT_FOUND", { message: "Proposal not found" }),
+              new ProposalMissingError({ message: "Proposal not found", data: {} }),
             );
           }
 
@@ -519,9 +530,10 @@ export const ProposalServiceLive = Layer.effect(
               (existing.applyStatus === "not_started" || existing.applyStatus === "failed"));
           if (!canReject || existing.applyStatus === "applying") {
             return yield* Effect.fail(
-              new ORPCError("BAD_REQUEST", {
+              new ProposalInvalidError({
                 message:
                   "Only pending proposals — or approved proposals that were never applied — can be rejected",
+                data: {},
               }),
             );
           }
@@ -577,7 +589,7 @@ export const ProposalServiceLive = Layer.effect(
 
           if (!existing) {
             return yield* Effect.fail(
-              new ORPCError("NOT_FOUND", { message: "Proposal not found" }),
+              new ProposalMissingError({ message: "Proposal not found", data: {} }),
             );
           }
 
@@ -587,8 +599,9 @@ export const ProposalServiceLive = Layer.effect(
 
           if (existing.reviewStatus !== "rejected") {
             return yield* Effect.fail(
-              new ORPCError("BAD_REQUEST", {
+              new ProposalInvalidError({
                 message: "Only rejected proposals can be reopened",
+                data: {},
               }),
             );
           }
@@ -641,7 +654,7 @@ export const ProposalServiceLive = Layer.effect(
 
           if (!existing) {
             return yield* Effect.fail(
-              new ORPCError("NOT_FOUND", { message: "Proposal not found" }),
+              new ProposalMissingError({ message: "Proposal not found", data: {} }),
             );
           }
 
@@ -662,8 +675,9 @@ export const ProposalServiceLive = Layer.effect(
             (existing.removeStatus !== "not_started" && !retrying)
           ) {
             return yield* Effect.fail(
-              new ORPCError("BAD_REQUEST", {
+              new ProposalInvalidError({
                 message: "Only applied proposals can have approval revoked",
+                data: {},
               }),
             );
           }
@@ -711,7 +725,7 @@ export const ProposalServiceLive = Layer.effect(
 
           if (!existing) {
             return yield* Effect.fail(
-              new ORPCError("NOT_FOUND", { message: "Proposal not found" }),
+              new ProposalMissingError({ message: "Proposal not found", data: {} }),
             );
           }
 
@@ -774,7 +788,7 @@ export const ProposalServiceLive = Layer.effect(
 
           if (!existing) {
             return yield* Effect.fail(
-              new ORPCError("NOT_FOUND", { message: "Proposal not found" }),
+              new ProposalMissingError({ message: "Proposal not found", data: {} }),
             );
           }
 
@@ -833,7 +847,7 @@ export const ProposalServiceLive = Layer.effect(
 
           if (!existing) {
             return yield* Effect.fail(
-              new ORPCError("NOT_FOUND", { message: "Proposal not found" }),
+              new ProposalMissingError({ message: "Proposal not found", data: {} }),
             );
           }
 
@@ -893,7 +907,7 @@ export const ProposalServiceLive = Layer.effect(
 
           if (!existing) {
             return yield* Effect.fail(
-              new ORPCError("NOT_FOUND", { message: "Proposal not found" }),
+              new ProposalMissingError({ message: "Proposal not found", data: {} }),
             );
           }
 

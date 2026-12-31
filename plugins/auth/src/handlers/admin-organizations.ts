@@ -7,7 +7,6 @@ import type {
   RequireAuthMiddleware,
 } from "../middleware";
 import { AdminOrganizationsService } from "../services/admin-organizations";
-import { mapDomainError } from "../services/domain-errors";
 
 export function createAdminOrganizationHandlers(
   builder: Implementer<ContractType, AuthHandlerContext>,
@@ -20,7 +19,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.listOrganizations(input));
+        return yield* admin.listOrganizations(input);
       }),
 
     adminGetOrganizationFull: builder.adminGetOrganizationFull
@@ -28,7 +27,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.getOrganizationFull(input.organizationId));
+        return yield* admin.getOrganizationFull(input.organizationId);
       }),
 
     adminCreateOrganizationForUser: builder.adminCreateOrganizationForUser
@@ -36,7 +35,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.createOrganizationForUser(input));
+        return yield* admin.createOrganizationForUser(input);
       }),
 
     adminUpdateOrganization: builder.adminUpdateOrganization
@@ -44,7 +43,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.updateOrganization(input));
+        return yield* admin.updateOrganization(input);
       }),
 
     adminDeleteOrganization: builder.adminDeleteOrganization
@@ -52,7 +51,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.deleteOrganization(input.organizationId));
+        return yield* admin.deleteOrganization(input.organizationId);
       }),
 
     adminAddMember: builder.adminAddMember
@@ -60,7 +59,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.addMember(input));
+        return yield* admin.addMember(input);
       }),
 
     adminRemoveMember: builder.adminRemoveMember
@@ -68,7 +67,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.removeMember(input));
+        return yield* admin.removeMember(input);
       }),
 
     adminUpdateMemberRole: builder.adminUpdateMemberRole
@@ -76,7 +75,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.updateMemberRole(input));
+        return yield* admin.updateMemberRole(input);
       }),
 
     adminCreateTeam: builder.adminCreateTeam
@@ -84,7 +83,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.createTeam(input));
+        return yield* admin.createTeam(input);
       }),
 
     adminUpdateTeam: builder.adminUpdateTeam
@@ -92,7 +91,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.updateTeam(input));
+        return yield* admin.updateTeam(input);
       }),
 
     adminDeleteTeam: builder.adminDeleteTeam
@@ -100,7 +99,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.deleteTeam(input.teamId));
+        return yield* admin.deleteTeam(input.teamId);
       }),
 
     adminListTeamMembers: builder.adminListTeamMembers
@@ -108,7 +107,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.listTeamMembers(input.teamId));
+        return yield* admin.listTeamMembers(input.teamId);
       }),
 
     adminAddTeamMember: builder.adminAddTeamMember
@@ -116,7 +115,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.addTeamMember(input));
+        return yield* admin.addTeamMember(input);
       }),
 
     adminRemoveTeamMember: builder.adminRemoveTeamMember
@@ -124,7 +123,7 @@ export function createAdminOrganizationHandlers(
       .use(requireAdmin)
       .effect(function* ({ input }) {
         const admin = yield* AdminOrganizationsService;
-        return yield* mapDomainError(admin.removeTeamMember(input));
+        return yield* admin.removeTeamMember(input);
       }),
   };
 }

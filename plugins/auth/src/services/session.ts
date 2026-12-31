@@ -3,6 +3,7 @@ import { Clock, Context, Effect } from "effect";
 import { attemptAuth, attemptDb } from "../attempts";
 import type { InferOutput } from "../contract";
 import * as schema from "../db/schema";
+import type { AuthFailure } from "../errors";
 import { isPersonalOrganization } from "../personal-organization";
 import type { PermissionRegistry, PluginServices } from "../service-types";
 import {
@@ -13,7 +14,6 @@ import {
   tryJsonParse,
 } from "../utils";
 import { verifyKeyAcrossConfigs } from "./api-key-verify";
-import type { AuthFailure } from "./domain-errors";
 
 type Auth = PluginServices["auth"];
 type Db = PluginServices["db"];

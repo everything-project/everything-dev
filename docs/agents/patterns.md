@@ -27,6 +27,30 @@ context carries (request-scoped on the server, the singleton on the client).
 `authClientFromContext` is the framework-internal plumbing those routers mint through —
 not an app surface.
 
+## Transport errors
+
+One declaration per error: an `error()` factory from `@orpc/server`, declared
+directly in the contract's `.errors(...)`, constructed by services, middleware,
+and handlers alike. No `ORPCError<string>` aliases, no distributive union types,
+no `{status, message}` maps (status is dead in v2 — handlers resolve it via
+`errorStatuses`), no mappers. oRPC v2 only lets Effectful handlers fail with
+declared errors, so fitting by construction is the design.
+
+```typescript
+// src/errors.ts
+export const ProposalMissingError = error("NOT_FOUND", { data: z.object({}) });
+
+// contract.ts — declare the factories themselves
+.errors({ NOT_FOUND: ProposalMissingError })
+
+// service — construct the same instance
+return yield* Effect.fail(new ProposalMissingError({ message: "Proposal not found" }));
+```
+
+References: `plugins/_template/src/errors.ts` (the scaffold's copy),
+`plugins/auth/src/errors.ts` (full surface — its contract `Errors` map declares
+the factories). `every-plugin/errors` is legacy mid-migration; do not extend.
+
 ## Server-side auth in a handler
 
 ```typescript

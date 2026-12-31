@@ -1,9 +1,10 @@
 import "@orpc/openapi/extensions/route";
 import { eventIterator, oc } from "@orpc/contract";
 import { Schema } from "effect";
-import { BAD_REQUEST, FORBIDDEN, NOT_FOUND, UNAUTHORIZED } from "every-plugin/errors";
+import { FORBIDDEN, UNAUTHORIZED } from "every-plugin/errors";
 import { orpcSchema } from "every-plugin/schema";
 import { z } from "zod";
+import { ProposalInvalidError as BAD_REQUEST, ProposalMissingError as NOT_FOUND } from "./errors";
 
 const ReviewStatus = z.enum(["pending", "approved", "rejected", "removed"]);
 const ApplyStatus = z.enum(["not_started", "applying", "applied", "failed"]);

@@ -3,10 +3,10 @@ import { Context, Effect } from "effect";
 import { attemptAuth, attemptDb } from "../attempts";
 import type { InferOutput } from "../contract";
 import * as schema from "../db/schema";
+import { type AuthFailure, AuthUpstreamError, isAuthFailure, OrgNotFoundError } from "../errors";
 import { toDate, toOrganizationInfo } from "../serializers";
 import type { PluginServices } from "../service-types";
-import { canReadMemberEmails, parseTeamAreas, toAuthApiError, tryJsonParse } from "../utils";
-import { AuthApiError, type AuthFailure, isAuthFailure, OrgNotFound } from "./domain-errors";
+import { canReadMemberEmails, parseTeamAreas, toAuthUpstreamError, tryJsonParse } from "../utils";
 
 type Auth = PluginServices["auth"];
 type Db = PluginServices["db"];
@@ -105,7 +105,12 @@ export class OrganizationsService extends Context.Service<
 
 export const buildOrganizationsService = ({ auth, db }: { auth: Auth; db: Db }) => {
   const notFound = (organizationId: string | undefined) =>
-    new OrgNotFound({ message: "Organization not found", organizationId });
+    Effect.fail(
+      new OrgNotFoundError({
+        message: "Organization not found",
+        data: { resource: "organization", resourceId: organizationId },
+      }),
+    );
 
   const updateMetadata = (
     headers: Headers,
@@ -207,12 +212,17 @@ export const buildOrganizationsService = ({ auth, db }: { auth: Auth; db: Db }) 
                 : undefined,
             };
           } catch (error) {
-            const mapped = toAuthApiError(error);
-            if (mapped.code === "NOT_FOUND" || mapped.code === "BAD_REQUEST") return null;
+            const mapped = toAuthUpstreamError(error);
+            if (
+              mapped.data.upstreamCode === "NOT_FOUND" ||
+              mapped.data.upstreamCode === "BAD_REQUEST"
+            ) {
+              return null;
+            }
             throw mapped;
           }
         },
-        catch: (error) => (isAuthFailure(error) ? error : toAuthApiError(error)),
+        catch: (error) => (isAuthFailure(error) ? error : toAuthUpstreamError(error)),
       }),
 
     getOrganizationById: (organizationId: string) =>
@@ -262,12 +272,13 @@ export const buildOrganizationsService = ({ auth, db }: { auth: Auth; db: Db }) 
           query: { organizationId: input.organizationId, organizationSlug: input.organizationSlug },
         }),
       ).pipe(
-        Effect.catchTag("AuthApiError", (error) => {
-          if (error.code === "BAD_REQUEST" && error.message === "Organization not found") {
-            return Effect.succeed(null);
-          }
-          return Effect.fail(error);
-        }),
+        Effect.catchIf(
+          (error) =>
+            error instanceof AuthUpstreamError &&
+            error.data.upstreamCode === "BAD_REQUEST" &&
+            error.message === "Organization not found",
+          () => Effect.succeed(null),
+        ),
         Effect.map((result: any) => (result ? toOrganizationInfo(result) : null)),
       ),
 
@@ -306,9 +317,7 @@ export const buildOrganizationsService = ({ auth, db }: { auth: Auth; db: Db }) 
         }),
       ).pipe(
         Effect.flatMap((result) =>
-          result
-            ? Effect.succeed(toOrganizationInfo(result))
-            : Effect.fail(notFound(input.organizationId)),
+          result ? Effect.succeed(toOrganizationInfo(result)) : notFound(input.organizationId),
         ),
       ),
 
@@ -332,7 +341,8 @@ export const buildOrganizationsService = ({ auth, db }: { auth: Auth; db: Db }) 
       attemptAuth(() => auth.api.checkOrganizationSlug({ body: { slug } })).pipe(
         Effect.map((result) => ({ status: result.status })),
         Effect.catchIf(
-          (error) => error instanceof AuthApiError && error.code === "BAD_REQUEST",
+          (error) =>
+            error instanceof AuthUpstreamError && error.data.upstreamCode === "BAD_REQUEST",
           () => Effect.succeed({ status: false } as const),
         ),
       ),
@@ -399,7 +409,7 @@ export const buildOrganizationsService = ({ auth, db }: { auth: Auth; db: Db }) 
         }),
       ).pipe(
         Effect.flatMap((result) => {
-          if (!result) return Effect.fail(notFound(organizationId));
+          if (!result) return notFound(organizationId);
           const metadata =
             (typeof result.metadata === "string"
               ? tryJsonParse<Record<string, unknown>>(result.metadata)

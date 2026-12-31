@@ -1,5 +1,5 @@
 import { Context, Effect } from "effect";
-import { RateLimitExceeded } from "./domain-errors";
+import { RateLimitExceededError } from "../errors";
 
 export type RateLimitOperation =
   | "createOrganization"
@@ -21,7 +21,7 @@ export class RateLimiter extends Context.Service<
     enforce: (
       operation: RateLimitOperation,
       subject: string,
-    ) => Effect.Effect<void, RateLimitExceeded>;
+    ) => Effect.Effect<void, InstanceType<typeof RateLimitExceededError>>;
   }
 >()("auth/RateLimiter") {}
 
@@ -50,10 +50,15 @@ export const createRateLimiter = (rules: RateRules = {}): RateLimiterService => 
           bucket.count += 1;
           return;
         }
-        return yield* new RateLimitExceeded({
-          message: "Too many requests. Try again later.",
-          retryAfterSeconds: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)),
-        });
+        return yield* Effect.fail(
+          new RateLimitExceededError({
+            message: "Too many requests. Try again later.",
+            data: {
+              retryAfterSeconds: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)),
+              limitType: "requests",
+            },
+          }),
+        );
       }),
   };
 };

@@ -1,9 +1,4 @@
-import type {
-  AnyContractRouter,
-  AnySchema,
-  InferSchemaInput,
-  InferSchemaOutput,
-} from "@orpc/contract";
+import type { AnyContractRouter, AnySchema, InferSchemaInput } from "@orpc/contract";
 import type { ContractedRouter, RouterClient } from "@orpc/server";
 import type { Context, Scope } from "effect";
 import type { Plugin } from "./plugin";

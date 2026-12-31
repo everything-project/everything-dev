@@ -68,8 +68,10 @@ generated client types unchanged.
 - **Cosmetic spec drift.** `Schema.Natural` emits `maximum: 9007199254740991` (zod's
   `.nonnegative()` omits it) and nullability renders as `anyOf` rather than a type array —
   same acceptance, different document. Excess properties are stripped by both libraries.
-- **Error maps stay Zod.** `.errors({ BAD_REQUEST })` uses the shared `every-plugin/errors`
-  Zod shapes; do not touch them in a plugin migration.
+- **Error declarations are `error()` factories with Zod data schemas** — one factory per
+  error in the plugin's `src/errors.ts`, declared in `.errors(...)` (see transport errors
+  in [patterns](patterns.md)). Don't convert error data schemas to Effect Schema — the
+  factory's Zod schema is the single declaration.
 
 ## Parity test pattern
 

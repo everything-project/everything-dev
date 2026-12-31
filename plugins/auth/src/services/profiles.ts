@@ -4,8 +4,8 @@ import { Context, Effect } from "effect";
 import { attemptAuth, attemptDb } from "../attempts";
 import type { InferOutput } from "../contract";
 import * as schema from "../db/schema";
+import { type AuthFailure, isAuthFailure } from "../errors";
 import type { PluginServices } from "../service-types";
-import { type AuthFailure, isAuthFailure } from "./domain-errors";
 
 type Auth = PluginServices["auth"];
 type Db = PluginServices["db"];

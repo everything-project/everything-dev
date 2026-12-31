@@ -403,9 +403,14 @@ describe("API key handlers", () => {
       expect(Exit.isFailure(exit)).toBe(true);
       if (Exit.isFailure(exit)) {
         const failures = exit.cause.reasons
-          .map((r: unknown) => (r as { error?: { _tag?: string } } | undefined)?.error)
-          .filter(Boolean) as Array<{ _tag?: string }>;
-        expect(failures.some((f) => f._tag === "DeployKeyAccountNotLinked")).toBe(true);
+          .map(
+            (r: unknown) =>
+              (r as { error?: { code?: string; data?: { action?: string } } | undefined })?.error,
+          )
+          .filter(Boolean) as Array<{ code?: string; data?: { action?: string } }>;
+        expect(
+          failures.some((f) => f.code === "FORBIDDEN" && f.data?.action?.startsWith("deploy-key ")),
+        ).toBe(true);
       }
     });
 

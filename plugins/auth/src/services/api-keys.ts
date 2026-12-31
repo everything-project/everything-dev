@@ -3,9 +3,9 @@ import { Context, Effect } from "effect";
 import { attemptAuth, attemptDb } from "../attempts";
 import type { InferOutput } from "../contract";
 import * as schema from "../db/schema";
+import { type AuthFailure, DeployKeyAccountNotLinkedError } from "../errors";
 import type { PluginServices } from "../service-types";
 import { deleteKeyAcrossConfigs, verifyKeyWithPermissionFallback } from "./api-key-verify";
-import { type AuthFailure, DeployKeyAccountNotLinked } from "./domain-errors";
 
 type Auth = PluginServices["auth"];
 type Db = PluginServices["db"];
@@ -149,10 +149,12 @@ export const buildApiKeysService = ({ auth, db }: { auth: Auth; db: Db }) =>
               }),
             );
         if (!linked && !custodyOwned) {
-          return yield* new DeployKeyAccountNotLinked({
-            message: `Deploy keys can only be minted for NEAR accounts linked to your login — link ${input.account} first`,
-            action: `deploy-key ${input.account}/${input.gateway}`,
-          });
+          return yield* Effect.fail(
+            new DeployKeyAccountNotLinkedError({
+              message: `Deploy keys can only be minted for NEAR accounts linked to your login — link ${input.account} first`,
+              data: { action: `deploy-key ${input.account}/${input.gateway}` },
+            }),
+          );
         }
         return yield* attemptAuth(() =>
           auth.api.createApiKey({

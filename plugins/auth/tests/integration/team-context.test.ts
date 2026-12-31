@@ -130,7 +130,10 @@ describe("setActiveTeam", () => {
         input: { teamId: finance.id },
         context: { reqHeaders: outsider.reqHeaders },
       }),
-    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    ).rejects.toMatchObject({
+      code: "AUTH_UPSTREAM",
+      data: { upstreamCode: "FORBIDDEN" },
+    });
   });
 
   it("unsets the active team when given null", async () => {

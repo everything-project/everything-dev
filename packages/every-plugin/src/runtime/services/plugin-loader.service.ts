@@ -1,11 +1,11 @@
 import type { InferSchemaInput } from "@orpc/contract";
-import type { InferSchemaOutputCovariant } from "../../types";
 import { Context, Effect, Exit, Layer, Scope } from "effect";
 import type { z } from "zod";
 import { PluginIdTag } from "../../plugin";
 import type {
   AnyPlugin,
   AnyPluginConstructor,
+  InferSchemaOutputCovariant,
   InitializedPlugin,
   LoadedPlugin,
   PinnedRemote,

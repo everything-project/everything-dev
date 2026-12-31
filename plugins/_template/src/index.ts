@@ -1,11 +1,12 @@
 import { MemoryPublisher } from "@orpc/publisher/memory";
-import { getEventMeta, ORPCError } from "@orpc/server";
+import { getEventMeta } from "@orpc/server";
 import { Clock, Context, DateTime, Effect, Layer } from "effect";
 import { createPlugin } from "every-plugin";
 import { pgliteDefaultUrlForSlug, workspaceIdentityFromModuleUrl } from "everything-dev/db";
 import { z } from "zod";
 import { contract } from "./contract";
 import { DatabaseLive } from "./db/layer";
+import { InternalError } from "./errors";
 import { ContextSchema } from "./lib/context";
 import type { PluginsClient } from "./lib/plugins-client.gen";
 import { TemplateService } from "./service";
@@ -146,7 +147,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
               ? errors.NOT_FOUND({
                   message: `Failed to fetch item: ${error.message}`,
                 })
-              : new ORPCError("INTERNAL_SERVER_ERROR", {
+              : new InternalError({
                   message: error.message,
                 }),
           ),
@@ -284,7 +285,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
             return yield* Effect.fail(errors.BAD_REQUEST({ message: "test bad request error" }));
           default:
             return yield* Effect.fail(
-              new ORPCError("INTERNAL_SERVER_ERROR", {
+              new InternalError({
                 message: "test internal server error",
               }),
             );
