@@ -289,7 +289,7 @@ const stageStack = (stage: string, descriptor: RuntimeDescriptor, options: FlyHo
         yield* Fly.Secret("BETTER_AUTH_SECRET", { app, value: stageSecret });
       }
 
-      const machine = yield* Fly.Machine("Runtime", {
+      const machine = yield* Fly.Machine("Machine", {
         app,
         region: options.region ?? DEFAULT_REGION,
         image: descriptor.image,

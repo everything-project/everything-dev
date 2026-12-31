@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import process from "node:process";
 import * as p from "@clack/prompts";
 import { Effect, Result } from "effect";
@@ -7,6 +9,8 @@ import type { StageCredentialsResult, StageFailureKind, StageListResult } from "
 import { SessionStore } from "../services/auth/session-store";
 import { parseSiteErrorDetail, SiteClient } from "../services/auth/site-client";
 import { HostingAdapter, StageTeardown } from "../services/hosting/adapter";
+import { RegistryClient } from "../services/registry/client";
+import { compositionRefOfString } from "../services/registry/keys";
 import { ResolutionSessionService } from "../services/resolution/session";
 import type { BosBuilder } from "./shared";
 
@@ -154,9 +158,56 @@ const parseJsonField = (stdout: string, field: string): string | undefined => {
   }
 };
 
+/** The image the release manifest pins — `bos stage deploy` derives `--image`
+ * from it when the flag is absent, so a stage deploys the image of the release
+ * it extends by definition (#1969). */
+const manifestImageOf = (root: string): string | null => {
+  try {
+    const manifest = JSON.parse(readFileSync(join(root, ".bos", "manifest.json"), "utf8")) as {
+      manifest?: { image?: { ref?: string; tags?: readonly string[] } };
+    };
+    const ref = manifest.manifest?.image?.ref;
+    const tag = manifest.manifest?.image?.tags?.[0];
+    return ref && tag ? `${ref}:${tag}` : null;
+  } catch {
+    return null;
+  }
+};
+
 export function registerStage(builder: BosBuilder) {
   return {
     stageDeploy: builder.stageDeploy.effect(function* (_opts, input) {
+      const session = yield* ResolutionSessionService;
+      const image = input.image ?? manifestImageOf(session?.root ?? process.cwd());
+      if (!image) {
+        return {
+          status: "error" as const,
+          error:
+            "no --image given and the release manifest pins none — pass --image ghcr.io/<repo>@sha256:... explicitly",
+        };
+      }
+
+      const registry = yield* RegistryClient;
+      const probe = yield* Effect.result(
+        Effect.tryPromise({
+          try: () =>
+            registry.readOrNull<unknown>({
+              kind: "runtimeConfig",
+              ref: compositionRefOfString(`bos://${input.account}/${input.gateway}`),
+            }),
+          catch: (cause) => cause,
+        }),
+      );
+      const publishedConfig = Result.isSuccess(probe) ? probe.success : "unreachable";
+      if (publishedConfig === null) {
+        return {
+          status: "error" as const,
+          error: `no published config at bos://${input.account}/${input.gateway} — the universal image boots env-only and reads the registry at start; run \`bos publish\` first`,
+          kind: "deploy-failed" as const,
+          hint: "`bos publish` is config-only (no build) — after it lands, re-run this deploy",
+        };
+      }
+
       const env = parseEnvEntries(input.env ?? []);
       if (env._tag === "left") {
         return { status: "error" as const, error: env.error };
@@ -179,7 +230,7 @@ export function registerStage(builder: BosBuilder) {
       const deployed = yield* Effect.result(
         adapter.deploy({
           stage: input.stage,
-          image: input.image,
+          image,
           identityEnv: {
             BOS_ACCOUNT: input.account,
             BOS_GATEWAY: input.gateway,
