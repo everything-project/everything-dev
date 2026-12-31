@@ -137,6 +137,7 @@ export const contract = oc.router({
     .errors({
       UNAUTHORIZED: Errors.UNAUTHORIZED,
       BAD_REQUEST: Errors.BAD_REQUEST,
+      NOT_FOUND: Errors.NOT_FOUND,
       CONFLICT: Errors.CONFLICT,
       SERVICE_UNAVAILABLE: Errors.SERVICE_UNAVAILABLE,
       TOO_MANY_REQUESTS: Errors.TOO_MANY_REQUESTS,
@@ -156,6 +157,7 @@ export const contract = oc.router({
     .errors({
       UNAUTHORIZED: Errors.UNAUTHORIZED,
       BAD_REQUEST: Errors.BAD_REQUEST,
+      NOT_FOUND: Errors.NOT_FOUND,
       CONFLICT: Errors.CONFLICT,
       TOO_MANY_REQUESTS: Errors.TOO_MANY_REQUESTS,
       SERVICE_UNAVAILABLE: Errors.SERVICE_UNAVAILABLE,
@@ -265,6 +267,8 @@ export const contract = oc.router({
     .errors({
       UNAUTHORIZED: Errors.UNAUTHORIZED,
       NOT_FOUND: Errors.NOT_FOUND,
+      BAD_REQUEST: Errors.BAD_REQUEST,
+      CONFLICT: Errors.CONFLICT,
       SERVICE_UNAVAILABLE: Errors.SERVICE_UNAVAILABLE,
       TOO_MANY_REQUESTS: Errors.TOO_MANY_REQUESTS,
       BAD_GATEWAY: Errors.BAD_GATEWAY,

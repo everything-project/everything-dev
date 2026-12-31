@@ -2,9 +2,9 @@ import { and, eq } from "drizzle-orm";
 import { Context, Effect } from "effect";
 import { attemptAuth } from "../attempts";
 import * as schema from "../db/schema";
+import { type AuthFailure, NoOrganizationSelectedError, NotOrganizerError } from "../errors";
 import type { PluginServices } from "../service-types";
 import { createHeaders, memberRoleOf, parseTeamAreas } from "../utils";
-import { type AuthFailure, NoOrganizationSelected, NotOrganizer } from "./domain-errors";
 
 type Auth = PluginServices["auth"];
 type Db = PluginServices["db"];
@@ -37,7 +37,9 @@ export const buildPermissionsService = ({ auth, db }: { auth: Auth; db: Db }) =>
       const organizationId = inputOrganizationId ?? context.activeOrganizationId ?? null;
       const userId = context.userId;
       if (!userId || !organizationId) {
-        return yield* new NoOrganizationSelected({ message: "No organization selected" });
+        return yield* Effect.fail(
+          new NoOrganizationSelectedError({ message: "No organization selected", data: {} }),
+        );
       }
       const headers = createHeaders(context.reqHeaders);
       const result = yield* attemptAuth(() =>
@@ -53,10 +55,13 @@ export const buildPermissionsService = ({ auth, db }: { auth: Auth; db: Db }) =>
         (role !== null &&
           (yield* Effect.promise(() => belongsToEventsTeam(db, userId, organizationId))));
       if (!isOrganizer) {
-        return yield* new NotOrganizer({
-          message:
-            "Only organizers — organization owners, admins, or members of a team with the events area — can manage onboarding codes",
-        });
+        return yield* Effect.fail(
+          new NotOrganizerError({
+            message:
+              "Only organizers — organization owners, admins, or members of a team with the events area — can manage onboarding codes",
+            data: { action: "manage-onboarding" },
+          }),
+        );
       }
       return { userId, organizationId, headers };
     }),

@@ -4,6 +4,23 @@ import { Clock, Context, Effect } from "effect";
 import { attemptDb } from "../attempts";
 import type { InferOutput } from "../contract";
 import * as schema from "../db/schema";
+import {
+  AuthenticationRequiredError,
+  type AuthFailure,
+  CodeCreateFailedError,
+  CodeExpiredError,
+  CodeInactiveError,
+  CodeLimitReachedError,
+  CodeNotFoundError,
+  CodeRevokedError,
+  EventEndedError,
+  EventTeamCreateFailedError,
+  MembershipEndedError,
+  OrgFullError,
+  PlatformAdminRequiredError,
+  RedeemOrgMissingError,
+} from "../errors";
+import { MEMBERSHIP_ENDED_ACTION } from "../onboard-config";
 import { rememberActiveOrganization } from "../personal-organization";
 import { toDate, toOnboardingSummary } from "../serializers";
 import type {
@@ -11,22 +28,6 @@ import type {
   OnboardingCodeCipherTag,
   PluginServices,
 } from "../service-types";
-import {
-  AuthenticationRequired,
-  type AuthFailure,
-  CodeCreateFailed,
-  CodeExpired,
-  CodeInactive,
-  CodeLimitReached,
-  CodeNotFound,
-  CodeRevoked,
-  EventEnded,
-  EventTeamCreateFailed,
-  MembershipEnded,
-  OrgFull,
-  PlatformAdminRequired,
-  RedeemOrgMissing,
-} from "./domain-errors";
 import type { OrganizerCaller, PermissionsService } from "./permissions";
 
 type Db = PluginServices["db"];
@@ -159,9 +160,12 @@ export const buildOnboardingService = ({
       const now = dateFromMillis(nowMs);
       const expiresAt = input.expiresAt === null ? null : resolveExpiry(input.expiresAt, nowMs);
       if (expiresAt !== null && expiresAt.getTime() <= nowMs) {
-        return yield* new EventEnded({
-          message: "This event has ended, so its onboarding code would already be expired",
-        });
+        return yield* Effect.fail(
+          new EventEndedError({
+            message: "This event has ended, so its onboarding code would already be expired",
+            data: {},
+          }),
+        );
       }
 
       if (isStanding) {
@@ -193,7 +197,9 @@ export const buildOnboardingService = ({
         }),
       );
       if (row === null) {
-        return yield* new CodeCreateFailed({ message: "Failed to create code" });
+        return yield* Effect.fail(
+          new CodeCreateFailedError({ message: "Failed to create code", data: {} }),
+        );
       }
 
       return { ...toOnboardingSummary(row), code };
@@ -257,7 +263,9 @@ export const buildOnboardingService = ({
           }),
         );
         if (row === null) {
-          return yield* new CodeCreateFailed({ message: "Failed to rotate standing code" });
+          return yield* Effect.fail(
+            new CodeCreateFailedError({ message: "Failed to rotate standing code", data: {} }),
+          );
         }
         return { ...toOnboardingSummary(row), code };
       },
@@ -300,10 +308,13 @@ export const buildOnboardingService = ({
         );
         scopedOrganizationId = organizationId;
       } else if (context.user?.role !== "admin") {
-        return yield* new PlatformAdminRequired({
-          message:
-            "Viewing onboarding stats across all organizations requires a platform admin; pass organizationId for organization-scoped stats",
-        });
+        return yield* Effect.fail(
+          new PlatformAdminRequiredError({
+            message:
+              "Viewing onboarding stats across all organizations requires a platform admin; pass organizationId for organization-scoped stats",
+            data: { action: "view-onboarding-stats" },
+          }),
+        );
       }
 
       const rows = yield* attemptDb(() =>
@@ -377,10 +388,12 @@ export const buildOnboardingService = ({
           .returning(),
       );
       if (!revoked) {
-        return yield* new CodeNotFound({
-          message: "Onboarding code not found",
-          codeId: input.codeId,
-        });
+        return yield* Effect.fail(
+          new CodeNotFoundError({
+            message: "Onboarding code not found",
+            data: { codeId: input.codeId },
+          }),
+        );
       }
       return { success: true };
     }),
@@ -399,13 +412,17 @@ export const buildOnboardingService = ({
         }),
       );
       if (!row) {
-        return yield* new CodeNotFound({
-          message: "Onboarding code not found",
-          codeId: input.codeId,
-        });
+        return yield* Effect.fail(
+          new CodeNotFoundError({
+            message: "Onboarding code not found",
+            data: { codeId: input.codeId },
+          }),
+        );
       }
       if (!row.encryptedCode || codeState(row) !== "active") {
-        return yield* new CodeInactive({ message: "This onboarding code is no longer active" });
+        return yield* Effect.fail(
+          new CodeInactiveError({ message: "This onboarding code is no longer active", data: {} }),
+        );
       }
 
       const encryptedCode = row.encryptedCode;
@@ -429,10 +446,12 @@ export const buildOnboardingService = ({
         }),
       );
       if (!row) {
-        return yield* new CodeNotFound({
-          message: "Onboarding code not found",
-          codeId: input.codeId,
-        });
+        return yield* Effect.fail(
+          new CodeNotFoundError({
+            message: "Onboarding code not found",
+            data: { codeId: input.codeId },
+          }),
+        );
       }
 
       const joined = yield* attemptDb(() =>
@@ -507,7 +526,12 @@ export const buildOnboardingService = ({
       const userId = context.userId;
       const sessionId = context.sessionId ?? null;
       if (!userId || !sessionId) {
-        return yield* new AuthenticationRequired({ message: "Authentication required" });
+        return yield* Effect.fail(
+          new AuthenticationRequiredError({
+            message: "Authentication required",
+            data: { apiKeyProvided: false },
+          }),
+        );
       }
 
       const codeRow = yield* attemptDb(() =>
@@ -516,7 +540,9 @@ export const buildOnboardingService = ({
         }),
       );
       if (!codeRow) {
-        return yield* new CodeNotFound({ message: "Onboarding code not found" });
+        return yield* Effect.fail(
+          new CodeNotFoundError({ message: "Onboarding code not found", data: {} }),
+        );
       }
 
       const organization = yield* attemptDb(() =>
@@ -527,20 +553,26 @@ export const buildOnboardingService = ({
       const organizationName = organization?.name ?? "";
 
       if (codeRow.revokedAt) {
-        return yield* new CodeRevoked({ message: "This onboarding code was revoked" });
+        return yield* Effect.fail(
+          new CodeRevokedError({ message: "This onboarding code was revoked", data: {} }),
+        );
       }
       const expiresAt = codeRow.expiresAt ? toDate(codeRow.expiresAt) : null;
       if (expiresAt !== null && expiresAt < dateFromMillis(yield* Clock.currentTimeMillis)) {
-        return yield* new CodeExpired({
-          message: "This onboarding code has expired",
-          expiresAt,
-        });
+        return yield* Effect.fail(
+          new CodeExpiredError({
+            message: "This onboarding code has expired",
+            data: { expiresAt: expiresAt?.toISOString() },
+          }),
+        );
       }
       if (codeRow.maxUses > 0 && codeRow.usedCount >= codeRow.maxUses) {
-        return yield* new CodeLimitReached({
-          message: "This onboarding code has reached its limit",
-          maxUses: codeRow.maxUses,
-        });
+        return yield* Effect.fail(
+          new CodeLimitReachedError({
+            message: "This onboarding code has reached its limit",
+            data: { maxUses: codeRow.maxUses },
+          }),
+        );
       }
 
       const already = yield* attemptDb(() =>
@@ -561,9 +593,12 @@ export const buildOnboardingService = ({
           }),
         );
         if (!membership) {
-          return yield* new MembershipEnded({
-            message: "You are no longer a member of this organization",
-          });
+          return yield* Effect.fail(
+            new MembershipEndedError({
+              message: "You are no longer a member of this organization",
+              data: { action: MEMBERSHIP_ENDED_ACTION },
+            }),
+          );
         }
         yield* attemptDb(() =>
           db
@@ -589,7 +624,7 @@ export const buildOnboardingService = ({
             .where(eq(schema.organization.id, codeRow.organizationId))
             .for("update");
           if (!orgRow) {
-            throw new RedeemOrgMissing({ message: "Organization not found" });
+            throw new RedeemOrgMissingError({ message: "Organization not found", data: {} });
           }
 
           const existingMember = await tx.query.member.findFirst({
@@ -604,8 +639,9 @@ export const buildOnboardingService = ({
               .from(schema.member)
               .where(eq(schema.member.organizationId, codeRow.organizationId));
             if (!membershipPolicy.hasCapacity(memberCount)) {
-              throw new OrgFull({
+              throw new OrgFullError({
                 message: "This organization is full, so no more members can join",
+                data: {},
               });
             }
             await tx.insert(schema.member).values({
@@ -657,9 +693,9 @@ export const buildOnboardingService = ({
             )
             .returning();
           if (!updated) {
-            throw new CodeLimitReached({
+            throw new CodeLimitReachedError({
               message: "This onboarding code has reached its limit",
-              maxUses: codeRow.maxUses,
+              data: { maxUses: codeRow.maxUses },
             });
           }
 
@@ -791,7 +827,7 @@ async function resolveEventTeamId(
     )
     .limit(1);
   if (!team) {
-    throw new EventTeamCreateFailed({ message: "Failed to create event team" });
+    throw new EventTeamCreateFailedError({ message: "Failed to create event team", data: {} });
   }
   return team.id;
 }

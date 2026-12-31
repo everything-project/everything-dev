@@ -3,21 +3,21 @@ import { Context, Effect } from "effect";
 import { attemptAuth, attemptDb } from "../attempts";
 import type { InferInput, InferOutput } from "../contract";
 import * as schema from "../db/schema";
+import {
+  type AuthFailure,
+  AuthUpstreamError,
+  MemberNotFoundError,
+  OrgNotFoundError,
+  TeamMemberNotFoundError,
+  TeamNotFoundError,
+  TeamUpdateFailedError,
+  UnknownTeamRoleError,
+  UserNotFoundError,
+} from "../errors";
 import type { OrganizationMembershipPolicy } from "../organization-membership-policy";
 import { toDate, toInvitation, toOrganizationInfo, toTeam } from "../serializers";
 import type { PermissionRegistry, PluginServices } from "../service-types";
 import { parseMemberRoles } from "../utils";
-import {
-  AuthApiError,
-  type AuthFailure,
-  MemberNotFound,
-  OrgNotFound,
-  TeamMemberNotFound,
-  TeamNotFound,
-  TeamUpdateFailed,
-  UnknownTeamRole,
-  UserNotFound,
-} from "./domain-errors";
 
 type Auth = PluginServices["auth"];
 type Db = PluginServices["db"];
@@ -82,20 +82,26 @@ export const buildAdminOrganizationsService = ({
   registry: PermissionRegistry;
 }) => {
   const notFound = (organizationId: string) =>
-    new OrgNotFound({ message: "Organization not found", organizationId });
+    Effect.fail(
+      new OrgNotFoundError({
+        message: "Organization not found",
+        data: { resource: "organization", resourceId: organizationId },
+      }),
+    );
 
   const slugTaken = (slug: string) =>
-    new AuthApiError({
-      code: "BAD_REQUEST",
-      data: {},
-      message: `Organization slug "${slug}" is already in use`,
-    });
+    Effect.fail(
+      new AuthUpstreamError({
+        message: `Organization slug "${slug}" is already in use`,
+        data: { upstreamCode: "BAD_REQUEST" },
+      }),
+    );
 
   const slugAvailable = (slug: string) =>
     attemptAuth(() => auth.api.checkOrganizationSlug({ body: { slug } })).pipe(
       Effect.map((result) => result.status),
       Effect.catchIf(
-        (error) => error instanceof AuthApiError && error.code === "BAD_REQUEST",
+        (error) => error instanceof AuthUpstreamError && error.data.upstreamCode === "BAD_REQUEST",
         () => Effect.succeed(false as const),
       ),
     );
@@ -266,10 +272,12 @@ export const buildAdminOrganizationsService = ({
           db.query.user.findFirst({ where: eq(schema.user.id, input.userId) }),
         );
         if (!user) {
-          return yield* new UserNotFound({
-            message: `User not found: ${input.userId}`,
-            userId: input.userId,
-          });
+          return yield* Effect.fail(
+            new UserNotFoundError({
+              message: `User not found: ${input.userId}`,
+              data: { resource: "user", resourceId: input.userId },
+            }),
+          );
         }
 
         let slug = input.slug;
@@ -397,10 +405,12 @@ export const buildAdminOrganizationsService = ({
         db.query.user.findFirst({ where: eq(schema.user.id, input.userId) }),
       );
       if (!user) {
-        return yield* new UserNotFound({
-          message: `User not found: ${input.userId}`,
-          userId: input.userId,
-        });
+        return yield* Effect.fail(
+          new UserNotFoundError({
+            message: `User not found: ${input.userId}`,
+            data: { resource: "user", resourceId: input.userId },
+          }),
+        );
       }
 
       const outcome = yield* attemptDb(() =>
@@ -440,19 +450,26 @@ export const buildAdminOrganizationsService = ({
         case "org-missing":
           return yield* notFound(input.organizationId);
         case "already-member":
-          return yield* new AuthApiError({
-            code: "BAD_REQUEST",
-            data: {},
-            message: "User is already a member of this organization",
-          });
+          return yield* Effect.fail(
+            new AuthUpstreamError({
+              message: "User is already a member of this organization",
+              data: { upstreamCode: "BAD_REQUEST" },
+            }),
+          );
         case "full":
-          return yield* new AuthApiError({
-            code: "BAD_REQUEST",
-            data: {},
-            message: "This organization is full, so no more members can join",
-          });
+          return yield* Effect.fail(
+            new AuthUpstreamError({
+              message: "This organization is full, so no more members can join",
+              data: { upstreamCode: "BAD_REQUEST" },
+            }),
+          );
         case "failed":
-          return yield* new MemberNotFound({ message: "Member creation failed" });
+          return yield* Effect.fail(
+            new MemberNotFoundError({
+              message: "Member creation failed",
+              data: { resource: "member" },
+            }),
+          );
       }
       const { member } = outcome;
       return {
@@ -526,13 +543,16 @@ export const buildAdminOrganizationsService = ({
         case "org-missing":
           return yield* notFound(input.organizationId);
         case "member-missing":
-          return yield* new MemberNotFound({ message: "Member not found" });
+          return yield* Effect.fail(
+            new MemberNotFoundError({ message: "Member not found", data: { resource: "member" } }),
+          );
         case "last-owner":
-          return yield* new AuthApiError({
-            code: "BAD_REQUEST",
-            data: {},
-            message: "Cannot remove the only owner of an organization",
-          });
+          return yield* Effect.fail(
+            new AuthUpstreamError({
+              message: "Cannot remove the only owner of an organization",
+              data: { upstreamCode: "BAD_REQUEST" },
+            }),
+          );
       }
       return { success: true };
     }),
@@ -580,18 +600,23 @@ export const buildAdminOrganizationsService = ({
         case "org-missing":
           return yield* notFound(input.organizationId);
         case "member-missing":
-          return yield* new MemberNotFound({ message: "Member not found" });
+          return yield* Effect.fail(
+            new MemberNotFoundError({ message: "Member not found", data: { resource: "member" } }),
+          );
         case "last-owner":
-          return yield* new AuthApiError({
-            code: "BAD_REQUEST",
-            data: {},
-            message: "Cannot demote the only owner of an organization",
-          });
+          return yield* Effect.fail(
+            new AuthUpstreamError({
+              message: "Cannot demote the only owner of an organization",
+              data: { upstreamCode: "BAD_REQUEST" },
+            }),
+          );
         case "failed":
-          return yield* new MemberNotFound({
-            message: "Member not found",
-            memberId: outcome.memberId,
-          });
+          return yield* Effect.fail(
+            new MemberNotFoundError({
+              message: "Member not found",
+              data: { resource: "member", resourceId: outcome.memberId },
+            }),
+          );
       }
       const { member } = outcome;
       return {
@@ -625,11 +650,12 @@ export const buildAdminOrganizationsService = ({
           }),
         );
         if (existing) {
-          return yield* new AuthApiError({
-            code: "BAD_REQUEST",
-            data: {},
-            message: `Event "${input.eventId}" already has a team in this organization`,
-          });
+          return yield* Effect.fail(
+            new AuthUpstreamError({
+              message: `Event "${input.eventId}" already has a team in this organization`,
+              data: { upstreamCode: "BAD_REQUEST" },
+            }),
+          );
         }
       }
 
@@ -649,7 +675,9 @@ export const buildAdminOrganizationsService = ({
           .returning(),
       );
       if (!team) {
-        return yield* new TeamUpdateFailed({ message: "Team creation failed" });
+        return yield* Effect.fail(
+          new TeamUpdateFailedError({ message: "Team creation failed", data: {} }),
+        );
       }
       return toTeam(team);
     }),
@@ -661,7 +689,12 @@ export const buildAdminOrganizationsService = ({
         db.query.team.findFirst({ where: eq(schema.team.id, input.teamId) }),
       );
       if (!team) {
-        return yield* new TeamNotFound({ message: "Team not found", teamId: input.teamId });
+        return yield* Effect.fail(
+          new TeamNotFoundError({
+            message: "Team not found",
+            data: { resource: "team", resourceId: input.teamId },
+          }),
+        );
       }
 
       const [updated] = yield* attemptDb(() =>
@@ -678,7 +711,12 @@ export const buildAdminOrganizationsService = ({
           .returning(),
       );
       if (!updated) {
-        return yield* new TeamNotFound({ message: "Team not found", teamId: input.teamId });
+        return yield* Effect.fail(
+          new TeamNotFoundError({
+            message: "Team not found",
+            data: { resource: "team", resourceId: input.teamId },
+          }),
+        );
       }
       return toTeam(updated);
     }),
@@ -688,7 +726,12 @@ export const buildAdminOrganizationsService = ({
         db.query.team.findFirst({ where: eq(schema.team.id, teamId) }),
       );
       if (!team) {
-        return yield* new TeamNotFound({ message: "Team not found", teamId });
+        return yield* Effect.fail(
+          new TeamNotFoundError({
+            message: "Team not found",
+            data: { resource: "team", resourceId: teamId },
+          }),
+        );
       }
 
       yield* attemptDb(() =>
@@ -708,7 +751,12 @@ export const buildAdminOrganizationsService = ({
         db.query.team.findFirst({ where: eq(schema.team.id, teamId) }),
       );
       if (!team) {
-        return yield* new TeamNotFound({ message: "Team not found", teamId });
+        return yield* Effect.fail(
+          new TeamNotFoundError({
+            message: "Team not found",
+            data: { resource: "team", resourceId: teamId },
+          }),
+        );
       }
       const rows = yield* attemptDb(() =>
         db.query.teamMember.findMany({ where: eq(schema.teamMember.teamId, team.id) }),
@@ -727,26 +775,36 @@ export const buildAdminOrganizationsService = ({
     ) {
       const role = input.role ?? "member";
       if (!(role in registry.roleGrants)) {
-        return yield* new UnknownTeamRole({
-          message: `Unknown team role "${role}" — declare it in siwn.permissions.roles (valid: ${Object.keys(registry.roleGrants).join(", ")})`,
-        });
+        return yield* Effect.fail(
+          new UnknownTeamRoleError({
+            message: `Unknown team role "${role}" — declare it in siwn.permissions.roles (valid: ${Object.keys(registry.roleGrants).join(", ")})`,
+            data: {},
+          }),
+        );
       }
 
       const team = yield* attemptDb(() =>
         db.query.team.findFirst({ where: eq(schema.team.id, input.teamId) }),
       );
       if (!team) {
-        return yield* new TeamNotFound({ message: "Team not found", teamId: input.teamId });
+        return yield* Effect.fail(
+          new TeamNotFoundError({
+            message: "Team not found",
+            data: { resource: "team", resourceId: input.teamId },
+          }),
+        );
       }
 
       const user = yield* attemptDb(() =>
         db.query.user.findFirst({ where: eq(schema.user.id, input.userId) }),
       );
       if (!user) {
-        return yield* new UserNotFound({
-          message: `User not found: ${input.userId}`,
-          userId: input.userId,
-        });
+        return yield* Effect.fail(
+          new UserNotFoundError({
+            message: `User not found: ${input.userId}`,
+            data: { resource: "user", resourceId: input.userId },
+          }),
+        );
       }
 
       const membership = yield* attemptDb(() =>
@@ -758,11 +816,12 @@ export const buildAdminOrganizationsService = ({
         }),
       );
       if (!membership) {
-        return yield* new AuthApiError({
-          code: "BAD_REQUEST",
-          data: {},
-          message: "User is not a member of the team's organization",
-        });
+        return yield* Effect.fail(
+          new AuthUpstreamError({
+            message: "User is not a member of the team's organization",
+            data: { upstreamCode: "BAD_REQUEST" },
+          }),
+        );
       }
 
       const existing = yield* attemptDb(() =>
@@ -774,11 +833,12 @@ export const buildAdminOrganizationsService = ({
         }),
       );
       if (existing) {
-        return yield* new AuthApiError({
-          code: "BAD_REQUEST",
-          data: {},
-          message: "User is already a member of this team",
-        });
+        return yield* Effect.fail(
+          new AuthUpstreamError({
+            message: "User is already a member of this team",
+            data: { upstreamCode: "BAD_REQUEST" },
+          }),
+        );
       }
 
       const now = new Date();
@@ -795,7 +855,9 @@ export const buildAdminOrganizationsService = ({
           .returning(),
       );
       if (!teamMember) {
-        return yield* new TeamUpdateFailed({ message: "Team member creation failed" });
+        return yield* Effect.fail(
+          new TeamUpdateFailedError({ message: "Team member creation failed", data: {} }),
+        );
       }
       yield* syncTeamMemberCount(team.id);
       return {
@@ -814,7 +876,12 @@ export const buildAdminOrganizationsService = ({
         db.query.team.findFirst({ where: eq(schema.team.id, input.teamId) }),
       );
       if (!team) {
-        return yield* new TeamNotFound({ message: "Team not found", teamId: input.teamId });
+        return yield* Effect.fail(
+          new TeamNotFoundError({
+            message: "Team not found",
+            data: { resource: "team", resourceId: input.teamId },
+          }),
+        );
       }
 
       const teamMember = yield* attemptDb(() =>
@@ -826,10 +893,12 @@ export const buildAdminOrganizationsService = ({
         }),
       );
       if (!teamMember) {
-        return yield* new TeamMemberNotFound({
-          message: "Team member not found",
-          teamMemberId: `${input.teamId}:${input.userId}`,
-        });
+        return yield* Effect.fail(
+          new TeamMemberNotFoundError({
+            message: "Team member not found",
+            data: { resource: "teamMember", resourceId: `${input.teamId}:${input.userId}` },
+          }),
+        );
       }
 
       yield* attemptDb(() =>

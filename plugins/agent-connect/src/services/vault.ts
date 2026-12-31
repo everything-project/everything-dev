@@ -1,3 +1,4 @@
+import { ORPCError } from "@orpc/server";
 import { Context, Effect, Layer } from "effect";
 import { base64ToBytes, bytesToBase64, createSealedByteBox } from "everything-dev/crypto";
 
@@ -19,13 +20,21 @@ export class GrantVault extends Context.Service<GrantVault, GrantVaultShape>()(
   "agent-connect/GrantVault",
 ) {}
 
+type VaultError = ORPCError<"INTERNAL_SERVER_ERROR", unknown>;
+
 export interface GrantVaultShape {
-  seal(token: string): Effect.Effect<SealedToken, Error>;
-  open(sealed: SealedToken): Effect.Effect<string, Error>;
+  seal(token: string): Effect.Effect<SealedToken, VaultError>;
+  open(sealed: SealedToken): Effect.Effect<string, VaultError>;
 }
 
 export const grantVaultLayer = (secret: string): Layer.Layer<GrantVault> => {
   const box = createSealedByteBox(VAULT_SALT, secret);
+
+  const vaultError = (message: string, cause: unknown): VaultError =>
+    new ORPCError("INTERNAL_SERVER_ERROR", {
+      message,
+      data: { message, cause: cause instanceof Error ? cause.message : String(cause) },
+    });
 
   const vault: GrantVaultShape = {
     seal: (token) =>
@@ -34,7 +43,7 @@ export const grantVaultLayer = (secret: string): Layer.Layer<GrantVault> => {
           const { iv, ciphertext } = await box.seal(new TextEncoder().encode(token));
           return { ciphertext: bytesToBase64(ciphertext), iv: bytesToBase64(iv) };
         },
-        catch: (cause) => new Error("Failed to seal grant token", { cause }),
+        catch: (cause) => vaultError("Failed to seal grant token", cause),
       }),
     open: ({ ciphertext, iv }) =>
       Effect.tryPromise({
@@ -45,7 +54,7 @@ export const grantVaultLayer = (secret: string): Layer.Layer<GrantVault> => {
           });
           return new TextDecoder().decode(decrypted);
         },
-        catch: (cause) => new Error("Failed to open grant token", { cause }),
+        catch: (cause) => vaultError("Failed to open grant token", cause),
       }),
   };
 

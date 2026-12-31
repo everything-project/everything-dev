@@ -3,6 +3,14 @@ import { Context, Effect } from "effect";
 import { attemptAuth, attemptDb } from "../attempts";
 import type { InferOutput } from "../contract";
 import * as schema from "../db/schema";
+import {
+  type AuthFailure,
+  MemberCreateNotPermittedError,
+  MemberEmailsExportForbiddenError,
+  NoActiveOrganizationError,
+  OrgNotFoundError,
+  OwnerRoleRequiredError,
+} from "../errors";
 import { toDate } from "../serializers";
 import type { PluginServices } from "../service-types";
 import {
@@ -13,14 +21,6 @@ import {
   parseMemberRoles,
   visibleEmail,
 } from "../utils";
-import {
-  type AuthFailure,
-  MemberCreateNotPermitted,
-  MemberEmailsExportForbidden,
-  NoActiveOrganization,
-  OrgNotFound,
-  OwnerRoleRequired,
-} from "./domain-errors";
 
 type Auth = PluginServices["auth"];
 type Db = PluginServices["db"];
@@ -83,9 +83,12 @@ export const buildMembersService = ({ auth, db }: { auth: Auth; db: Db }) =>
         canReadMemberEmails(auth, context, organizationId),
       );
       if (!emailAllowed) {
-        return yield* new MemberEmailsExportForbidden({
-          message: "You do not have permission to export member emails",
-        });
+        return yield* Effect.fail(
+          new MemberEmailsExportForbiddenError({
+            message: "You do not have permission to export member emails",
+            data: {},
+          }),
+        );
       }
       const result = yield* attemptAuth(() =>
         auth.api.listMembers({
@@ -181,7 +184,9 @@ export const buildMembersService = ({ auth, db }: { auth: Auth; db: Db }) =>
     ) {
       const organizationId = input.organizationId ?? activeOrganizationId ?? null;
       if (!organizationId) {
-        return yield* new NoActiveOrganization({ message: "No active organization" });
+        return yield* Effect.fail(
+          new NoActiveOrganizationError({ message: "No active organization", data: {} }),
+        );
       }
       if (context.user?.role !== "admin") {
         const { permitted, failure } = yield* Effect.promise(() =>
@@ -189,14 +194,18 @@ export const buildMembersService = ({ auth, db }: { auth: Auth; db: Db }) =>
         );
         if (
           failure &&
-          (failure.code === "INTERNAL_SERVER_ERROR" || failure.code === "SERVICE_UNAVAILABLE")
+          (failure.data.upstreamCode === "INTERNAL_SERVER_ERROR" ||
+            failure.data.upstreamCode === "SERVICE_UNAVAILABLE")
         ) {
-          return yield* failure;
+          return yield* Effect.fail(failure);
         }
         if (!permitted) {
-          return yield* new MemberCreateNotPermitted({
-            message: "Only organization owners and admins can add members",
-          });
+          return yield* Effect.fail(
+            new MemberCreateNotPermittedError({
+              message: "Only organization owners and admins can add members",
+              data: { requiredPermissions: ["member:create"] },
+            }),
+          );
         }
         if (input.role === "owner") {
           const caller = yield* attemptDb(() =>
@@ -208,9 +217,12 @@ export const buildMembersService = ({ auth, db }: { auth: Auth; db: Db }) =>
             }),
           );
           if (!parseMemberRoles(caller?.role).includes("owner")) {
-            return yield* new OwnerRoleRequired({
-              message: "Only organization owners can add owners",
-            });
+            return yield* Effect.fail(
+              new OwnerRoleRequiredError({
+                message: "Only organization owners can add owners",
+                data: { action: "add-owner" },
+              }),
+            );
           }
         }
       }
@@ -220,7 +232,12 @@ export const buildMembersService = ({ auth, db }: { auth: Auth; db: Db }) =>
         }),
       );
       if (!organization) {
-        return yield* new OrgNotFound({ message: "Organization not found", organizationId });
+        return yield* Effect.fail(
+          new OrgNotFoundError({
+            message: "Organization not found",
+            data: { resource: "organization", resourceId: organizationId },
+          }),
+        );
       }
       const result = yield* attemptAuth(() =>
         auth.api.addMember({

@@ -141,6 +141,7 @@ export default createPlugin({
           return yield* Effect.fail(
             new ORPCError("BAD_REQUEST", {
               message: "Use the plugin's dedicated proposal endpoint",
+              data: {},
             }),
           );
         }
@@ -233,6 +234,7 @@ export default createPlugin({
         const { privatePluginIds } = yield* ProposalPluginConfig;
         const proposal = yield* ProposalService;
         const isAdmin = context.user?.role === "admin";
+        const viewer = viewerId(context);
         const result = yield* proposal.getProposals({
           ...input,
           ...proposalScope(privatePluginIds, context),
@@ -241,6 +243,7 @@ export default createPlugin({
         return {
           data: result.data.map(
             (entry: { createdBy: string; payload: unknown; [key: string]: unknown }) => {
+              if (entry.createdBy === viewer) return entry;
               const { createdBy: _createdBy, payload: _payload, ...proposal } = entry;
               return { ...proposal, payload: null, createdBy: "[hidden]" as const };
             },
@@ -257,7 +260,7 @@ export default createPlugin({
         return yield* proposal.getProposalCount(input);
       }),
 
-      getAuditLog: builder.getAuditLog.use(requireAdmin).effect(function* ({ input, context }) {
+      getAuditLog: builder.getAuditLog.effect(function* ({ input, context }) {
         if (!(yield* canReadProposal(context, input.pluginId, input.entityId))) {
           return {
             data: [],

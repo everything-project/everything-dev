@@ -175,7 +175,11 @@ export function registerStage(builder: BosBuilder) {
         return { status: "error" as const, error: describeError(layers.failure) };
       }
 
-      const adapter = yield* Effect.provide(HostingAdapter, layers.success);
+      const adapterResult = yield* Effect.result(Effect.provide(HostingAdapter, layers.success));
+      if (Result.isFailure(adapterResult)) {
+        return { status: "error" as const, error: describeError(adapterResult.failure) };
+      }
+      const adapter = adapterResult.success;
       const deployed = yield* Effect.result(
         adapter.deploy({
           stage: input.stage,
@@ -246,7 +250,11 @@ export function registerStage(builder: BosBuilder) {
       if (Result.isFailure(layers)) {
         return { status: "error" as const, error: describeError(layers.failure) };
       }
-      const adapter = yield* Effect.provide(HostingAdapter, layers.success);
+      const adapterResult = yield* Effect.result(Effect.provide(HostingAdapter, layers.success));
+      if (Result.isFailure(adapterResult)) {
+        return { status: "error" as const, error: describeError(adapterResult.failure) };
+      }
+      const adapter = adapterResult.success;
       const snapshot = yield* Effect.result(adapter.current(input.stage));
       if (Result.isFailure(snapshot)) {
         return { status: "error" as const, ...stageFailureOf(snapshot.failure) };
@@ -264,7 +272,11 @@ export function registerStage(builder: BosBuilder) {
       if (Result.isFailure(layers)) {
         return { status: "error" as const, error: describeError(layers.failure) };
       }
-      const adapter = yield* Effect.provide(HostingAdapter, layers.success);
+      const adapterResult = yield* Effect.result(Effect.provide(HostingAdapter, layers.success));
+      if (Result.isFailure(adapterResult)) {
+        return { status: "error" as const, error: describeError(adapterResult.failure) };
+      }
+      const adapter = adapterResult.success;
       const stopped = yield* Effect.result(adapter.stop(input.stage));
       if (Result.isFailure(stopped)) {
         return { status: "error" as const, ...stageFailureOf(stopped.failure) };
@@ -287,7 +299,11 @@ export function registerStage(builder: BosBuilder) {
       if (Result.isFailure(layers)) {
         return { status: "error" as const, error: describeError(layers.failure) };
       }
-      const teardown = yield* Effect.provide(StageTeardown, layers.success);
+      const teardownResult = yield* Effect.result(Effect.provide(StageTeardown, layers.success));
+      if (Result.isFailure(teardownResult)) {
+        return { status: "error" as const, error: describeError(teardownResult.failure) };
+      }
+      const teardown = teardownResult.success;
       const destroyed = yield* Effect.result(teardown.destroy(input.stage));
       if (Result.isFailure(destroyed)) {
         if (destroyed.failure._tag === "InstanceNotFound") {

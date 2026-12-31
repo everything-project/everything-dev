@@ -3,9 +3,9 @@ import { Context, Effect } from "effect";
 import { attemptAuth, attemptDb } from "../attempts";
 import type { InferInput, InferOutput } from "../contract";
 import * as schema from "../db/schema";
+import { type AuthFailure, DbError } from "../errors";
 import { toAdminSession, toAdminUser } from "../serializers";
 import type { PluginServices } from "../service-types";
-import { type AuthFailure, DbError } from "./domain-errors";
 
 type Auth = PluginServices["auth"];
 
@@ -113,7 +113,7 @@ export const buildAdminUsersService = ({
           .where(eq(schema.user.id, userId))
           .returning();
         if (!updated) {
-          throw new DbError({ message: `admin set role: user not found: ${userId}` });
+          throw new DbError({ message: `admin set role: user not found: ${userId}`, data: {} });
         }
         return updated;
       }).pipe(Effect.map(toAdminUser));

@@ -95,6 +95,6 @@ describe("PermissionsService.requireOrganizer", () => {
         user: { id: member.userId },
         activeOrganizationId: org.id,
       }),
-    ).rejects.toMatchObject({ _tag: "NotOrganizer" });
+    ).rejects.toMatchObject({ code: "FORBIDDEN", data: { action: "manage-onboarding" } });
   });
 });

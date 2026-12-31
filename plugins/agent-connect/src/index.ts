@@ -23,6 +23,7 @@ import {
   type AgentStoreShape,
   agentStoreLayer,
   type OwnerIntentRow,
+  type StoreError,
 } from "./services/store";
 import { GrantVault, grantVaultLayer } from "./services/vault";
 
@@ -205,9 +206,9 @@ export default createPlugin({
       idempotencyKeyInput: string | undefined;
       buildFreshRequest: () => Effect.Effect<
         { request: unknown; grantRowId?: string },
-        AgentApiServiceError | LedgerError | Error
+        AgentApiServiceError | LedgerError | StoreError
       >;
-    }): Effect.Effect<GenerateIntentResponse, AgentApiServiceError | LedgerError | Error> =>
+    }): Effect.Effect<GenerateIntentResponse, AgentApiServiceError | LedgerError | StoreError> =>
       Effect.gen(function* () {
         const { store, client, userId } = args;
         const idempotencyKey = args.idempotencyKeyInput ?? createIdempotencyKey();

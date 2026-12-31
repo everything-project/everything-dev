@@ -7,14 +7,18 @@ export function registerClean(builder: BosBuilder) {
     clean: builder.clean.effect(function* (_opts, input) {
       return yield* Effect.try({
         try: () => executeClean(input.configDir ?? process.cwd(), { dryRun: input.dryRun }),
-        catch: (error) => ({
-          status: "error" as const,
-          dryRun: input.dryRun,
-          entries: [],
-          freedBytes: 0,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      });
+        catch: (error) => (error instanceof Error ? error.message : String(error)),
+      }).pipe(
+        Effect.catch((message) =>
+          Effect.succeed({
+            status: "error" as const,
+            dryRun: input.dryRun,
+            entries: [],
+            freedBytes: 0,
+            error: message,
+          }),
+        ),
+      );
     }),
   };
 }

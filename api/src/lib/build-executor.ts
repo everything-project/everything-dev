@@ -14,7 +14,6 @@ import {
   type ContentRef,
   SourceOfRecord,
   type SourceOfRecordService,
-  SourceVerificationFailed,
   type VerifiedSourceSnapshot,
 } from "./source-of-record";
 

@@ -104,7 +104,10 @@ describe("invitation handlers", () => {
             input: { id: "nonexistent" },
             context: { reqHeaders: owner.reqHeaders },
           }),
-        ).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+        ).rejects.toMatchObject({
+          code: "AUTH_UPSTREAM",
+          data: { upstreamCode: "INTERNAL_SERVER_ERROR" },
+        });
       } finally {
         spy.mockRestore();
       }

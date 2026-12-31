@@ -183,7 +183,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
       const service: TemplateServiceApi = new TemplateService(config.variables.baseUrl, config.secrets.apiKey, config.variables.timeout);
       yield* service.ping(); // health check on startup
 
-      const publisher = new MemoryPublisher<TemplateEvents>({ resume: { enabled: true, ttl: 120_000 } });
+      const publisher = new MemoryPublisher<TemplateEvents>({ resume: { ttl: 120_000 } });
 
       return Layer.mergeAll(
         Layer.succeed(TemplateServiceTag, service),

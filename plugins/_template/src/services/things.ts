@@ -27,12 +27,13 @@ export interface ListThingsResult {
   meta: { total: number; hasMore: boolean; nextCursor: string | null };
 }
 
-type ThingsError = ORPCError<
-  "NOT_FOUND" | "CONFLICT" | "INTERNAL_SERVER_ERROR",
-  unknown
->;
-type NotFoundOrInternal = ORPCError<"NOT_FOUND", unknown> | ORPCError<"INTERNAL_SERVER_ERROR", unknown>;
-type ConflictOrInternal = ORPCError<"CONFLICT", unknown> | ORPCError<"INTERNAL_SERVER_ERROR", unknown>;
+type ThingsError = ORPCError<"NOT_FOUND" | "CONFLICT" | "INTERNAL_SERVER_ERROR", unknown>;
+type NotFoundOrInternal =
+  | ORPCError<"NOT_FOUND", unknown>
+  | ORPCError<"INTERNAL_SERVER_ERROR", unknown>;
+type ConflictOrInternal =
+  | ORPCError<"CONFLICT", unknown>
+  | ORPCError<"INTERNAL_SERVER_ERROR", unknown>;
 
 function toIsoString(value: Date | string | null | undefined): string {
   if (!value) return "";
@@ -62,13 +63,18 @@ export function resolveType(payload: unknown): string {
 export class ThingsService extends Context.Service<
   ThingsService,
   {
-    createThing: (thingId: string, payload: unknown) => Effect.Effect<CreatedThing, ConflictOrInternal>;
+    createThing: (
+      thingId: string,
+      payload: unknown,
+    ) => Effect.Effect<CreatedThing, ConflictOrInternal>;
 
     getThing: (thingId: string) => Effect.Effect<Thing, NotFoundOrInternal>;
 
     deleteThing: (thingId: string) => Effect.Effect<{ success: true }, NotFoundOrInternal>;
 
-    listThings: (input: ListThingsInput) => Effect.Effect<ListThingsResult, ORPCError<"INTERNAL_SERVER_ERROR", unknown>>;
+    listThings: (
+      input: ListThingsInput,
+    ) => Effect.Effect<ListThingsResult, ORPCError<"INTERNAL_SERVER_ERROR", unknown>>;
   }
 >()("template/ThingsService") {
   static Live = Layer.effect(

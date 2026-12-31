@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { MISSING_CONFIG_MESSAGE } from "../config";
 import type {
   DeployResult,
@@ -128,12 +128,16 @@ export function registerDeploy(builder: BosBuilder) {
 
       return yield* Effect.tryPromise({
         try: () => rollbackBody(toPublishBridge(publish), session, input),
-        catch: (error) => ({
-          status: "error" as const,
-          registryUrl: "",
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      });
+        catch: (error) => (error instanceof Error ? error.message : String(error)),
+      }).pipe(
+        Effect.catch((message) =>
+          Effect.succeed({
+            status: "error" as const,
+            registryUrl: "",
+            error: message,
+          } satisfies RollbackResult),
+        ),
+      );
     }),
 
     promote: builder.promote.effect(function* (_opts, input) {
@@ -163,12 +167,16 @@ export function registerDeploy(builder: BosBuilder) {
             privateKey: input.privateKey,
             promote: true,
           }),
-        catch: (error) => ({
-          status: "error" as const,
-          registryUrl: "",
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      });
+        catch: (error) => (error instanceof Error ? error.message : String(error)),
+      }).pipe(
+        Effect.catch((message) =>
+          Effect.succeed({
+            status: "error" as const,
+            registryUrl: "",
+            error: message,
+          } satisfies RollbackResult),
+        ),
+      );
     }),
 
     deploy: builder.deploy.effect(function* (_opts, input) {
@@ -207,16 +215,26 @@ export function registerDeploy(builder: BosBuilder) {
 
       if (input.statusList) {
         const { account, domain } = identity.config as { account: string; domain: string };
-        const manifests = yield* Effect.tryPromise({
-          try: () =>
-            fetchDeployManifests({
-              accountId: account,
-              gatewayId: domain,
-              registry: input.registry,
-            }),
-          catch: (error) =>
-            `Failed to list deploy manifests: ${error instanceof Error ? error.message : String(error)}`,
-        });
+        const manifestsResult = yield* Effect.result(
+          Effect.tryPromise({
+            try: () =>
+              fetchDeployManifests({
+                accountId: account,
+                gatewayId: domain,
+                registry: input.registry,
+              }),
+            catch: (error) =>
+              `Failed to list deploy manifests: ${error instanceof Error ? error.message : String(error)}`,
+          }),
+        );
+        if (Result.isFailure(manifestsResult)) {
+          return {
+            status: "error" as const,
+            registryUrl: "",
+            error: manifestsResult.failure,
+          } satisfies DeployResult;
+        }
+        const manifests = manifestsResult.success;
         return {
           status: "list" as const,
           registryUrl: "",

@@ -1,5 +1,5 @@
 import process from "node:process";
-import { Clock, Effect } from "effect";
+import { Clock, Effect, Result } from "effect";
 import { parseKey } from "near-kit";
 import {
   DEFAULT_DEPLOY_KEY_EXPIRES_IN_SECONDS,
@@ -96,9 +96,8 @@ export function registerKeys(builder: BosBuilder) {
           deployKey,
         })
         .pipe(
-          Effect.catchIf(
-            () => true,
-            (error: Error) => Effect.succeed({ startFailed: formatUnknownError(error) } as const),
+          Effect.catch((error: Error) =>
+            Effect.succeed({ startFailed: formatUnknownError(error) } as const),
           ),
         );
       if ("startFailed" in login) {
@@ -111,160 +110,167 @@ export function registerKeys(builder: BosBuilder) {
 
       console.log();
       console.log(`  One-time code: ${colors.cyan(login.userCode)}`);
-      yield* Effect.catchIf(
-        Effect.tryPromise(() => openInBrowser(login.verificationUrl)),
-        () => true,
-        (error) => Effect.logWarning(colors.yellow(`  ⚠ ${(error as Error).message}`)),
+      yield* Effect.catch(
+        Effect.tryPromise({
+          try: () => openInBrowser(login.verificationUrl),
+          catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+        }),
+        (error) => Effect.logWarning(colors.yellow(`  ⚠ ${error.message}`)),
       );
       console.log();
       console.log(`  Waiting for approval at ${colors.dim(login.verificationUrl)}…`);
 
       const startedMs = yield* Clock.currentTimeMillis;
-      return yield* Effect.tryPromise({
-        try: async () => {
-          const approval = await login.waitForApproval();
-          if (!approval.apiKey) {
+      const loginResult = yield* Effect.result(
+        Effect.tryPromise({
+          try: async () => {
+            const approval = await login.waitForApproval();
+            if (!approval.apiKey) {
+              return {
+                status: "error" as const,
+                siteUrl,
+                loginUrl: login.verificationUrl,
+                error: "Login approved but no CLI credential was created",
+              } satisfies LoginResult;
+            }
+
+            const expiresAt = isoAt(startedMs + expiresIn * 1000);
+            const configDir = session?.root ?? process.cwd();
+            const existingSession = sessions.read(configDir);
+            const delegateLeg = classifyDelegateLeg({
+              pendingKeyPair,
+              approvalAccountId: approval.accountId,
+              outcome: approval.delegateKey,
+              account,
+              network,
+              contract,
+              startedMs,
+              siteUrl,
+            });
+            let delegateKey: DelegateKeyRecord | null = reusableDelegate;
+            if (delegateLeg.delegateKey) delegateKey = delegateLeg.delegateKey;
+            const delegateNote = delegateLeg.delegateNote;
+            const delegateRemediation = delegateLeg.delegateRemediation;
+            sessions.write(configDir, {
+              version: 1,
+              credential: {
+                kind: "session",
+                apiKey: approval.apiKey.key,
+                apiKeyId: approval.apiKey.id,
+                accountId: approval.accountId,
+                label: input.device ?? siteUrl,
+                siteUrl,
+                createdAt: isoAt(startedMs),
+                expiresAt,
+              },
+              publishKey: null,
+              delegateKey,
+              custodyWallet: approval.custodyWallet ?? existingSession?.custodyWallet ?? null,
+            });
+
+            let boundAccount: string | null = null;
+            let bindError: string | null = null;
+            if (approval.accountId && !account && config) {
+              try {
+                await saveBosConfig(configDir, { ...config, account: approval.accountId });
+                boundAccount = approval.accountId;
+              } catch (error) {
+                bindError = error instanceof Error ? error.message : "unknown error";
+              }
+            }
+
+            let warning: string | null = site.note;
+            if (approval.deployKeyWarning) {
+              warning = warning
+                ? `${warning} ${approval.deployKeyWarning}`
+                : approval.deployKeyWarning;
+            }
+            if (delegateNote) {
+              warning = warning ? `${warning} ${delegateNote}` : delegateNote;
+            }
+            const bindNote = accountBindingNote({
+              account,
+              hasConfig: Boolean(config),
+              approvalAccountId: approval.accountId,
+              boundAccount,
+              bindError,
+              delegateLegOffered: Boolean(pendingKeyPair),
+            });
+            if (bindNote) {
+              warning = warning ? `${warning} ${bindNote}` : bindNote;
+            }
+            if (input.custody && !approval.custodyWallet) {
+              warning =
+                "Custody wallet credential could not be fetched after approval. Re-run `bos login --custody` — the wallet is kept server-side.";
+            }
+            if (account && approval.accountId && approval.accountId !== account) {
+              warning = warning
+                ? `${warning} Logged in as ${approval.accountId}, but the authored config account is ${account}. Publishes will use the configured account.`
+                : `Logged in as ${approval.accountId}, but the authored config account is ${account}. Publishes will use the configured account.`;
+            }
+
+            let publishKey: LoginResult["publishKey"] = null;
+            if (input.key) {
+              try {
+                publishKey = await exportPublishKey(sessions, account, input.registry);
+              } catch (error) {
+                warning = `Session stored, but publish-key export failed: ${
+                  error instanceof Error ? error.message : "unknown error"
+                }`;
+              }
+            }
+
+            let outlayerCli: LoginResult["outlayerCli"] = null;
+            const custodyWallet = approval.custodyWallet;
+            if (input.custody && custodyWallet) {
+              outlayerCli = await loginOutlayerCli(custodyWallet);
+              if (outlayerCli.status === "error") {
+                const failure = `OutLayer CLI login failed: ${outlayerCli.detail}`;
+                warning = warning ? `${warning} ${failure}` : failure;
+              }
+            }
+
             return {
-              status: "error" as const,
+              status: "logged-in" as const,
               siteUrl,
-              loginUrl: login.verificationUrl,
-              error: "Login approved but no CLI credential was created",
-            } satisfies LoginResult;
-          }
-
-          const expiresAt = isoAt(startedMs + expiresIn * 1000);
-          const configDir = session?.root ?? process.cwd();
-          const existingSession = sessions.read(configDir);
-          const delegateLeg = classifyDelegateLeg({
-            pendingKeyPair,
-            approvalAccountId: approval.accountId,
-            outcome: approval.delegateKey,
-            account,
-            network,
-            contract,
-            startedMs,
-            siteUrl,
-          });
-          let delegateKey: DelegateKeyRecord | null = reusableDelegate;
-          if (delegateLeg.delegateKey) delegateKey = delegateLeg.delegateKey;
-          const delegateNote = delegateLeg.delegateNote;
-          const delegateRemediation = delegateLeg.delegateRemediation;
-          sessions.write(configDir, {
-            version: 1,
-            credential: {
-              kind: "session",
-              apiKey: approval.apiKey.key,
-              apiKeyId: approval.apiKey.id,
               accountId: approval.accountId,
-              label: input.device ?? siteUrl,
-              siteUrl,
-              createdAt: isoAt(startedMs),
+              boundAccount,
               expiresAt,
-            },
-            publishKey: null,
-            delegateKey,
-            custodyWallet: approval.custodyWallet ?? existingSession?.custodyWallet ?? null,
-          });
-
-          let boundAccount: string | null = null;
-          let bindError: string | null = null;
-          if (approval.accountId && !account && config) {
-            try {
-              await saveBosConfig(configDir, { ...config, account: approval.accountId });
-              boundAccount = approval.accountId;
-            } catch (error) {
-              bindError = error instanceof Error ? error.message : "unknown error";
-            }
-          }
-
-          let warning: string | null = site.note;
-          if (approval.deployKeyWarning) {
-            warning = warning
-              ? `${warning} ${approval.deployKeyWarning}`
-              : approval.deployKeyWarning;
-          }
-          if (delegateNote) {
-            warning = warning ? `${warning} ${delegateNote}` : delegateNote;
-          }
-          const bindNote = accountBindingNote({
-            account,
-            hasConfig: Boolean(config),
-            approvalAccountId: approval.accountId,
-            boundAccount,
-            bindError,
-            delegateLegOffered: Boolean(pendingKeyPair),
-          });
-          if (bindNote) {
-            warning = warning ? `${warning} ${bindNote}` : bindNote;
-          }
-          if (input.custody && !approval.custodyWallet) {
-            warning =
-              "Custody wallet credential could not be fetched after approval. Re-run `bos login --custody` — the wallet is kept server-side.";
-          }
-          if (account && approval.accountId && approval.accountId !== account) {
-            warning = warning
-              ? `${warning} Logged in as ${approval.accountId}, but the authored config account is ${account}. Publishes will use the configured account.`
-              : `Logged in as ${approval.accountId}, but the authored config account is ${account}. Publishes will use the configured account.`;
-          }
-
-          let publishKey: LoginResult["publishKey"] = null;
-          if (input.key) {
-            try {
-              publishKey = await exportPublishKey(sessions, account, input.registry);
-            } catch (error) {
-              warning = `Session stored, but publish-key export failed: ${
-                error instanceof Error ? error.message : "unknown error"
-              }`;
-            }
-          }
-
-          let outlayerCli: LoginResult["outlayerCli"] = null;
-          const custodyWallet = approval.custodyWallet;
-          if (input.custody && custodyWallet) {
-            outlayerCli = await loginOutlayerCli(custodyWallet);
-            if (outlayerCli.status === "error") {
-              const failure = `OutLayer CLI login failed: ${outlayerCli.detail}`;
-              warning = warning ? `${warning} ${failure}` : failure;
-            }
-          }
-
-          return {
-            status: "logged-in" as const,
-            siteUrl,
-            accountId: approval.accountId,
-            boundAccount,
-            expiresAt,
-            loginUrl: login.verificationUrl,
-            publishKey,
-            remediation: delegateRemediation,
-            ...(delegateRemediation ? { code: 1 } : {}),
-            deployKey:
-              input.key && deployKey && approval.apiKey && !approval.deployKeyWarning
+              loginUrl: login.verificationUrl,
+              publishKey,
+              remediation: delegateRemediation,
+              ...(delegateRemediation ? { code: 1 } : {}),
+              deployKey:
+                input.key && deployKey && approval.apiKey && !approval.deployKeyWarning
+                  ? {
+                      key: approval.apiKey.key,
+                      account: deployKey.account,
+                      gateway: deployKey.gateway,
+                    }
+                  : null,
+              custodyWallet: approval.custodyWallet
                 ? {
-                    key: approval.apiKey.key,
-                    account: deployKey.account,
-                    gateway: deployKey.gateway,
+                    walletId: approval.custodyWallet.walletId,
+                    nearAccountId: approval.custodyWallet.nearAccountId,
+                    network: approval.custodyWallet.network,
+                    handoffUrl: approval.custodyWallet.handoffUrl,
                   }
                 : null,
-            custodyWallet: approval.custodyWallet
-              ? {
-                  walletId: approval.custodyWallet.walletId,
-                  nearAccountId: approval.custodyWallet.nearAccountId,
-                  network: approval.custodyWallet.network,
-                  handoffUrl: approval.custodyWallet.handoffUrl,
-                }
-              : null,
-            outlayerCli,
-            warning,
-          } satisfies LoginResult;
-        },
-        catch: (error) =>
-          ({
-            status: "error" as const,
-            siteUrl: input.site ?? "",
-            error: error instanceof Error ? error.message : "Unknown error",
-          }) satisfies LoginResult,
-      });
+              outlayerCli,
+              warning,
+            } satisfies LoginResult;
+          },
+          catch: (error) => (error instanceof Error ? error : new Error(formatUnknownError(error))),
+        }),
+      );
+      if (Result.isFailure(loginResult)) {
+        return {
+          status: "error" as const,
+          siteUrl: input.site ?? "",
+          error: loginResult.failure.message,
+        } satisfies LoginResult;
+      }
+      return loginResult.success;
     }),
 
     logout: builder.logout.effect(function* (_opts, input) {
@@ -273,16 +279,21 @@ export function registerKeys(builder: BosBuilder) {
       const sessions = yield* SessionStore;
       const configDir = input.configDir ?? session?.root ?? process.cwd();
 
-      return yield* Effect.tryPromise({
-        try: () => logoutBody({ siteClient, sessions, session }, configDir),
-        catch: (error) =>
-          ({
-            status: "error" as const,
-            revokedApiKey: false,
-            removedPublishKey: false,
-            error: error instanceof Error ? error.message : "Unknown error",
-          }) satisfies LogoutResult,
-      });
+      const logoutResult = yield* Effect.result(
+        Effect.tryPromise({
+          try: () => logoutBody({ siteClient, sessions, session }, configDir),
+          catch: (error) => (error instanceof Error ? error : new Error(formatUnknownError(error))),
+        }),
+      );
+      if (Result.isFailure(logoutResult)) {
+        return {
+          status: "error" as const,
+          revokedApiKey: false,
+          removedPublishKey: false,
+          error: logoutResult.failure.message,
+        } satisfies LogoutResult;
+      }
+      return logoutResult.success;
     }),
   };
 }

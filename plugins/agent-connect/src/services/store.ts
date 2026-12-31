@@ -14,9 +14,7 @@ type DistributeStoreError<C extends string> = C extends string
   ? ORPCError<C, { message: string }>
   : never;
 
-export type StoreError = DistributeStoreError<
-  "NOT_FOUND" | "CONFLICT" | "INTERNAL_SERVER_ERROR"
->;
+export type StoreError = DistributeStoreError<"NOT_FOUND" | "CONFLICT" | "INTERNAL_SERVER_ERROR">;
 
 export interface AgentAccountRow {
   id: string;

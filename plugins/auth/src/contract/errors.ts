@@ -72,8 +72,8 @@ const ALREADY_MEMBER = {
 } as const;
 
 /**
- * The complete auth transport-error surface — every code
- * `toTransportError` can produce. Auth procedures declare this map
+ * The complete auth transport-error surface — every code the auth
+ * error factories produce. Auth procedures declare this map
  * (`Errors` / `OnboardingErrors` / … are all the same map), so an
  * `.effect()` handler's failure channel always fits its declaration,
  * as oRPC v2 requires for Effectful handlers.

@@ -173,7 +173,10 @@ describe("organization handlers", () => {
             input: { organizationId: "nonexistent" },
             context: { reqHeaders: user.reqHeaders },
           }),
-        ).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR" });
+        ).rejects.toMatchObject({
+          code: "AUTH_UPSTREAM",
+          data: { upstreamCode: "INTERNAL_SERVER_ERROR" },
+        });
       } finally {
         spy.mockRestore();
       }

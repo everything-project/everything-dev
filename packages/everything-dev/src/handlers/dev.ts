@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { DevFlowService } from "../services/dev/flow";
 import { chainHeadPinLagNotice } from "../services/platform/manifest";
 import {
@@ -46,16 +46,18 @@ export function registerDev(builder: BosBuilder) {
           session.rawConfig?.release,
         );
         if (pinLag) notices.push(`\n  ${pinLag}\n`);
-        const audit = yield* Effect.tryPromise({
-          try: () => auditSessionComposition(session),
-          catch: (error) => new Error(error instanceof Error ? error.message : String(error)),
-        });
-        if (audit instanceof Error) {
+        const audit = yield* Effect.result(
+          Effect.tryPromise({
+            try: () => auditSessionComposition(session),
+            catch: (error) => new Error(error instanceof Error ? error.message : String(error)),
+          }),
+        );
+        if (Result.isFailure(audit)) {
           notices.push(
-            `\n  … composition audit skipped — ${audit.message} (the stack itself is unaffected)\n`,
+            `\n  … composition audit skipped — ${audit.failure.message} (the stack itself is unaffected)\n`,
           );
-        } else if (audit.length > 0) {
-          notices.push(...renderAuditLines(audit));
+        } else if (audit.success.length > 0) {
+          notices.push(...renderAuditLines(audit.success));
         }
       }
       return { ...result, notices: [...(result.notices ?? []), ...notices] };

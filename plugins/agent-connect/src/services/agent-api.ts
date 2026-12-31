@@ -26,9 +26,7 @@ import { Context, Effect, Layer } from "effect";
  * contract's error surface and nothing else.
  */
 
-type DistributeError<C extends string, D = unknown> = C extends string
-  ? ORPCError<C, D>
-  : never;
+type DistributeError<C extends string, D = unknown> = C extends string ? ORPCError<C, D> : never;
 
 export type AgentApiServiceError = DistributeError<
   | "BAD_REQUEST"
@@ -69,15 +67,26 @@ function mapDownstreamError(error: unknown): AgentApiServiceError {
     });
   }
   if (error instanceof AgentApiError) {
-    const code = STATUS_MAP[error.status] ?? "INTERNAL_SERVER_ERROR";
-    return new ORPCError(code, {
-      message: error.detail || error.title,
-      data: {
-        code: error.code,
-        retryable: error.retryable,
-        ...(error.availableAt ? { availableAt: error.availableAt } : {}),
-      },
-    });
+    const message = error.detail || error.title;
+    const data = {
+      code: error.code,
+      retryable: error.retryable,
+      ...(error.availableAt ? { availableAt: error.availableAt } : {}),
+    };
+    switch (STATUS_MAP[error.status]) {
+      case "BAD_REQUEST":
+        return new ORPCError("BAD_REQUEST", { message, data });
+      case "NOT_FOUND":
+        return new ORPCError("NOT_FOUND", { message, data });
+      case "CONFLICT":
+        return new ORPCError("CONFLICT", { message, data });
+      case "TOO_MANY_REQUESTS":
+        return new ORPCError("TOO_MANY_REQUESTS", { message, data });
+      case "BAD_GATEWAY":
+        return new ORPCError("BAD_GATEWAY", { message, data });
+      case "SERVICE_UNAVAILABLE":
+        return new ORPCError("SERVICE_UNAVAILABLE", { message, data });
+    }
   }
   return new ORPCError("INTERNAL_SERVER_ERROR", {
     message: error instanceof Error ? error.message : "Agent API call failed",
