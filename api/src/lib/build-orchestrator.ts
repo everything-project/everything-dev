@@ -463,10 +463,11 @@ export const buildMemoryOrchestrator = (
   ) as Effect.Effect<BuildOrchestratorService>;
 
 /** Resolve the memory engine instance (scoped: wrap in Effect.scoped). */
-export const getMemoryEngine: Effect.Effect<WorkflowEngineInstance, never, never> = Effect.map(
-  Layer.build(memoryEngineLayer),
-  (ctx) => Context.get(ctx, Wf.WorkflowEngine.WorkflowEngine),
-) as Effect.Effect<WorkflowEngineInstance>;
+export const getMemoryEngine: Effect.Effect<WorkflowEngineInstance> = Effect.scoped(
+  Effect.map(Layer.build(memoryEngineLayer), (ctx) =>
+    Context.get(ctx, Wf.WorkflowEngine.WorkflowEngine),
+  ) as Effect.Effect<WorkflowEngineInstance>,
+);
 
 const loopEffect = (
   orchestrator: { tick: () => Effect.Effect<BuildTickSummary, BuildStoreError> },

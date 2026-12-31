@@ -4,10 +4,11 @@ import { DatabaseTag } from "@/db/layer";
 import {
   buildBuildOrchestrator,
   getMemoryEngine,
+  memoryEngineLayer,
   registerBuildWorkflow,
   stubBuildExecutor,
 } from "@/lib/build-orchestrator";
-import { buildRehearsal, type RehearsalStatus } from "@/lib/rehearsal";
+import { buildRehearsal, RehearsalRecordNotFound, type RehearsalStatus } from "@/lib/rehearsal";
 import { authedContext, getPluginClient, getTestEffectContext } from "./setup";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
@@ -22,27 +23,28 @@ const testDb = async () => {
   return Context.get(getTestEffectContext() as never, DatabaseTag);
 };
 
-const withMemoryOrchestrator = <A, E>(
+const withMemoryOrchestrator = async <A, E>(
   db: Awaited<ReturnType<typeof testDb>>,
   use: (orchestrator: ReturnType<typeof buildBuildOrchestrator>) => Effect.Effect<A, E>,
-): Effect.Effect<A, E> => {
-  const wf = awaitImport();
+): Promise<A> => {
+  const wf = await import("effect/workflow");
   return Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const engine = yield* getMemoryEngine;
         yield* registerBuildWorkflow(db, stubBuildExecutor, engine);
-        return buildBuildOrchestrator(db, {
+        const orchestrator = buildBuildOrchestrator(db, {
           executor: stubBuildExecutor,
           workflowEngine: engine,
           pollIntervalMs: 60000,
         });
+        // The flow runs inside the scope: the engine's lifetime is the scope.
+        return yield* use(orchestrator);
       }).pipe(Effect.provide(wf.WorkflowEngine.layerMemory)),
-    ) as Effect.Effect<ReturnType<typeof buildBuildOrchestrator>>,
-  ).then(use);
+    ),
+  );
 };
 
-const awaitImport = () => import("effect/workflow");
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 
 describe("the rehearsal service over the orchestrator", () => {
@@ -50,22 +52,20 @@ describe("the rehearsal service over the orchestrator", () => {
     const db = await testDb();
     let rehearsals: ReturnType<typeof buildRehearsal> | undefined;
 
-    const { record, status } = await Effect.runPromise(
-      withMemoryOrchestrator(db, (orchestrator) =>
-        Effect.gen(function* () {
-          const rehearsals = buildRehearsal(orchestrator);
-          const record = yield* rehearsals.start({
-            release: RELEASE_A,
-            upgradeClass: "rebuild-required",
-            children: [
-              { account: "follower.near", gateway: "app.dev", source: SOURCE },
-              { account: "canary.near", gateway: "app.dev", source: SOURCE, canary: true },
-            ],
-          });
-          yield* orchestrator.tick();
-          return { record, status: yield* rehearsals.get(record.id) };
-        }),
-      ),
+    const { record, status } = await withMemoryOrchestrator(db, (orchestrator) =>
+      Effect.gen(function* () {
+        const rehearsals = buildRehearsal(orchestrator);
+        const record = yield* rehearsals.start({
+          release: RELEASE_A,
+          upgradeClass: "rebuild-required",
+          children: [
+            { account: "follower.near", gateway: "app.dev", source: SOURCE },
+            { account: "canary.near", gateway: "app.dev", source: SOURCE, canary: true },
+          ],
+        });
+        yield* orchestrator.tick();
+        return { record, status: yield* rehearsals.get(record.id) };
+      }),
     );
     expect(record.children[0]?.canary).toBe(true);
     expect(record.children[0]?.namespace).toBe("canary.near/app.dev");
@@ -80,31 +80,38 @@ describe("the rehearsal service over the orchestrator", () => {
 
   it("a converge-only rehearsal is eligible even while children lag", async () => {
     const db = await testDb();
-    const orchestrator = buildBuildOrchestrator(db, {
-      executor: stubBuildExecutor,
-      pollIntervalMs: 60000,
-    });
-    const rehearsals = buildRehearsal(orchestrator);
-    const record = await run(
-      rehearsals.start({
-        release: RELEASE_A,
-        upgradeClass: "converge-only",
-        children: [{ account: "canary.near", gateway: "app.dev", source: SOURCE, canary: true }],
+    const status = await withMemoryOrchestrator(db, (orchestrator) =>
+      Effect.gen(function* () {
+        const rehearsals = buildRehearsal(orchestrator);
+        const record = yield* rehearsals.start({
+          release: RELEASE_A,
+          upgradeClass: "converge-only",
+          children: [{ account: "canary.near", gateway: "app.dev", source: SOURCE, canary: true }],
+        });
+        yield* orchestrator.tick();
+        const status = yield* rehearsals.get(record.id);
+        return status;
       }),
     );
-    const status = await run(rehearsals.get(record.id));
     expect(status.gate.fleetEligible).toBe(true);
     // The stub executor dead-letters the rebuilds, but converge-only never
     // gates on them — the child is flagged loudly, the fleet still moves.
-    expect(status.children.every((child) => child.state === "dead-letter")).toBe(true);
-    expect(status.gate.children.every((child) => child.flagged)).toBe(true);
+    expect(status.children.every((child: { state: string }) => child.state === "dead-letter")).toBe(
+      true,
+    );
+    expect(status.gate.children.every((child: { flagged: boolean }) => child.flagged)).toBe(true);
   });
 
   it("an unknown rehearsal id fails typed", async () => {
     const db = await testDb();
-    const rehearsals = buildRehearsal(buildBuildOrchestrator(db, { executor: stubBuildExecutor }));
-    const failure = await runFail(rehearsals.get("rehearsal-nope"));
-    expect(failure._tag).toBe("RehearsalRecordNotFound");
+    await withMemoryOrchestrator(db, (orchestrator) =>
+      Effect.gen(function* () {
+        const rehearsals = buildRehearsal(orchestrator);
+        const failure = yield* Effect.flip(rehearsals.get("rehearsal-nope"));
+        expect(failure._tag).toBe("RehearsalRecordNotFound");
+        return undefined as never;
+      }),
+    );
   });
 });
 
