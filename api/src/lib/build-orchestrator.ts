@@ -1,7 +1,13 @@
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { Context, Data, Effect, Fiber, Layer, Result } from "effect";
+
+type WorkflowEngineInstance = InstanceType<
+  typeof import("effect/workflow/WorkflowEngine")["WorkflowEngine"]
+>;
+
 import { type Database, DatabaseTag } from "../db/layer";
 import { buildJobs } from "../db/schema";
+import { BuildWorkflow } from "./build-workflow";
 
 const DEFAULT_BUILD_POLL_INTERVAL_MS = 5000;
 const DEFAULT_BUILD_LEASE_TIMEOUT_MS = 120000;
@@ -174,6 +180,14 @@ const toBuildJob = (row: typeof buildJobs.$inferSelect): BuildJob => ({
 
 export interface BuildOrchestratorConfig {
   readonly executor: BuildExecutor;
+  /**
+   * The `effect/workflow` engine (the durable-execution swap, ADR 0079 ticket
+   * 11 follow-up): when provided, leased jobs are executed as registered
+   * `build` workflow runs — resumable, interruptible, clock-owned — instead
+   * of inline fibers. Absent: the inline fiber path (the queue stays the
+   * source of truth either way; dedupe and rows don't change).
+   */
+  readonly workflowEngine?: WorkflowEngineInstance | undefined;
   readonly pollIntervalMs?: number | undefined;
   readonly leaseTimeoutMs?: number | undefined;
   readonly heartbeatIntervalMs?: number | undefined;
@@ -221,11 +235,100 @@ export const buildJobWire = (job: BuildJob) => ({
   updatedAt: job.updatedAt,
 });
 
+const describeExecutorError = (error: BuildExecutorError): string => {
+  switch (error._tag) {
+    case "BuildFailed": {
+      const diagnostics = error.diagnostics ?? [];
+      return diagnostics.length > 0
+        ? `${error.reason} ${JSON.stringify({ diagnostics })}`
+        : error.reason;
+    }
+    case "SourceNotFound":
+      return `SourceNotFound: ${error.ref}`;
+    case "ReleaseNotResolvable":
+      return `ReleaseNotResolvable: ${error.release}`;
+    case "TierCapExceeded":
+      return `TierCapExceeded: ${error.message}`;
+  }
+};
+
+const applyTransitionWith = (db: Database) => (jobId: string, transition: BuildJobTransition) =>
+  Effect.tryPromise({
+    try: () =>
+      db
+        .update(buildJobs)
+        .set({
+          state: transition.state,
+          leaseHeartbeatAt: transition.leaseHeartbeatAt
+            ? new Date(transition.leaseHeartbeatAt)
+            : null,
+          resultRef: transition.resultRef ?? null,
+          error: transition.error ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(buildJobs.id, jobId)),
+    catch: (cause) => new BuildStoreError({ message: "Failed to update the build job", cause }),
+  });
+
+/**
+ * Register the durable `build` workflow handler on the engine. The handler is
+ * the activity: one lease of the executor with state transitions applied
+ * around it — durability is the engine's, the state rows stay ours. Call
+ * within the layer's scope so the registration lives as long as the runtime.
+ */
+export const registerBuildWorkflow = (
+  db: Database,
+  executor: BuildExecutor,
+  engine: WorkflowEngineInstance,
+): Effect.Effect<void, never, never> =>
+  engine.register(
+    BuildWorkflow,
+    (payload: { jobId: string; namespace: string; source: string; release: string }) =>
+      Effect.gen(function* () {
+        const jobId = payload.jobId;
+        const applyTransition = applyTransitionWith(db);
+        yield* applyTransition(
+          jobId,
+          nextJobState("queued", { type: "leased", at: new Date().toISOString() }),
+        );
+        const jobRef: BuildJobRef = {
+          id: jobId,
+          namespace: payload.namespace,
+          source: payload.source,
+          release: payload.release,
+        };
+        const outcome = yield* Effect.result(executor(jobRef));
+        if (Result.isSuccess(outcome)) {
+          yield* applyTransition(
+            jobId,
+            nextJobState("running", {
+              type: "succeeded",
+              at: new Date().toISOString(),
+              result: outcome.success,
+            }),
+          );
+          return outcome.success;
+        }
+        const reason = describeExecutorError(outcome.failure);
+        yield* applyTransition(
+          jobId,
+          nextJobState("running", { type: "failed", at: new Date().toISOString(), reason }),
+        );
+        const diagnostics =
+          outcome.failure._tag === "BuildFailed" ? outcome.failure.diagnostics : undefined;
+        return yield* Effect.fail({
+          reason,
+          ...(diagnostics ? { diagnostics: [...diagnostics] } : {}),
+        });
+      }),
+  );
+
 export function buildBuildOrchestrator(
   db: Database,
   config: BuildOrchestratorConfig,
 ): BuildOrchestratorService {
   const executor = config.executor;
+  const workflowEngine = config.workflowEngine;
   const nowMs = config.now ?? Date.now;
   const now = (): string => new Date(nowMs()).toISOString();
   const leaseTimeoutMs = config.leaseTimeoutMs ?? DEFAULT_BUILD_LEASE_TIMEOUT_MS;
@@ -246,40 +349,7 @@ export function buildBuildOrchestrator(
       catch: (cause) => new BuildStoreError({ message: "Failed to read the build job", cause }),
     });
 
-  const applyTransition = (jobId: string, transition: BuildJobTransition) =>
-    Effect.tryPromise({
-      try: () =>
-        db
-          .update(buildJobs)
-          .set({
-            state: transition.state,
-            leaseHeartbeatAt: transition.leaseHeartbeatAt
-              ? new Date(transition.leaseHeartbeatAt)
-              : null,
-            resultRef: transition.resultRef ?? null,
-            error: transition.error ?? null,
-            updatedAt: new Date(),
-          })
-          .where(eq(buildJobs.id, jobId)),
-      catch: (cause) => new BuildStoreError({ message: "Failed to update the build job", cause }),
-    });
-
-  const describeExecutorError = (error: BuildExecutorError): string => {
-    switch (error._tag) {
-      case "BuildFailed": {
-        const diagnostics = error.diagnostics ?? [];
-        return diagnostics.length > 0
-          ? `${error.reason} ${JSON.stringify({ diagnostics })}`
-          : error.reason;
-      }
-      case "SourceNotFound":
-        return `SourceNotFound: ${error.ref}`;
-      case "ReleaseNotResolvable":
-        return `ReleaseNotResolvable: ${error.release}`;
-      case "TierCapExceeded":
-        return `TierCapExceeded: ${error.message}`;
-    }
-  };
+  const applyTransition = applyTransitionWith(db);
 
   const executeJob = (ref: BuildJobRef) =>
     Effect.gen(function* () {
@@ -307,6 +377,34 @@ export function buildBuildOrchestrator(
         }),
       );
     });
+
+  // The workflow-mode execution: the durable `build` workflow runs the
+  // executor (registered by the layer); tick awaits its result and the
+  // activity applies the state transitions. Durability is the engine's.
+  const runWorkflowActivity = (
+    engine: WorkflowEngineInstance,
+    jobId: string,
+    ref: BuildJobRef,
+  ): Effect.Effect<void, BuildStoreError> =>
+    engine
+      .execute(BuildWorkflow, {
+        executionId: `build:${jobId}`,
+        payload: {
+          jobId,
+          namespace: ref.namespace,
+          source: ref.source,
+          release: ref.release,
+        },
+      })
+      .pipe(
+        // The activity already applied the failed/dead-letter transition —
+        // the tick swallows the execution failure (one child's flag, not a
+        // queue failure).
+        Effect.catch((error: { reason?: string }) => {
+          console.warn(`[builds] workflow execution failed: ${error?.reason ?? String(error)}`);
+          return Effect.void;
+        }),
+      );
 
   const tick = Effect.gen(function* () {
     const cutoff = new Date(nowMs() - leaseTimeoutMs);
@@ -336,7 +434,11 @@ export function buildBuildOrchestrator(
     const rows = (leased as { rows: BuildJobRef[] }).rows;
 
     for (const row of rows) {
-      yield* Effect.scoped(executeJob(row));
+      if (workflowEngine) {
+        yield* runWorkflowActivity(workflowEngine, row.id, row);
+      } else {
+        yield* Effect.scoped(executeJob(row));
+      }
     }
     return { leased: rows.length, reaped: reaped.length };
   });

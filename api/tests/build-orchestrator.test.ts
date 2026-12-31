@@ -1,15 +1,23 @@
-import { Context, Effect, Exit } from "effect";
+import { Context, Effect, Exit, type Layer } from "effect";
+import type * as Wf from "effect/workflow";
 import { describe, expect, it, vi } from "vitest";
+
+// The barrel's `export * as` members are resolved at runtime (dynamic import)
+// — the static interop under vitest hides them.
+const wfModule = async (): Promise<typeof Wf> => await import("effect/workflow");
+
 import { DatabaseTag } from "@/db/layer";
 import {
   type BuildExecutor,
   BuildFailed,
+  type BuildJob,
   type BuildJobEvent,
   type BuildJobState,
   type BuildResult,
   buildBuildOrchestrator,
   buildJobWire,
   nextJobState,
+  registerBuildWorkflow,
   stubBuildExecutor,
 } from "@/lib/build-orchestrator";
 import { authedContext, getPluginClient, getTestEffectContext } from "./setup";
@@ -24,6 +32,8 @@ const testDb = async () => {
   await getPluginClient(authedContext("operator-1"));
   return Context.get(getTestEffectContext() as never, DatabaseTag);
 };
+
+const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 
 describe("the build state machine", () => {
   it("walks queued → running → dead-letter on a stub failure", () => {
@@ -226,5 +236,87 @@ describe("the builds routes", () => {
     await expect(
       client.hosting.builds.get({ id: "00000000-0000-0000-0000-000000000000" }),
     ).rejects.toThrow();
+  });
+});
+
+describe("workflow mode — the durable-execution swap", () => {
+  it("the engine executes the build: queued → running → succeeded with the derived ref", async () => {
+    const db = await testDb();
+    const SOURCE_WF = "sha256:" + "b".repeat(63) + "b";
+    const RELEASE_WF = "wf-1";
+    const executed: string[] = [];
+    const executor: BuildExecutor = (job) =>
+      Effect.sync(() => {
+        executed.push(job.source);
+        return {
+          bundleSetRef: `sha256-derives:${job.release}`,
+          sriManifests: {},
+        };
+      });
+
+    const wf = await wfModule();
+    const job = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const engine = yield* Effect.service(wf.WorkflowEngine.WorkflowEngine);
+          yield* registerBuildWorkflow(db, executor, engine);
+          const orchestrator = buildBuildOrchestrator(db, {
+            executor,
+            workflowEngine: engine,
+            pollIntervalMs: 60000,
+          });
+          const enqueued = yield* orchestrator.enqueue({
+            account: "wf.near",
+            gateway: "wf.dev",
+            source: SOURCE_WF,
+            release: RELEASE_WF,
+          });
+          const summary = yield* orchestrator.tick();
+          expect(summary.leased).toBeGreaterThanOrEqual(1);
+          return yield* orchestrator.get(enqueued.id);
+        }).pipe(Effect.provide(wf.WorkflowEngine.layerMemory)) as Effect.Effect<BuildJob>,
+      ),
+    );
+    expect(job.state).toBe("succeeded");
+    expect(job.resultRef).toBe(`sha256-derives:${RELEASE_WF}`);
+    expect(executed).toContain(SOURCE_WF);
+  });
+
+  it("a failing executor dead-letters with the diagnostics attached", async () => {
+    const db = await testDb();
+    const SOURCE_WF2 = "sha256:" + "c".repeat(63) + "c";
+    const RELEASE_WF2 = "wf-2";
+    const executor: BuildExecutor = () =>
+      Effect.fail(
+        new BuildFailed({
+          reason: "diagnostics: src/broken.ts: boom",
+          diagnostics: [{ file: "src/broken.ts", message: "boom", remediation: "fix it" }],
+        }),
+      );
+
+    const wf = await wfModule();
+    const job = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const engine = yield* Effect.service(wf.WorkflowEngine.WorkflowEngine);
+          yield* registerBuildWorkflow(db, executor, engine);
+          const orchestrator = buildBuildOrchestrator(db, {
+            executor,
+            workflowEngine: engine,
+            pollIntervalMs: 60000,
+          });
+          const enqueued = yield* orchestrator.enqueue({
+            account: "wf.near",
+            gateway: "wf.dev",
+            source: SOURCE_WF2,
+            release: RELEASE_WF2,
+          });
+          yield* orchestrator.tick();
+          return yield* orchestrator.get(enqueued.id);
+        }).pipe(Effect.provide(wf.WorkflowEngine.layerMemory)) as Effect.Effect<BuildJob>,
+      ),
+    );
+    expect(job.state).toBe("dead-letter");
+    expect(job.error).toContain("src/broken.ts");
   });
 });
