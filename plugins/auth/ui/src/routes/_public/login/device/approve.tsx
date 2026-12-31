@@ -2,6 +2,7 @@ import { CheckCircleIcon, DevicesIcon, KeyIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { sessionQueryOptions, useAuthClient } from "everything-dev/ui/auth";
+import type { Near as NearKitType } from "near-kit";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AuthPanel } from "@/components/auth-panel";
@@ -28,6 +29,34 @@ export const Route = createFileRoute("/_public/login/device/approve")({
  * wrong account) so the recorded outcome distinguishes them from relay failures. */
 function skipped(message: string): Error {
   return Object.assign(new Error(message), { skipped: true });
+}
+
+/** Confirms the key exists on-chain (`view_access_key`) before the approval
+ * counts as clean — a resolved `.send()` has meant nothing (#1971). */
+async function assertDelegateKeyInstalled(
+  client: NearKitType,
+  accountId: string,
+  pubKey: string,
+  txHash: string | undefined,
+): Promise<void> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
+    try {
+      await client.rpc.getAccessKey(accountId, pubKey);
+      return;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw new Error(
+    `the publish key ${pubKey} is not on ${accountId} after approval` +
+      (txHash ? ` (tx ${txHash})` : "") +
+      " — nothing was added on-chain; re-run the login to retry",
+    { cause: lastError },
+  );
 }
 
 function DeviceApprovePage() {
@@ -104,8 +133,14 @@ function DeviceApproveContent() {
         );
       if (account && signedInAccountId !== account)
         throw skipped(`signed in as ${signedInAccountId}, but the terminal asked for ${account}`);
-      const client = auth.near.getNearClient();
-      await client
+      const delegateNetwork = network === "testnet" ? "testnet" : "mainnet";
+      const connected = await auth.near.ensureConnected();
+      if (!connected)
+        throw skipped(
+          `the browser wallet is no longer connected — reconnect it and approve again to add the key to ${account}`,
+        );
+      const client = auth.near.getNearClient(delegateNetwork);
+      const result: unknown = await client
         .transaction(signedInAccountId)
         .addKey(pubKey, {
           type: "functionCall",
@@ -114,6 +149,8 @@ function DeviceApproveContent() {
           allowance: "1 NEAR",
         })
         .send();
+      const txHash = (result as { transaction?: { hash?: string } }).transaction?.hash;
+      await assertDelegateKeyInstalled(client, signedInAccountId, pubKey, txHash);
       return true;
     },
   });
