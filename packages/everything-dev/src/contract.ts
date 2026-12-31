@@ -1856,6 +1856,35 @@ const SecretsRemoveOptionsSchema = Schema.Struct({
   yes: defaulted(described(Schema.Boolean, "Skip the confirmation prompt"), false),
 });
 
+const SourcePushOptionsSchema = Schema.Struct({
+  dir: Schema.optional(
+    described(
+      Schema.String,
+      "Project directory to snapshot (default: the session's project root, else cwd)",
+    ),
+  ),
+  site: Schema.optional(
+    described(
+      Schema.String,
+      "Override the target runtime site (default: the session credential's site)",
+    ),
+  ),
+});
+
+const SourcePushResultSchema = Schema.Struct({
+  status: Schema.Literals(["pushed", "error"]),
+  ref: Schema.optional(
+    described(Schema.String, "The snapshot's ContentRef (sha256:<hex>) — builds.enqueue takes it"),
+  ),
+  fileCount: Schema.optional(Schema.Finite),
+  totalBytes: Schema.optional(Schema.Finite),
+  unchanged: Schema.optional(
+    described(Schema.Boolean, "True when the snapshot already existed — puts are idempotent"),
+  ),
+  siteUrl: Schema.optional(Schema.String),
+  error: Schema.optional(Schema.String),
+});
+
 const SecretsRemoveResultSchema = Schema.Struct({
   status: Schema.Literals(["removed", "not-found", "error"]),
   name: Schema.optional(Schema.String),
@@ -2079,6 +2108,7 @@ export const commandOptionSchemas = {
   secretsList: SecretsListOptionsSchema,
   secretsRemove: SecretsRemoveOptionsSchema,
   secretsRotate: SecretsRotateOptionsSchema,
+  sourcePush: SourcePushOptionsSchema,
   dbStudio: DbStudioOptionsSchema,
   dbDoctor: DbDoctorOptionsSchema,
   dbRepair: DbRepairOptionsSchema,
@@ -2284,6 +2314,10 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/secrets/rotate" })
     .input(standardSchema(SecretsRotateOptionsSchema))
     .output(standardSchema(SecretsRotateResultSchema)),
+  sourcePush: oc
+    .route({ method: "POST", path: "/source/push" })
+    .input(standardSchema(SourcePushOptionsSchema))
+    .output(standardSchema(SourcePushResultSchema)),
 });
 
 export type DevOptions = DeepMutable<(typeof DevOptionsSchema)["Type"]>;
@@ -2342,6 +2376,7 @@ export type SecretsSetResult = DeepMutable<(typeof SecretsSetResultSchema)["Type
 export type SecretsListResult = DeepMutable<(typeof SecretsListResultSchema)["Type"]>;
 export type SecretsRemoveResult = DeepMutable<(typeof SecretsRemoveResultSchema)["Type"]>;
 export type SecretsRotateResult = DeepMutable<(typeof SecretsRotateResultSchema)["Type"]>;
+export type SourcePushResult = DeepMutable<(typeof SourcePushResultSchema)["Type"]>;
 
 export type CliCommandMeta = {
   commandPath?: string[];
@@ -2603,6 +2638,12 @@ export const cliCommandMeta = {
     fields: {
       name: { positional: true },
     },
+  },
+  sourcePush: {
+    commandPath: ["source", "push"],
+    summary:
+      "Snapshot a checkout into the source-of-record — the git-mirror adapter's manual path: reads the authored surface, puts a content-addressed snapshot, prints its ContentRef (ADR 0079 ticket 10)",
+    interactive: false,
   },
   dbStudio: {
     commandPath: ["db", "studio"],

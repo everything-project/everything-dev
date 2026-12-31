@@ -18,6 +18,7 @@ import { publishRenderers, rollbackPreCall } from "./publish";
 import { scaffoldRenderers } from "./scaffold";
 import { secretsRenderers } from "./secrets";
 import { seedPreCall, seedRenderers } from "./seed";
+import { sourceRenderers } from "./source";
 import { stageRenderers } from "./stage";
 import { statusRenderers } from "./status";
 import { typesRenderers } from "./types";
@@ -49,6 +50,7 @@ const rendererFor = (key: string) =>
   publishRenderers[key] ??
   scaffoldRenderers[key] ??
   seedRenderers[key] ??
+  sourceRenderers[key] ??
   stageRenderers[key] ??
   typesRenderers[key] ??
   secretsRenderers[key];
