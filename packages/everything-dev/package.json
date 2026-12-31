@@ -551,6 +551,7 @@
   "dependencies": {
     "@alchemy.run/fly": "catalog:",
     "@alchemy.run/neon": "catalog:",
+    "@alchemy.run/sql": "catalog:",
     "@ast-grep/napi": "catalog:",
     "@clack/prompts": "^0.10.1",
     "@distilled.cloud/fly-io": "catalog:",
