@@ -335,7 +335,7 @@
     "tests/regression/browser/specs/plugin-chunk-laziness.spec.ts": 3,
     "tests/regression/browser/specs/ssr-compose.spec.ts": 9,
     "tests/regression/browser/specs/ssr-session.spec.ts": 7,
-    "tests/regression/browser/specs/update-banner.spec.ts": 4,
+    "tests/regression/browser/specs/update-banner.spec.ts": 56,
     "tests/regression/fixtures/death-contract/fake-service.mjs": 7,
     "tests/regression/lib/regression-env.mjs": 27,
     "tests/regression/lib/regression-env.test.mjs": 2,
