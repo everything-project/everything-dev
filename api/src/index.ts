@@ -27,10 +27,16 @@ import {
   stubBuildExecutor,
 } from "./lib/build-orchestrator";
 import { ContextSchema } from "./lib/context";
-import { DeployHistoryService } from "./lib/deploy-history";
+import { DeployHistoryService, type DeploySummary } from "./lib/deploy-history";
+import { buildFleet, makeFleetRecordReader, type PlatformRelease } from "./lib/fleet";
 import { hostingLayers, unavailableHostingLayers } from "./lib/hosting-adapter";
 import type { PluginsClient } from "./lib/plugins-types.gen";
-import { DEFAULT_POLL_INTERVAL_MS, ReconcilerDisabled, ReconcilerLive } from "./lib/reconciler";
+import {
+  DEFAULT_POLL_INTERVAL_MS,
+  ReconcilerDisabled,
+  ReconcilerLive,
+  ReconcilerService,
+} from "./lib/reconciler";
 import {
   Rehearsal,
   RehearsalLive,
@@ -382,6 +388,100 @@ export default createPlugin.withPlugins<PluginsClient>()({
           return { deploys };
         }),
 
+        reconciler: builder.hosting.reconciler.use(requireAuthOrApiKey).effect(function* () {
+          const reconciler = yield* ReconcilerService;
+          return yield* reconciler.status();
+        }),
+
+        fleet: builder.hosting.fleet.use(requireAuthOrApiKey).effect(function* ({
+          context,
+          errors,
+        }) {
+          const grants = callerNamespaceGrants(context);
+          const visible = (row: { account: string; gateway: string }): boolean =>
+            grants.some((grant) =>
+              grant.gateway
+                ? grant.account === row.account && grant.gateway === row.gateway
+                : grant.account === row.account,
+            );
+          const db: Database = yield* DatabaseTag;
+          const rows = yield* Effect.tryPromise({
+            try: () => db.select().from(stageDeployments).orderBy(stageDeployments.stage),
+            catch: (cause) =>
+              new Error(
+                `Failed to list stages: ${cause instanceof Error ? cause.message : String(cause)}`,
+              ),
+          }).pipe(
+            Effect.mapError((error) =>
+              errors.CONNECTION_ERROR({
+                message: error.message,
+                data: { errorCode: "stages_read_failed" },
+              }),
+            ),
+          );
+          const reconciler = yield* ReconcilerService;
+          const status = yield* reconciler.status();
+          const history = yield* DeployHistoryService;
+          const ownNamespace =
+            process.env.BOS_ACCOUNT && process.env.BOS_GATEWAY
+              ? { account: process.env.BOS_ACCOUNT, gateway: process.env.BOS_GATEWAY }
+              : undefined;
+          const platformRow = ownNamespace
+            ? yield* history
+                .listDeploys({
+                  account: ownNamespace.account,
+                  gateway: ownNamespace.gateway,
+                  limit: 20,
+                })
+                .pipe(
+                  Effect.map((deploys) =>
+                    deploys.find((deploy) => deploy.releaseVersion !== undefined),
+                  ),
+                  Effect.catch(() => Effect.succeed(undefined)),
+                )
+            : undefined;
+          const platformRelease: PlatformRelease | undefined =
+            platformRow?.releaseVersion && ownNamespace
+              ? {
+                  version: platformRow.releaseVersion,
+                  home: ownNamespace,
+                }
+              : undefined;
+          const namespaces = new Map<string, { account: string; gateway: string }>();
+          for (const row of rows) {
+            namespaces.set(`${row.account}/${row.gateway}`, {
+              account: row.account,
+              gateway: row.gateway,
+            });
+          }
+          if (ownNamespace) {
+            namespaces.set(`${ownNamespace.account}/${ownNamespace.gateway}`, ownNamespace);
+          }
+          const deploysByNamespace = new Map<string, DeploySummary[]>();
+          for (const namespace of namespaces.values()) {
+            const deploys = yield* Effect.result(
+              history.listDeploys({
+                account: namespace.account,
+                gateway: namespace.gateway,
+                limit: 20,
+              }),
+            );
+            if (Result.isSuccess(deploys)) {
+              deploysByNamespace.set(`${namespace.account}/${namespace.gateway}`, deploys.success);
+            }
+          }
+          const fleet = buildFleet({ readRecord: makeFleetRecordReader(ownNamespace) });
+          const view = yield* fleet.view({
+            reconciler: status,
+            deploysOf: (account, gateway) => deploysByNamespace.get(`${account}/${gateway}`),
+            ...(platformRelease ? { platformRelease } : {}),
+            stages: rows,
+          });
+          return {
+            release: view.release,
+            stages: view.stages.filter(visible),
+          };
+        }),
         builds: {
           enqueue: builder.hosting.builds.enqueue
             .use(requireAuthOrApiKey)

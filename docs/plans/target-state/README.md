@@ -236,6 +236,15 @@ and 0040.
 - **A resource provisioner seam** — `resources`/`bindings` in the descriptor with an
   Alchemy materializer. Not started; the docker-era types it assumed are gone
   (ADR 0038).
+- **A lineage reverse-dependency index** — when a parent runtime publishes, a
+  downward index of descendants with a diff of each effective composition, so
+  inherited upgrades fan out only to children whose composition actually
+  changed. Recorded in [plan 127](../127-external-feedback-managed-tier-review.md);
+  lands with the fleet reconciler's event vocabulary (ADR 0078).
+- **A provider-independent credit ledger** — Stripe / NEAR / stablecoin payments
+  into one credit balance → entitlements, enabling sponsored hosting (a DAO
+  funds applications it does not own). Recorded under the economy layer; the
+  review that shaped it is [plan 127](../127-external-feedback-managed-tier-review.md).
 - **A deploy orchestration page for sandboxes** — waits on the sandbox tier
   ([plan 032](../032-sandbox-orchestrator-spike.md)).
 

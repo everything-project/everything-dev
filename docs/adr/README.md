@@ -48,7 +48,7 @@ One row per record; the status column restates the record's own `Status` line.
 | [0032](./0032-framework-owned-files.md) | Framework-owned files — inventory, marker, and the upstream-change protocol | Accepted |
 | [0033](./0033-database-seam.md) | The database seam — `databaseLayer`, and the db/context ownership exit | Accepted |
 | [0034](./0034-platform-release-manifest.md) | The platform release manifest — one pin, everything derived | Accepted |
-| [0035](./0035-deploy-console-hosting-adapter.md) | The deploy console — thin hosting adapter, substrate-independent state | Proposed (partial — console, rollback and in-instance reconciler shipped; only a Docker hosting adapter exists) |
+| [0035](./0035-deploy-console-hosting-adapter.md) | The deploy console — thin hosting adapter, substrate-independent state | Accepted (amended 2026-12-01 — the Fly adapter shipped; the Railway adapter is never built, per [0079](./0079-managed-tier.md) §9) |
 | [0036](./0036-three-pin-planes.md) | The three pin planes — cross-plane verification as the security model | Accepted (amended 2026-12-08: the image base is glibc — see 0069) |
 | [0037](./0037-sonner-shared-singleton.md) | Sonner is a shared singleton across federation remotes | Accepted |
 | [0038](./0038-pglite-only-local-db.md) | PGlite-only local databases — no compose, no port fights | Accepted (per-identity dirs in [0044](./0044-per-identity-pglite-data-dirs.md)) |
@@ -116,7 +116,7 @@ One row per record; the status column restates the record's own `Status` line.
 ## Number assignment discipline
 
 - Take the next free number (`ls docs/adr | sort | grep -v README | tail -1`, then
-  +1 — next free is **0078**). Never reuse a number, even for a rejected ADR.
+  +1 — next free is **0086**). Never reuse a number, even for a rejected ADR.
 - Every record starts with a title line, a `Date:` line and a `Status:` line of its
   own (the docs reader parses it for the status badge): *Accepted*, *Proposed*,
   *Superseded* or *Deferred*.

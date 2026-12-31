@@ -1953,9 +1953,11 @@ const StageDeployOptionsSchema = Schema.Struct({
   ),
   account: described(Schema.String.check(Schema.isMinLength(1)), "Runtime account (BOS_ACCOUNT)"),
   gateway: described(Schema.String.check(Schema.isMinLength(1)), "Runtime gateway (BOS_GATEWAY)"),
-  image: described(
-    Schema.String.check(Schema.isMinLength(1)),
-    "OCI image ref, digest-pinned in production (e.g. ghcr.io/<repo>@sha256:...)",
+  image: Schema.optional(
+    described(
+      Schema.String.check(Schema.isMinLength(1)),
+      "OCI image ref, digest-pinned in production — derived from the release manifest when omitted (the stage deploys the image of the release it extends)",
+    ),
   ),
   substrate: defaulted(StageSubstrateSchema, "docker"),
   region: Schema.optional(described(Schema.String, "Fly region (default: FLY_REGION, else iad)")),

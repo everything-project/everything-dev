@@ -9,6 +9,8 @@ import {
 } from "every-plugin/errors";
 import { z } from "zod";
 import { ListDeploysInputSchema, ListDeploysOutputSchema } from "./lib/deploy-history";
+import { FleetViewSchema } from "./lib/fleet";
+import { ReconcilerStatusSchema } from "./lib/reconciler-schema";
 
 const ErrorTestKindSchema = z.enum([
   "unauthorized",
@@ -283,6 +285,29 @@ export const contract = oc.router({
         .errors({ UNAUTHORIZED, FORBIDDEN, CONNECTION_ERROR }),
     }),
 
+    reconciler: oc
+      .route({
+        method: "GET",
+        path: "/hosting/reconciler",
+        summary: "The reconciler's convergence state",
+        description:
+          "Per watched namespace: the converged pointer generation vs the namespace's newest published pointer, drift with its reason, deployment-ring admission (canary/fleet soak), and whether a converge is in flight. Ring state rides ticket 01 (ADR 0079); this is the wire the fleet console reads.",
+        tags: ["Hosting"],
+      })
+      .output(ReconcilerStatusSchema)
+      .errors({ UNAUTHORIZED, CONNECTION_ERROR }),
+
+    fleet: oc
+      .route({
+        method: "GET",
+        path: "/hosting/fleet",
+        summary: "The fleet upgrade view",
+        description:
+          "Per managed stage the caller can see: the serving image and pointer generation vs the namespace's newest published pointer, the release the stage is on, the platform's current release and its UpgradeClass for this child (derived from the manifests' shared-dep ranges — never stored), and the stage's state: clean / converging / lagging / rebuild-required / failed / waiting-on-ring — decoded from the reconciler's own convergence state, not a parallel enum (ADR 0074's one-verdict-one-wire). Server-side derived; the UI does no cross-endpoint joins.",
+        tags: ["Hosting"],
+      })
+      .output(FleetViewSchema)
+      .errors({ UNAUTHORIZED, CONNECTION_ERROR }),
     builds: oc.router({
       enqueue: oc
         .route({

@@ -8,13 +8,7 @@ import type {
 } from "better-auth/client";
 import { atom } from "nanostores";
 import type { Near as NearType, PrivateKey, SignedMessage } from "near-kit";
-import {
-  fromNearConnect,
-  generateKey,
-  generateNonce,
-  Near,
-  type TransactionBuilder,
-} from "near-kit";
+import { generateKey, generateNonce, Near, type TransactionBuilder } from "near-kit";
 import { PASSKEY_WALLET_UNAVAILABLE } from "./constants.js";
 import {
   type GasKeyScope,
@@ -26,6 +20,7 @@ import {
   resolveGasUnits,
   saveSessionGasKey,
 } from "./gas-key-client.js";
+import { walletFromConnector } from "./near-connect-adapter.js";
 import { linkPasskeyWallet } from "./passkey-client.js";
 import {
   type NearClientAtoms,
@@ -237,8 +232,7 @@ export const siwnClient = (config: SIWNClientConfig) => {
 
   const loadConnector = async () => {
     connectorModulePromise ??= import("@hot-labs/near-connect");
-    const { NearConnector } = await connectorModulePromise;
-    return NearConnector;
+    return connectorModulePromise;
   };
 
   const getConnectedWallet = (
@@ -298,7 +292,7 @@ export const siwnClient = (config: SIWNClientConfig) => {
     if (typeof (globalThis as any).window === "undefined") return false;
 
     const initPromise = (async () => {
-      const NearConnector = await loadConnector();
+      const { NearConnector, nearActionsToConnectorActions } = await loadConnector();
       const connector = new NearConnector({ network, cspNonce: config.cspNonce });
       for (const manifest of config.wallets ?? []) {
         await connector.registerWallet(manifest).catch((error) => {
@@ -312,7 +306,10 @@ export const siwnClient = (config: SIWNClientConfig) => {
 
       const near = new Near({
         network,
-        wallet: fromNearConnect(connector as unknown as Parameters<typeof fromNearConnect>[0]),
+        wallet: walletFromConnector(
+          connector as unknown as Parameters<typeof walletFromConnector>[0],
+          nearActionsToConnectorActions as Parameters<typeof walletFromConnector>[1],
+        ),
       });
       nearClients.set(network, near);
 

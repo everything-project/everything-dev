@@ -63,7 +63,7 @@ resolves from the parent at runtime.
 
 ## Customize: import the pinned source
 
-`bos imports add` is the import verb — each named workspace (defaults: ui and
+`bos imports add` is the import verb: each named workspace (defaults: ui and
 api) copies the upstream subtree, claims it in the authored config, and brings
 the root scaffold; always preview first:
 

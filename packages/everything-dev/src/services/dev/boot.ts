@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { Data, Effect } from "effect";
 import type { DevOptions, PhaseTiming } from "../../contract";
 import defaults from "../../db/defaults.json";
-import { operatorEnvRecord, setProcessEnv } from "../../env/process-env";
+import { devRuntimeIdentityEnv, operatorEnvRecord, setProcessEnv } from "../../env/process-env";
 import {
   captureShellEnv,
   type EnvLoadError,
@@ -353,6 +353,8 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
     if (authSeedUrl) {
       plan.envGenerated.AUTH_DATABASE_URL = authSeedUrl;
     }
+    const identityEnv = devRuntimeIdentityEnv(plan.runtimeConfig, operatorEnv);
+    Object.assign(plan.envGenerated, identityEnv);
 
     const { descriptors: services } = withStaticSlots(
       buildServiceDescriptorMapFromPlan(plan, { ssr, proxy }),
@@ -399,6 +401,11 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
           "runs against a throwaway in-memory database (dev-only, not persisted)",
       );
     }
+    if (identityEnv.BOS_ACCOUNT || identityEnv.BOS_GATEWAY) {
+      yield* Effect.logInfo(
+        "[env] BOS_ACCOUNT/BOS_GATEWAY seeded from the authored config — the runtime's own namespace for namespace-scoped actions (dev-only)",
+      );
+    }
     if (needsEphemeralSecret) {
       yield* Effect.logInfo(
         "[env] BETTER_AUTH_SECRET generated per-run (dev-only, not persisted — create a .env to keep it stable)",
@@ -406,7 +413,14 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
     }
     yield* Effect.sync(() => {
       for (const [key, value] of Object.entries(mergedEnv) as [string, string][]) {
-        if (key === "BASE_URL" || key === "CORS_ORIGIN") setProcessEnv(key, value);
+        if (
+          key === "BASE_URL" ||
+          key === "CORS_ORIGIN" ||
+          key === "BOS_ACCOUNT" ||
+          key === "BOS_GATEWAY"
+        ) {
+          setProcessEnv(key, value);
+        }
       }
     });
     const preflightFailures = [

@@ -34,7 +34,7 @@ function AppShellFrame({ runtimeConfig, isAdmin = false, pluginNav, children }: 
   const items = useShellNav(isAdmin, pluginNav);
 
   return (
-    <SidebarProvider className="h-full min-h-0">
+    <SidebarProvider className="min-h-full shrink-0">
       <AppSidebar items={items} appName={appName} pathname={pathname} />
       <SidebarInset className="min-h-0">
         <div

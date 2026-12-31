@@ -22,11 +22,48 @@ function jsonResponse(status: number, body: unknown, headers: Record<string, str
   });
 }
 
-function stubDeviceFlow(claimDelegateKey: Record<string, unknown> | null) {
+function stubDeviceFlow(
+  claimDelegateKey: Record<string, unknown> | null,
+  rpc: "installed" | "missing" = "installed",
+) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string | URL): Promise<Response> => {
+    vi.fn(async (url: string | URL, init?: { body?: unknown }): Promise<Response> => {
       const target = url.toString();
+      if (target.includes("fastnear.com") || target.includes("/rpc")) {
+        const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+        if (
+          rpc === "missing" ||
+          body.method !== "query" ||
+          body.params?.request_type !== "view_access_key" ||
+          body.params?.account_id !== "alice.near"
+        ) {
+          return jsonResponse(200, {
+            jsonrpc: "2.0",
+            id: "rpc-1",
+            result: {
+              error: `Terminated(...): access key ${body.params?.public_key} does not exist while viewing account ${body.params?.account_id}`,
+            },
+          });
+        }
+        return jsonResponse(200, {
+          jsonrpc: "2.0",
+          id: "rpc-1",
+          result: {
+            nonce: 1,
+            permission: {
+              FunctionCall: {
+                allowance: "250000000000000000000000",
+                receiver_id: "dev.everything.near",
+                method_names: ["__fastdata_kv"],
+              },
+            },
+            block_height: 100,
+            block_hash: "FsG1atmsJYn7NFvGNrUcvzFp9DY7ZeF0mFpQ2FzFEeq",
+            public_key: body.params.public_key,
+          },
+        });
+      }
       if (target.includes("/api/auth/device/code")) {
         return jsonResponse(200, {
           device_code: "device-1",
@@ -129,6 +166,28 @@ describe("ensureDelegateKey vs the degraded approval outcome (#1736)", () => {
       const record = readSessionHandle(dir)?.delegateKey;
       expect(record?.accountId).toBe("alice.near");
       expect(record?.network).toBe("testnet");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails loud and plants nothing when the approval was clean but the key never landed on-chain (#1971)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "delegate-outcome-"));
+    try {
+      emptySession(dir);
+      stubDeviceFlow(null, "missing");
+
+      await expect(
+        ensureDelegateKey({
+          configDir: dir,
+          account: "alice.near",
+          contract: "dev.everything.near",
+          network: "testnet",
+          siteUrl: SITE,
+        }),
+      ).rejects.toThrow(/is not on alice.near|was approved but is not/);
+
+      expect(readSessionHandle(dir)?.delegateKey).toBeNull();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
