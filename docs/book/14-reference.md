@@ -20,7 +20,7 @@ The front door is five commands, in loop order: spawn, compose, run, gate, ship.
 | Discover | `bos search [query]`: list published apps (key, title, digest, description) to adopt |
 | Compose | `bos plugin add <key>`: a plugin joins; types regenerate, the delta prints |
 | Run | `bos dev`: the app serves locally |
-| Gate | `bos check`: the one verdict command — manifest refresh, install/lock drift, composition integrity, published pins, routes parity, types; one exit code, narrowed with `--leg` |
+| Gate | `bos check`: the one verdict command (manifest refresh, install/lock drift, composition integrity, published pins, routes parity, types); one exit code, narrowed with `--leg` |
 | Ship | `bos deploy`: build, publish, and deploy |
 
 Everything else is advanced, grouped under **Advanced** in `bos --help`:

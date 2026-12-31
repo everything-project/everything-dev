@@ -53,21 +53,21 @@ wallet claim (decided, not built) is the recorded answer for wallets created els
 
 The platform separates into three independent layers, and the separation is the
 business model: the **application protocol** is open (`bos.app.ts`, NEAR
-attestation, the FastKV registry — anyone can publish or consume a composition);
-the **universal runtime** is open source (this repository — Module Federation,
+attestation, the FastKV registry: anyone can publish or consume a composition);
+the **universal runtime** is open source (this repository: Module Federation,
 Effect, oRPC, every-plugin); **managed execution** is the product (the hosting
 adapter, the fleet reconciler, the managed tier). The same published
 configuration is executable by the platform's hosting or by anyone's
-infrastructure — a deployment is a reference to a composed application, not a
+infrastructure. A deployment is a reference to a composed application, not a
 build artifact. ([ADR 0035](../adr/0035-deploy-console-hosting-adapter.md),
 [ADR 0079](../adr/0079-managed-tier.md),
 [plan 127](../plans/127-external-feedback-managed-tier-review.md))
 
 That separation buys the end-state promise the upgrade model exists to keep:
-**an application built today, left untouched for a year, comes back better** —
-improved host, upgraded authentication, new inherited capabilities, moved
-infrastructure — without its developer having merged an upstream change or
-published a new revision. Platform-managed layers converge automatically;
+**an application built today, left untouched for a year, comes back better**,
+with an improved host, upgraded authentication, new inherited capabilities, and
+moved infrastructure. Its developer merged no upstream change and published no
+new revision. Platform-managed layers converge automatically;
 developer-owned layers (their UI, API, plugins) change only when they publish.
 
 ## Hosting, today and next
