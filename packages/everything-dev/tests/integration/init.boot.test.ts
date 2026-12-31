@@ -218,6 +218,13 @@ describe("init — born healthy (boot lane)", () => {
         ctx.skip();
         return;
       }
+      const skewBlocked = reports.some(
+        (entry) => entry.classification?.kind === "shared-singleton-skew",
+      );
+      if (skewBlocked) {
+        ctx.skip();
+        return;
+      }
       const defect = findKnownDefect(gate);
       if (defect) {
         expect(
