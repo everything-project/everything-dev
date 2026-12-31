@@ -91,4 +91,45 @@ describe("walletFromConnector (#1971)", () => {
     expect(convert).toHaveBeenCalledWith([nearKitAddKeyAction]);
     expect(result.delegateActions[0].actions).toEqual([{ type: "FunctionCall", params: {} }]);
   });
+
+  /** The regression test the mocks can't provide: the production wiring passes
+   * the connector module's own converter, so this pins the real Borsh→wire
+   * repair — reverting client.ts to near-kit's `fromNearConnect` adapter fails
+   * here, because that adapter forwards the BigInt-shaped permission verbatim
+   * and the wallet silently drops the key (#1971). */
+  it("repairs the Borsh-shaped AddKey through the real connector converter", async () => {
+    const { nearActionsToConnectorActions } = await import("@hot-labs/near-connect");
+    const signAndSendTransaction = vi.fn(async (params: Record<string, unknown>) => params);
+    const connector = {
+      wallet: async () => ({
+        getAccounts: async () => [{ accountId: "alice.near" }],
+        signAndSendTransaction,
+        signMessage: async () => ({}),
+        manifest: { features: {} },
+      }),
+    };
+    const wallet = walletFromConnector(connector, nearActionsToConnectorActions as never);
+    await wallet.signAndSendTransaction({
+      signerId: "alice.near",
+      receiverId: "dev.everything.near",
+      actions: [nearKitAddKeyAction],
+    });
+    const sent = signAndSendTransaction.mock.calls[0][0] as { actions: unknown[] };
+    expect(sent.actions).toEqual([
+      {
+        type: "AddKey",
+        params: {
+          publicKey: "ed25519:delegate",
+          accessKey: {
+            nonce: 0,
+            permission: {
+              receiverId: "dev.everything.near",
+              allowance: "1000000000000000000000000",
+              methodNames: ["__fastdata_kv"],
+            },
+          },
+        },
+      },
+    ]);
+  });
 });

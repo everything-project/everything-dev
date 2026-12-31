@@ -4,7 +4,8 @@ import { phase } from "../deploy/output";
 import { formatNearBalance } from "../diagnostics/relayer";
 import type { NetworkId } from "../registry/fastkv";
 import { openInBrowser, startDeviceLogin } from "./device-login";
-import { generateNearKeyPair } from "./near-cli";
+import { functionCallAccessKeyArgs, generateNearKeyPair } from "./near-cli";
+import { PUBLISH_FUNCTION_NAMES, PUBLISH_KEY_DEFAULT_ALLOWANCE } from "./publish-key";
 import { type DelegateKeyRecord, readSessionHandle, updateSessionHandle } from "./session";
 import { authPost as realAuthPost, type SiteClientShape } from "./site-client";
 
@@ -89,6 +90,33 @@ interface EnsureDelegateKeyOptions {
   siteUrl: string;
 }
 
+type KeyInstalledVerdict =
+  | { state: "installed" }
+  | { state: "absent" }
+  | { state: "unreachable"; cause: unknown };
+
+const verifyKeyInstalled = async (
+  opts: { account: string; network: NetworkId },
+  publicKey: string,
+): Promise<KeyInstalledVerdict> => {
+  const rpc = new Near({ network: opts.network });
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1_000));
+    try {
+      await rpc.rpc.getAccessKey(opts.account, publicKey);
+      return { state: "installed" };
+    } catch (error) {
+      lastError = error;
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("does not exist") || message.includes("can't find")) {
+        return { state: "absent" };
+      }
+    }
+  }
+  return { state: "unreachable", cause: lastError };
+};
+
 export async function ensureDelegateKey(
   opts: EnsureDelegateKeyOptions,
 ): Promise<DelegateKeyRecord> {
@@ -99,7 +127,14 @@ export async function ensureDelegateKey(
     existing.contract === opts.contract &&
     existing.network === opts.network
   ) {
-    return existing;
+    const verdict = await verifyKeyInstalled(opts, existing.publicKey);
+    if (verdict.state === "installed") return existing;
+    if (verdict.state === "unreachable") {
+      console.log(
+        `  ${colors.yellow("⚠")} could not verify the recorded delegate key on-chain (${verdict.cause instanceof Error ? verdict.cause.message : String(verdict.cause)}) — proceeding with the recorded key`,
+      );
+      return existing;
+    }
   }
 
   const keyPair = generateNearKeyPair();
@@ -138,26 +173,26 @@ export async function ensureDelegateKey(
   }
 
   /** A clean approval is not a proof (#1971): verify the key on-chain via view_access_key. */
-  const rpc = new Near({ network: opts.network });
-  let installed = false;
-  let lastVerifyError: unknown = null;
-  for (let attempt = 0; attempt < 3 && !installed; attempt++) {
-    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1_000));
-    try {
-      await rpc.rpc.getAccessKey(opts.account, keyPair.publicKey);
-      installed = true;
-    } catch (error) {
-      lastVerifyError = error;
-    }
-  }
-  if (!installed) {
+  const verdict = await verifyKeyInstalled(opts, keyPair.publicKey);
+  if (verdict.state !== "installed") {
+    const repair = [
+      "near",
+      ...functionCallAccessKeyArgs({
+        account: opts.account,
+        contract: opts.contract,
+        allowance: PUBLISH_KEY_DEFAULT_ALLOWANCE,
+        functionNames: PUBLISH_FUNCTION_NAMES,
+        publicKey: keyPair.publicKey,
+        network: opts.network,
+      }),
+    ].join(" ");
     throw new Error(
-      `Delegate key ${keyPair.publicKey} was approved but is not on ${opts.account} — ` +
-        `view_access_key confirms nothing landed on-chain. Re-run bos login to retry, ` +
-        `or add it manually: near account add-key ${opts.account} grant-function-call-access ` +
-        `--contract-account-id ${opts.contract} --function-names "__fastdata_kv" ` +
-        `use-manually-provided-public-key ${keyPair.publicKey} network-config ${opts.network}`,
-      { cause: lastVerifyError },
+      verdict.state === "absent"
+        ? `Delegate key ${keyPair.publicKey} was approved but is not on ${opts.account} — ` +
+            `view_access_key confirms nothing landed on-chain. Add it manually, then re-run: ${repair}`
+        : `Delegate key ${keyPair.publicKey} could not be verified on ${opts.account} ` +
+            `(rpc unreachable). Re-run when the network is reachable, or add it manually: ${repair}`,
+      { cause: verdict.state === "unreachable" ? verdict.cause : null },
     );
   }
 
