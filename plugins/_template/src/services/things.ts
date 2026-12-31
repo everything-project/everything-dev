@@ -27,7 +27,12 @@ export interface ListThingsResult {
   meta: { total: number; hasMore: boolean; nextCursor: string | null };
 }
 
-type ThingsError = ORPCError<"NOT_FOUND" | "CONFLICT" | "INTERNAL_SERVER_ERROR", unknown>;
+type ThingsError = ORPCError<
+  "NOT_FOUND" | "CONFLICT" | "INTERNAL_SERVER_ERROR",
+  unknown
+>;
+type NotFoundOrInternal = ORPCError<"NOT_FOUND", unknown> | ORPCError<"INTERNAL_SERVER_ERROR", unknown>;
+type ConflictOrInternal = ORPCError<"CONFLICT", unknown> | ORPCError<"INTERNAL_SERVER_ERROR", unknown>;
 
 function toIsoString(value: Date | string | null | undefined): string {
   if (!value) return "";
@@ -57,13 +62,13 @@ export function resolveType(payload: unknown): string {
 export class ThingsService extends Context.Service<
   ThingsService,
   {
-    createThing: (thingId: string, payload: unknown) => Effect.Effect<CreatedThing, ThingsError>;
+    createThing: (thingId: string, payload: unknown) => Effect.Effect<CreatedThing, ConflictOrInternal>;
 
-    getThing: (thingId: string) => Effect.Effect<Thing, ThingsError>;
+    getThing: (thingId: string) => Effect.Effect<Thing, NotFoundOrInternal>;
 
-    deleteThing: (thingId: string) => Effect.Effect<{ success: true }, ThingsError>;
+    deleteThing: (thingId: string) => Effect.Effect<{ success: true }, NotFoundOrInternal>;
 
-    listThings: (input: ListThingsInput) => Effect.Effect<ListThingsResult, ThingsError>;
+    listThings: (input: ListThingsInput) => Effect.Effect<ListThingsResult, ORPCError<"INTERNAL_SERVER_ERROR", unknown>>;
   }
 >()("template/ThingsService") {
   static Live = Layer.effect(
@@ -71,7 +76,7 @@ export class ThingsService extends Context.Service<
     Effect.gen(function* () {
       const db = yield* DatabaseTag;
 
-      const internalError = (error: unknown): ThingsError =>
+      const internalError = (error: unknown): ORPCError<"INTERNAL_SERVER_ERROR", unknown> =>
         new ORPCError("INTERNAL_SERVER_ERROR", {
           message: error instanceof Error ? error.message : String(error),
         });
@@ -82,10 +87,10 @@ export class ThingsService extends Context.Service<
           catch: internalError,
         });
 
-      const notFound = (thingId: string): ThingsError =>
+      const notFound = (thingId: string): ORPCError<"NOT_FOUND", unknown> =>
         new ORPCError("NOT_FOUND", { message: `Thing ${thingId} not found` });
 
-      const conflict = (thingId: string): ThingsError =>
+      const conflict = (thingId: string): ORPCError<"CONFLICT", unknown> =>
         new ORPCError("CONFLICT", { message: `A thing with ID ${thingId} already exists` });
 
       return {

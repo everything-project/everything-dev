@@ -19,6 +19,9 @@ const Errors = {
   BAD_REQUEST: {
     message: "Bad request",
   },
+  INTERNAL_SERVER_ERROR: {
+    message: "Internal error",
+  },
 };
 
 const ErrorTestKindSchema = z.enum([
@@ -198,7 +201,7 @@ export const contract = oc.router({
       }),
     )
     .output(CreatedThingSchema)
-    .errors({ CONFLICT: Errors.CONFLICT, UNAUTHORIZED: Errors.UNAUTHORIZED }),
+    .errors({INTERNAL_SERVER_ERROR: Errors.INTERNAL_SERVER_ERROR, CONFLICT: Errors.CONFLICT, UNAUTHORIZED: Errors.UNAUTHORIZED}),
 
   getThing: oc
     .route({
@@ -214,7 +217,7 @@ export const contract = oc.router({
       }),
     )
     .output(ThingSchema)
-    .errors({ NOT_FOUND: { status: 404, message: "Thing not found" } }),
+    .errors({ NOT_FOUND: { status: 404, message: "Thing not found" }, INTERNAL_SERVER_ERROR: Errors.INTERNAL_SERVER_ERROR }),
 
   listThings: oc
     .route({
@@ -237,7 +240,8 @@ export const contract = oc.router({
         cursor: z.string().optional().describe("Opaque cursor for the next page"),
       }),
     )
-    .output(ListThingsSchema),
+    .output(ListThingsSchema)
+    .errors({ INTERNAL_SERVER_ERROR: Errors.INTERNAL_SERVER_ERROR }),
 
   subscribeThings: oc
     .route({
@@ -272,6 +276,7 @@ export const contract = oc.router({
     .output(z.object({ success: z.literal(true) }))
     .errors({
       NOT_FOUND: { status: 404, message: "Thing not found" },
+      INTERNAL_SERVER_ERROR: Errors.INTERNAL_SERVER_ERROR,
       UNAUTHORIZED: Errors.UNAUTHORIZED,
     }),
 
@@ -294,13 +299,11 @@ export const contract = oc.router({
         ok: z.literal(true).describe("Always true when no error is thrown"),
       }),
     )
-    .errors({
-      UNAUTHORIZED: Errors.UNAUTHORIZED,
+    .errors({INTERNAL_SERVER_ERROR: Errors.INTERNAL_SERVER_ERROR, UNAUTHORIZED: Errors.UNAUTHORIZED,
       FORBIDDEN: Errors.FORBIDDEN,
       NOT_FOUND: Errors.NOT_FOUND,
       CONFLICT: Errors.CONFLICT,
-      BAD_REQUEST: Errors.BAD_REQUEST,
-    }),
+      BAD_REQUEST: Errors.BAD_REQUEST,}),
 });
 
 export type ContractType = typeof contract;

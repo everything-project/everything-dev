@@ -26,7 +26,11 @@ import { Context, Effect, Layer } from "effect";
  * contract's error surface and nothing else.
  */
 
-export type AgentApiServiceError = ORPCError<
+type DistributeError<C extends string, D = unknown> = C extends string
+  ? ORPCError<C, D>
+  : never;
+
+export type AgentApiServiceError = DistributeError<
   | "BAD_REQUEST"
   | "NOT_FOUND"
   | "CONFLICT"

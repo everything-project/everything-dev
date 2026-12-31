@@ -10,9 +10,12 @@ import { agentAccount, agentGrant, ownerIntent } from "../db/schema";
  * the query, not in the caller.
  */
 
-export type StoreError = ORPCError<
-  "NOT_FOUND" | "CONFLICT" | "INTERNAL_SERVER_ERROR",
-  { message: string }
+type DistributeStoreError<C extends string> = C extends string
+  ? ORPCError<C, { message: string }>
+  : never;
+
+export type StoreError = DistributeStoreError<
+  "NOT_FOUND" | "CONFLICT" | "INTERNAL_SERVER_ERROR"
 >;
 
 export interface AgentAccountRow {
