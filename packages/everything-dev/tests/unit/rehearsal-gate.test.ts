@@ -70,11 +70,11 @@ describe("the rehearsal gate — pure over (upgrade class, build results)", () =
     const verdict = rehearsalGate("rebuild-required", [
       child("canary-a.near/app.dev", "succeeded", {
         canary: true,
-        resultRef: "sha256:" + "a".repeat(64),
+        resultRef: `sha256:${"a".repeat(64)}`,
       }),
       child("canary-b.near/app.dev", "succeeded", {
         canary: true,
-        resultRef: "sha256:" + "b".repeat(64),
+        resultRef: `sha256:${"b".repeat(64)}`,
       }),
     ]);
     expect(verdict.fleetEligible).toBe(true);

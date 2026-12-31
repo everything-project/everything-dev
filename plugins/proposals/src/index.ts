@@ -5,6 +5,7 @@ import { createPlugin } from "every-plugin";
 import { z } from "zod";
 import { contract, type ProposalEventSchema } from "./contract";
 import { DatabaseLive } from "./db/layer";
+import { ProposalInvalidError } from "./errors";
 import type { AuthPluginContext as AuthContext } from "./lib/auth-types.gen";
 import { ProposalService, ProposalServiceLive } from "./services/proposals";
 
@@ -139,7 +140,7 @@ export default createPlugin({
         const { privatePluginIds } = yield* ProposalPluginConfig;
         if (privatePluginIds.has(input.pluginId) && !context.allowPrivateSubmission) {
           return yield* Effect.fail(
-            new ORPCError("BAD_REQUEST", {
+            new ProposalInvalidError({
               message: "Use the plugin's dedicated proposal endpoint",
               data: {},
             }),

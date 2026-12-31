@@ -15,8 +15,17 @@ import {
   AgentApiRequestError,
   DEFAULT_BASE_URL,
 } from "@near-intents-agent-api/sdk";
-import { ORPCError } from "@orpc/server";
 import { Context, Effect, Layer } from "effect";
+import {
+  type AgentApiServiceError,
+  BadGatewayError,
+  BadRequestError,
+  ConflictError,
+  InternalError,
+  NotFoundError,
+  ServiceUnavailableError,
+  TooManyRequestsError,
+} from "../errors";
 
 /**
  * Typed wrapper over the hosted Agent API client (`@near-intents-agent-api/sdk`).
@@ -25,19 +34,6 @@ import { Context, Effect, Layer } from "effect";
  * or retry semantics live here. This layer maps SDK failures onto the
  * contract's error surface and nothing else.
  */
-
-type DistributeError<C extends string, D = unknown> = C extends string ? ORPCError<C, D> : never;
-
-export type AgentApiServiceError = DistributeError<
-  | "BAD_REQUEST"
-  | "NOT_FOUND"
-  | "CONFLICT"
-  | "TOO_MANY_REQUESTS"
-  | "BAD_GATEWAY"
-  | "SERVICE_UNAVAILABLE"
-  | "INTERNAL_SERVER_ERROR",
-  unknown
->;
 
 const STATUS_MAP: Record<
   number,
@@ -61,7 +57,7 @@ const STATUS_MAP: Record<
 
 function mapDownstreamError(error: unknown): AgentApiServiceError {
   if (error instanceof AgentApiRequestError) {
-    return new ORPCError("SERVICE_UNAVAILABLE", {
+    return new ServiceUnavailableError({
       message: "Agent API is unreachable — retry with the same request",
       data: { retryable: true },
     });
@@ -75,20 +71,20 @@ function mapDownstreamError(error: unknown): AgentApiServiceError {
     };
     switch (STATUS_MAP[error.status]) {
       case "BAD_REQUEST":
-        return new ORPCError("BAD_REQUEST", { message, data });
+        return new BadRequestError({ message, data });
       case "NOT_FOUND":
-        return new ORPCError("NOT_FOUND", { message, data });
+        return new NotFoundError({ message, data });
       case "CONFLICT":
-        return new ORPCError("CONFLICT", { message, data });
+        return new ConflictError({ message, data });
       case "TOO_MANY_REQUESTS":
-        return new ORPCError("TOO_MANY_REQUESTS", { message, data });
+        return new TooManyRequestsError({ message, data });
       case "BAD_GATEWAY":
-        return new ORPCError("BAD_GATEWAY", { message, data });
+        return new BadGatewayError({ message, data });
       case "SERVICE_UNAVAILABLE":
-        return new ORPCError("SERVICE_UNAVAILABLE", { message, data });
+        return new ServiceUnavailableError({ message, data });
     }
   }
-  return new ORPCError("INTERNAL_SERVER_ERROR", {
+  return new InternalError({
     message: error instanceof Error ? error.message : "Agent API call failed",
   });
 }

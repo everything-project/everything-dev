@@ -6,6 +6,7 @@ import { Cause, Effect, Exit, Layer } from "effect";
 import type { DatabaseError } from "everything-dev/db";
 import { afterEach, describe, expect, it } from "vitest";
 import { DatabaseLive } from "@/db/layer";
+import type { InternalError, ThingConflictError, ThingNotFoundError } from "@/errors";
 import { ThingsService } from "@/services/things";
 
 let activeDir: string | null = null;
@@ -31,7 +32,10 @@ function freshLayer() {
 }
 
 type ThingsSvc = typeof ThingsService.Service;
-type ThingsError = ORPCError<"NOT_FOUND" | "CONFLICT" | "INTERNAL_SERVER_ERROR", unknown>;
+type ThingsError =
+  | InstanceType<typeof ThingConflictError>
+  | InstanceType<typeof ThingNotFoundError>
+  | InstanceType<typeof InternalError>;
 
 async function runService<A>(
   layer: Layer.Layer<ThingsService, DatabaseError, never>,
@@ -99,21 +103,21 @@ describe("ThingsService — the unit layer pins service semantics; the integrati
       svc.createThing("thing-3", { kind: "note" }),
     );
     expect(error).toBeInstanceOf(ORPCError);
-    expect((error as ORPCError<string, unknown>).code).toBe("CONFLICT");
+    expect((error as InstanceType<typeof ThingConflictError>).code).toBe("CONFLICT");
   });
 
   it("fails with NOT_FOUND when fetching a missing thing", async () => {
     const layer = freshLayer();
     const error = await squashServiceError(layer, (svc) => svc.getThing("nope"));
     expect(error).toBeInstanceOf(ORPCError);
-    expect((error as ORPCError<string, unknown>).code).toBe("NOT_FOUND");
+    expect((error as InstanceType<typeof ThingNotFoundError>).code).toBe("NOT_FOUND");
   });
 
   it("fails with NOT_FOUND when deleting a missing thing", async () => {
     const layer = freshLayer();
     const error = await squashServiceError(layer, (svc) => svc.deleteThing("nope"));
     expect(error).toBeInstanceOf(ORPCError);
-    expect((error as ORPCError<string, unknown>).code).toBe("NOT_FOUND");
+    expect((error as InstanceType<typeof ThingNotFoundError>).code).toBe("NOT_FOUND");
   });
 
   it("deletes an existing thing", async () => {
@@ -124,7 +128,7 @@ describe("ThingsService — the unit layer pins service semantics; the integrati
     expect(deleted).toEqual({ success: true });
 
     const error = await squashServiceError(layer, (svc) => svc.getThing("thing-4"));
-    expect((error as ORPCError<string, unknown>).code).toBe("NOT_FOUND");
+    expect((error as InstanceType<typeof ThingNotFoundError>).code).toBe("NOT_FOUND");
   });
 
   it("lists things with type filtering, ordering, and pagination", async () => {

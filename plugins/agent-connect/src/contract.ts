@@ -8,6 +8,7 @@ import type {
 } from "@near-intents-agent-api/sdk";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
+import { Errors, InternalError } from "./errors";
 
 /**
  * Agent Connect control-plane contract.
@@ -17,33 +18,6 @@ import { z } from "zod";
  * domain shape — see `.agents/skills/near-intents-agent-api` and the hosted
  * `/openapi.json`. Re-declaring deep shapes here would drift.
  */
-
-const Errors = {
-  UNAUTHORIZED: {
-    message: "Authentication required",
-  },
-  FORBIDDEN: {
-    message: "Operation not permitted",
-  },
-  NOT_FOUND: {
-    message: "Agent not found for this user",
-  },
-  CONFLICT: {
-    message: "Conflict with the Agent API state",
-  },
-  BAD_REQUEST: {
-    message: "Bad request",
-  },
-  TOO_MANY_REQUESTS: {
-    message: "Agent API rate limit reached",
-  },
-  BAD_GATEWAY: {
-    message: "Agent API returned an upstream failure",
-  },
-  SERVICE_UNAVAILABLE: {
-    message: "Agent API is unreachable — retry with the same request",
-  },
-};
 
 const PolicySchema = z
   .record(z.string(), z.unknown())
@@ -142,7 +116,7 @@ export const contract = oc.router({
       SERVICE_UNAVAILABLE: Errors.SERVICE_UNAVAILABLE,
       TOO_MANY_REQUESTS: Errors.TOO_MANY_REQUESTS,
       BAD_GATEWAY: Errors.BAD_GATEWAY,
-      INTERNAL_SERVER_ERROR: { message: "Agent API call failed" },
+      INTERNAL_SERVER_ERROR: InternalError,
     }),
 
   agentList: oc
@@ -162,7 +136,7 @@ export const contract = oc.router({
       TOO_MANY_REQUESTS: Errors.TOO_MANY_REQUESTS,
       SERVICE_UNAVAILABLE: Errors.SERVICE_UNAVAILABLE,
       BAD_GATEWAY: Errors.BAD_GATEWAY,
-      INTERNAL_SERVER_ERROR: { message: "Agent API call failed" },
+      INTERNAL_SERVER_ERROR: InternalError,
     }),
 
   agentGet: oc
@@ -187,7 +161,7 @@ export const contract = oc.router({
       NOT_FOUND: Errors.NOT_FOUND,
       SERVICE_UNAVAILABLE: Errors.SERVICE_UNAVAILABLE,
       BAD_GATEWAY: Errors.BAD_GATEWAY,
-      INTERNAL_SERVER_ERROR: { message: "Agent API call failed" },
+      INTERNAL_SERVER_ERROR: InternalError,
     }),
 
   prepareIntent: oc
@@ -209,7 +183,7 @@ export const contract = oc.router({
       SERVICE_UNAVAILABLE: Errors.SERVICE_UNAVAILABLE,
       TOO_MANY_REQUESTS: Errors.TOO_MANY_REQUESTS,
       BAD_GATEWAY: Errors.BAD_GATEWAY,
-      INTERNAL_SERVER_ERROR: { message: "Agent API call failed" },
+      INTERNAL_SERVER_ERROR: InternalError,
     }),
 
   intentSubmit: oc
@@ -239,7 +213,7 @@ export const contract = oc.router({
       SERVICE_UNAVAILABLE: Errors.SERVICE_UNAVAILABLE,
       TOO_MANY_REQUESTS: Errors.TOO_MANY_REQUESTS,
       BAD_GATEWAY: Errors.BAD_GATEWAY,
-      INTERNAL_SERVER_ERROR: { message: "Agent API call failed" },
+      INTERNAL_SERVER_ERROR: InternalError,
     }),
 
   intentStatus: oc
@@ -272,7 +246,7 @@ export const contract = oc.router({
       SERVICE_UNAVAILABLE: Errors.SERVICE_UNAVAILABLE,
       TOO_MANY_REQUESTS: Errors.TOO_MANY_REQUESTS,
       BAD_GATEWAY: Errors.BAD_GATEWAY,
-      INTERNAL_SERVER_ERROR: { message: "Agent API call failed" },
+      INTERNAL_SERVER_ERROR: InternalError,
     }),
 
   grantList: oc
@@ -298,7 +272,7 @@ export const contract = oc.router({
       NOT_FOUND: Errors.NOT_FOUND,
       SERVICE_UNAVAILABLE: Errors.SERVICE_UNAVAILABLE,
       BAD_GATEWAY: Errors.BAD_GATEWAY,
-      INTERNAL_SERVER_ERROR: { message: "Agent API call failed" },
+      INTERNAL_SERVER_ERROR: InternalError,
     }),
 });
 

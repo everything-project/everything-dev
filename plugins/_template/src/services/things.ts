@@ -1,8 +1,8 @@
-import { ORPCError } from "@orpc/server";
 import { and, count, desc, eq } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
 import { DatabaseTag } from "../db/layer";
 import { things } from "../db/schema";
+import { InternalError, ThingConflictError, ThingNotFoundError } from "../errors";
 
 export interface Thing {
   thingId: string;
@@ -26,13 +26,6 @@ export interface ListThingsResult {
   data: Thing[];
   meta: { total: number; hasMore: boolean; nextCursor: string | null };
 }
-
-type NotFoundOrInternal =
-  | ORPCError<"NOT_FOUND", unknown>
-  | ORPCError<"INTERNAL_SERVER_ERROR", unknown>;
-type ConflictOrInternal =
-  | ORPCError<"CONFLICT", unknown>
-  | ORPCError<"INTERNAL_SERVER_ERROR", unknown>;
 
 function toIsoString(value: Date | string | null | undefined): string {
   if (!value) return "";
@@ -65,15 +58,25 @@ export class ThingsService extends Context.Service<
     createThing: (
       thingId: string,
       payload: unknown,
-    ) => Effect.Effect<CreatedThing, ConflictOrInternal>;
+    ) => Effect.Effect<
+      CreatedThing,
+      InstanceType<typeof ThingConflictError | typeof InternalError>
+    >;
 
-    getThing: (thingId: string) => Effect.Effect<Thing, NotFoundOrInternal>;
+    getThing: (
+      thingId: string,
+    ) => Effect.Effect<Thing, InstanceType<typeof ThingNotFoundError | typeof InternalError>>;
 
-    deleteThing: (thingId: string) => Effect.Effect<{ success: true }, NotFoundOrInternal>;
+    deleteThing: (
+      thingId: string,
+    ) => Effect.Effect<
+      { success: true },
+      InstanceType<typeof ThingNotFoundError | typeof InternalError>
+    >;
 
     listThings: (
       input: ListThingsInput,
-    ) => Effect.Effect<ListThingsResult, ORPCError<"INTERNAL_SERVER_ERROR", unknown>>;
+    ) => Effect.Effect<ListThingsResult, InstanceType<typeof InternalError>>;
   }
 >()("template/ThingsService") {
   static Live = Layer.effect(
@@ -81,10 +84,8 @@ export class ThingsService extends Context.Service<
     Effect.gen(function* () {
       const db = yield* DatabaseTag;
 
-      const internalError = (error: unknown): ORPCError<"INTERNAL_SERVER_ERROR", unknown> =>
-        new ORPCError("INTERNAL_SERVER_ERROR", {
-          message: error instanceof Error ? error.message : String(error),
-        });
+      const internalError = (error: unknown): InstanceType<typeof InternalError> =>
+        new InternalError({ message: error instanceof Error ? error.message : String(error) });
 
       const query = <A>(operation: () => Promise<A>) =>
         Effect.tryPromise({
@@ -92,11 +93,11 @@ export class ThingsService extends Context.Service<
           catch: internalError,
         });
 
-      const notFound = (thingId: string): ORPCError<"NOT_FOUND", unknown> =>
-        new ORPCError("NOT_FOUND", { message: `Thing ${thingId} not found` });
+      const notFound = (thingId: string): InstanceType<typeof ThingNotFoundError> =>
+        new ThingNotFoundError({ message: `Thing ${thingId} not found` });
 
-      const conflict = (thingId: string): ORPCError<"CONFLICT", unknown> =>
-        new ORPCError("CONFLICT", { message: `A thing with ID ${thingId} already exists` });
+      const conflict = (thingId: string): InstanceType<typeof ThingConflictError> =>
+        new ThingConflictError({ message: `A thing with ID ${thingId} already exists` });
 
       return {
         createThing: (thingId, payload) =>

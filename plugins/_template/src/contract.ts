@@ -1,28 +1,15 @@
 import "@orpc/openapi/extensions/route";
 import { eventIterator, oc } from "@orpc/contract";
 import { z } from "zod";
-
-// HTTP statuses are resolved centrally via PLUGIN_ERROR_STATUS_MAP.
-const Errors = {
-  UNAUTHORIZED: {
-    message: "User ID required",
-  },
-  FORBIDDEN: {
-    message: "Operation not permitted",
-  },
-  NOT_FOUND: {
-    message: "Failed to fetch item: Item not found",
-  },
-  CONFLICT: {
-    message: "A thing with this ID already exists",
-  },
-  BAD_REQUEST: {
-    message: "Bad request",
-  },
-  INTERNAL_SERVER_ERROR: {
-    message: "Internal error",
-  },
-};
+import {
+  BadRequestError,
+  Errors,
+  ForbiddenError,
+  InternalError,
+  ThingConflictError,
+  ThingNotFoundError,
+  UnauthorizedError,
+} from "./errors";
 
 const ErrorTestKindSchema = z.enum([
   "unauthorized",
@@ -202,9 +189,9 @@ export const contract = oc.router({
     )
     .output(CreatedThingSchema)
     .errors({
-      INTERNAL_SERVER_ERROR: Errors.INTERNAL_SERVER_ERROR,
-      CONFLICT: Errors.CONFLICT,
-      UNAUTHORIZED: Errors.UNAUTHORIZED,
+      INTERNAL_SERVER_ERROR: InternalError,
+      CONFLICT: ThingConflictError,
+      UNAUTHORIZED: UnauthorizedError,
     }),
 
   getThing: oc
@@ -222,8 +209,8 @@ export const contract = oc.router({
     )
     .output(ThingSchema)
     .errors({
-      NOT_FOUND: { status: 404, message: "Thing not found" },
-      INTERNAL_SERVER_ERROR: Errors.INTERNAL_SERVER_ERROR,
+      NOT_FOUND: ThingNotFoundError,
+      INTERNAL_SERVER_ERROR: InternalError,
     }),
 
   listThings: oc
@@ -248,7 +235,7 @@ export const contract = oc.router({
       }),
     )
     .output(ListThingsSchema)
-    .errors({ INTERNAL_SERVER_ERROR: Errors.INTERNAL_SERVER_ERROR }),
+    .errors({ INTERNAL_SERVER_ERROR: InternalError }),
 
   subscribeThings: oc
     .route({
@@ -282,9 +269,9 @@ export const contract = oc.router({
     )
     .output(z.object({ success: z.literal(true) }))
     .errors({
-      NOT_FOUND: { status: 404, message: "Thing not found" },
-      INTERNAL_SERVER_ERROR: Errors.INTERNAL_SERVER_ERROR,
-      UNAUTHORIZED: Errors.UNAUTHORIZED,
+      NOT_FOUND: ThingNotFoundError,
+      INTERNAL_SERVER_ERROR: InternalError,
+      UNAUTHORIZED: UnauthorizedError,
     }),
 
   testError: oc
@@ -307,12 +294,12 @@ export const contract = oc.router({
       }),
     )
     .errors({
-      INTERNAL_SERVER_ERROR: Errors.INTERNAL_SERVER_ERROR,
-      UNAUTHORIZED: Errors.UNAUTHORIZED,
-      FORBIDDEN: Errors.FORBIDDEN,
-      NOT_FOUND: Errors.NOT_FOUND,
-      CONFLICT: Errors.CONFLICT,
-      BAD_REQUEST: Errors.BAD_REQUEST,
+      INTERNAL_SERVER_ERROR: InternalError,
+      UNAUTHORIZED: UnauthorizedError,
+      FORBIDDEN: ForbiddenError,
+      NOT_FOUND: ThingNotFoundError,
+      CONFLICT: ThingConflictError,
+      BAD_REQUEST: BadRequestError,
     }),
 });
 

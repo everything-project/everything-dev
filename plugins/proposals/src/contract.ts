@@ -4,21 +4,7 @@ import { Schema } from "effect";
 import { FORBIDDEN, UNAUTHORIZED } from "every-plugin/errors";
 import { orpcSchema } from "every-plugin/schema";
 import { z } from "zod";
-
-/**
- * Proposals' own wire shapes — the service fails `BAD_REQUEST` with an
- * optional `reason` marker (e.g. `STALE_PROPOSAL`) and `NOT_FOUND` bare,
- * not every-plugin's `invalidFields`/`resource` shapes.
- */
-const BAD_REQUEST = {
-  status: 400,
-  data: z.object({ reason: z.string().optional() }),
-} as const;
-
-const NOT_FOUND = {
-  status: 404,
-  data: z.object({}),
-} as const;
+import { ProposalInvalidError as BAD_REQUEST, ProposalMissingError as NOT_FOUND } from "./errors";
 
 const ReviewStatus = z.enum(["pending", "approved", "rejected", "removed"]);
 const ApplyStatus = z.enum(["not_started", "applying", "applied", "failed"]);

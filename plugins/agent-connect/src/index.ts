@@ -5,17 +5,25 @@ import {
   type GenerateIntentResponse,
   type StatusResponse,
 } from "@near-intents-agent-api/sdk";
-import { ORPCError } from "@orpc/server";
 import { Effect, Layer } from "effect";
 import { createPlugin } from "every-plugin";
 import { z } from "zod";
 import { contract } from "./contract";
 import { DatabaseLive } from "./db/layer";
+import {
+  type AgentApiServiceError,
+  BadRequestError,
+  ConflictError,
+  type LedgerError,
+  LedgerLinkError,
+  ServiceUnavailableError,
+  type StoreError,
+  UnauthorizedError,
+} from "./errors";
 import { ContextSchema } from "./lib/context";
 import {
   AgentApiClient,
   type AgentApiClientShape,
-  type AgentApiServiceError,
   agentApiClientLayer,
 } from "./services/agent-api";
 import {
@@ -23,7 +31,6 @@ import {
   type AgentStoreShape,
   agentStoreLayer,
   type OwnerIntentRow,
-  type StoreError,
 } from "./services/store";
 import { GrantVault, grantVaultLayer } from "./services/vault";
 
@@ -63,7 +70,7 @@ const MAX_GRANT_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const LINK_FAILURE_MESSAGE =
   "Agent intent was created but could not be recorded — retry with the same idempotency key to reuse it";
 
-const NOT_CONFIGURED: AgentApiServiceError = new ORPCError("SERVICE_UNAVAILABLE", {
+const NOT_CONFIGURED: AgentApiServiceError = new ServiceUnavailableError({
   message: "Agent Connect is not configured — set NEAR_INTENTS_AGENT_API_KEY",
   data: { message: "Agent Connect is not configured — set NEAR_INTENTS_AGENT_API_KEY" },
 });
@@ -79,9 +86,7 @@ const dormantClientLayer = Layer.succeed(AgentApiClient, {
 
 const newId = (): string => crypto.randomUUID();
 
-type LedgerError = ORPCError<"INTERNAL_SERVER_ERROR", unknown>;
-
-const CONFLICT_ERROR = (message: string) => new ORPCError("CONFLICT", { message });
+const CONFLICT_ERROR = (message: string) => new ConflictError({ message });
 
 export default createPlugin({
   variables: z.object({
@@ -143,7 +148,7 @@ export default createPlugin({
   createRouter: (builder) => {
     const requireUser = (userId: string | null | undefined): string => {
       if (!userId) {
-        throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" });
+        throw new UnauthorizedError({ message: "Authentication required" });
       }
       return userId;
     };
@@ -161,7 +166,7 @@ export default createPlugin({
         ? near.linkedAccounts.find((account) => account.accountId === near.primaryAccountId)
         : undefined;
       if (!primary) {
-        throw new ORPCError("BAD_REQUEST", {
+        throw new BadRequestError({
           message: "No owner wallet available — link a NEAR account first",
         });
       }
@@ -187,9 +192,7 @@ export default createPlugin({
           response: generated,
         })
         .pipe(
-          Effect.catch(() =>
-            Effect.fail(new ORPCError("INTERNAL_SERVER_ERROR", { message: LINK_FAILURE_MESSAGE })),
-          ),
+          Effect.catch(() => Effect.fail(new LedgerLinkError({ message: LINK_FAILURE_MESSAGE }))),
           Effect.as(generated),
         );
 
@@ -440,9 +443,7 @@ export default createPlugin({
                 },
               });
             }
-            return Effect.fail(
-              new ORPCError("BAD_REQUEST", { message: "Unsupported intent type" }),
-            );
+            return Effect.fail(new BadRequestError({ message: "Unsupported intent type" }));
           },
         });
       }),

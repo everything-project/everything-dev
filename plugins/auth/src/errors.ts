@@ -2,10 +2,10 @@ import { error } from "@orpc/server";
 import { z } from "zod";
 
 /**
- * Auth's domain errors as oRPC reusable error factories — the same code and
- * data shapes the contract declares, so a service failure fits its
- * `.errors(...)` transport surface by construction (oRPC v2 enforces this
- * for Effectful handlers).
+ * Auth's domain errors as oRPC reusable error factories — declared
+ * directly in the contract's `Errors` map, so a service failure fits
+ * its `.errors(...)` transport surface by construction (oRPC v2
+ * enforces this for Effectful handlers).
  */
 
 export const AuthUpstreamError = error("AUTH_UPSTREAM", {
@@ -161,6 +161,20 @@ export const DeployKeyAccountNotLinkedError = error("FORBIDDEN", {
   data: z.object({ action: z.string() }),
 });
 
+export const AlreadyMemberError = error("BAD_REQUEST", {
+  data: z.object({ organizationId: z.string().optional() }),
+});
+
+export const UnauthorizedError = error("UNAUTHORIZED");
+
+export const ForbiddenError = error("FORBIDDEN");
+
+export const GenericNotFoundError = error("NOT_FOUND");
+
+export const GenericBadRequestError = error("BAD_REQUEST");
+
+export const ServiceUnavailableError = error("SERVICE_UNAVAILABLE");
+
 export type AuthFailure = InstanceType<
   | typeof AuthUpstreamError
   | typeof DbError
@@ -198,9 +212,11 @@ export type AuthFailure = InstanceType<
   | typeof TeamMemberNotFoundError
   | typeof RateLimitExceededError
   | typeof DeployKeyAccountNotLinkedError
+  | typeof AlreadyMemberError
 >;
 
 export const isAuthFailure = (error: unknown): error is AuthFailure =>
+  error instanceof AlreadyMemberError ||
   error instanceof AuthUpstreamError ||
   error instanceof DbError ||
   error instanceof OrgNotFoundError ||
