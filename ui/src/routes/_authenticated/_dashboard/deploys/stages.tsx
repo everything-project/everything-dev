@@ -1,12 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useApiClient } from "@/app";
-import { StagesSection } from "@/components/deploys/stages";
+import { type StagePointerState, StagesSection } from "@/components/deploys/stages";
 import { deploysQueryOptions } from "@/lib/deploys-queries";
 
 export const Route = createFileRoute("/_authenticated/_dashboard/deploys/stages")({
   component: StagesPage,
 });
+
+function stagePointerState(
+  latest: { pointerDigest?: string | undefined; imageRef?: string | undefined } | undefined,
+): StagePointerState {
+  if (!latest?.pointerDigest) return { kind: "no-pointer" };
+  return latest.imageRef
+    ? { kind: "pointer-with-pin", pin: latest.imageRef }
+    : { kind: "pointer-without-pin" };
+}
 
 function StagesPage() {
   const {
@@ -18,7 +27,7 @@ function StagesPage() {
     <StagesSection
       account={account}
       gateway={gateway}
-      latestImage={deploys.data?.deploys[0]?.imageRef}
+      pointerState={stagePointerState(deploys.data?.deploys[0])}
     />
   );
 }

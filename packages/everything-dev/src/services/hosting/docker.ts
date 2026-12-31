@@ -228,12 +228,35 @@ export const dockerHostingAdapterLayer = (options: DockerHostingOptions = {}) =>
         };
       };
 
+      const ensureImage = (stage: string, image: string): Effect.Effect<void, DeployFailed> =>
+        docker.image.pull(image).pipe(
+          Effect.asVoid,
+          Effect.catchTag("PlatformError", (pullError) =>
+            // The pull speaks to a registry; a dev-built image may exist only
+            // locally and never have been pushed — accept that, refuse anything else.
+            docker.image.inspect(image).pipe(
+              Effect.asVoid,
+              Effect.mapError(
+                (inspectError) =>
+                  new DeployFailed({
+                    stage,
+                    reason:
+                      `the image pin ${image} could not be pulled and is not present locally — ` +
+                      `publish/push it or pass an image that exists ` +
+                      `(pull: ${describeHostError(pullError)}; inspect: ${describeHostError(inspectError)})`,
+                  }),
+              ),
+            ),
+          ),
+        );
+
       const deployDescriptor = (
         descriptor: RuntimeDescriptor,
       ): Effect.Effect<DeployedInstance, DeployFailed | HealthTimeout, never> =>
         // alchemy's Docker.providers types its layer R as any — the cast closes
         // the requirement seam the adapter contract demands (never).
         Effect.gen(function* () {
+          yield* ensureImage(descriptor.stage, descriptor.image);
           const name = containerName(descriptor.stage);
           const stack = Alchemy.Stack(
             stackName(descriptor.stage),

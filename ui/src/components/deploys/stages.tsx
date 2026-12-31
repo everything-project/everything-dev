@@ -16,14 +16,19 @@ import {
   stagesListQueryOptions,
 } from "@/lib/deploys-queries";
 
+export type StagePointerState =
+  | { readonly kind: "pointer-with-pin"; readonly pin: string }
+  | { readonly kind: "pointer-without-pin" }
+  | { readonly kind: "no-pointer" };
+
 export function StagesSection({
   account,
   gateway,
-  latestImage,
+  pointerState,
 }: {
   account: string;
   gateway: string;
-  latestImage: string | undefined;
+  pointerState: StagePointerState;
 }) {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
@@ -185,13 +190,19 @@ export function StagesSection({
         >
           {deploy.isPending ? "Deploying…" : "Deploy stage"}
         </Button>
-        {latestImage ? (
+        {pointerState.kind === "pointer-with-pin" ? (
           <span className="text-sm text-muted-foreground">
-            image pin: the namespace's latest published pointer
+            image pin: <span className="font-mono">{pointerState.pin}</span> — from the namespace's
+            latest published release
+          </span>
+        ) : pointerState.kind === "pointer-without-pin" ? (
+          <span className="text-sm text-muted-foreground">
+            a published pointer exists, but its release record pins no image — the deploy will fail
+            until a release with an image pin is published or an image is passed
           </span>
         ) : (
           <span className="text-sm text-muted-foreground">
-            no published pointer for this namespace yet; deploy one first
+            no published pointer for this namespace yet; publish one first
           </span>
         )}
       </form>
@@ -285,8 +296,14 @@ export function StagesSection({
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={deploy.isPending || !latestImage}
-                  title={latestImage ? undefined : "No published pointer for this namespace yet"}
+                  disabled={deploy.isPending || pointerState.kind !== "pointer-with-pin"}
+                  title={
+                    pointerState.kind === "pointer-with-pin"
+                      ? undefined
+                      : pointerState.kind === "pointer-without-pin"
+                        ? "The latest release record pins no image — publish a release with an image or pass one"
+                        : "No published pointer for this namespace yet"
+                  }
                   data-testid={`deploys-node-deploy-${node.hostname}`}
                   onClick={() =>
                     deploy.mutate({
