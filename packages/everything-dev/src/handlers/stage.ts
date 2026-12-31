@@ -31,6 +31,17 @@ export const stageFailureOf = (
   switch (tag) {
     case "HealthTimeout": {
       const lastError = (error as { lastError?: unknown }).lastError;
+      const bootState = (error as { bootState?: unknown }).bootState;
+      if (typeof bootState === "string" && bootState !== "started") {
+        return {
+          error: message,
+          kind: "boot-failed",
+          hint:
+            `the machine is ${bootState} — it never reached running, so the image boot failed; ` +
+            `most often the stage's config was not published (\`bos publish\` first) or the boot env is broken — ` +
+            `\`flyctl logs -a ${flyAppFromUrl((error as { url?: unknown }).url)}\` shows the boot output`,
+        };
+      }
       return {
         error: message,
         kind: "health-timeout",
@@ -63,6 +74,16 @@ export const destroyConfirmationAction = (
 
 const destroyRefusal =
   "bos stage destroy in non-interactive mode requires --yes — this destroys the stage's machines, app, and DNS/cert";
+
+const flyAppFromUrl = (url: unknown): string => {
+  try {
+    return typeof url === "string" && url.includes(".fly.dev")
+      ? new URL(url).hostname.replace(/\.fly\.dev$/, "")
+      : "<app>";
+  } catch {
+    return "<app>";
+  }
+};
 
 const parseEnvEntries = (entries: readonly string[]) => {
   const parsed: Record<string, string> = {};
