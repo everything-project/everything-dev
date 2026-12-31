@@ -43,9 +43,23 @@ export type PluginSurface = ModuleSurface;
 export type PluginEndpoint = ModuleEndpoint;
 
 /**
- * Base type for any plugin instance.
+ * Base type for any plugin instance. The schema positions erase with `any`,
+ * not `AnySchema`: oRPC v2 infers concrete outputs for `AnySchema`
+ * (`InferSchemaOutput<AnySchema>` is a narrow union), so an `AnySchema`-erased
+ * `Plugin` is no longer a supertype of a concrete one. `any` is the honest
+ * erasure: the runtime registry genuinely does not know the schemas.
  */
-export type AnyPlugin = Plugin<AnyContractRouter, AnySchema, AnySchema, AnySchema | undefined>;
+export type AnyPlugin = Plugin<AnyContractRouter, any, any, any>;
+
+/**
+ * oRPC's `InferSchemaOutput` is a distributive conditional over the naked
+ * schema param, which variance-measures as contravariant — illegal in the
+ * `out`-annotated `InitializedPlugin`. The tuple-wrapped check is the same
+ * inference, non-distributive, so `config` stays covariant in `T`.
+ */
+export type InferSchemaOutputCovariant<T extends AnySchema> = NonNullable<
+  T["~standard"]["types"]
+>["output"];
 
 /**
  * Loaded plugin constructor with binding information
@@ -214,7 +228,7 @@ export interface SecretsConfig {
 /**
  * Loaded plugin
  */
-export interface LoadedPlugin<T extends AnyPlugin = AnyPlugin> {
+export interface LoadedPlugin<out T extends AnyPlugin = AnyPlugin> {
   readonly ctor: new () => T;
   readonly metadata: PluginMetadata;
   readonly pinned?: PinnedRemote;
@@ -223,7 +237,7 @@ export interface LoadedPlugin<T extends AnyPlugin = AnyPlugin> {
 /**
  * Instantiated plugin
  */
-export interface PluginInstance<T extends AnyPlugin = AnyPlugin> {
+export interface PluginInstance<out T extends AnyPlugin = AnyPlugin> {
   readonly plugin: T;
   readonly metadata: PluginMetadata;
 }
@@ -231,13 +245,13 @@ export interface PluginInstance<T extends AnyPlugin = AnyPlugin> {
 /**
  * Fully initialized plugin ready for use
  */
-export interface InitializedPlugin<T extends AnyPlugin = AnyPlugin> {
+export interface InitializedPlugin<out T extends AnyPlugin = AnyPlugin> {
   readonly plugin: T;
   readonly metadata: PluginMetadata;
   readonly config: {
     pluginId: string;
-    variables: InferSchemaOutput<T["configSchema"]["variables"]>;
-    secrets: InferSchemaOutput<T["configSchema"]["secrets"]>;
+    variables: InferSchemaOutputCovariant<T["configSchema"]["variables"]>;
+    secrets: InferSchemaOutputCovariant<T["configSchema"]["secrets"]>;
   };
   /**
    * Built Effect context from the plugin's initialize Layer. Provided to

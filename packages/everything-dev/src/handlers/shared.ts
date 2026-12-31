@@ -1,4 +1,4 @@
-import type { WithEffectContext } from "@orpc/experimental-effect";
+import type { WithEffectContext } from "@orpc/effect";
 import type { Implementer } from "@orpc/server";
 import type { bosContract } from "../contract";
 

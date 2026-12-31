@@ -254,7 +254,7 @@ export async function startPluginDevServer(
       const { OpenAPIGenerator } = await import("@orpc/openapi");
       const { OpenAPIReferenceHandlerPlugin } = await import("@orpc/openapi/plugins");
       const { ZodToJsonSchemaConverter } = await import("@orpc/zod");
-      const { EffectSchemaToJsonSchemaConverter } = await import("@orpc/experimental-effect");
+      const { EffectSchemaToJsonSchemaConverter } = await import("@orpc/effect");
       const { onError } = await import("@orpc/server");
       const { formatORPCError } = await import("../errors");
 
@@ -300,7 +300,7 @@ export async function startPluginDevServer(
         .reduce((acc: any, ctx: any) => Context.merge(acc, ctx), Context.empty());
 
       handlers.rpc = new RPCHandler(loaded.router, {
-        errorStatusMap: PLUGIN_ERROR_STATUS_MAP,
+        errorStatuses: PLUGIN_ERROR_STATUS_MAP,
         interceptors: [
           onError((error: any) => {
             const formatted = formatORPCError(error);
@@ -314,7 +314,7 @@ export async function startPluginDevServer(
       });
 
       handlers.api = new OpenAPIHandler(loaded.router, {
-        errorStatusMap: PLUGIN_ERROR_STATUS_MAP,
+        errorStatuses: PLUGIN_ERROR_STATUS_MAP,
         plugins: [
           new OpenAPIReferenceHandlerPlugin({
             spec: () => generator.generate(loaded.router, { version: "3.1.1" }),

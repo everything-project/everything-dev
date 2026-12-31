@@ -45,7 +45,7 @@ function psEffect(
 ): Effect.Effect<{ status: string; entries: unknown[]; error?: string }, never, never> {
   const builder = {
     ps: {
-      // Mirrors @orpc/experimental-effect's middlewareGen: run the generator,
+      // Mirrors @orpc/effect's middlewareGen: run the generator,
       // then provide the effect context from the oRPC call context.
       // eslint-disable effecttsgo/any-unknown-in-error-context -- test harness mirrors @orpc middlewareGen interop
       effect: (fn: (opts: unknown) => Generator) => (opts: unknown) => {

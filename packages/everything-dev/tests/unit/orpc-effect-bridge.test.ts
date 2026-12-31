@@ -4,7 +4,7 @@ import { oc } from "@orpc/contract";
 import { StandardJsonSchemaConverter } from "@orpc/json-schema";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { implement } from "@orpc/server";
-import "@orpc/experimental-effect/extensions/effect";
+import "@orpc/effect/extensions/effect";
 import { Schema } from "effect";
 import { defaulted, described, standardSchema } from "../../src/utils/standard-schema";
 

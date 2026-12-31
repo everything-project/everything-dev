@@ -1,4 +1,4 @@
-import "@orpc/experimental-effect/extensions/effect";
+import "@orpc/effect/extensions/effect";
 import "@orpc/openapi/extensions/route";
 
 import { createRouterClient } from "@orpc/server";

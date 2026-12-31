@@ -21,9 +21,7 @@ export const PluginLifecycleServiceDefault = Layer.effect(
 
     return {
       register: <T extends AnyPlugin>(plugin: InitializedPlugin<T>) =>
-        Ref.update(activePlugins, (plugins) =>
-          new Set(plugins).add(plugin as InitializedPlugin<AnyPlugin>),
-        ),
+        Ref.update(activePlugins, (plugins) => new Set(plugins).add(plugin)),
 
       unregister: (plugin: InitializedPlugin<AnyPlugin>) =>
         Ref.update(activePlugins, (plugins) => {

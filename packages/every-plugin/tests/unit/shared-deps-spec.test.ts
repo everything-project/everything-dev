@@ -34,13 +34,13 @@ describe("shared-deps-spec canonical list", () => {
   });
 
   it("does not share the @orpc/openapi family — their share-scope consumption breaks plugin loading", () => {
-    // The v2 fleet-spec pass added @orpc/openapi, @orpc/experimental-effect,
+    // The v2 fleet-spec pass added @orpc/openapi, @orpc/effect,
     // and @orpc/publisher; consuming them through the share scope crashed the
     // plugin bundles at runtime (__webpack_modules__[r] is not a function —
     // the runtime's import()-based provide hands the consumer an ESM namespace
     // where a module factory is expected). They are bundled per workspace;
     // the workspace package.json declarations stay (phantom-dep fix).
-    for (const name of ["@orpc/openapi", "@orpc/experimental-effect", "@orpc/publisher"]) {
+    for (const name of ["@orpc/openapi", "@orpc/effect", "@orpc/publisher"]) {
       expect(namesOf(CORE_SHARED_DEPS), `${name} must not be shared`).not.toContain(name);
     }
   });

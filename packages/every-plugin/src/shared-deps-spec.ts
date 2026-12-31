@@ -81,7 +81,7 @@ export const CORE_SHARED_DEPS = [
   { name: "@orpc/contract", singleton: true, critical: true, resolution: "package" },
   { name: "@orpc/client", singleton: true, critical: true, resolution: "package" },
   { name: "@orpc/server", singleton: true, critical: true, resolution: "package" },
-  // v1's proven sharing set, restored: @orpc/openapi, @orpc/experimental-effect,
+  // v1's proven sharing set, restored: @orpc/openapi, @orpc/effect,
   // and @orpc/publisher joined this list in the v2 fleet-spec pass and their
   // share-scope consumption broke plugin loading at runtime
   // (__webpack_modules__[r] is not a function — the runtime's import()-based
