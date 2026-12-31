@@ -7,12 +7,12 @@ import {
   registerBuildWorkflow,
   stubBuildExecutor,
 } from "@/lib/build-orchestrator";
-import { buildRehearsal, type RehearsalStatus } from "@/lib/rehearsal";
+import { buildRehearsal } from "@/lib/rehearsal";
 import { authedContext, getPluginClient, getTestEffectContext } from "./setup";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
 
-const SOURCE = "sha256:" + "5".repeat(64);
+const SOURCE = `sha256:${"5".repeat(64)}`;
 // Distinct pins per test — build_jobs dedupes globally on (source, release).
 const RELEASE_A = "test-release-a";
 const RELEASE_B = "test-release-b";
@@ -109,9 +109,6 @@ describe("the rehearsal service over the orchestrator", () => {
     );
   });
 });
-
-const runFail = async <A, E>(effect: Effect.Effect<A, E>) =>
-  (await Effect.runPromise(effect).catch((error: unknown) => error)) as { _tag?: string };
 
 describe("the rehearsal routes", () => {
   it("start and get over the composed router — the full canary drill", async () => {
