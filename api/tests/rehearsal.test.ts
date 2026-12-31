@@ -7,7 +7,7 @@ import {
   registerBuildWorkflow,
   stubBuildExecutor,
 } from "@/lib/build-orchestrator";
-import { buildRehearsal, RehearsalRecordNotFound, type RehearsalStatus } from "@/lib/rehearsal";
+import { buildRehearsal, type RehearsalStatus } from "@/lib/rehearsal";
 import { authedContext, getPluginClient, getTestEffectContext } from "./setup";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
@@ -44,13 +44,9 @@ const withMemoryOrchestrator = async <A, E>(
   );
 };
 
-const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
-
 describe("the rehearsal service over the orchestrator", () => {
   it("enqueues canaries first and reports live states with the gate verdict", async () => {
     const db = await testDb();
-    let rehearsals: ReturnType<typeof buildRehearsal> | undefined;
-
     const { record, status } = await withMemoryOrchestrator(db, (orchestrator) =>
       Effect.gen(function* () {
         const rehearsals = buildRehearsal(orchestrator);

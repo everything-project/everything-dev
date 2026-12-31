@@ -36,8 +36,6 @@ const testDb = async () => {
   return Context.get(getTestEffectContext() as never, DatabaseTag);
 };
 
-const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
-
 describe("the build state machine", () => {
   it("walks queued → running → dead-letter on a stub failure", () => {
     expect(nextJobState("queued", { type: "leased", at: "t1" })).toEqual({
