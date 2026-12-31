@@ -36,6 +36,25 @@ Four typed keys hang from each runtime, and nothing builds those paths by hand:
 ([ADR 0001](../adr/0001-fastkv-registry-namespace-signer.md),
 [ADR 0040](../adr/0040-registry-wire-cutover.md))
 
+### The manifest record
+
+A fifth family makes a published runtime self-describing. Every publish
+registers `bos.manifest.json` — the generated app manifest — as
+`apps/<account>/<gateway>/manifests/<digest>.json`, keyed by its **stable
+digest**: sha256 over the manifest minus `generatedAt` and `listing`. Identity is
+the composition; republishing unchanged bytes is idempotent, and a listing-only
+edit mints no new record. The thin tag (`manifest.json`) gains a `manifestRecord`
+pointer where a base tag exists, so readers walk tag → record without a scan. A
+new digest marks the previous record `supersededBy` in the same atomic batch —
+trails, never deletions.
+
+The authored `listing` block in `bos.app.ts`
+(`{description, iconUrl?, category?, tags?}`) is display metadata: the train
+syncs it into the app's `meta.json` record on every publish, and it never enters
+the manifest record. `bos search` queries the public records — key, title,
+digest, description, tags — and `bos init --source <ref>` adopts what it finds.
+([ADR 0066](../adr/0066-registry-discovery-index.md), as amended 2026-12-29)
+
 ## Who signs
 
 `bos login` is the usual path: one browser trip that mints a scoped deploy key and a

@@ -4,6 +4,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { createColumnHelper } from "@tanstack/react-table";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { CursorPagination } from "@/components/cursor-pagination";
+import { ListingCardGrid } from "@/components/listing-card";
 import { type RegistryApiClient, resolveRegistryClient } from "@/lib/api";
 import { formatRelative, initialsOf, truncateMiddle, useClientValue } from "@/lib/format";
 import {
@@ -266,6 +267,7 @@ function RegistryPage() {
             onPrevious={goPrevious}
             onNext={goNext}
           />
+          <ListingCardGrid apps={apps.filter((app) => app.manifestDigest || app.listing)} />
         </>
       )}
     </section>

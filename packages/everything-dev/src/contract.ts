@@ -1418,6 +1418,46 @@ const KillResultSchema = Schema.Struct({
   error: Schema.optional(Schema.String),
 });
 
+const SearchOptionsSchema = Schema.Struct({
+  query: Schema.optional(
+    described(
+      Schema.String,
+      "Search text — matches account, gateway, title, description, and tags (positional)",
+    ),
+  ),
+  category: Schema.optional(described(Schema.String, "Exact category match (case-insensitive)")),
+  limit: Schema.optional(
+    described(
+      Schema.Finite.check(Schema.isInt(), Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(100)),
+      "Page size (1-100, default 20)",
+    ),
+  ),
+  cursor: Schema.optional(
+    described(Schema.Finite.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)), "Page offset"),
+  ),
+  json: defaulted(described(Schema.Boolean, "Print the result as JSON"), false),
+});
+
+const SearchResultSchema = Schema.Struct({
+  status: Schema.Literals(["listed", "error"]),
+  query: Schema.optional(Schema.String),
+  results: Schema.Array(
+    Schema.Struct({
+      key: Schema.String,
+      ref: Schema.String,
+      title: Schema.NullOr(Schema.String),
+      digest: Schema.NullOr(Schema.String),
+      description: Schema.NullOr(Schema.String),
+      category: Schema.NullOr(Schema.String),
+      tags: Schema.Array(Schema.String),
+      manifestRecordUrl: Schema.NullOr(Schema.String),
+    }),
+  ),
+  total: Schema.Finite,
+  nextCursor: Schema.optional(Schema.NullOr(Schema.Finite)),
+  error: Schema.optional(Schema.String),
+});
+
 const ComposeStatusOptionsSchema = Schema.Struct({
   timeoutMs: defaulted(Schema.Finite, 15_000),
   url: Schema.optional(
@@ -2114,6 +2154,7 @@ export const commandOptionSchemas = {
   dbRepair: DbRepairOptionsSchema,
   logs: LogsOptionsSchema,
   kill: KillOptionsSchema,
+  search: SearchOptionsSchema,
   stageDeploy: StageDeployOptionsSchema,
   stageStatus: StageStatusOptionsSchema,
   stageList: StageListResultSchema,
@@ -2244,6 +2285,14 @@ export const bosContract = oc.router({
     .route({ method: "POST", path: "/kill" })
     .input(standardSchema(KillOptionsSchema))
     .output(standardSchema(KillResultSchema)),
+  search: oc
+    .route({
+      method: "GET",
+      path: "/search",
+      summary: "Public listing search across the registry's published apps",
+    })
+    .input(standardSchema(SearchOptionsSchema))
+    .output(standardSchema(SearchResultSchema)),
   stageDeploy: oc
     .route({ method: "POST", path: "/stage/deploy" })
     .input(standardSchema(StageDeployOptionsSchema))
@@ -2685,6 +2734,16 @@ export const cliCommandMeta = {
     commandPath: ["kill"],
     summary: "Stop tracked development processes",
     interactive: false,
+  },
+  search: {
+    commandPath: ["search"],
+    summary:
+      "Search the registry's published apps — prints machine-parsable rows key=<account/gateway> title= digest= description= (agents: one row per app, `bos init --source <ref>` to adopt)",
+    interactive: false,
+    fields: {
+      query: { positional: true },
+    },
+    frontDoor: "Find published apps to adopt",
   },
   stageDeploy: {
     commandPath: ["stage", "deploy"],

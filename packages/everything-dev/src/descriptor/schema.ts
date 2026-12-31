@@ -154,6 +154,7 @@ const appDescriptorFields = {
   release: Schema.optional(AuthoredRootFields.release),
   starter: Schema.optional(AuthoredRootFields.starter),
   seed: Schema.optional(AuthoredRootFields.seed),
+  listing: Schema.optional(AuthoredRootFields.listing),
   ci: Schema.optional(AuthoredRootFields.ci),
   cdn: Schema.optional(AuthoredRootFields.cdn),
   publish: Schema.optional(AuthoredRootFields.publish),

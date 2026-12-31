@@ -27,3 +27,73 @@ The registry plugin's public directory (`listRegistryApps`) discovered runtimes 
 - `bos deploy --status`, rollback, and history readers are untouched — the `apps/…` families keep their semantics; the index family is additive.
 - **Open question, recorded not decided**: a backfill command for legacy runtimes (one `bos publish` per runtime also refreshes its index entry; a bulk reindex is unnecessary until a mixed-namespace directory demands it).
 - This family is the seed of the derived directory index (quotas, search, moderation-by-delisting all want a DB derived from these records). Do not add fields to the index record casually — it is wire surface governed by this ADR.
+
+## Amendment — the manifest record family and the listing block (2026-12-29)
+
+Plan 126 lands a second wire family beside the app-discovery index. The
+families stay separate: the `index/` record's shape is unchanged — this
+amendment governs the new family under the same discipline.
+
+1. **The manifest record: `apps/<account>/<gateway>/manifests/<digest>.json`.**
+   A new key kind `manifestRecord` in the typed key model (`keys.ts`), where
+   `<digest>` is the **stable digest** of the deploying checkout's
+   `bos.manifest.json`: sha256 over the canonical JSON of the manifest minus
+   `generatedAt` and `listing`. Stripping the generation timestamp and the
+   listing is the identity contract — identity is the composition, listing
+   is mutable display metadata. A republish of unchanged composition
+   re-derives the same digest (idempotent, additive); a listing-only edit
+   mints no new digest and no trail. Every future manifest field must decide
+   whether it is identity-relevant before landing. The record holds exactly
+   the identity-covered fields (the manifest minus `listing`) plus
+   `{publishedAt, supersededBy?}` — content-addressed: a record's content
+   never diverges from its digest key.
+
+2. **The thin tag gains a pointer.** The existing
+   `apps/<account>/<gateway>/manifest.json` home (the platform release's
+   thin `{schemaVersion, version, digest}` tag) gains an additive
+   `manifestRecord` field carrying the current manifest-record digest, so
+   readers walk tag → record without a scan. The field is additive: the
+   release classifier's reader strips unknown keys. The pointer rides **only
+   the release leg's platform tag** — ADR 0034's three-field tag contract is
+   never touched on a non-release publish, and a rollback/promote
+   republishes a prior snapshot verbatim (`exactPayload`), writing no
+   manifest-record state of its own. Runtimes whose tag carries no pointer
+   are covered by discovery's bounded per-app `manifests/` fallback; the
+   manifest record itself is unconditional on every non-rollback publish.
+
+3. **Trails, never deletions.** The manifest record joins the same atomic
+   `registryEntries` batch as the config key, the deploy audit record, and
+   the index entry. A publish whose stable digest differs from the tag's
+   current pointer rewrites the previous record's key with
+   `supersededBy: <new digest>` in the same batch — the trail is a rewrite
+   of an existing record, never a tombstone, and a republish of the same
+   digest writes nothing extra. The one deletion path is the smoke
+   rollback's own inversion (#1031): a first-release rollback tombstones the
+   failed release's record, and a restore rollback also restores the prior
+   record's pre-trail bytes — the rollback undoes exactly its release's
+   manifest-record hunks, and a record that entered the trail for an
+   already-served release is never deleted. The prior-pointer reads are
+   best-effort: a registry that cannot serve the prior tag or record skips
+   the trail (and the pointer ride) for that publish — the record still
+   writes, and the next publish that can read supersedes correctly. No
+   other path ever deletes or tombstones a record.
+
+4. **The listing block.** Authored in `bos.app.ts` as a top-level
+   `listing` (`{description, iconUrl?, category?, tags?}` — `description`
+   required *to publish with* a listing; the block itself optional). It
+   flows into `bos.manifest.json` at generation for local reference, but it
+   is NOT identity: the stable digest excludes it, so a listing-only edit
+   updates the app-metadata record (`meta.json`) and mints no new manifest
+   record and no supersede trail. The record itself never carries the
+   `listing` field — its content is the identity-covered fields only. The
+   train is the automation path: when the manifest carries a listing, the
+   publish batch writes the metadata fields (`title` from the authored app
+   name, `description`, `imageUrl` from `iconUrl`, plus additive
+   `category`/`tags`), winning over manually prepared metadata. The manual
+   `prepareRegistryMetadataWrite` relay route stays for accounts publishing
+   outside the train.
+
+5. **Reads stay public.** Like every registry key family (the book's
+   publishing chapter), the manifest records are anonymously readable;
+   discovery's resolve step may surface the tag pointer's digest and the
+   listing on its summaries as additive optional fields.
