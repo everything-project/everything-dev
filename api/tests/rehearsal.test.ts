@@ -1,7 +1,12 @@
 import { Context, Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { DatabaseTag } from "@/db/layer";
-import { buildBuildOrchestrator, stubBuildExecutor } from "@/lib/build-orchestrator";
+import {
+  buildBuildOrchestrator,
+  getMemoryEngine,
+  registerBuildWorkflow,
+  stubBuildExecutor,
+} from "@/lib/build-orchestrator";
 import { buildRehearsal, type RehearsalStatus } from "@/lib/rehearsal";
 import { authedContext, getPluginClient, getTestEffectContext } from "./setup";
 
@@ -17,34 +22,54 @@ const testDb = async () => {
   return Context.get(getTestEffectContext() as never, DatabaseTag);
 };
 
+const withMemoryOrchestrator = <A, E>(
+  db: Awaited<ReturnType<typeof testDb>>,
+  use: (orchestrator: ReturnType<typeof buildBuildOrchestrator>) => Effect.Effect<A, E>,
+): Effect.Effect<A, E> => {
+  const wf = awaitImport();
+  return Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const engine = yield* getMemoryEngine;
+        yield* registerBuildWorkflow(db, stubBuildExecutor, engine);
+        return buildBuildOrchestrator(db, {
+          executor: stubBuildExecutor,
+          workflowEngine: engine,
+          pollIntervalMs: 60000,
+        });
+      }).pipe(Effect.provide(wf.WorkflowEngine.layerMemory)),
+    ) as Effect.Effect<ReturnType<typeof buildBuildOrchestrator>>,
+  ).then(use);
+};
+
+const awaitImport = () => import("effect/workflow");
 const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 
 describe("the rehearsal service over the orchestrator", () => {
   it("enqueues canaries first and reports live states with the gate verdict", async () => {
     const db = await testDb();
-    const orchestrator = buildBuildOrchestrator(db, {
-      executor: stubBuildExecutor,
-      pollIntervalMs: 60000,
-    });
-    const rehearsals = buildRehearsal(orchestrator);
+    let rehearsals: ReturnType<typeof buildRehearsal> | undefined;
 
-    const record = await run(
-      rehearsals.start({
-        release: RELEASE_A,
-        upgradeClass: "rebuild-required",
-        children: [
-          { account: "follower.near", gateway: "app.dev", source: SOURCE },
-          { account: "canary.near", gateway: "app.dev", source: SOURCE, canary: true },
-        ],
-      }),
+    const { record, status } = await Effect.runPromise(
+      withMemoryOrchestrator(db, (orchestrator) =>
+        Effect.gen(function* () {
+          const rehearsals = buildRehearsal(orchestrator);
+          const record = yield* rehearsals.start({
+            release: RELEASE_A,
+            upgradeClass: "rebuild-required",
+            children: [
+              { account: "follower.near", gateway: "app.dev", source: SOURCE },
+              { account: "canary.near", gateway: "app.dev", source: SOURCE, canary: true },
+            ],
+          });
+          yield* orchestrator.tick();
+          return { record, status: yield* rehearsals.get(record.id) };
+        }),
+      ),
     );
     expect(record.children[0]?.canary).toBe(true);
     expect(record.children[0]?.namespace).toBe("canary.near/app.dev");
     expect(record.children[1]?.canary).toBe(false);
-
-    await run(orchestrator.tick());
-
-    const status: RehearsalStatus = await run(rehearsals.get(record.id));
     expect(status.children.map((child) => child.state)).toEqual(["dead-letter", "dead-letter"]);
     expect(status.gate.allSettled).toBe(true);
     expect(status.gate.fleetEligible).toBe(false);

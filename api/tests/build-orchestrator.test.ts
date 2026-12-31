@@ -18,6 +18,7 @@ import {
   buildBuildOrchestrator,
   buildJobWire,
   getMemoryEngine,
+  memoryEngineLayer,
   nextJobState,
   registerBuildWorkflow,
   stubBuildExecutor,
@@ -90,54 +91,62 @@ describe("the orchestrator over the store", () => {
         executed.push(job.source);
         return yield* new BuildFailed({ reason: "NotBuilt: stub" });
       });
-    const orchestrator = buildBuildOrchestrator(db, {
-      executor,
-      workflowEngine: stubEngine,
-      now: () => Date.parse("2026-12-29T00:00:00Z"),
-    });
-    const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
 
-    const first = await run(
-      orchestrator.enqueue({
-        account: NS.account,
-        gateway: NS.gateway,
-        source: SOURCE,
-        release: RELEASE,
-      }),
+    const { first, sameSourceOtherRelease, job, listed } = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const engine = yield* getMemoryEngine;
+          yield* registerBuildWorkflow(db, executor, engine);
+          const orchestrator = buildBuildOrchestrator(db, {
+            executor,
+            workflowEngine: engine,
+            now: () => Date.parse("2026-12-29T00:00:00Z"),
+          });
+          const first = yield* orchestrator.enqueue({
+            account: NS.account,
+            gateway: NS.gateway,
+            source: SOURCE,
+            release: RELEASE,
+          });
+          expect(first.state).toBe("queued");
+          expect(first.namespace).toBe(`${NS.account}/${NS.gateway}`);
+
+          const repeat = yield* orchestrator.enqueue({
+            account: NS.account,
+            gateway: NS.gateway,
+            source: SOURCE,
+            release: RELEASE,
+          });
+          expect(repeat.id).toBe(first.id);
+
+          const sameSourceOtherRelease = yield* orchestrator.enqueue({
+            account: NS.account,
+            gateway: NS.gateway,
+            source: SOURCE,
+            release: "other",
+          });
+          expect(sameSourceOtherRelease.id).not.toBe(first.id);
+
+          const summary = yield* orchestrator.tick();
+          expect(summary.leased).toBeGreaterThanOrEqual(2);
+          expect(executed.length).toBeGreaterThanOrEqual(2);
+
+          const job = yield* orchestrator.get(first.id);
+          const listed = yield* orchestrator.list(NS.account, NS.gateway);
+          return { first, sameSourceOtherRelease, job, listed };
+        }).pipe(Effect.provide(memoryEngineLayer)) as Effect.Effect<{
+          first: BuildJob;
+          sameSourceOtherRelease: BuildJob;
+          job: BuildJob;
+          listed: BuildJob[];
+        }>,
+      ),
     );
-    expect(first.state).toBe("queued");
-    expect(first.namespace).toBe(`${NS.account}/${NS.gateway}`);
 
-    const repeat = await run(
-      orchestrator.enqueue({
-        account: NS.account,
-        gateway: NS.gateway,
-        source: SOURCE,
-        release: RELEASE,
-      }),
-    );
-    expect(repeat.id).toBe(first.id);
-
-    const sameSourceOtherRelease = await run(
-      orchestrator.enqueue({
-        account: NS.account,
-        gateway: NS.gateway,
-        source: SOURCE,
-        release: "other",
-      }),
-    );
-    expect(sameSourceOtherRelease.id).not.toBe(first.id);
-
-    const summary = await run(orchestrator.tick());
-    expect(summary.leased).toBeGreaterThanOrEqual(2);
-    expect(executed.length).toBeGreaterThanOrEqual(2);
-
-    const job = await run(orchestrator.get(first.id));
     expect(job.state).toBe("dead-letter");
     expect(job.error).toBe("NotBuilt: stub");
     expect(job.leaseHeartbeatAt).toBeUndefined();
 
-    const listed = await run(orchestrator.list(NS.account, NS.gateway));
     expect(listed.map((entry) => entry.id)).toContain(first.id);
     expect(listed.map((entry) => entry.id)).toContain(sameSourceOtherRelease.id);
 

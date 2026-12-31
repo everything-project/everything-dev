@@ -2,7 +2,13 @@ import { Context, Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { DatabaseTag } from "@/db/layer";
 import { type BuildEventFrame, buildEventStream, stateIndex } from "@/lib/build-events";
-import { type BuildJob, buildBuildOrchestrator, stubBuildExecutor } from "@/lib/build-orchestrator";
+import {
+  type BuildJob,
+  buildBuildOrchestrator,
+  getMemoryEngine,
+  registerBuildWorkflow,
+  stubBuildExecutor,
+} from "@/lib/build-orchestrator";
 import { authedContext, getPluginClient, getTestEffectContext } from "./setup";
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
@@ -110,7 +116,20 @@ describe("event derivation", () => {
     it("streams the derived history for a terminal job and honors the cursor", async () => {
       const client = await getPluginClient(authedContext("operator-1"));
       const db = await testDb();
-      const orchestrator = buildBuildOrchestrator(db, { executor: stubBuildExecutor });
+      const orchestrator = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const engine = yield* getMemoryEngine;
+            yield* registerBuildWorkflow(db, stubBuildExecutor, engine);
+            const orchestrator = buildBuildOrchestrator(db, {
+              executor: stubBuildExecutor,
+              workflowEngine: engine,
+            });
+            yield* orchestrator.tick();
+            return orchestrator;
+          }).pipe(Effect.provide((await import("effect/workflow")).WorkflowEngine.layerMemory)),
+        ),
+      );
       const enqueued = await Effect.runPromise(
         orchestrator.enqueue({
           account: "stream-test.near",
@@ -119,7 +138,6 @@ describe("event derivation", () => {
           release: "1.1.0-rc.3",
         }),
       );
-      await Effect.runPromise(orchestrator.tick());
 
       const frames: BuildEventFrame[] = [];
       const stream = await client.hosting.builds.events({ id: enqueued.id });
