@@ -75,6 +75,69 @@ const BuildEventFrameSchema = z.object({
   event: BuildEventSchema,
 });
 
+const RehearsalChildInputSchema = z.object({
+  account: z.string().min(1).describe("Runtime account of the managed child"),
+  gateway: z.string().min(1).describe("Runtime gateway of the managed child"),
+  source: z
+    .string()
+    .regex(/^sha256:[a-f0-9]{64}$/)
+    .describe("The child's content-addressed source snapshot to rebuild"),
+  canary: z
+    .boolean()
+    .optional()
+    .describe("Ring-0 (canary) cohort — gates a rebuild-required release"),
+});
+
+const RehearsalRecordSchema = z.object({
+  id: z.string(),
+  release: z.string(),
+  upgradeClass: z.enum(["converge-only", "rebuild-required"]),
+  startedAt: z.string(),
+  children: z.array(
+    z.object({
+      account: z.string(),
+      gateway: z.string(),
+      namespace: z.string(),
+      source: z.string(),
+      canary: z.boolean(),
+      jobId: z.string().uuid(),
+    }),
+  ),
+});
+
+const RehearsalStatusSchema = z.object({
+  id: z.string(),
+  release: z.string(),
+  upgradeClass: z.enum(["converge-only", "rebuild-required"]),
+  startedAt: z.string(),
+  gate: z.object({
+    fleetEligible: z.boolean(),
+    allSettled: z.boolean(),
+    canariesPassed: z.boolean(),
+    children: z.array(
+      z.object({
+        namespace: z.string(),
+        verdict: z.enum(["passed", "failed", "pending"]),
+        flagged: z.boolean(),
+        resultRef: z.string().nullish(),
+        error: z.string().nullish(),
+      }),
+    ),
+  }),
+  children: z.array(
+    z.object({
+      account: z.string(),
+      gateway: z.string(),
+      namespace: z.string(),
+      jobId: z.string().uuid(),
+      canary: z.boolean(),
+      state: z.enum(["queued", "running", "succeeded", "dead-letter"]),
+      resultRef: z.string().nullish(),
+      error: z.string().nullish(),
+    }),
+  ),
+});
+
 export const contract = oc.router({
   ping: oc.route({ method: "GET", path: "/ping" }).output(
     z.object({
@@ -401,6 +464,42 @@ export const contract = oc.router({
           }),
         )
         .errors({ UNAUTHORIZED, CONNECTION_ERROR }),
+    }),
+
+    rehearsals: oc.router({
+      start: oc
+        .route({
+          method: "POST",
+          path: "/hosting/rehearsals",
+          summary: "Start the release rehearsal",
+          description:
+            "The release train's rehearsal leg (ADR 0079 ticket 12): enqueue rebuilds for managed children — canaries first — against the candidate release pin, before the fleet moves. Speaks BuildOrchestrator only. Fleet-eligibility is the pure gate's verdict over (upgrade class, live build states) — read it with hosting.rehearsals.get; the gate verifies again at convergence.",
+          tags: ["Hosting", "Rehearsals"],
+        })
+        .input(
+          z.object({
+            release: z.string().min(1).describe("The candidate release pin"),
+            upgradeClass: z
+              .enum(["converge-only", "rebuild-required"])
+              .describe("The upgrade class (ticket 02's classification)"),
+            children: z.array(RehearsalChildInputSchema).describe("Managed children to rebuild"),
+          }),
+        )
+        .output(RehearsalRecordSchema)
+        .errors({ UNAUTHORIZED, FORBIDDEN, CONNECTION_ERROR }),
+
+      get: oc
+        .route({
+          method: "GET",
+          path: "/hosting/rehearsals/{id}",
+          summary: "Read a rehearsal's live verdict",
+          description:
+            "Per-child live build states with the gate's fleet-eligibility verdict — the release record's rehearsal section and the fleet console's flagged-children feed.",
+          tags: ["Hosting", "Rehearsals"],
+        })
+        .input(z.object({ id: z.string().min(1) }))
+        .output(RehearsalStatusSchema)
+        .errors({ UNAUTHORIZED, NOT_FOUND, CONNECTION_ERROR }),
     }),
 
     rollback: oc

@@ -1248,6 +1248,35 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
 ]
 `;
 
+exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./platform/rehearsal-gate 1`] = `
+[
+  {
+    "kind": "type",
+    "name": "RehearsalBuildState",
+  },
+  {
+    "kind": "interface",
+    "name": "RehearsalChildResult",
+  },
+  {
+    "kind": "type",
+    "name": "RehearsalChildVerdict",
+  },
+  {
+    "kind": "function",
+    "name": "rehearsalGate",
+  },
+  {
+    "kind": "interface",
+    "name": "RehearsalGateVerdict",
+  },
+  {
+    "kind": "reexport-type",
+    "name": "UpgradeClass",
+  },
+]
+`;
+
 exports[`public-surface guard > symbol list per entry matches the snapshot (update it in the same PR as the export change) > ./registry 1`] = `
 [
   {

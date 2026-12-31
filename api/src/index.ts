@@ -31,6 +31,12 @@ import { DeployHistoryService } from "./lib/deploy-history";
 import { hostingLayers, unavailableHostingLayers } from "./lib/hosting-adapter";
 import type { PluginsClient } from "./lib/plugins-types.gen";
 import { DEFAULT_POLL_INTERVAL_MS, ReconcilerDisabled, ReconcilerLive } from "./lib/reconciler";
+import {
+  Rehearsal,
+  RehearsalLive,
+  type RehearsalStoreError,
+  rehearsalStatusWire,
+} from "./lib/rehearsal";
 import { RollbackService, RollbackServiceLive } from "./lib/rollback-service";
 import {
   isValidSecretName,
@@ -318,6 +324,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
             });
       return reconcilerLayer.pipe(
         Layer.provideMerge(adapterLayer),
+        Layer.provideMerge(RehearsalLive()),
         Layer.provideMerge(BuildOrchestratorLive({ executor: stubBuildExecutor })),
         Layer.provideMerge(SourceOfRecordLive()),
         Layer.provideMerge(base),
@@ -594,6 +601,77 @@ export default createPlugin.withPlugins<PluginsClient>()({
               );
               return { snapshots: snapshots.map(sourceSummaryWire) };
             }),
+        },
+
+        rehearsals: {
+          start: builder.hosting.rehearsals.start.use(requireAuthOrApiKey).effect(function* ({
+            context,
+            input,
+            errors,
+          }) {
+            const grants = callerNamespaceGrants(context);
+            const granted = (account: string, gateway: string): boolean =>
+              grants.some((grant) =>
+                grant.gateway
+                  ? grant.account === account && grant.gateway === gateway
+                  : grant.account === account,
+              );
+            const unauthorized = input.children.find(
+              (child) => !granted(child.account, child.gateway),
+            );
+            if (unauthorized) {
+              return yield* Effect.fail(
+                errors.FORBIDDEN({
+                  message: `This namespace is not yours — ${unauthorized.account}/${unauthorized.gateway} is outside your grants`,
+                  data: {},
+                }),
+              );
+            }
+            const rehearsals = yield* Rehearsal;
+            const record = yield* rehearsals
+              .start({
+                release: input.release,
+                upgradeClass: input.upgradeClass,
+                children: input.children,
+              })
+              .pipe(
+                Effect.mapError((error: RehearsalStoreError) =>
+                  errors.CONNECTION_ERROR({
+                    message: error.message,
+                    data: { errorCode: "rehearsal_start_failed" },
+                  }),
+                ),
+              );
+            return {
+              id: record.id,
+              release: record.release,
+              upgradeClass: record.upgradeClass,
+              startedAt: record.startedAt,
+              children: record.children.map((child) => ({ ...child })),
+            };
+          }),
+
+          get: builder.hosting.rehearsals.get.use(requireAuthOrApiKey).effect(function* ({
+            input,
+            errors,
+          }) {
+            const rehearsals = yield* Rehearsal;
+            const status = yield* rehearsals.get(input.id).pipe(
+              Effect.mapError((error) => {
+                if (error._tag === "RehearsalRecordNotFound") {
+                  return errors.NOT_FOUND({
+                    message: `No rehearsal ${input.id}`,
+                    data: { resource: "rehearsal", resourceId: input.id },
+                  });
+                }
+                return errors.CONNECTION_ERROR({
+                  message: error.message,
+                  data: { errorCode: "rehearsal_read_failed" },
+                });
+              }),
+            );
+            return rehearsalStatusWire(status);
+          }),
         },
 
         rollback: builder.hosting.rollback

@@ -208,6 +208,15 @@
       "import": "./dist/services/hosting/lease-fly.mjs",
       "require": "./dist/services/hosting/lease-fly.cjs"
     },
+    "./platform/rehearsal-gate": {
+      "development": {
+        "types": "./src/services/platform/rehearsal-gate.ts",
+        "import": "./src/services/platform/rehearsal-gate.ts"
+      },
+      "types": "./dist/services/platform/rehearsal-gate.d.mts",
+      "import": "./dist/services/platform/rehearsal-gate.mjs",
+      "require": "./dist/services/platform/rehearsal-gate.cjs"
+    },
     "./hosting/secrets": {
       "development": {
         "types": "./src/services/hosting/secrets.ts",

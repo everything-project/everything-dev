@@ -8,6 +8,7 @@
     "packages/everything-dev/src/services/hosting/fly.ts": 2,
     "packages/everything-dev/src/services/hosting/lease.ts": 7,
     "packages/everything-dev/src/services/hosting/lease-fly.ts": 2,
+    "packages/everything-dev/src/services/platform/rehearsal-gate.ts": 1,
     "packages/everything-dev/src/services/infra.ts": 1,
     "packages/everything-dev/src/services/resolution/merge.ts": 1,
     "packages/everything-dev/src/services/snapshot/schema.ts": 2,
