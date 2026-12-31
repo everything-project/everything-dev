@@ -2059,6 +2059,14 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
     "name": "JsonValue",
   },
   {
+    "kind": "type",
+    "name": "ListingConfig",
+  },
+  {
+    "kind": "const",
+    "name": "listingSchema",
+  },
+  {
     "kind": "const",
     "name": "PLUGIN_KEY_MESSAGE",
   },

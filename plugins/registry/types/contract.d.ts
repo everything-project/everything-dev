@@ -333,7 +333,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
         }[];
         readonly meta: {
             readonly total: number;
@@ -366,7 +376,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
         }[];
         readonly meta: {
             readonly total: number;
@@ -399,7 +419,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
         }[];
         readonly meta: {
             readonly total: number;
@@ -432,7 +462,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
         }[];
         readonly meta: {
             readonly total: number;
@@ -465,7 +505,21 @@ export declare const contract: {
                 readonly homepageUrl: Schema.NullOr<Schema.String>;
                 readonly imageUrl: Schema.NullOr<Schema.String>;
                 readonly updatedAt: Schema.NullOr<import("effect/StandardSchema").StandardJSONSchemaV1<string, string> & import("effect/StandardSchema").StandardSchemaV1<string, string> & Schema.String>;
+                /** Additive listing fields (ADR 0066 amendment) — written by the publish
+                 * train from the authored listing; optional so manually prepared records
+                 * pre-dating them stay valid. */
+                readonly category: Schema.optional<Schema.NullOr<Schema.String>>;
+                readonly tags: Schema.optional<Schema.NullOr<Schema.$Array<Schema.String>>>;
             }>>;
+            /** Additive distribution fields (ADR 0066 amendment). */
+            manifestDigest: Schema.optional<Schema.NullOr<Schema.String>>;
+            manifestRecordUrl: Schema.optional<Schema.NullOr<Schema.String>>;
+            listing: Schema.optional<Schema.NullOr<Schema.Struct<{
+                readonly description: Schema.String;
+                readonly iconUrl: Schema.optional<Schema.String>;
+                readonly category: Schema.optional<Schema.String>;
+                readonly tags: Schema.optional<Schema.$Array<Schema.String>>;
+            }>>>;
         }>>;
         readonly meta: Schema.Struct<{
             readonly total: Schema.Natural;
@@ -521,7 +575,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
         }[];
         readonly meta: {
             readonly total: number;
@@ -554,7 +618,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
         }[];
         readonly meta: {
             readonly total: number;
@@ -587,7 +661,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
         }[];
         readonly meta: {
             readonly total: number;
@@ -620,7 +704,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
         }[];
         readonly meta: {
             readonly total: number;
@@ -653,7 +747,21 @@ export declare const contract: {
                 readonly homepageUrl: Schema.NullOr<Schema.String>;
                 readonly imageUrl: Schema.NullOr<Schema.String>;
                 readonly updatedAt: Schema.NullOr<import("effect/StandardSchema").StandardJSONSchemaV1<string, string> & import("effect/StandardSchema").StandardSchemaV1<string, string> & Schema.String>;
+                /** Additive listing fields (ADR 0066 amendment) — written by the publish
+                 * train from the authored listing; optional so manually prepared records
+                 * pre-dating them stay valid. */
+                readonly category: Schema.optional<Schema.NullOr<Schema.String>>;
+                readonly tags: Schema.optional<Schema.NullOr<Schema.$Array<Schema.String>>>;
             }>>;
+            /** Additive distribution fields (ADR 0066 amendment). */
+            manifestDigest: Schema.optional<Schema.NullOr<Schema.String>>;
+            manifestRecordUrl: Schema.optional<Schema.NullOr<Schema.String>>;
+            listing: Schema.optional<Schema.NullOr<Schema.Struct<{
+                readonly description: Schema.String;
+                readonly iconUrl: Schema.optional<Schema.String>;
+                readonly category: Schema.optional<Schema.String>;
+                readonly tags: Schema.optional<Schema.$Array<Schema.String>>;
+            }>>>;
         }>>;
         readonly meta: Schema.Struct<{
             readonly total: Schema.Natural;
@@ -710,7 +818,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
             readonly metadataKey: string;
             readonly metadataContractId: string;
             readonly metadataFastKvUrl: string;
@@ -745,7 +863,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
             readonly metadataKey: string;
             readonly metadataContractId: string;
             readonly metadataFastKvUrl: string;
@@ -780,7 +908,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
             readonly metadataKey: string;
             readonly metadataContractId: string;
             readonly metadataFastKvUrl: string;
@@ -815,7 +953,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
             readonly metadataKey: string;
             readonly metadataContractId: string;
             readonly metadataFastKvUrl: string;
@@ -850,7 +998,20 @@ export declare const contract: {
                 readonly homepageUrl: Schema.NullOr<Schema.String>;
                 readonly imageUrl: Schema.NullOr<Schema.String>;
                 readonly updatedAt: Schema.NullOr<import("effect/StandardSchema").StandardJSONSchemaV1<string, string> & import("effect/StandardSchema").StandardSchemaV1<string, string> & Schema.String>;
+                /** Additive listing fields (ADR 0066 amendment) — written by the publish
+                 * train from the authored listing; optional so manually prepared records
+                 * pre-dating them stay valid. */
+                readonly category: Schema.optional<Schema.NullOr<Schema.String>>;
+                readonly tags: Schema.optional<Schema.NullOr<Schema.$Array<Schema.String>>>;
             }>>;
+            readonly manifestDigest: Schema.optional<Schema.NullOr<Schema.String>>;
+            readonly manifestRecordUrl: Schema.optional<Schema.NullOr<Schema.String>>;
+            readonly listing: Schema.optional<Schema.NullOr<Schema.Struct<{
+                readonly description: Schema.String;
+                readonly iconUrl: Schema.optional<Schema.String>;
+                readonly category: Schema.optional<Schema.String>;
+                readonly tags: Schema.optional<Schema.$Array<Schema.String>>;
+            }>>>;
             readonly metadataKey: Schema.String;
             readonly metadataContractId: Schema.String;
             readonly metadataFastKvUrl: Schema.String;
@@ -902,7 +1063,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
             readonly metadataKey: string;
             readonly metadataContractId: string;
             readonly metadataFastKvUrl: string;
@@ -937,7 +1108,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
             readonly metadataKey: string;
             readonly metadataContractId: string;
             readonly metadataFastKvUrl: string;
@@ -972,7 +1153,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
             readonly metadataKey: string;
             readonly metadataContractId: string;
             readonly metadataFastKvUrl: string;
@@ -1007,7 +1198,17 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             } | null;
+            readonly manifestDigest?: string | null | undefined;
+            readonly manifestRecordUrl?: string | null | undefined;
+            readonly listing?: {
+                readonly description: string;
+                readonly iconUrl?: string | undefined;
+                readonly category?: string | undefined;
+                readonly tags?: readonly string[] | undefined;
+            } | null | undefined;
             readonly metadataKey: string;
             readonly metadataContractId: string;
             readonly metadataFastKvUrl: string;
@@ -1042,7 +1243,20 @@ export declare const contract: {
                 readonly homepageUrl: Schema.NullOr<Schema.String>;
                 readonly imageUrl: Schema.NullOr<Schema.String>;
                 readonly updatedAt: Schema.NullOr<import("effect/StandardSchema").StandardJSONSchemaV1<string, string> & import("effect/StandardSchema").StandardSchemaV1<string, string> & Schema.String>;
+                /** Additive listing fields (ADR 0066 amendment) — written by the publish
+                 * train from the authored listing; optional so manually prepared records
+                 * pre-dating them stay valid. */
+                readonly category: Schema.optional<Schema.NullOr<Schema.String>>;
+                readonly tags: Schema.optional<Schema.NullOr<Schema.$Array<Schema.String>>>;
             }>>;
+            readonly manifestDigest: Schema.optional<Schema.NullOr<Schema.String>>;
+            readonly manifestRecordUrl: Schema.optional<Schema.NullOr<Schema.String>>;
+            readonly listing: Schema.optional<Schema.NullOr<Schema.Struct<{
+                readonly description: Schema.String;
+                readonly iconUrl: Schema.optional<Schema.String>;
+                readonly category: Schema.optional<Schema.String>;
+                readonly tags: Schema.optional<Schema.$Array<Schema.String>>;
+            }>>>;
             readonly metadataKey: Schema.String;
             readonly metadataContractId: Schema.String;
             readonly metadataFastKvUrl: Schema.String;
@@ -1334,6 +1548,8 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             };
             readonly args: {
                 readonly [x: string]: string;
@@ -1354,6 +1570,8 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             };
             readonly args: {
                 readonly [x: string]: string;
@@ -1374,6 +1592,8 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             };
             readonly args: {
                 readonly [x: string]: string;
@@ -1394,6 +1614,8 @@ export declare const contract: {
                 readonly homepageUrl: string | null;
                 readonly imageUrl: string | null;
                 readonly updatedAt: string | null;
+                readonly category?: string | null | undefined;
+                readonly tags?: readonly string[] | null | undefined;
             };
             readonly args: {
                 readonly [x: string]: string;
@@ -1414,6 +1636,11 @@ export declare const contract: {
                 readonly homepageUrl: Schema.NullOr<Schema.String>;
                 readonly imageUrl: Schema.NullOr<Schema.String>;
                 readonly updatedAt: Schema.NullOr<import("effect/StandardSchema").StandardJSONSchemaV1<string, string> & import("effect/StandardSchema").StandardSchemaV1<string, string> & Schema.String>;
+                /** Additive listing fields (ADR 0066 amendment) — written by the publish
+                 * train from the authored listing; optional so manually prepared records
+                 * pre-dating them stay valid. */
+                readonly category: Schema.optional<Schema.NullOr<Schema.String>>;
+                readonly tags: Schema.optional<Schema.NullOr<Schema.$Array<Schema.String>>>;
             }>;
             readonly args: Schema.$Record<Schema.String, Schema.String>;
             readonly gas: Schema.String;

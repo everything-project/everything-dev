@@ -14,6 +14,7 @@ export const BOS_CONFIG_ORDER = [
   "release",
   "ci",
   "seed",
+  "listing",
   "app",
   "plugins",
   "types",
