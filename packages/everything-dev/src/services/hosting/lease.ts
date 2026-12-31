@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, Data, Deferred, Effect, Layer, Schema } from "effect";
 
 /**
  * The one-shot execution seam (ADR 0079 decision 5) — a sibling seam to the
@@ -201,6 +201,41 @@ export function buildSandboxLease(
         const runtime = yield* binding.start(spec, id);
         let logsRef: string | undefined;
         let result: LeaseResult | undefined;
+        // Re-entrant wait: the first waiter runs the one-shot job, later
+        // waiters join its Deferred — a second waitExit on the same machine
+        // is a leak.
+        type WaitError = LeaseFailed | LeaseTimeout | ImagePullFailed;
+        let deferred: Deferred.Deferred<LeaseResult, WaitError> | undefined;
+        let runnerStarted = false;
+        const waitForExit: Effect.Effect<LeaseResult, WaitError> = Effect.gen(function* () {
+          const outcome = yield* runtime.run(ttlMs).pipe(
+            Effect.catchTags({
+              LeaseTimeout: (error) =>
+                Effect.gen(function* () {
+                  yield* runtime.destroy().pipe(Effect.catch(() => Effect.void));
+                  active.delete(id);
+                  return yield* Effect.fail(
+                    new LeaseTimeout({ leaseId: id, ttlMs: error.ttlMs ?? ttlMs }),
+                  );
+                }),
+              ImagePullFailed: (error) =>
+                Effect.gen(function* () {
+                  yield* runtime.destroy().pipe(Effect.catch(() => Effect.void));
+                  active.delete(id);
+                  return yield* Effect.fail(
+                    new ImagePullFailed({
+                      leaseId: id,
+                      reason: error.reason,
+                    }),
+                  );
+                }),
+            }),
+          );
+          logsRef = logsRefOf(outcome.logs);
+          result = { exitCode: outcome.exitCode, logsRef };
+          active.delete(id);
+          return result;
+        });
         const handle: LeaseHandle = {
           id,
           spec,
@@ -211,33 +246,12 @@ export function buildSandboxLease(
           wait: () =>
             Effect.gen(function* () {
               if (result) return result;
-              const outcome = yield* runtime.run(ttlMs).pipe(
-                Effect.catchTags({
-                  LeaseTimeout: (error) =>
-                    Effect.gen(function* () {
-                      yield* runtime.destroy().pipe(Effect.catch(() => Effect.void));
-                      active.delete(id);
-                      return yield* Effect.fail(
-                        new LeaseTimeout({ leaseId: id, ttlMs: error.ttlMs ?? ttlMs }),
-                      );
-                    }),
-                  ImagePullFailed: (error) =>
-                    Effect.gen(function* () {
-                      yield* runtime.destroy().pipe(Effect.catch(() => Effect.void));
-                      active.delete(id);
-                      return yield* Effect.fail(
-                        new ImagePullFailed({
-                          leaseId: id,
-                          reason: error.reason,
-                        }),
-                      );
-                    }),
-                }),
-              );
-              logsRef = logsRefOf(outcome.logs);
-              result = { exitCode: outcome.exitCode, logsRef };
-              active.delete(id);
-              return result;
+              deferred ??= yield* Deferred.make<LeaseResult, WaitError>();
+              if (runnerStarted) return yield* Deferred.await(deferred);
+              runnerStarted = true;
+              const exit = yield* Effect.exit(waitForExit);
+              yield* Deferred.done(deferred, exit);
+              return yield* Deferred.await(deferred);
             }),
         };
         active.set(id, {

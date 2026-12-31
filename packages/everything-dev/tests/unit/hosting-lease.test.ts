@@ -206,6 +206,29 @@ describe("the sandbox lease over the fleet binding", () => {
     expect(result.exitCode).toBe(1);
   });
 
+  it("concurrent waiters share one run — waitExit is called once", async () => {
+    let waitCalls = 0;
+    const { api, machines } = fakeMachines({
+      waitExit: async () => {
+        waitCalls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return 0;
+      },
+    });
+    const lease = buildSandboxLease(fleetLeaseBinding(api, { app: "bos-builders" }), {
+      idPrefix: "t",
+    });
+    const handle = await Effect.runPromise(lease.lease(SPEC));
+    const [a, b] = await Promise.all([
+      Effect.runPromise(handle.wait()),
+      Effect.runPromise(handle.wait()),
+    ]);
+    expect(a).toBe(b);
+    expect(a.logsRef).toBe(handle.logsRef());
+    expect(waitCalls).toBe(1);
+    expect([...machines.values()].every((machine) => machine.destroyed)).toBe(true);
+  });
+
   it("the layer construction compiles — the binding is selected at composition", async () => {
     const { api } = fakeMachines();
     const program = Effect.gen(function* () {

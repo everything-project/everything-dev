@@ -22,6 +22,12 @@ export class BuildStoreError extends Data.TaggedError("BuildStoreError")<{
 
 export class BuildFailed extends Data.TaggedError("BuildFailed")<{
   reason: string;
+  /** Structured compile diagnostics (ticket 11) — the agent loop's fixable form. */
+  readonly diagnostics?: readonly {
+    readonly file: string;
+    readonly message: string;
+    readonly remediation?: string | undefined;
+  }[];
 }> {}
 
 export class SourceNotFound extends Data.TaggedError("SourceNotFound")<{
@@ -260,8 +266,12 @@ export function buildBuildOrchestrator(
 
   const describeExecutorError = (error: BuildExecutorError): string => {
     switch (error._tag) {
-      case "BuildFailed":
-        return error.reason;
+      case "BuildFailed": {
+        const diagnostics = error.diagnostics ?? [];
+        return diagnostics.length > 0
+          ? `${error.reason} ${JSON.stringify({ diagnostics })}`
+          : error.reason;
+      }
       case "SourceNotFound":
         return `SourceNotFound: ${error.ref}`;
       case "ReleaseNotResolvable":
