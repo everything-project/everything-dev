@@ -5,7 +5,12 @@ import {
   type InstanceSnapshot,
 } from "everything-dev/hosting";
 import { describe, expect, it } from "vitest";
-import { decideStageSettle, settleStuckStageDeployments } from "@/lib/stage-settle";
+import {
+  decideStageSettle,
+  type StageRowStore,
+  type StuckStageRow,
+  settleStuckStageDeployments,
+} from "@/lib/stage-settle";
 
 const snapshot = (overrides: Partial<InstanceSnapshot> = {}): InstanceSnapshot => ({
   stage: "stage-a",
@@ -17,61 +22,34 @@ const snapshot = (overrides: Partial<InstanceSnapshot> = {}): InstanceSnapshot =
 
 describe("decideStageSettle", () => {
   it("settles to deployed when the substrate is verifiably up", () => {
-    expect(decideStageSettle(snapshot({ running: true }))).toBe("deployed");
+    expect(decideStageSettle({ running: true })).toBe("deployed");
   });
 
   it("settles to error when the substrate never came up", () => {
-    expect(decideStageSettle(snapshot({ running: false, url: undefined }))).toBe("error");
+    expect(decideStageSettle({ running: false })).toBe("error");
   });
 });
 
-interface Row {
+interface SettledRow {
   stage: string;
-  account: string;
-  gateway: string;
-  url: string | null;
-  lastStatus: string;
+  verdict: string;
+  url?: string | undefined;
 }
 
-const valueOfCondition = (condition: { queryChunks?: unknown[] }): string => {
-  for (const chunk of condition.queryChunks ?? []) {
-    if (typeof chunk === "string") return chunk;
-    if (
-      typeof chunk === "object" &&
-      chunk !== null &&
-      typeof (chunk as { value?: unknown }).value === "string"
-    ) {
-      return (chunk as { value: string }).value;
-    }
-  }
-  return "";
-};
-
-const makeDb = (rows: Row[]) => {
-  const updated: Array<{ stage: string; lastStatus: string; url: string | null }> = [];
-  const db = {
-    select: () => ({
-      from: () => ({
-        where: () => Promise.resolve(rows),
+const makeStore = (
+  rows: Array<{ stage: string; account: string; gateway: string; url: string | null }>,
+) => {
+  const settled: SettledRow[] = [];
+  const store: StageRowStore = {
+    stuck: Effect.succeed(rows),
+    settle: ({ stage, verdict, url }) =>
+      Effect.sync(() => {
+        settled.push({ stage, verdict, url });
+        const row = rows.find((candidate) => candidate.stage === stage);
+        if (row) row.url = url ?? null;
       }),
-    }),
-    update: () => ({
-      set: (patch: { lastStatus: string; url: string | null }) => ({
-        where: (condition: { queryChunks?: unknown[] }) => {
-          const stage = valueOfCondition(condition);
-          return Promise.resolve().then(() => {
-            const row = rows.find((candidate) => candidate.stage === stage);
-            if (row) {
-              row.lastStatus = patch.lastStatus;
-              row.url = patch.url;
-              updated.push({ stage, lastStatus: patch.lastStatus, url: patch.url });
-            }
-          });
-        },
-      }),
-    }),
   };
-  return { db, updated };
+  return { store, settled };
 };
 
 const provideAdapter = (current: (stage: string) => Promise<InstanceSnapshot>) =>
@@ -95,55 +73,72 @@ const provideAdapter = (current: (stage: string) => Promise<InstanceSnapshot>) =
   );
 
 const run = (
-  effect: Effect.Effect<void, unknown, HostingAdapter>,
+  effect: Effect.Effect<void, never, HostingAdapter>,
   adapter: Layer.Layer<HostingAdapter>,
 ) => Effect.runPromise(Effect.provide(effect, adapter));
 
+const stuckRow = (stage: string): StuckStageRow => ({
+  stage,
+  account: "a.near",
+  gateway: "a.dev",
+  url: null,
+});
+
 describe("settleStuckStageDeployments", () => {
   it("settles a stuck row to deployed when the stage is up", async () => {
-    const rows: Row[] = [
-      { stage: "stage-a", account: "a.near", gateway: "a.dev", url: null, lastStatus: "deploying" },
-    ];
-    const { db } = makeDb(rows);
+    const rows = [stuckRow("stage-a")];
+    const { store } = makeStore(rows);
     await run(
-      settleStuckStageDeployments(db as never),
+      settleStuckStageDeployments({ store }),
       provideAdapter(() => Promise.resolve(snapshot())),
     );
-    expect(rows[0]?.lastStatus).toBe("deployed");
     expect(rows[0]?.url).toBe("http://127.0.0.1:4100");
   });
 
   it("settles a stuck row to error when the substrate is down", async () => {
-    const rows: Row[] = [
-      { stage: "stage-b", account: "a.near", gateway: "a.dev", url: null, lastStatus: "deploying" },
-    ];
-    const { db } = makeDb(rows);
+    const rows = [stuckRow("stage-b")];
+    const { store, settled } = makeStore(rows);
     await run(
-      settleStuckStageDeployments(db as never),
+      settleStuckStageDeployments({ store }),
       provideAdapter(() => Promise.resolve(snapshot({ running: false, url: undefined }))),
     );
-    expect(rows[0]?.lastStatus).toBe("error");
+    expect(settled).toEqual([{ stage: "stage-b", verdict: "error", url: undefined }]);
   });
 
   it("leaves the row alone when the adapter cannot observe the stage", async () => {
-    const rows: Row[] = [
-      { stage: "stage-c", account: "a.near", gateway: "a.dev", url: null, lastStatus: "deploying" },
-    ];
-    const { db } = makeDb(rows);
+    const rows = [stuckRow("stage-c")];
+    const { store, settled } = makeStore(rows);
     await run(
-      settleStuckStageDeployments(db as never),
+      settleStuckStageDeployments({ store }),
       provideAdapter(() => Promise.reject(new Error("engine down"))),
     );
-    expect(rows[0]?.lastStatus).toBe("deploying");
+    expect(settled).toEqual([]);
   });
 
-  it("does nothing when no rows are stuck", async () => {
-    const rows: Row[] = [];
-    const { db } = makeDb(rows);
+  it("converges only the rows the caller can see", async () => {
+    const rows = [
+      stuckRow("mine"),
+      { stage: "theirs", account: "b.near", gateway: "b.dev", url: null },
+    ];
+    const { store, settled } = makeStore(rows);
     await run(
-      settleStuckStageDeployments(db as never),
+      settleStuckStageDeployments({
+        store,
+        visible: (row) => row.gateway === "a.dev",
+      }),
       provideAdapter(() => Promise.resolve(snapshot())),
     );
-    expect(rows).toHaveLength(0);
+    expect(settled.map((settle) => settle.stage)).toEqual(["mine"]);
+  });
+
+  it("stays silent when the store cannot read stuck rows", async () => {
+    const store: StageRowStore = {
+      stuck: Effect.fail(new Error("db down")),
+      settle: () => Effect.die("not used"),
+    };
+    await run(
+      settleStuckStageDeployments({ store }),
+      provideAdapter(() => Promise.resolve(snapshot())),
+    );
   });
 });

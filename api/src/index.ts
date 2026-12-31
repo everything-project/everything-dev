@@ -61,7 +61,7 @@ import {
   sourceSnapshotWire,
   sourceSummaryWire,
 } from "./lib/source-of-record";
-import { settleStuckStageDeployments } from "./lib/stage-settle";
+import { settleStuckStageDeployments, stageRowStore } from "./lib/stage-settle";
 
 const toNodeBinding = (row: typeof nodes.$inferSelect) => ({
   hostname: row.hostname,
@@ -802,7 +802,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
                   : grant.account === row.account,
               );
             const db: Database = yield* DatabaseTag;
-            yield* settleStuckStageDeployments(db);
+            yield* settleStuckStageDeployments({ store: stageRowStore(db), visible });
             const rows = yield* Effect.tryPromise({
               try: () => db.select().from(stageDeployments).orderBy(stageDeployments.stage),
               catch: (cause) =>
@@ -973,7 +973,6 @@ export default createPlugin.withPlugins<PluginsClient>()({
             errors,
           }) {
             const db: Database = yield* DatabaseTag;
-            yield* settleStuckStageDeployments(db);
             const rows = yield* findStageOwner(db, input.stage).pipe(
               Effect.mapError((error) =>
                 errors.CONNECTION_ERROR({
@@ -988,6 +987,10 @@ export default createPlugin.withPlugins<PluginsClient>()({
             }
             assertNamespaceAccess(context, owner.account, owner.gateway, {
               allowLinkedAccount: true,
+            });
+            yield* settleStuckStageDeployments({
+              store: stageRowStore(db),
+              visible: (row) => row.stage === input.stage,
             });
             const adapter = yield* HostingAdapter;
             const snapshot = yield* Effect.result(adapter.current(input.stage));

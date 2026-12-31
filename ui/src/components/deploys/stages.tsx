@@ -16,16 +16,19 @@ import {
   stagesListQueryOptions,
 } from "@/lib/deploys-queries";
 
+export type StagePointerState =
+  | { readonly kind: "pointer-with-pin"; readonly pin: string }
+  | { readonly kind: "pointer-without-pin" }
+  | { readonly kind: "no-pointer" };
+
 export function StagesSection({
   account,
   gateway,
-  published,
-  imagePin,
+  pointerState,
 }: {
   account: string;
   gateway: string;
-  published: boolean;
-  imagePin: string | undefined;
+  pointerState: StagePointerState;
 }) {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
@@ -187,12 +190,12 @@ export function StagesSection({
         >
           {deploy.isPending ? "Deploying…" : "Deploy stage"}
         </Button>
-        {imagePin ? (
+        {pointerState.kind === "pointer-with-pin" ? (
           <span className="text-sm text-muted-foreground">
-            image pin: <span className="font-mono">{imagePin}</span> — from the namespace's latest
-            published release
+            image pin: <span className="font-mono">{pointerState.pin}</span> — from the namespace's
+            latest published release
           </span>
-        ) : published ? (
+        ) : pointerState.kind === "pointer-without-pin" ? (
           <span className="text-sm text-muted-foreground">
             a published pointer exists, but its release record pins no image — the deploy will fail
             until a release with an image pin is published or an image is passed
@@ -293,11 +296,11 @@ export function StagesSection({
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={deploy.isPending || !imagePin}
+                  disabled={deploy.isPending || pointerState.kind !== "pointer-with-pin"}
                   title={
-                    imagePin
+                    pointerState.kind === "pointer-with-pin"
                       ? undefined
-                      : published
+                      : pointerState.kind === "pointer-without-pin"
                         ? "The latest release record pins no image — publish a release with an image or pass one"
                         : "No published pointer for this namespace yet"
                   }
