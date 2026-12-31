@@ -44,6 +44,9 @@ export class HealthTimeout extends Schema.TaggedError<HealthTimeout>()("HealthTi
   url: Schema.String,
   attempts: Schema.Finite,
   lastError: Schema.optional(Schema.String),
+  /** The Fly machine's observed state at timeout — a machine that never
+   * reached `started` is a boot failure, not a probe failure (#1970). */
+  bootState: Schema.optional(Schema.String),
 }) {}
 
 export interface HealthBodyVerdict {

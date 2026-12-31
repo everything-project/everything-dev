@@ -1995,6 +1995,7 @@ const StageDeployOptionsSchema = Schema.Struct({
 const StageFailureKindSchema = Schema.Literals([
   "deploy-failed",
   "health-timeout",
+  "boot-failed",
   "hosting-error",
   "instance-not-found",
 ]);

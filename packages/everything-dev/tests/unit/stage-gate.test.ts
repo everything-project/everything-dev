@@ -47,6 +47,34 @@ describe("stageFailureOf — the _tag → kind mapping", () => {
     expect(failure.hint).toContain("bos stage destroy");
   });
 
+  it("a HealthTimeout with a non-started boot state classifies as boot-failed and points at the publish + logs (#1970)", () => {
+    const failure = stageFailureOf(
+      new HealthTimeout({
+        stage: "preview",
+        url: "https://bos-preview-abc123.fly.dev/health",
+        attempts: 24,
+        bootState: "exited",
+      }),
+    );
+    expect(failure.kind).toBe("boot-failed");
+    expect(failure.hint).toContain("never reached running");
+    expect(failure.hint).toContain("bos publish");
+    expect(failure.hint).toContain("flyctl logs -a bos-preview-abc123");
+  });
+
+  it("a bootState of started stays health-timeout — the machine is up, the probe is failing", () => {
+    const failure = stageFailureOf(
+      new HealthTimeout({
+        stage: "preview",
+        url: "https://x.fly.dev/health",
+        attempts: 12,
+        bootState: "started",
+      }),
+    );
+    expect(failure.kind).toBe("health-timeout");
+    expect(failure.hint).toContain("bos stage status");
+  });
+
   it("a DeployFailed warns that the attempt leaked billable resources", () => {
     const failure = stageFailureOf(
       new DeployFailed({ stage: "preview", reason: "machine create failed" }),

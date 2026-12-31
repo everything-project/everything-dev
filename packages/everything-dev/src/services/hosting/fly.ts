@@ -345,6 +345,16 @@ export const flyStageTeardownLayer = (
     ),
   );
 
+const bootStateOf = (
+  appName: string,
+): Effect.Effect<string, unknown, Credentials | HttpClient.HttpClient> =>
+  Effect.gen(function* () {
+    const listMachines = yield* machines.listMachines;
+    const rows = yield* listMachines({ app_name: appName });
+    const active = rows[rows.length - 1];
+    return active?.state ?? "unknown";
+  });
+
 export const flyHostingAdapterLayer = (options: FlyHostingOptions = {}) => {
   const healthPath = options.healthPath ?? DEFAULT_HEALTH_PATH;
   const healthTimeoutMs = Duration.toMillis(
@@ -436,7 +446,30 @@ export const flyHostingAdapterLayer = (options: FlyHostingOptions = {}) => {
               );
             }
             const url = flyPublicUrl(flyAppName(descriptor.stage));
-            yield* waitForHealth(descriptor.stage, url);
+            yield* waitForHealth(descriptor.stage, url).pipe(
+              // A health timeout is ambiguous between "probe failing" and
+              // "boot failing" (#1970): a crash-looping machine never reaches
+              // `started`. Observe the machine state at timeout so the stage
+              // failure can say which.
+              Effect.catch((error) =>
+                error._tag !== "HealthTimeout"
+                  ? Effect.fail(error)
+                  : Effect.gen(function* () {
+                      const bootState = yield* withOps(
+                        bootStateOf(flyAppName(descriptor.stage)),
+                      ).pipe(Effect.orElseSucceed(() => undefined as string | undefined));
+                      return yield* bootState
+                        ? new HealthTimeout({
+                            stage: error.stage,
+                            url: error.url,
+                            attempts: error.attempts,
+                            ...(error.lastError ? { lastError: error.lastError } : {}),
+                            bootState,
+                          })
+                        : error;
+                    }),
+              ),
+            );
             return { stage: descriptor.stage, url };
           }) as Effect.Effect<DeployedInstance, DeployFailed | HealthTimeout, never>,
           "hosting.fly.deploy",
