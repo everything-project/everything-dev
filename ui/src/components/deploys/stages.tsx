@@ -19,11 +19,13 @@ import {
 export function StagesSection({
   account,
   gateway,
-  latestImage,
+  published,
+  imagePin,
 }: {
   account: string;
   gateway: string;
-  latestImage: string | undefined;
+  published: boolean;
+  imagePin: string | undefined;
 }) {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
@@ -185,13 +187,19 @@ export function StagesSection({
         >
           {deploy.isPending ? "Deploying…" : "Deploy stage"}
         </Button>
-        {latestImage ? (
+        {imagePin ? (
           <span className="text-sm text-muted-foreground">
-            image pin: the namespace's latest published pointer
+            image pin: <span className="font-mono">{imagePin}</span> — from the namespace's latest
+            published release
+          </span>
+        ) : published ? (
+          <span className="text-sm text-muted-foreground">
+            a published pointer exists, but its release record pins no image — the deploy will fail
+            until a release with an image pin is published or an image is passed
           </span>
         ) : (
           <span className="text-sm text-muted-foreground">
-            no published pointer for this namespace yet; deploy one first
+            no published pointer for this namespace yet; publish one first
           </span>
         )}
       </form>
@@ -285,8 +293,14 @@ export function StagesSection({
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={deploy.isPending || !latestImage}
-                  title={latestImage ? undefined : "No published pointer for this namespace yet"}
+                  disabled={deploy.isPending || !imagePin}
+                  title={
+                    imagePin
+                      ? undefined
+                      : published
+                        ? "The latest release record pins no image — publish a release with an image or pass one"
+                        : "No published pointer for this namespace yet"
+                  }
                   data-testid={`deploys-node-deploy-${node.hostname}`}
                   onClick={() =>
                     deploy.mutate({

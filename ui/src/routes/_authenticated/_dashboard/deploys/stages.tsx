@@ -18,7 +18,8 @@ function StagesPage() {
     <StagesSection
       account={account}
       gateway={gateway}
-      latestImage={deploys.data?.deploys[0]?.imageRef}
+      published={Boolean(deploys.data?.deploys[0]?.pointerDigest)}
+      imagePin={deploys.data?.deploys[0]?.imageRef}
     />
   );
 }
