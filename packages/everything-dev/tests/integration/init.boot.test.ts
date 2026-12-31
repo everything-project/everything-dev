@@ -267,23 +267,27 @@ describe("init — born healthy (boot lane)", () => {
   });
 
   // Vacuous when the lane never reached boot — defect or mid-train stop.
-  const bootEvidenceVacuous =
+  // Read at runtime: reports fill in during beforeAll, after collection.
+  const evidenceVacuous = () =>
     findKnownDefect("boot") !== undefined ||
     reports.some((entry) => entry.classification !== undefined);
 
-  it.skipIf(bootEvidenceVacuous)("the ui, api, and host answer before their budgets", () => {
+  it("the ui, api, and host answer before their budgets", (ctx) => {
+    if (evidenceVacuous()) ctx.skip();
     expect(evidence?.uiStatus).toBe(200);
     expect(evidence?.apiStatus).toBeGreaterThan(0);
     expect(evidence?.hostStatus).toBeGreaterThan(0);
   });
 
-  it.skipIf(bootEvidenceVacuous)("the boot log carries no known failure classes", () => {
+  it("the boot log carries no known failure classes", (ctx) => {
+    if (evidenceVacuous()) ctx.skip();
     const log = evidence?.log ?? "";
     expect(releaseWindowDefects(log)).toEqual([]);
     expect(log).not.toContain("pool.end() called from");
   });
 
-  it.skipIf(bootEvidenceVacuous)("SIGTERM was enough — graceful quit", () => {
+  it("SIGTERM was enough — graceful quit", (ctx) => {
+    if (evidenceVacuous()) ctx.skip();
     expect(evidence?.quitCleanly).toBe(true);
   });
 });
