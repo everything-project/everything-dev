@@ -137,6 +137,30 @@ export async function ensureDelegateKey(
     );
   }
 
+  /** A clean approval is not a proof (#1971): verify the key on-chain via view_access_key. */
+  const rpc = new Near({ network: opts.network });
+  let installed = false;
+  let lastVerifyError: unknown = null;
+  for (let attempt = 0; attempt < 3 && !installed; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1_000));
+    try {
+      await rpc.rpc.getAccessKey(opts.account, keyPair.publicKey);
+      installed = true;
+    } catch (error) {
+      lastVerifyError = error;
+    }
+  }
+  if (!installed) {
+    throw new Error(
+      `Delegate key ${keyPair.publicKey} was approved but is not on ${opts.account} — ` +
+        `view_access_key confirms nothing landed on-chain. Re-run bos login to retry, ` +
+        `or add it manually: near account add-key ${opts.account} grant-function-call-access ` +
+        `--contract-account-id ${opts.contract} --function-names "__fastdata_kv" ` +
+        `use-manually-provided-public-key ${keyPair.publicKey} network-config ${opts.network}`,
+      { cause: lastVerifyError },
+    );
+  }
+
   const record: DelegateKeyRecord = {
     publicKey: keyPair.publicKey,
     privateKey: keyPair.privateKey,

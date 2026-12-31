@@ -184,6 +184,7 @@ vi.mock("near-kit", () => {
 });
 
 vi.mock("@hot-labs/near-connect", () => ({
+  nearActionsToConnectorActions: (actions: unknown[]) => actions,
   NearConnector: vi.fn().mockImplementation(function (
     this: unknown,
     { network }: { network: "mainnet" | "testnet" },
