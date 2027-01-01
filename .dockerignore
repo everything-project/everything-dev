@@ -15,8 +15,6 @@ docs/plans
 .agents
 .opencode
 .cursor
-.claude
-CLAUDE.md
 
 # Tool caches and synthed config (gitignored, regenerated at build time)
 .tanstack

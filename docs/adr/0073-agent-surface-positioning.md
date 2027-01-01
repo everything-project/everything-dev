@@ -37,7 +37,7 @@ on the next call).
 loop.**
 
 - **The platform ships no agent loop.** The loop belongs to the harness the
-  user brings — T3 Code, OpenCode, Claude Code, Codex; vibestack for verified
+  user brings — T3 Code, OpenCode, Codex; vibestack for verified
   plugin code. `plugins/agent-loop` is removed: the plugin, its mounts
   (`bos.app.ts`), its dev overlay, and its release pins.
 - **The platform owns the surface**: `/skill.md` as the universal brief,

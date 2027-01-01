@@ -69,7 +69,7 @@ const DIR_PREFIXES = [
 
 // Targets under these prefixes are generated, runtime-local, or authored for
 // other repos — they can never be resolved from a clean checkout.
-const TARGET_SKIP_PREFIXES = [".bos/", ".every-plugin/", ".claude/", "dist/"];
+const TARGET_SKIP_PREFIXES = [".bos/", ".every-plugin/", "dist/"];
 
 // Upstream skills glob for ADRs across several conventional locations; only
 // docs/adr/ exists here and the others are deliberate no-op candidates.
