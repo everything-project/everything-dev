@@ -64,49 +64,49 @@ export const distDigestOf = (sample: BackendDistSample | null): string =>
   sample?.digest ?? "missing";
 
 /**
- * The dev freshness coordinate for a backend workspace, sampled with a
- * per-caller stat memo: only a changed (mtime, size) stat re-hashes the
- * file, so steady-state polling costs one directory read + N stats per
- * workspace. Returns null when the workspace has no built container.
+ * The shared digest-sampler core: a per-caller stat memo so only a changed
+ * (mtime, size) stat re-hashes the file — steady-state polling costs one
+ * listing + N stats — over a caller-supplied file listing. Returns null
+ * when the sampled tree is absent or fails the shape's keep-check.
  */
-export const createBackendDistSampler = (localPath: string) => {
+const createDigestSampler = (shape: {
+  list: () => Promise<Array<{ key: string; file: string }> | null>;
+  keep?: (keys: readonly string[]) => boolean;
+}) => {
   const memo = new Map<string, { statKey: string; content: string }>();
   return async (): Promise<BackendDistSample | null> => {
-    const distDir = path.join(localPath, "dist");
-    let names: string[];
-    try {
-      names = (await readdir(distDir)).filter(SERVING_FILE).sort();
-    } catch {
-      return null;
-    }
-    if (!names.includes("remoteEntry.js")) return null;
+    const entries = await shape.list();
+    if (!entries) return null;
+    const keys = entries.map((entry) => entry.key);
+    if (shape.keep && !shape.keep(keys)) return null;
 
     let newestMtimeMs = 0;
     const digest = createHash("sha256");
     const files = new Map<string, BuiltArtifactSample>();
     const seen = new Set<string>();
-    for (const name of names) {
-      seen.add(name);
-      const file = path.join(distDir, name);
+    for (const entry of entries) {
+      seen.add(entry.key);
       let statKey: string;
       let mtimeMs: number;
       try {
-        const info = await stat(file);
+        const info = await stat(entry.file);
         statKey = `${info.mtimeMs}:${info.size}`;
         mtimeMs = info.mtimeMs;
       } catch {
         continue;
       }
       newestMtimeMs = Math.max(newestMtimeMs, mtimeMs);
-      const cached = memo.get(name);
+      const cached = memo.get(entry.key);
       const content =
-        cached && cached.statKey === statKey ? cached.content : hashContent(await readFile(file));
-      memo.set(name, { statKey, content });
-      files.set(name, { mtimeMs, content });
-      digest.update(`${name}:${content}\n`);
+        cached && cached.statKey === statKey
+          ? cached.content
+          : hashContent(await readFile(entry.file));
+      memo.set(entry.key, { statKey, content });
+      files.set(entry.key, { mtimeMs, content });
+      digest.update(`${entry.key}:${content}\n`);
     }
-    for (const name of memo.keys()) {
-      if (!seen.has(name)) memo.delete(name);
+    for (const key of memo.keys()) {
+      if (!seen.has(key)) memo.delete(key);
     }
     return {
       digest: digest.digest("hex").slice(0, 32),
@@ -116,66 +116,64 @@ export const createBackendDistSampler = (localPath: string) => {
   };
 };
 
+const walkSourceTree = async (dir: string): Promise<string[]> => {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files: string[] = [];
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await walkSourceTree(full)));
+    } else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
+      files.push(full);
+    }
+  }
+  return files;
+};
+
+/**
+ * The dev freshness coordinate for a backend workspace: the dist's serving
+ * files (top-level JS chunks + the MF manifest), present only once the
+ * container exists (`remoteEntry.js` is the built marker).
+ */
+export const createBackendDistSampler = (localPath: string) =>
+  createDigestSampler({
+    list: async () => {
+      const distDir = path.join(localPath, "dist");
+      try {
+        return (await readdir(distDir))
+          .filter(SERVING_FILE)
+          .sort()
+          .map((name) => ({ key: name, file: path.join(distDir, name) }));
+      } catch {
+        return null;
+      }
+    },
+    keep: (keys) => keys.includes("remoteEntry.js"),
+  });
+
+/**
+ * The source-tree sampler for unwatched units (#1104): the host runs
+ * `tsx server.ts` directly, so its generation identity is the CONTENT of
+ * the `src` tree's TypeScript files — the same content-identity rule and
+ * stat-memo discipline as the dist sampler, walked recursively.
+ */
+export const createSourceSampler = (sourcePath: string) =>
+  createDigestSampler({
+    list: async () => {
+      try {
+        return (await walkSourceTree(sourcePath)).sort().map((file) => ({ key: file, file }));
+      } catch {
+        return null;
+      }
+    },
+  });
+
 /**
  * The source-tree sampler for unwatched units (#1104): the host runs
  * `tsx server.ts` directly, so its generation identity is the CONTENT of
  * the `src` tree's TypeScript files — the same content-identity rule as the dist sampler,
  * walked recursively. Returns null only when the source tree is absent.
  */
-export const createSourceSampler = (sourcePath: string) => {
-  const memo = new Map<string, { statKey: string; content: string }>();
-  const walk = async (dir: string): Promise<string[]> => {
-    const entries = await readdir(dir, { withFileTypes: true });
-    const files: string[] = [];
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        files.push(...(await walk(full)));
-      } else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
-        files.push(full);
-      }
-    }
-    return files;
-  };
-  return async (): Promise<BackendDistSample | null> => {
-    let files: string[];
-    try {
-      files = (await walk(sourcePath)).sort();
-    } catch {
-      return null;
-    }
-    let newestMtimeMs = 0;
-    const digest = createHash("sha256");
-    const seen = new Set<string>();
-    for (const file of files) {
-      seen.add(file);
-      let statKey: string;
-      let mtimeMs: number;
-      try {
-        const info = await stat(file);
-        statKey = `${info.mtimeMs}:${info.size}`;
-        mtimeMs = info.mtimeMs;
-      } catch {
-        continue;
-      }
-      newestMtimeMs = Math.max(newestMtimeMs, mtimeMs);
-      const cached = memo.get(file);
-      const content =
-        cached && cached.statKey === statKey ? cached.content : hashContent(await readFile(file));
-      memo.set(file, { statKey, content });
-      digest.update(`${file}:${content}\n`);
-    }
-    for (const name of memo.keys()) {
-      if (!seen.has(name)) memo.delete(name);
-    }
-    return {
-      digest: digest.digest("hex").slice(0, 32),
-      newestMtimeMs,
-      files: new Map(),
-    };
-  };
-};
-
 /**
  * The builder's done-signal from `dist/dev-generation.json` (#1103): null
  * means no marker — the settle heuristic stays that unit's completion signal.
