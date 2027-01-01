@@ -100,7 +100,8 @@ export class OciClient {
   readonly #tokenProvider?: () => Promise<string>;
   readonly #user?: string;
   readonly #fetch: typeof fetch;
-  readonly #profile: RegistryProfile;
+  readonly #profile: RegistryProfile | undefined;
+  #resolvedProfile?: RegistryProfile;
   #bearer?: string;
   #authFlight?: Promise<string | undefined>;
 
@@ -121,12 +122,19 @@ export class OciClient {
     this.#tokenProvider = options.tokenProvider;
     this.#user = options.user;
     this.#fetch = options.fetchImpl ?? fetch;
-    this.#profile = options.profile ?? registryProfile(new URL(this.#base).host);
+    this.#profile = options.profile;
+  }
+
+  /** Resolved lazily: constructing a store (read-side selection) must not
+   * throw on an unmodeled host — the first actual request does. */
+  get profile(): RegistryProfile {
+    this.#resolvedProfile ??= this.#profile ?? registryProfile(new URL(this.#base).host);
+    return this.#resolvedProfile;
   }
 
   /** Single-flight: N concurrent upload workers share one handshake. */
   async #authFor(path: string): Promise<string | undefined> {
-    if (this.#profile.auth === "none") return undefined;
+    if (this.profile.auth === "none") return undefined;
     if (this.#bearer) return this.#bearer;
     this.#authFlight ??= this.#doAuth(path).finally(() => {
       this.#authFlight = undefined;
@@ -138,7 +146,7 @@ export class OciClient {
     const staticToken =
       this.#token ?? (this.#tokenProvider ? await this.#tokenProvider() : undefined);
     if (!staticToken) return undefined;
-    if (this.#profile.auth === "basic") {
+    if (this.profile.auth === "basic") {
       this.#bearer = `Basic ${btoa(`${this.#user ?? "token"}:${staticToken}`)}`;
       return this.#bearer;
     }
@@ -170,7 +178,7 @@ export class OciClient {
     if (authorization)
       headers.set(
         "Authorization",
-        this.#profile.auth === "basic" ? authorization : `Bearer ${authorization}`,
+        this.profile.auth === "basic" ? authorization : `Bearer ${authorization}`,
       );
     const response = await this.#fetch(url, { ...init, headers });
     if (!response.ok) {
@@ -298,7 +306,7 @@ export class OciClient {
     const results: Array<{ digest: Sha256; size: number }> = new Array(input.layers.length);
     let next = 0;
     await Promise.all(
-      Array.from({ length: Math.min(this.#profile.concurrency, input.layers.length) }, async () => {
+      Array.from({ length: Math.min(this.profile.concurrency, input.layers.length) }, async () => {
         while (next < input.layers.length) {
           const mine = next++;
           const digest = await this.uploadBlob(input.repo, input.layers[mine].bytes, input.stats);

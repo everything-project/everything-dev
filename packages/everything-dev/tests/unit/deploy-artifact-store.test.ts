@@ -9,8 +9,10 @@ import {
   sha256Digest,
 } from "../../src/services/deploy/artifact-store/oci-client";
 import {
+  LegacyUploadStore,
   OciArtifactStore,
   putAndVerifyAgainstLegacy,
+  resolveArtifactStore,
 } from "../../src/services/deploy/artifact-store/store";
 
 interface StoredBlob {
@@ -253,16 +255,14 @@ describe("credentials and failure policy", () => {
     expect(isAvailabilityError(new OciError("boom", "op", 404))).toBe(false);
   });
 
-  it("unknown hosts have no implicit profile", () => {
+  it("unknown hosts have no implicit profile — first request fails, not construction", async () => {
     const reg = mockRegistry();
-    expect(
-      () =>
-        new OciClient({
-          url: "https://registry.example.com",
-          token: "test-token",
-          fetchImpl: reg.fetchImpl,
-        }),
-    ).toThrow(/no registry profile/);
+    const client = new OciClient({
+      url: "https://registry.example.com",
+      token: "test-token",
+      fetchImpl: reg.fetchImpl,
+    });
+    await expect(client.ping()).rejects.toThrow(/no registry profile/);
   });
 });
 
@@ -309,6 +309,36 @@ describe("security boundaries", () => {
     const digest = await client.uploadBlob("test-repo", bytes);
     reg.blobs.set(digest, { bytes: new TextEncoder().encode("tampered!") });
     await expect(client.getBlob("test-repo", digest)).rejects.toThrow(/do not match/);
+  });
+});
+
+describe("read side (step 2)", () => {
+  it("getDistFile reads one layer digest-verified, undefined for foreign paths", async () => {
+    const reg = mockRegistry();
+    const s = store(reg);
+    const dist = files(2);
+    const put = await s.putBundle({ tag: "d1", files: dist });
+    const bytes = await s.getDistFile(put.manifestDigest!, "chunk.1.js");
+    expect(new TextDecoder().decode(bytes!)).toBe("console.log(1)");
+    expect(await s.getDistFile(put.manifestDigest!, "nope.js")).toBeUndefined();
+  });
+
+  it("selects registry+fallback when oci is configured, legacy-only otherwise", async () => {
+    const legacy = {
+      origin: "https://upload.example.com",
+      base: "https://cdn.example.com/bundles/a/g/w/",
+    };
+    const withOci = resolveArtifactStore({
+      oci: { url: "https://registry.example.com", token: "t" },
+      account: "a",
+      gateway: "g",
+      workspace: "w",
+      legacy,
+    });
+    expect("fallback" in withOci && withOci.fallback).toBeInstanceOf(LegacyUploadStore);
+    const withoutOci = resolveArtifactStore({ account: "a", gateway: "g", workspace: "w", legacy });
+    expect(withoutOci?.store).toBeInstanceOf(LegacyUploadStore);
+    expect(resolveArtifactStore({ account: "a", gateway: "g", workspace: "w" })).toBeUndefined();
   });
 });
 
