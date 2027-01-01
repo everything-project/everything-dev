@@ -304,16 +304,15 @@ backend means *running a spec-conformant registry over R2* (e.g.
 choice, never new client code. Client conformance is testable against the
 [OCI distribution-spec conformance suite](https://github.com/opencontainers/distribution-spec/tree/main/conformance).
 
-### D2 — Brokered credentials; users never see a GitHub credential
+### D2 — Brokered credentials; users never see a registry credential
 
 `bos deploy` authenticates to the platform exactly as today (NEAR SIWN session
 / `x-api-key`) and sends bundles to the platform API. **The platform pushes to
-GHCR with its own identity** (the `deploy/image.ts` token flow, server-side in
-the API/deploy train). Namespaces are per tenant (`<org>/<account>/<app>`);
-ticket 10's authority layer decides who may push under which namespace. Node-plane
-pulls (host, builder, snapshot containers) use one authenticated platform token —
-never anonymous (fleet scale vs pull rate limits). No user-facing flow ever holds
-or sees a registry credential.
+the tenant registry (zot, D9) with its own identity** — a platform-held
+credential only the deploy train and node plane ever see. Namespaces are per
+tenant (`<account>/<app>`); ticket 10's authority layer decides who may push
+under which namespace. No GitHub relationship is involved for tenants (D3);
+the GitHub App exists, if wanted, only for the platform's own CI images.
 
 ### D3 — No GitHub App / GitHub login in this ticket
 
@@ -325,13 +324,15 @@ is complete with D2 + the authority layer.
 
 ### D4 — Cost posture
 
-Public packages are free; private-package overage is ~$0.008/GB/mo storage and
-~$0.008/GB transfer. **Unbounded retention is the only way this balloons** — the
+With zot over R2 (D9): storage ~$0.015/GB-month, **zero egress fees** — the
+pull-heavy node plane (builder pulls, snapshot boots, spine warming) is free
+to move bytes. **Unbounded retention is the only way this balloons** — the
 GC/retention policy (anchor tags per live pointer, TTL sweep of superseded
 releases, GC drill as a repeatable suite) is what bounds it, and is already a
 merge gate. Full scale model: D10 — ~$1/mo at 100 apps, ~$10–15/mo at 10,000.
-Nobody picks the backend on price; see D11 on public/private visibility, which
-changes the transfer math.
+The scale table's GHCR rows are kept for comparison; zot-over-R2 lands at or
+below them, with no per-tenant visibility decisions to make (D11.1 dissolves:
+visibility is our authz on a registry we operate).
 
 ### D5 — Artifact shape is assessed per-path (push vs read) in phase 1
 
@@ -351,13 +352,15 @@ chain before trusting the config's SRI map. Attach an SBOM attestation via the
 referrers API. Digests everywhere, tags only as GC anchors — enforce
 mechanically (no pin may name a tag).
 
-### D7 — GHCR is a dependency, not a foundation
+### D7 — The registry is a dependency we operate
 
-The platform gains an availability coupling to GitHub. The migration fallback
-covers the transition; the deleted state doesn't. Keep the `ArtifactStore` +
-profile seam honest enough that switching the endpoint is config (D1), surface
-GHCR status on the platform status page, and run the maintainer-required GC
-drill against the chosen profile's retention policy.
+With zot (D9) the availability coupling is **self-owned**: one container and an
+R2 bucket that we deploy, upgrade, and monitor. That is the accepted trade for
+dropping GHCR-for-tenants — it replaces a vendor's opinions and rate limits
+with a small always-on service. Keep the `ArtifactStore` + profile seam honest
+enough that switching the endpoint is config (D1), surface registry health on
+the platform status page, and run the maintainer-required GC drill against
+zot's tag-retention policies.
 
 ### D8 — Runtime/snapshot wins come from digest addressing, not new plumbing
 
@@ -366,26 +369,40 @@ boot pulls to the release delta, and the composition index gives one digest to
 resolve slots from. Do not restructure the runtime framework around registry
 internals; the spine's verified-bytes seam remains the only integration point.
 
-### D9 — Registry profile ladder: GHCR → mcronce/oci-registry → (Harbor: not now)
+### D9 — Tenant registry: zot only
 
-Evaluated 2027-01-01 against D1's profile layer:
+Decided 2027-01-01 (supersedes the earlier GHCR-primary ladder): **zot is the
+only tenant artifact backend.** GHCR keeps the role it has today — the
+platform's own CI container images via `deploy/image.ts` — and takes no tenant
+workload. mcronce/oci-registry and Harbor are dropped.
 
-1. **GHCR — primary.** Proven touchpoints (`deploy/image.ts`), no new ops burden,
-   full Distribution spec + referrers.
-2. **[mcronce/oci-registry](https://github.com/mcronce/oci-registry) — the
-   self-host fallback.** Single-binary Rust registry, S3/R2 storage driver,
-   tag-pattern GC — precisely the "spec-conformant registry over R2" D1
-   described, with retention semantics legible enough for the GC drill to
-   model. Cost: its availability/upgrades become ours (D7's coupling, but
-   self-owned).
-3. **[Harbor](https://github.com/goharbor/harbor) — not now.** Its RBAC
-   duplicates the authority layer, Trivy duplicates the verification spine's
-   role for first-party artifacts, and its multi-service deployment
-   (Postgres/Redis/K8s-shaped) contradicts the no-second-always-on-app posture.
-   Revisit only at registry-as-a-service scale.
+Why zot: OCI-native only (no legacy schema), no database — filesystem or
+S3-compatible storage (R2), with the on-disk layout being the OCI Image Layout
+verbatim (the bucket reads without zot: disaster recovery and digest-pinned
+audits don't depend on the process). Referrers/cosign/SBOM are first-class
+(D6 rides natively), per-repository authorization, OIDC/htpasswd/mTLS auth,
+`_catalog` + search for per-tenant listing. Actively maintained, CNCF-adjacent.
 
-All three are profiles behind the one client (D1) — switching is config plus a
-GC-drill run, never client code.
+Explicitly rejected:
+- **GHCR for tenants** — flat org namespace, package-by-package ACLs,
+  restricted `_catalog`, and an org Packages UI that becomes fleet-scale noise.
+  Its pull rate limits and private-transfer billing bite the node plane.
+- **mcronce** — fine binary, single-maintainer; zot dominates it on every axis
+  we care about.
+- **Harbor** — the tenancy model is right, the deployment shape (Postgres/
+  Redis/K8s-shaped) contradicts the no-second-always-on-app posture.
+- **Bucket-direct (no registry)** — the bespoke upload path reborn: hand-rolled
+  key layouts, no content addressing, no standard verification. Not considered.
+- **From-scratch registries** (e.g. in pre-alpha languages) — commodity
+  infrastructure; owning one buys nothing. If zot ever proves insufficient,
+  the D1 seam makes an in-house facade a contained project — the fallback, not
+  the plan.
+
+Ops shape: one zot container over an R2 bucket (Railway now; Fly rides #1637),
+a platform-held registry credential that only the deploy train and node plane
+see, and zot's own tag-retention policies as the GC anchor mechanism the drill
+models. The seam (D1) keeps zot swappable — the whole point is that this
+choice is config, never client code.
 
 ### D10 — Scale model: bytes are cheap, requests and burst are the axis
 
@@ -429,19 +446,18 @@ referrers. The decision is per-path (push vs read), not one shape for both.
 
 ### D11 — Open explorables (settle during phase 1–2, before step 5)
 
-1. **Public vs private visibility per artifact family.** Bundles are already
-   served publicly to browsers via the gateway, so publishing bundle packages
-   publicly leaks nothing new — and would make GHCR transfer **free** (public
-   packages have no transfer billing), erasing the pull line item at 10k scale.
-   Source archives contain customer code and **must stay private**. Decide
-   per-family, and confirm no private-source bytes ride in bundle layers
-   (the mf-manifest and chunks are build output only).
-2. **GHCR spec-compliance gaps.** The profile layer must encode capabilities,
-   not assume spec parity: delete/tag-listing endpoints are partial on GHCR,
-   referrers-API support for custom artifact types needs a live probe, and
-   abandoned blobs are *our* sweeper's problem (GHCR does not GC — uncollected
-   blobs bill forever). The GC drill must include a sweeper run, not just a
-   tag-policy check.
+1. **Visibility dissolves into our authz.** With zot we operate the registry,
+   so per-tenant visibility is zot's per-repository authorization plus the
+   authority layer (ticket 10) — no per-backend "public vs private package"
+   decision exists. Source archives and bundles are private by default; only
+   the host serves bytes to browsers. Confirm no private-source bytes ride in
+   bundle layers (the mf-manifest and chunks are build output only).
+2. **zot spec-compliance + storage-driver conformance.** The profile layer
+   must encode capabilities, not assume spec parity: probe zot's referrers
+   support for our custom media types, chunked/resumable uploads under burst
+   (D10), and its S3-driver behavior against R2 specifically (list pagination,
+   conditional writes). The GC drill models zot's tag-retention policies, and
+   our sweeper remains responsible for anything the policies don't cover.
 3. **Blob-upload robustness.** Chunked/resumable uploads and retry behavior
    under the 10k-wave burst (D10) — the prototype used single-PUT sessions.
 4. **Quota tie-in to ticket 06.** Per-app artifact storage counts toward the
