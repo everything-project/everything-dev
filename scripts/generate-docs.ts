@@ -4,7 +4,7 @@ import process from "node:process";
 import { remark } from "remark";
 import { commandFieldPlans } from "../packages/everything-dev/src/cli/flags";
 import { renderCliReference } from "../packages/everything-dev/src/cli/reference";
-import { cliCommandMeta } from "../packages/everything-dev/src/contract";
+import { type CliCommandMeta, cliCommandMeta } from "../packages/everything-dev/src/contract";
 import {
   bosEnvRegistry,
   renderEnvReference,
@@ -50,32 +50,7 @@ const envRegistryGuard = () => {
   return true;
 };
 
-const notesDir = join(rootDir, "packages/everything-dev/src/cli/notes");
-const noteFiles = readdirSync(notesDir).filter(
-  (name) => name.endsWith(".md") && !name.startsWith("_"),
-);
-const curatedNotes = Object.fromEntries(
-  noteFiles.map((name) => [
-    name.slice(0, -".md".length),
-    readFileSync(join(notesDir, name), "utf-8").trim(),
-  ]),
-);
-const skillTasks = readFileSync(join(notesDir, "_skill-tasks.md"), "utf-8").trim();
-
-const orphanNoteGuard = () => {
-  const keys = new Set(Object.keys(cliCommandMeta));
-  const orphans = noteFiles.filter((name) => !keys.has(name.slice(0, -".md".length)));
-  if (orphans.length > 0) {
-    for (const name of orphans) {
-      console.error(`Orphan note ${name} — no bos command with that key exists anymore`);
-      console.error("Delete it or fold its content into the command's schema descriptions");
-    }
-    return false;
-  }
-  return true;
-};
-
-const notesExampleGuard = async () => {
+const metaExamplesGuard = () => {
   const known = new Set(
     Object.keys(cliCommandMeta).flatMap((key) =>
       commandFieldPlans(key)
@@ -84,27 +59,38 @@ const notesExampleGuard = async () => {
     ),
   );
   const unknown = new Map();
-  for (const file of noteFiles) {
-    const tree = remark().parse(readFileSync(join(notesDir, file), "utf-8"));
-    for (const node of tree.children) {
-      if (node.type !== "code" || node.lang !== "bash") continue;
-      for (const token of String(node.value).matchAll(/(^|\s)--?([a-z][a-z0-9-]*)/g)) {
+  for (const [key, meta] of Object.entries(cliCommandMeta as Record<string, CliCommandMeta>)) {
+    for (const example of meta.examples ?? []) {
+      for (const token of example.matchAll(/(^|\s)--?([a-z][a-z0-9-]*)/g)) {
         const name = token[2];
-        if (!name || name.includes("/")) continue;
-        if (name === "yes" || known.has(name)) continue;
-        unknown.set(name, file);
+        if (!name || name.includes("/") || name === "yes" || known.has(name)) continue;
+        unknown.set(name, key);
       }
     }
   }
   if (unknown.size > 0) {
-    for (const [name, file] of unknown) {
-      console.error(`Note ${file} uses --${name}, which no bos command defines`);
-      console.error("Fix or delete the example — prose may not invent flags");
+    for (const [name, key] of unknown) {
+      console.error(`cliCommandMeta.${key} example uses --${name}, which no bos command defines`);
+      console.error("Fix or delete the example — the contract may not invent flags");
     }
     return false;
   }
   return true;
 };
+
+const SKILL_TASKS = [
+  "## The tasks you will actually be given",
+  "",
+  '**"Regenerate the types."** `pnpm run typecheck` (regenerates first). Never hand-edit `*.gen.ts` files.',
+  "",
+  '**"Which command deploys?"** `pnpm run deploy` (the full train, tiered by the authored config). Config-only republish is `bos publish`; one plugin is `bos plugin publish <key>`.',
+  "",
+  '**"What release am I on?"** `bos manifest` — the resolved release manifest and its source; `--check` adds the compat gate. `bos upgrade --check` is the manual drift alarm against the latest release.',
+  "",
+  '**"What is running right now?"** `bos ps` (processes), `bos status` (health/versions), `.bos/logs/dev-latest.log` (logs).',
+  "",
+  '**"Something is red."** `bos doctor` — session, slots, serving verdict, recent errors. `bos compose status` targets the live session first.',
+].join("\n");
 
 const PROSE_SCOPES = ["AGENTS.md", "README.md", "docs/book", "docs/agents", "docs/plans/README.md"];
 const mdFiles = (scope) => {
@@ -171,7 +157,6 @@ const ENV_NOTE = [
 
 const skillBody = () =>
   renderCliReference({
-    curatedNotes,
     sections: "loop",
     title: "CLI Command Reference",
     intro:
@@ -179,25 +164,17 @@ const skillBody = () =>
   }).replace(/^<!--[^>]*-->\n\n/, "");
 
 const targets: ReadonlyArray<readonly [path: string, content: () => string]> = [
-  ["docs/cli.md", () => renderCliReference({ curatedNotes })],
-  [
-    "packages/everything-dev/skills/cli-reference/catalog.md",
-    () => renderCliReference({ curatedNotes }),
-  ],
+  ["docs/cli.md", () => renderCliReference()],
+  ["packages/everything-dev/skills/cli-reference/catalog.md", () => renderCliReference()],
   [
     "packages/everything-dev/skills/cli-reference/SKILL.md",
-    () => `${skillFrontmatter}${skillBody()}\n${skillTasks}\n`,
+    () => `${skillFrontmatter}${skillBody()}\n${SKILL_TASKS}\n`,
   ],
   ["docs/env-reference.md", () => renderEnvReference(ENV_NOTE)],
 ];
 
 const check = process.argv.includes("--check");
-if (
-  !envRegistryGuard() ||
-  !orphanNoteGuard() ||
-  !(await notesExampleGuard()) ||
-  !(await proseEnumerationGuard())
-) {
+if (!envRegistryGuard() || !metaExamplesGuard() || !(await proseEnumerationGuard())) {
   process.exit(1);
 }
 let dirty = 0;

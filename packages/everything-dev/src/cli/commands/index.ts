@@ -1,5 +1,5 @@
 import { Command } from "effect/cli";
-import { cliCommandMeta } from "../../contract";
+import { type CliCommandMeta, cliCommandMeta } from "../../contract";
 import { type BosCommandWiring, bosCommand } from "../command";
 
 import { checkRenderers } from "./check";
@@ -70,12 +70,19 @@ const commandPathOf = (key: string): string[] => {
   return meta?.commandPath ?? splitCamelCase(key);
 };
 
-const summaryOf = (key: string): { summary: string; short: string } => {
-  const meta = (cliCommandMeta as Record<string, { summary: string; frontDoor?: string }>)[key];
+const summaryOf = (
+  key: string,
+): { summary: string; short: string; description?: string; examples?: readonly string[] } => {
+  const meta = (cliCommandMeta as Record<string, CliCommandMeta>)[key];
   const summary = meta?.summary ?? splitCamelCase(key).join(" ");
   const clause = summary.split(" — ")[0]?.split(":")[0] ?? summary;
   const short = meta?.frontDoor ?? (clause.length > 0 ? clause : summary);
-  return { summary, short };
+  return {
+    summary,
+    short,
+    description: meta?.description,
+    examples: meta?.examples,
+  };
 };
 
 const wiringOf = (key: string): BosCommandWiring => {
@@ -85,8 +92,8 @@ const wiringOf = (key: string): BosCommandWiring => {
 };
 
 const commandOf = (key: string) => {
-  const { summary, short } = summaryOf(key);
-  return bosCommand(commandPathOf(key), wiringOf(key), summary, short);
+  const { summary, short, description, examples } = summaryOf(key);
+  return bosCommand(commandPathOf(key), wiringOf(key), summary, short, { description, examples });
 };
 
 export const bosCommands = () => {

@@ -2460,6 +2460,14 @@ export type CliCommandMeta = {
 
 export const cliCommandMeta = {
   dev: {
+    description: `A ui-local session renders through SSR without a flag (plan 078); \`--no-ssr\` opts out to a web-only build + CSR shell (\`--ssr\` is a compat no-op). Remote ui sessions keep the CSR shell — production renders unpinned remotes client-side too.`,
+    examples: [
+      "bos dev                   # full local (all services)",
+      "bos dev --api remote      # UI-only mode, use remote API",
+      "bos dev --ui remote       # API-only mode, use remote UI",
+      "bos dev --proxy           # local host proxies to remote API/UI",
+      "bos dev --remote-plugins auth --remote-plugins registry  # force specific plugins remote (repeatable flag)",
+    ],
     commandPath: ["dev"],
     summary: "Start a development session",
     interactive: true,
@@ -2467,12 +2475,24 @@ export const cliCommandMeta = {
     frontDoor: "Run the app locally",
   },
   start: {
+    examples: [
+      "bos start                          # production, auto-detects env",
+      "bos start --env staging            # staging mode",
+      "bos start --account myapp.near     # tenant override",
+    ],
     commandPath: ["start"],
     summary: "Start the production host",
     interactive: false,
     longRunning: true,
   },
   build: {
+    description: `\`--packages\` accepts a comma-separated key list, \`all\` (default), or \`local\`. \`local\` selects only entries whose \`development\` field starts with \`local:\`, so the build set auto-tracks whatever apps and plugins live in this repo. CI deploy invokes \`bos deploy --packages local\` instead of a hand-maintained CSV. (\`--deploy\` is retired on build — \`bos deploy\` runs the full train.)`,
+    examples: [
+      "bos build                       # build all workspaces",
+      "bos build --packages ui,api     # build specific packages (csv)",
+      "bos build --packages local      # build only workspaces whose development starts with local:",
+      "bos build --force               # force a rebuild",
+    ],
     commandPath: ["build"],
     summary: "Build selected workspaces",
     interactive: false,
@@ -2487,11 +2507,21 @@ export const cliCommandMeta = {
     interactive: false,
   },
   config: {
+    examples: [
+      "bos config        # print the authored config with env overrides applied",
+      "bos config --full # print fully resolved config (extends + deep merge)",
+    ],
     commandPath: ["config"],
     summary: "Print the loaded BOS configuration",
     interactive: false,
   },
   pluginAdd: {
+    examples: [
+      "bos plugin add local:plugins/my-plugin                         # local plugin",
+      "bos plugin add bos://account/gateway                           # from BOS registry",
+      "bos plugin add https://cdn.example.com/remoteEntry.js          # remote URL",
+      "bos plugin add local:plugins/my-plugin --as my-alias           # with alias",
+    ],
     commandPath: ["plugin", "add"],
     summary:
       "Compose a plugin: <key> resolves from the extends chain (parent first, ADR 0058) or an explicit --source; types regenerate; prints the composition delta line `plugin.added key=<key> scope=<app|plugins> mounts=<routes|none> secrets=<names|none> ref=<ref|none> skill=<intent-skill>`",
@@ -2530,6 +2560,12 @@ export const cliCommandMeta = {
     },
   },
   publish: {
+    description: `(\`--deploy\` and \`--packages\` are retired here — \`bos deploy\` runs the full train; its execution tier derives from the authored config.)`,
+    examples: [
+      "bos publish                          # republish the current authored config",
+      "bos publish --dry-run                # preview what would be published",
+      "bos publish --network testnet        # publish to testnet registry",
+    ],
     commandPath: ["publish"],
     summary:
       "Config-only republish of the authored config (no build, no host legs — the hotfix/rollback path); bos deploy runs the full train",
@@ -2568,6 +2604,13 @@ export const cliCommandMeta = {
     },
   },
   deploy: {
+    description: `**Tiers (#1735):** with \`ci.railway.service\` (or an owned runtime image — a Dockerfile at the config root or \`BOS_IMAGE\`) the train is **self-deploy**: after the publish it runs the runtime-image leg, the optional smoke gate, and the Railway redeploy. Without one it is **hosted**: the train ends at the publish, the platform's shared host serves the config, and no \`RAILWAY_TOKEN\` is needed.
+**Image legs** (image / smoke / railway) report per-leg outcomes (✓ ok / – skipped / ✗ failed) and are tier-aware (ADR 0020/0021): a runtime that owns its image is "root" and must pin a digest before Railway; a runtime inheriting the universal image is "child" — its image ref derives from the platform release manifest (\`release:\` pin, ADR 0034). The deploy exits 0 whenever the config publishes and no leg failed. \`ci.image\` in an authored config fails the deploy with a migration pointer.`,
+    examples: [
+      "bos deploy                              # the full train, tiered by the authored config",
+      "bos deploy --packages local             # build/upload only this repo's local workspaces",
+      "bos deploy --service my-railway         # override the Railway service (makes the deploy self-deploy)",
+    ],
     commandPath: ["deploy"],
     summary:
       "Deploy train: preflight → build → upload bundles → publish config, plus the host legs the authored config asks for — with ci.railway.service or an owned runtime image (self-deploy) the train also builds/pins the runtime image and redeploys Railway; without one (hosted) it ends at the publish and the platform's shared host serves the config",
@@ -2581,6 +2624,11 @@ export const cliCommandMeta = {
     interactive: false,
   },
   login: {
+    description: `\`bos login\` opens a browser (one approval), and that single approval mints the **scoped publish delegate** (a deploy key: \`bundles:write\` plus the publish-scoped signing credential for the config's account/gateway), binds the account, persists the delegate in \`.bos/session.json\` (gitignored), and registers the OutLayer custody wallet — the agent-owned publish identity. \`bos deploy\` signs the config publish with the delegate and the relayer sponsors the gas. The same session also grants API access (\`x-api-key\` on \`/api/*\`, \`/api/rpc/*\`, \`/api/mcp\`); headless/CI signs with the same delegate (printed once as \`BOS_STORAGE_API_KEY=…\`), no alternative credential path exists. Local-key escape hatches exist only as ADR 0079's hidden self tier. Sessions/keys expire (90 days by default); re-login is non-destructive; a failed key leg exits 1.`,
+    examples: [
+      "bos login          # browser approval \u2192 scoped publish delegate + custody wallet in .bos/session.json",
+      "bos logout         # revoke the API key (best-effort) + delete the session handle",
+    ],
     commandPath: ["login"],
     summary:
       "Sign in via the hosted site — one browser approval installs the scoped deploy key and the gasless publish key `bos deploy` uses",
@@ -2592,6 +2640,8 @@ export const cliCommandMeta = {
     interactive: false,
   },
   check: {
+    description: `Serving parity is \`bos compose status\`; served bytes are \`bos check --leg pins\`.`,
+    examples: ["bos check        # one report, exit 1 on any red"],
     commandPath: ["check"],
     summary:
       "One verdict: manifest refresh + install drift + lock + composition integrity + published pins + routes + workspace typecheck, all reading bos.manifest.json — --leg narrows",
@@ -2599,6 +2649,13 @@ export const cliCommandMeta = {
     frontDoor: "One verdict: every gate in one pass",
   },
   init: {
+    description: `Identity is deferred: \`bos login\` stamps \`account\` into the authored config; the first \`bos deploy\` derives the domain from it. Workspaces come from \`bos imports add\`.`,
+    examples: [
+      "bos init                                # delta-only bos.app.ts + scaffolding, then install",
+      "bos init my-app                         # positional = directory (and the app name)",
+      "bos init --extends bos://account/gateway my-app   # from a specific parent",
+      "bos init --no-install --json            # machine-readable result + timings",
+    ],
     commandPath: ["init"],
     summary:
       "Create a minimal app that extends a published runtime — an authored descriptor plus the workspace scaffolding, no identity, no prompts",
@@ -2609,6 +2666,13 @@ export const cliCommandMeta = {
     frontDoor: "Create a minimal app that extends a published runtime",
   },
   import: {
+    description: `Own workspaces locally — the one extension verb. Each named workspace (defaults: **ui** and **api**) copies the upstream subtree, three-way merges with snapshot-baselined classification, claims it in the authored config (\`app.<ws>.development: local:<ws>\`), registers the workspace glob, brings the root scaffold files only-if-absent, and extends the root scripts. Sources: a GitHub repo, a local directory, a \`bos://\` published runtime, or (default) the authored config's extends chain. Chain-resolved sources walk outward to the nearest ancestor above the authored config declaring the workspace; when the ancestor publishes source archives (\`publish.sourcePublish\`, ADR 0030) the import byte-sources from the pinned, SRI-verified archive. Diverging migration chains are reconciled; unresolvable conflicts hold the chain and gate the run (exit 1) unless \`--yes\`. One install + one types pass covers the whole run.`,
+    examples: [
+      "bos imports add                                           # own ui + api through the extends chain",
+      "bos imports add ui --dry-run                              # preview the conflict report",
+      "bos imports add plugins/auth --from bos://base.near/base  # chain of a published runtime",
+      "bos imports add ui --from everything-project/everything-dev@v2.1.0 --yes",
+    ],
     commandPath: ["imports", "add"],
     summary:
       "Own workspaces locally: copy the upstream subtree, claim it in the authored config, bring the root scaffold — defaults to ui and api",
@@ -2671,6 +2735,13 @@ export const cliCommandMeta = {
     interactive: false,
   },
   secretsSet: {
+    description: `The deploy console's secrets vault — sealed runtime secrets keyed by \`(account, gateway, name)\`, sealed at rest with the sealed-box cipher under a per-runtime KEK. Values are never echoed back — \`list\` shows names + set/missing status against the declared config only. Reserved names: \`BOS_*\` and \`PORT\` (the platform composes them into instance env).`,
+    examples: [
+      "bos secrets set AI_API_KEY      # hidden prompt \u2192 sealed into the vault",
+      "bos secrets set AI_API_KEY --value sk-...   # non-interactive",
+      "bos secrets list                # names + set/missing/undeclared, never values",
+      "bos secrets remove AI_API_KEY   # confirmation prompt (skip with --yes)",
+    ],
     commandPath: ["secrets", "set"],
     summary:
       "Store a runtime secret in the deploy console's vault — sealed at rest, never echoed back",
@@ -2706,6 +2777,11 @@ export const cliCommandMeta = {
     interactive: false,
   },
   dbStudio: {
+    description: `Requires the \`DATABASE_URL\` secret to be set on the target plugin. Uses the plugin's drizzle.config.ts for schema discovery.`,
+    examples: [
+      "bos db studio             # open Drizzle Studio for the API database",
+      "bos db studio auth        # open for the auth plugin",
+    ],
     commandPath: ["db", "studio"],
     summary: "Open Drizzle Studio for a plugin's database",
     fields: {
@@ -2795,6 +2871,11 @@ export const cliCommandMeta = {
     },
   },
   stageCredentials: {
+    description: `Assemble the hosting credentials the stage orchestrator signs with. Probes the provider CLIs (\`flyctl\`, \`neon\`), reports what is set on the environment, and prints a paste-ready env block; values are suppressed on non-interactive stdout.`,
+    examples: [
+      "bos stage credentials          # probe + report; prints the manual mint commands",
+      "bos stage credentials --mint   # also mint FLY_API_TOKEN and NEON_API_KEY",
+    ],
     commandPath: ["stage", "credentials"],
     summary:
       "Assemble the hosting credentials the stage orchestrator deploys with (FLY_API_TOKEN, NEON_API_KEY, Cloudflare) — probes the provider CLIs, --mint mints fly/neon tokens, prints a paste-ready env block",

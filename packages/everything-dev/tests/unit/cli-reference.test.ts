@@ -35,13 +35,21 @@ describe("cliReferenceModel", () => {
     expect(rendered).toContain('"all"');
   });
 
-  it("injects curated notes under the command they belong to", () => {
-    const rendered = renderCliReference({
-      curatedNotes: { start: "Curated start note." },
-    });
-    const startIndex = rendered.indexOf("#### `bos start`");
-    const nextIndex = rendered.indexOf("#### `bos ", startIndex + 1);
-    expect(rendered.slice(startIndex, nextIndex)).toContain("Curated start note.");
+  it("renders the contract's description and examples as the deep dive", () => {
+    const rendered = renderCliReference();
+    const deployIndex = rendered.indexOf("## The loop, in depth");
+    const nextIndex = rendered.indexOf("## Advanced");
+    const section = rendered.slice(deployIndex, nextIndex);
+    expect(section).toContain("**self-deploy**");
+    expect(section).toContain("```bash");
+    expect(section).toContain("bos deploy --packages local");
+  });
+
+  it("keeps the skill's loop-in-depth fed by the same contract fields", () => {
+    const rendered = renderCliReference({ sections: "loop" });
+    expect(rendered).toContain("## The loop, in depth");
+    expect(rendered).toContain("CSR shell");
+    expect(rendered).not.toContain("## Advanced");
   });
 });
 
