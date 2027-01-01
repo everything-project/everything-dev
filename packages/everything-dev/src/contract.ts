@@ -1797,6 +1797,12 @@ const CheckOptionsSchema = Schema.Struct({
       "Repeatable: run only these legs (default: all)",
     ),
   ),
+  depth: Schema.optional(
+    described(
+      Schema.Literals(["pointer", "entries", "files"]),
+      "Pins-leg walk depth (default: pointer) — entries also SRI-verifies every pinned entry document, files hashes every bundle file they name",
+    ),
+  ),
   timeoutMs: defaulted(
     described(Schema.Finite, "Per-gate network timeout for remote checks"),
     15_000,

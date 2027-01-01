@@ -22,7 +22,8 @@ import {
  * from the registry — and asserts the boot surface: /health, one SSR page
  * (including the HostSurface/status-sphere markers on rendered documents —
  * ADR 0059 §1), the OpenAPI spec, the `bos check` composition + pins legs
- * in-image (the retired `bos mf check` / `bos verify` verdicts — #1910), and
+ * in-image (the retired `bos mf check` / `bos verify` verdicts — #1910; the
+ * pins leg walks at `entries` depth for the full pin→bytes proof), and
  * one client
  * hydration of a plugin route from the served compose payload (#1461). Health/SSR/API polls run
  * concurrently against a shared boot deadline; a container that exits early
@@ -448,6 +449,8 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
           "check",
           "--leg",
           "pins",
+          "--depth",
+          "entries",
         ]);
         if (result.status !== 0) {
           throw new Error(

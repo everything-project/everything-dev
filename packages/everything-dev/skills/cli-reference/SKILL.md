@@ -321,12 +321,15 @@ bos stage credentials --mint   # also mint FLY_API_TOKEN (fly tokens create org)
 
 Generate and fetch type definitions from configured API and plugin contracts. Runs automatically on `pnpm install`, `bos dev`, `bos build`, `bos plugin add`, and `bos plugin remove`. Also the hermetic local-resolution step: it writes `.bos/bos.resolved-config.json` and regenerates the ui route tree, so a fresh checkout needs exactly one `bos check --leg manifest` before `pnpm typecheck` to match CI.
 
-**Flags:** `--leg <gate>` (repeatable) `--json`
+**Flags:** `--leg <gate>` (repeatable) `--depth <pointer|entries|files>` `--json`
 
 ```bash
 bos check --leg manifest                     # manifest refresh: types + composition map + resolved config
-bos check --leg manifest --json              # machine-readable gate verdicts
+bos check --leg pins --depth entries         # pin→bytes proof: SRI every pinned entry document
+bos check --leg manifest --json              # json gate verdicts
 ```
+
+Pins-leg `--depth`: `pointer` (default) = chain + freshness; `entries` adds SRI per pinned entry; `files` hashes every named bundle file.
 
 Generated files: `api-types.gen.ts`, `auth-types.gen.ts` (ui, api, host), `plugins-types.gen.ts`, plus the **composition map** — `.bos/generated/composition-map.json` + `ui/src/lib/composition-map.gen.ts` (the composition inventory: ui sources, backends incl. host/api/auth/plugins — remote ones carry the composed plugin version + contract hash — mounts, owned routes, shadowed claims). Route/service ownership questions ("who owns /settings?", "which auth-plugin version is composing?") are answered from the composition map — see `docs/agents/composition-map.md`; never by grepping `node_modules`. Uses `local:` sources in dev and production URLs in production mode.
 
