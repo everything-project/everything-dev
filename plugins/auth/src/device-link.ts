@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { base58 } from "@scure/base";
 import type { BetterAuthPlugin } from "better-auth";
 import {
   APIError,
@@ -8,7 +9,9 @@ import {
 } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { BOS_CLI_CLIENT_ID } from "better-near-auth";
+import { encryptPrivateKey } from "better-near-auth/crypto";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { generateKey } from "near-kit";
 import { z } from "zod";
 import type { Database } from "./db/layer";
 import * as schema from "./db/schema";
@@ -252,6 +255,140 @@ export function deviceLink(db: Database) {
                 consumedAt: null,
               },
             });
+          return ctx.json({ success: true });
+        },
+      ),
+    },
+  } satisfies BetterAuthPlugin;
+}
+
+const delegateKeyStartBody = z.object({
+  userCode: z.string().min(1),
+});
+
+const delegateKeyBindBody = z.object({
+  userCode: z.string().min(1),
+  accountId: z.string().min(1),
+  network: z.enum(["mainnet", "testnet"]),
+});
+
+const DELEGATE_KEY_TTL_MS = 90 * 24 * 60 * 60_000;
+
+/**
+ * Server-held delegate keys (#1841 layer C): the login delegate keypair is
+ * generated here at device-login start, the private half is stored encrypted
+ * under the auth secret (same format as `relayer_key`), and the public half
+ * rides the verification URL the CLI already builds — the approval page
+ * installs it unchanged. The CLI binds account + network after the session is
+ * claimed, and `/near/relay` signs relayed publishes for publish-scoped
+ * deploy keys from the bound row. The unauthenticated start endpoint trusts
+ * only the user code — a grant capability, not an identity: the worst case is
+ * substituting the public key on a pending grant, and the private half never
+ * leaves the server.
+ */
+export function serverDelegateKeys(db: Database) {
+  const requireLiveDeviceCode = async (userCode: string) => {
+    const now = new Date();
+    const candidates = [userCode, normalizeUserCode(userCode)];
+    for (const candidate of new Set(candidates)) {
+      const [row] = await db
+        .select({
+          id: schema.deviceCode.id,
+          userId: schema.deviceCode.userId,
+          expiresAt: schema.deviceCode.expiresAt,
+        })
+        .from(schema.deviceCode)
+        .where(eq(schema.deviceCode.userCode, candidate))
+        .limit(1);
+      if (row) {
+        if (row.expiresAt < now) {
+          throw new APIError("BAD_REQUEST", { message: "Device code expired" });
+        }
+        return row;
+      }
+    }
+    throw new APIError("BAD_REQUEST", { message: "Unknown device code" });
+  };
+
+  return {
+    id: "server-delegate-keys",
+    endpoints: {
+      startServerDelegateKey: createAuthEndpoint(
+        "/device/delegate-key/start",
+        { method: "POST", body: delegateKeyStartBody },
+        async (ctx) => {
+          await requireLiveDeviceCode(ctx.body.userCode);
+          const keyPair = generateKey();
+          const secret = ctx.context.secret;
+          if (!secret) {
+            throw new APIError("SERVICE_UNAVAILABLE", {
+              message: "Auth secret unavailable — delegate key cannot be held server-side",
+            });
+          }
+          const raw = keyPair.secretKey.startsWith("ed25519:")
+            ? base58.decode(keyPair.secretKey.slice("ed25519:".length))
+            : new Uint8Array(0);
+          const { encrypted, iv } = await encryptPrivateKey(raw, secret);
+          const userCodeHash = hashUserCode(ctx.body.userCode);
+          const expiresAt = new Date(Date.now() + DELEGATE_KEY_TTL_MS);
+          await db
+            .insert(schema.serverDelegateKey)
+            .values({
+              id: randomUUID(),
+              userId: "",
+              userCodeHash,
+              publicKey: keyPair.publicKey.toString(),
+              encryptedPrivateKey: encrypted,
+              iv,
+              expiresAt,
+            })
+            .onConflictDoUpdate({
+              target: schema.serverDelegateKey.userCodeHash,
+              set: {
+                publicKey: keyPair.publicKey.toString(),
+                encryptedPrivateKey: encrypted,
+                iv,
+                userId: "",
+                accountId: null,
+                network: null,
+                expiresAt,
+              },
+            });
+          return ctx.json({ publicKey: keyPair.publicKey });
+        },
+      ),
+      bindServerDelegateKey: createAuthEndpoint(
+        "/device/delegate-key/bind",
+        { method: "POST", body: delegateKeyBindBody, use: [sessionMiddleware] },
+        async (ctx) => {
+          const session = ctx.context.session;
+          const deviceCode = await requireLiveDeviceCode(ctx.body.userCode);
+          if (deviceCode.userId !== session.user.id) {
+            throw new APIError("FORBIDDEN", {
+              message: "This user code belongs to a different session",
+            });
+          }
+          const userCodeHash = hashUserCode(ctx.body.userCode);
+          const [row] = await db
+            .update(schema.serverDelegateKey)
+            .set({
+              userId: session.user.id,
+              accountId: ctx.body.accountId,
+              network: ctx.body.network,
+            })
+            .where(
+              and(
+                eq(schema.serverDelegateKey.userCodeHash, userCodeHash),
+                isNull(schema.serverDelegateKey.accountId),
+                gt(schema.serverDelegateKey.expiresAt, new Date()),
+              ),
+            )
+            .returning({ id: schema.serverDelegateKey.id });
+          if (!row) {
+            throw new APIError("BAD_REQUEST", {
+              message: "No server-held delegate key is waiting to be bound for this code",
+            });
+          }
           return ctx.json({ success: true });
         },
       ),

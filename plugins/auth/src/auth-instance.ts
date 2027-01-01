@@ -27,7 +27,7 @@ import type {
 import { custody } from "./custody";
 import type { Database as AuthDatabase } from "./db/layer";
 import * as schema from "./db/schema";
-import { BOS_CLI_CLIENT_ID, deviceLink } from "./device-link";
+import { BOS_CLI_CLIENT_ID, deviceLink, serverDelegateKeys } from "./device-link";
 import { emailVisibility } from "./email-visibility";
 import {
   isNearInvitation,
@@ -493,6 +493,7 @@ export function createAuthInstance(
         validateClient: (clientId) => deviceClientIds.has(clientId),
       }),
       deviceLink(db),
+      serverDelegateKeys(db),
       custody(db, config.secret, network),
       apiKeyDefaultConfig(),
       apiKey([

@@ -343,6 +343,32 @@ export const deviceApprovalOutcome = pgTable(
   (table) => [uniqueIndex("deviceApprovalOutcome_userCodeHash_uidx").on(table.userCodeHash)],
 );
 
+/** The server-held half of the login delegate key (#1841 layer C): the
+ * keypair is generated server-side at device-login start, the private half is
+ * stored encrypted under the auth secret (same format as `relayer_key`), and
+ * the public half rides the verification URL so the approval page installs it
+ * unchanged. Binding account + network happens after the session is claimed,
+ * and `/near/relay` signs relayed publishes for publish-scoped deploy keys
+ * from the bound row. */
+export const serverDelegateKey = pgTable(
+  "server_delegate_key",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    userCodeHash: text("user_code_hash").notNull(),
+    publicKey: text("public_key").notNull(),
+    encryptedPrivateKey: text("encrypted_private_key").notNull(),
+    iv: text("iv").notNull(),
+    accountId: text("account_id"),
+    network: text("network"),
+    expiresAt: timestamp("expires_at", { mode: "date", withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("serverDelegateKey_userCodeHash_uidx").on(table.userCodeHash)],
+);
+
 export const onboardingCode = pgTable(
   "onboarding_code",
   {

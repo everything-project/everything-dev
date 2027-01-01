@@ -139,7 +139,29 @@ export async function startDeviceLogin(
   }
   const code = codeResponse.json as DeviceCodeResponse;
 
-  const verificationUrl = buildVerificationUrl(siteUrl, code, opts);
+  // #1841 layer C: prefer a server-held delegate key, falling back to the caller's keypair on older sites.
+  let delegatePubKey = opts.delegate?.pubKey;
+  let serverHeldDelegate = false;
+  if (opts.delegate) {
+    try {
+      const start = await client.authPost(siteUrl, "/device/delegate-key/start", {
+        userCode: code.user_code,
+      });
+      const publicKey = (start.json as { publicKey?: unknown }).publicKey;
+      if (start.status === 200 && typeof publicKey === "string" && publicKey) {
+        delegatePubKey = publicKey;
+        serverHeldDelegate = true;
+      }
+    } catch {}
+  }
+
+  const verificationUrl = buildVerificationUrl(siteUrl, code, {
+    ...opts,
+    delegate:
+      opts.delegate && delegatePubKey
+        ? { ...opts.delegate, pubKey: delegatePubKey }
+        : opts.delegate,
+  });
 
   let abortReason: string | null = null;
   let rejectPending!: (reason?: Error) => void;
@@ -167,7 +189,38 @@ export async function startDeviceLogin(
 
       if (status === 200) {
         const { access_token: sessionToken } = json as DeviceTokenSuccess;
-        return await completeLogin(siteUrl, sessionToken, code.user_code, opts, client);
+        let claimedCookie: string | undefined;
+        const approval = await completeLogin(
+          siteUrl,
+          sessionToken,
+          code.user_code,
+          opts,
+          client,
+          (cookiePair) => {
+            claimedCookie = cookiePair;
+          },
+        );
+        if (serverHeldDelegate) {
+          const bindAccount = approval.accountId ?? opts.account;
+          if (bindAccount && claimedCookie) {
+            const bind = await client.authPost(
+              siteUrl,
+              "/device/delegate-key/bind",
+              {
+                userCode: code.user_code,
+                accountId: bindAccount,
+                network: opts.delegate?.network ?? "mainnet",
+              },
+              claimedCookie,
+            );
+            if (bind.status !== 200) {
+              console.log(
+                `  ⚠ server-held delegate key could not be bound — gasless publishes will need a fresh bos login`,
+              );
+            }
+          }
+        }
+        return approval;
       }
 
       if (status === 429) {
@@ -292,6 +345,7 @@ async function completeLogin(
   userCode: string,
   opts: DeviceLoginOptions,
   client: Pick<SiteClientShape, "authPost" | "rpcPost" | "getJson">,
+  onClaimedCookie?: (cookiePair: string) => void,
 ): Promise<DeviceApproval> {
   // The token endpoint returns the raw session token; Better Auth session
   // cookies carry an HMAC signature, so exchange the token for a signed
@@ -312,6 +366,7 @@ async function completeLogin(
   if (!cookiePair?.includes("=")) {
     throw new Error("Session claim returned no session cookie");
   }
+  onClaimedCookie?.(cookiePair);
   const claimed = claim.json as ClaimResponse;
 
   // A scoped deploy-key mint failure degrades to a plain session key rather

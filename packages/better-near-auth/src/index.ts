@@ -103,6 +103,11 @@ export { getImageUrl } from "./profile.js";
 export * from "./types.js";
 
 import { decryptPrivateKey, encryptPrivateKey } from "./crypto.js";
+import {
+  gatewayMatches,
+  resolveScopedPublish,
+  type ScopedPublishCredential,
+} from "./relay-scope.js";
 import { bytesToHex, formatErrorCauseChain } from "./utils.js";
 
 async function hashNonce(nonce: Uint8Array): Promise<string> {
@@ -540,6 +545,139 @@ export async function initRelayer(
     createdAt,
     lastUsedAt: createdAt,
   };
+}
+
+/**
+ * Resolves the relay credential for a session (#1841 layer B): an api_-key
+ * pseudo-session must carry publish write + bound metadata (its id resolves
+ * against the apiKey table; a lookup miss degrades to the plain-session
+ * path), and a scoped key only relays from its bound gateway.
+ */
+async function resolveRelayCredential(
+  adapter: DBAdapter,
+  session: { user: { id: string }; session: { id: string } | null },
+  requestHost: string | null,
+): Promise<ScopedPublishCredential | null> {
+  const apiKeyRecord = session.session?.id
+    ? await (async () => {
+        try {
+          const sessionId = session.session?.id;
+          return sessionId
+            ? await adapter.findOne<{
+                permissions: unknown;
+                metadata: unknown;
+              }>({
+                model: "apiKey",
+                where: [{ field: "id", operator: "eq", value: sessionId }],
+              })
+            : null;
+        } catch {
+          return null;
+        }
+      })()
+    : null;
+  const scopedPublish = apiKeyRecord
+    ? resolveScopedPublish(apiKeyRecord.permissions, apiKeyRecord.metadata)
+    : null;
+  if (apiKeyRecord && !scopedPublish) {
+    throw new APIError("FORBIDDEN", {
+      message:
+        "This API key is not scoped for relayed publishes — a deploy key with publish: write is required",
+      status: 403,
+    });
+  }
+  if (scopedPublish && !gatewayMatches(scopedPublish.gateway, requestHost)) {
+    throw new APIError("FORBIDDEN", {
+      message: `This deploy key is bound to gateway ${scopedPublish.gateway} — this request did not come from that host`,
+      status: 403,
+    });
+  }
+  return scopedPublish;
+}
+
+interface ServerDelegateLookup {
+  encryptedPrivateKey: string;
+  iv: string;
+  expiresAt: Date | string | null;
+}
+
+interface ServerDelegateSigningContext {
+  adapter: DBAdapter;
+  secret: string | undefined;
+  userId: string;
+  accountId: string;
+  network: "mainnet" | "testnet";
+  rpcUrl: string | undefined;
+  apiKeyHeaders?: { Authorization: string };
+}
+
+interface ServerDelegateCall {
+  receiverId: string;
+  methodName: string;
+  argsJson: Record<string, unknown>;
+  gas?: string;
+  deposit?: string;
+}
+
+/**
+ * Signs a publish delegate action server-side (#1841 layer C) with the
+ * account's server-held login delegate key; the returned payload re-enters the
+ * normal relay validation (sender match, whitelist, gas/deposit caps).
+ */
+async function signServerDelegate(
+  ctx: ServerDelegateSigningContext,
+  call: ServerDelegateCall,
+): Promise<string> {
+  if (!ctx.secret) {
+    throw new APIError("SERVICE_UNAVAILABLE", {
+      message: "Auth secret unavailable — cannot sign the publish",
+      status: 503,
+    });
+  }
+  const stored = await ctx.adapter
+    .findOne<ServerDelegateLookup>({
+      model: "serverDelegateKey",
+      where: [
+        { field: "userId", operator: "eq", value: ctx.userId },
+        { field: "accountId", operator: "eq", value: ctx.accountId },
+      ],
+    })
+    .catch(() => null);
+  if (!stored) {
+    throw new APIError("FORBIDDEN", {
+      message:
+        "No server-held delegate key is bound to this account — re-run bos login to install one",
+      status: 403,
+    });
+  }
+  const expiresAt = stored.expiresAt ? new Date(stored.expiresAt) : null;
+  if (expiresAt && expiresAt < new Date()) {
+    throw new APIError("FORBIDDEN", {
+      message: "The server-held delegate key has expired — re-run bos login",
+      status: 403,
+    });
+  }
+  const privateKeyBytes = await decryptPrivateKey(
+    stored.encryptedPrivateKey,
+    stored.iv,
+    ctx.secret,
+  );
+  const privateKeyString = `ed25519:${base58.encode(privateKeyBytes)}` as PrivateKey;
+  const networkConfig = ctx.rpcUrl ? { rpcUrl: ctx.rpcUrl, networkId: ctx.network } : ctx.network;
+  const near = new Near({
+    network: networkConfig,
+    privateKey: privateKeyString,
+    defaultSignerId: ctx.accountId,
+    headers: ctx.apiKeyHeaders,
+  });
+  const delegate = await near
+    .transaction(ctx.accountId)
+    .functionCall(call.receiverId, call.methodName, call.argsJson, {
+      gas: (call.gas ?? "30 Tgas") as `${number} Tgas`,
+      attachedDeposit: (call.deposit ?? "0 yocto") as `${bigint} yocto`,
+    })
+    .delegate({ receiverId: call.receiverId, blockHeightOffset: 200 });
+  return delegate.payload;
 }
 
 async function relayOnChain(
@@ -1774,22 +1912,39 @@ export const siwn = (options: SIWNPluginOptions) => {
             });
           }
 
-          const nearAccount: NearAccount | null = await ctx.context.adapter.findOne({
-            model: "nearAccount",
-            where: [
-              { field: "userId", operator: "eq", value: session.user.id },
-              { field: "isPrimary", operator: "eq", value: true },
-            ],
-          });
+          // #1841: api_-key sessions need publish write + metadata (layer B); `call` → server-signed (layer C).
+          const requestHost = ctx.request ? new URL(ctx.request.url).hostname : null;
+          const scopedPublish = await resolveRelayCredential(
+            ctx.context.adapter,
+            session,
+            requestHost,
+          );
 
-          if (!nearAccount) {
-            throw new APIError("UNAUTHORIZED", {
-              message: "No NEAR account linked to session",
-              status: 401,
+          let requiredSender: string;
+          let network: "mainnet" | "testnet";
+          if (scopedPublish) {
+            requiredSender = scopedPublish.account;
+            network = (ctx.body as { network?: "mainnet" | "testnet" }).network ?? "mainnet";
+          } else {
+            const nearAccount: NearAccount | null = await ctx.context.adapter.findOne({
+              model: "nearAccount",
+              where: [
+                { field: "userId", operator: "eq", value: session.user.id },
+                { field: "isPrimary", operator: "eq", value: true },
+              ],
             });
+
+            if (!nearAccount) {
+              throw new APIError("UNAUTHORIZED", {
+                message: "No NEAR account linked to session",
+                status: 401,
+              });
+            }
+
+            requiredSender = nearAccount.accountId;
+            network = nearAccount.network as "mainnet" | "testnet";
           }
 
-          const network = nearAccount.network as "mainnet" | "testnet";
           const rState = await ensureRelayer(ctx.context.adapter, ctx.context.secret, network);
 
           if (!rState) {
@@ -1799,13 +1954,45 @@ export const siwn = (options: SIWNPluginOptions) => {
             });
           }
 
+          let signedPayload = payload;
+          if (!signedPayload) {
+            const call = ctx.body.call;
+            if (!call) {
+              throw new APIError("BAD_REQUEST", {
+                message: "Relay requires a signed `payload` or an unsigned `call`",
+                status: 400,
+              });
+            }
+            if (!scopedPublish) {
+              throw new APIError("FORBIDDEN", {
+                message:
+                  "Server-side signing requires a publish-scoped deploy key — sign the delegate action locally otherwise",
+                status: 403,
+              });
+            }
+            signedPayload = await signServerDelegate(
+              {
+                adapter: ctx.context.adapter,
+                secret: ctx.context.secret,
+                userId: session.user.id,
+                accountId: scopedPublish.account,
+                network,
+                rpcUrl: getRpcUrl(network),
+                apiKeyHeaders: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+              },
+              call,
+            );
+          }
+
           try {
-            const decoded: SignedDelegateAction = decodeSignedDelegateAction(payload);
+            const decoded: SignedDelegateAction = decodeSignedDelegateAction(signedPayload);
             const delegateAction = decoded.signedDelegate.delegateAction;
 
-            if (delegateAction.senderId !== nearAccount.accountId) {
+            if (delegateAction.senderId !== requiredSender) {
               throw new APIError("UNAUTHORIZED", {
-                message: "Delegate action sender does not match session account",
+                message: scopedPublish
+                  ? "Delegate action sender does not match the deploy key's bound account"
+                  : "Delegate action sender does not match session account",
                 status: 401,
               });
             }
@@ -1849,7 +2036,7 @@ export const siwn = (options: SIWNPluginOptions) => {
               }
             }
 
-            const result = await relayOnChain(payload, rState);
+            const result = await relayOnChain(signedPayload, rState);
 
             await ctx.context.adapter.create({
               model: "relayedTransaction",
