@@ -33,6 +33,7 @@ export default App({
     secrets: [
       "AUTH_DATABASE_URL",
       "BETTER_AUTH_SECRET",
+      "BETTER_AUTH_RATE_LIMIT_DISABLED",
       "GITHUB_CLIENT_SECRET",
       "GOOGLE_CLIENT_SECRET",
       "FASTNEAR_API_KEY",
