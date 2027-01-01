@@ -214,21 +214,9 @@ describe("train invariant — release record leg (ADR 0078)", () => {
       );
     }) as typeof fetch;
 
-  it("green when the canonical release carries every starter-lock asset", async () => {
-    const result = await releaseRecordLeg(releaseFetch(lockAssets), "o/r", "2.0.0-rc.1", "t");
+  it("green when the canonical release exists — the starter-lock matrix retired", async () => {
+    const result = await releaseRecordLeg(releaseFetch([]), "o/r", "2.0.0-rc.1", "t");
     expect(result).toMatchObject({ ok: true });
-  });
-
-  it("fails naming exactly the missing assets — the stranded-release shape", async () => {
-    const result = await releaseRecordLeg(
-      releaseFetch(lockAssets.slice(0, 1)),
-      "o/r",
-      "2.0.0-rc.1",
-      "t",
-    );
-    expect(result.ok).toBe(false);
-    expect(result.detail).toContain("simple-ui+api.pnpm-lock.yaml");
-    expect(result.detail).not.toContain("simple-ui.pnpm-lock.yaml");
   });
 
   it("fails when the canonical release does not exist", async () => {

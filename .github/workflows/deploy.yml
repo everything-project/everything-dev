@@ -5,7 +5,7 @@
 # The release train (#575): ONE workflow owns push-to-main, end to end —
 #
 #   gate → release delta → regression (release legs) → publish (packages,
-#   canonical tag, starter-lock assets — ADR 0078) → image (version tags
+#   canonical tag — ADR 0078) → image (version tags
 #   release-conditional) → bos deploy (preflight → build → upload → config +
 #   platform-manifest publish → smoke → Railway → promote probe) → post-train
 #   invariant → adoption → skill-drift dispatch, plus a pointer audit on every
@@ -191,8 +191,8 @@ jobs:
     with:
       tier: release
 
-  # The publish leg: packages, the canonical tag, and the starter-lock assets
-  # — only the surfaces that drifted (ADR 0078), ONLY after the regression
+  # The publish leg: packages and the canonical tag — only the surfaces that
+  # drifted (ADR 0078), ONLY after the regression
   # gate went green, and BEFORE the image/config publish — the manifest a
   # child resolves must never name packages npm does not serve yet. `pnpm run
   # release` (scripts/publish-release-packages.ts) builds every publishable
