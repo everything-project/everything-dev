@@ -335,4 +335,3 @@ function toSriMap(config: BundleArtifactConfig): Record<string, string> {
 export function ociTagForDir(dir: string): string {
   return dir.replace(/^versions\//, "");
 }
-
