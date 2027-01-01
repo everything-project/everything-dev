@@ -39,6 +39,7 @@ import {
   type UnitHandle,
   type UnitSpec,
 } from "../boot/units";
+import { type Io, NodeIoLayer } from "../platform/node-io";
 import { reapGroup, reapTree } from "../processes/kill";
 import {
   isPidAlive,
@@ -1076,12 +1077,12 @@ export const runDevSession = (
  * failure there, ADR 0048).
  */
 const forkAdoptWatcher = (input: {
-  samplers: Map<string, () => Promise<BackendDistSample | null>>;
+  samplers: Map<string, Effect.Effect<BackendDistSample | null, unknown, Io>>;
   replaceUnit: (pkg: string) => Effect.Effect<void, never, Scope.Scope>;
   pipeline: LogPipeline;
   /** The log line for a settled move — wording is the watcher's own. */
   moveLine: (key: string, generation: number) => string;
-}): Effect.Effect<void, never, Scope.Scope> =>
+}): Effect.Effect<void, unknown, Scope.Scope | Io> =>
   Effect.gen(function* () {
     if (input.samplers.size === 0) return;
     let state: AdoptState = initialAdoptState;
@@ -1091,7 +1092,7 @@ const forkAdoptWatcher = (input: {
           Effect.gen(function* () {
             const observations = [];
             for (const [key, sample] of input.samplers) {
-              observations.push({ key, sample: yield* Effect.promise(sample) });
+              observations.push({ key, sample: yield* sample });
             }
             const advanced = advanceAdopt(state, {
               now: Date.now(),
@@ -1109,6 +1110,7 @@ const forkAdoptWatcher = (input: {
             }
             state = advanced.state;
           }).pipe(
+            Effect.catch((cause) => Effect.logError("[Dev] adopt watcher tick failed:", cause)),
             Effect.catchDefect((defect) =>
               Effect.logError("[Dev] adopt watcher tick failed:", defect),
             ),
@@ -1133,10 +1135,10 @@ const forkBackendAdopt = (input: {
   runtimeConfig: RuntimeConfig;
   replaceUnit: (pkg: string) => Effect.Effect<void, never, Scope.Scope>;
   pipeline: LogPipeline;
-}): Effect.Effect<void, never, Scope.Scope> =>
+}): Effect.Effect<void, unknown, Scope.Scope | Io> =>
   Effect.gen(function* () {
     if (input.runtimeConfig.env !== "development") return;
-    const samplers = new Map<string, () => Promise<BackendDistSample | null>>();
+    const samplers = new Map<string, Effect.Effect<BackendDistSample | null, unknown, Io>>();
     const labels = new Map<string, string>();
     for (const [key, descriptor] of input.services.entries()) {
       if (descriptor.source !== "local" || !descriptor.localPath) continue;
@@ -1168,7 +1170,7 @@ const forkHostBounce = (input: {
   runtimeConfig: RuntimeConfig;
   replaceUnit: (pkg: string) => Effect.Effect<void, never, Scope.Scope>;
   pipeline: LogPipeline;
-}): Effect.Effect<void, never, Scope.Scope> =>
+}): Effect.Effect<void, unknown, Scope.Scope | Io> =>
   Effect.gen(function* () {
     if (input.runtimeConfig.env !== "development") return;
     const host = input.services.get("host");
@@ -1213,6 +1215,7 @@ const runApp = (
   ).pipe(
     Effect.provide(
       Layer.mergeAll(
+        NodeIoLayer,
         ServiceDescriptorMapLive(data.services),
         DevRuntimeConfigLive(data.runtimeConfig),
         DevGeneratedEnvLive(data.envGenerated),

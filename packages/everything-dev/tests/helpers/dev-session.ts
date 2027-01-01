@@ -15,6 +15,7 @@ import {
   type DevSessionHandle,
   runDevSession,
 } from "../../src/services/dev/session";
+import { NodeIoLayer } from "../../src/services/platform/node-io";
 import type { RuntimeConfig } from "../../src/types";
 
 /** Everything a `runDevSession` needs from its environment, as one object.
@@ -43,6 +44,7 @@ const noopView = (): DevRendererHandle => ({
 
 export const devSessionLayer = (setup: DevSessionSetup) =>
   Layer.mergeAll(
+    NodeIoLayer,
     ServiceDescriptorMapLive(
       new Map(
         Array.isArray(setup.descriptors)

@@ -44,6 +44,7 @@ call sites) with no payoff at any seam that tests or injection actually exercise
 - `federation/train.ts` (`checkFederationTrain`); `federation/service.ts` (`facadeSourcesOfProject`)
 - `release/manifest-normalizer.ts` — the sync tree normalizer (`readJson`/`writeJson`/`stageReleasePackage`)
 - `dev/logs.ts` (log-tail reader), `dev/preflight-probes.ts`, `dev/dev-entry.ts`, `dev/service-descriptor.ts`, `dev/coherence.ts`, `dev/static-slots.ts` (single sync reads)
+- `codegen/artifact-writer.ts` — `writeArtifactIfChanged` (the one generated-artifact write path, #1459): sync export consumed synchronously by the sync codegen generators
 - `scaffold/*` — the CLI readers/writers: claim, import, snapshot, init, json-config/dev-overlay migrations, cleanout, child-agent-surfaces, workspace-packages, `upgrade-packages`' sync reconcilers, `upgrade-audit/index.ts`'s `isV2Tree`
 - Pure `node:path` string helpers (registry precedent — never in scope)
 

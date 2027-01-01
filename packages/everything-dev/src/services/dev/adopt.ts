@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile, stat } from "node:fs/promises";
-import path from "node:path";
+import { Effect, Layer, Option } from "effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";
 import { DEV_GENERATION_FILENAME, parseDevGeneration } from "every-plugin/dev-generation";
+import { type Io, runIo } from "../platform/node-io";
 
 /**
  * The backend dev-generation plane's shared primitives (issue #942, stack/2b
@@ -57,7 +59,7 @@ export interface BackendDistSample {
 const SERVING_FILE = (name: string): boolean =>
   (name.endsWith(".js") || name === MF_MANIFEST_FILENAME) && !name.endsWith(".map");
 
-const hashContent = (bytes: Buffer): string =>
+const hashContent = (bytes: string): string =>
   createHash("sha256").update(bytes).digest("hex").slice(0, 16);
 
 export const distDigestOf = (sample: BackendDistSample | null): string =>
@@ -66,16 +68,19 @@ export const distDigestOf = (sample: BackendDistSample | null): string =>
 /**
  * The shared digest-sampler core: a per-caller stat memo so only a changed
  * (mtime, size) stat re-hashes the file — steady-state polling costs one
- * listing + N stats — over a caller-supplied file listing. Returns null
- * when the sampled tree is absent or fails the shape's keep-check.
+ * listing + N stats — over a caller-supplied listing, all on the platform
+ * `FileSystem`/`Path` services (ADR 0085: async seam → platform services)
+ * so tests inject an in-memory layer through the shared io seam. Returns
+ * null when the sampled tree is absent or fails the shape's keep-check.
  */
 const createDigestSampler = (shape: {
-  list: () => Promise<Array<{ key: string; file: string }> | null>;
-  keep?: (keys: readonly string[]) => boolean;
-}) => {
+  readonly list: Effect.Effect<Array<{ key: string; file: string }> | null, unknown, Io>;
+  readonly keep?: (keys: readonly string[]) => boolean;
+}): Effect.Effect<BackendDistSample | null, unknown, Io> => {
   const memo = new Map<string, { statKey: string; content: string }>();
-  return async (): Promise<BackendDistSample | null> => {
-    const entries = await shape.list();
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const entries = yield* shape.list;
     if (!entries) return null;
     const keys = entries.map((entry) => entry.key);
     if (shape.keep && !shape.keep(keys)) return null;
@@ -86,21 +91,15 @@ const createDigestSampler = (shape: {
     const seen = new Set<string>();
     for (const entry of entries) {
       seen.add(entry.key);
-      let statKey: string;
-      let mtimeMs: number;
-      try {
-        const info = await stat(entry.file);
-        statKey = `${info.mtimeMs}:${info.size}`;
-        mtimeMs = info.mtimeMs;
-      } catch {
-        continue;
-      }
+      const info = yield* fs.stat(entry.file);
+      const mtimeMs = Option.isSome(info.mtime) ? info.mtime.value.getTime() : 0;
+      const statKey = `${mtimeMs}:${info.size}`;
       newestMtimeMs = Math.max(newestMtimeMs, mtimeMs);
       const cached = memo.get(entry.key);
       const content =
         cached && cached.statKey === statKey
           ? cached.content
-          : hashContent(await readFile(entry.file));
+          : hashContent(yield* fs.readFileString(entry.file));
       memo.set(entry.key, { statKey, content });
       files.set(entry.key, { mtimeMs, content });
       digest.update(`${entry.key}:${content}\n`);
@@ -113,41 +112,46 @@ const createDigestSampler = (shape: {
       newestMtimeMs,
       files,
     };
-  };
+  });
 };
 
-const walkSourceTree = async (dir: string): Promise<string[]> => {
-  const entries = await readdir(dir, { withFileTypes: true });
-  const files: string[] = [];
-  for (const entry of entries) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...(await walkSourceTree(full)));
-    } else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
-      files.push(full);
+const walkSourceTree = (dir: string): Effect.Effect<string[], unknown, Io> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const files: string[] = [];
+    for (const entry of yield* fs.readDirectory(dir)) {
+      const full = path.join(dir, entry);
+      const info = yield* fs.stat(full);
+      if (info.type === "Directory") {
+        files.push(...(yield* walkSourceTree(full)));
+      } else if (entry.endsWith(".ts") && !entry.endsWith(".d.ts")) {
+        files.push(full);
+      }
     }
-  }
-  return files;
-};
+    return files;
+  });
 
 /**
  * The dev freshness coordinate for a backend workspace: the dist's serving
  * files (top-level JS chunks + the MF manifest), present only once the
  * container exists (`remoteEntry.js` is the built marker).
  */
-export const createBackendDistSampler = (localPath: string) =>
+export const createBackendDistSampler = (
+  localPath: string,
+): Effect.Effect<BackendDistSample | null, unknown, Io> =>
   createDigestSampler({
-    list: async () => {
+    list: Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
       const distDir = path.join(localPath, "dist");
-      try {
-        return (await readdir(distDir))
-          .filter(SERVING_FILE)
-          .sort()
-          .map((name) => ({ key: name, file: path.join(distDir, name) }));
-      } catch {
-        return null;
-      }
-    },
+      const names = yield* fs.readDirectory(distDir).pipe(
+        Effect.map((names) => names.filter(SERVING_FILE).sort()),
+        Effect.catch(() => Effect.succeed(null)),
+      );
+      if (!names) return null;
+      return names.map((name) => ({ key: name, file: path.join(distDir, name) }));
+    }),
     keep: (keys) => keys.includes("remoteEntry.js"),
   });
 
@@ -157,37 +161,35 @@ export const createBackendDistSampler = (localPath: string) =>
  * the `src` tree's TypeScript files — the same content-identity rule and
  * stat-memo discipline as the dist sampler, walked recursively.
  */
-export const createSourceSampler = (sourcePath: string) =>
+export const createSourceSampler = (
+  sourcePath: string,
+): Effect.Effect<BackendDistSample | null, unknown, Io> =>
   createDigestSampler({
-    list: async () => {
-      try {
-        return (await walkSourceTree(sourcePath)).sort().map((file) => ({ key: file, file }));
-      } catch {
-        return null;
-      }
-    },
+    list: Effect.gen(function* () {
+      const files = yield* walkSourceTree(sourcePath).pipe(
+        Effect.catch(() => Effect.succeed(null)),
+      );
+      return files === null ? null : files.sort().map((file) => ({ key: file, file }));
+    }),
   });
 
-/**
- * The source-tree sampler for unwatched units (#1104): the host runs
- * `tsx server.ts` directly, so its generation identity is the CONTENT of
- * the `src` tree's TypeScript files — the same content-identity rule as the dist sampler,
- * walked recursively. Returns null only when the source tree is absent.
- */
 /**
  * The builder's done-signal from `dist/dev-generation.json` (#1103): null
  * means no marker — the settle heuristic stays that unit's completion signal.
  */
 export type DevBuildSignal = "ready" | "building" | null;
 
-export const readDevBuildSignal = async (localPath: string): Promise<DevBuildSignal> => {
-  try {
-    const raw = await readFile(path.join(localPath, "dist", DEV_GENERATION_FILENAME), "utf8");
-    return parseDevGeneration(JSON.parse(raw))?.status ?? null;
-  } catch {
-    return null;
-  }
-};
+export const readDevBuildSignal = (localPath: string): Promise<DevBuildSignal> =>
+  runIo(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const raw = yield* fs.readFileString(path.join(localPath, "dist", DEV_GENERATION_FILENAME));
+      return yield* Effect.try(
+        (): DevBuildSignal => parseDevGeneration(JSON.parse(raw))?.status ?? null,
+      );
+    }).pipe(Effect.catch(() => Effect.succeed(null))),
+  );
 
 /** One adopt decision: the unit moved to a new generation and the adopter
  * serves/replaces it. `generation` counts moves per unit — the boot build
