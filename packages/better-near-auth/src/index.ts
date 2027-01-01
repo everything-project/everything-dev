@@ -684,14 +684,31 @@ async function relayOnChain(
   payload: string,
   relayerState: RelayerState,
 ): Promise<{ txHash: string }> {
-  const userAction = decodeSignedDelegateAction(payload);
-
-  const result = await relayerState.near
-    .transaction(relayerState.accountId)
-    .signedDelegateAction(userAction)
-    .send({ waitUntil: "EXECUTED" });
-
-  return { txHash: result.transaction.hash };
+  let userAction: ReturnType<typeof decodeSignedDelegateAction>;
+  try {
+    userAction = decodeSignedDelegateAction(payload);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `relay: the submitted delegate payload failed to decode (${message}) — ` +
+        `payload ${payload.slice(0, 24)}… (${payload.length} chars)`,
+      { cause: error },
+    );
+  }
+  try {
+    const result = await relayerState.near
+      .transaction(relayerState.accountId)
+      .signedDelegateAction(userAction)
+      .send({ waitUntil: "EXECUTED" });
+    return { txHash: result.transaction.hash };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `relay: the relayer's RPC submission rejected the delegate — sender ${userAction.signedDelegate.delegateAction.senderId}, ` +
+        `${userAction.signedDelegate.delegateAction.actions.length} action(s), relayer ${relayerState.accountId} (${message})`,
+      { cause: error },
+    );
+  }
 }
 
 function sponsorTransferToGasKey(
@@ -2189,9 +2206,14 @@ export const siwn = (options: SIWNPluginOptions) => {
 
           const near = getNear(rState.network);
           let account: AccountState;
+          let balanceReadError: string | undefined;
           try {
             account = await near.getAccount(rState.accountId);
-          } catch {
+          } catch (error) {
+            // The chain read failed — the balance is UNKNOWN, not zero.
+            // Masking the failure as "0" made funded relayers display as
+            // unfunded on the approval page.
+            balanceReadError = error instanceof Error ? error.message : String(error);
             account = {
               balance: "0",
               available: "0",
@@ -2221,6 +2243,7 @@ export const siwn = (options: SIWNPluginOptions) => {
             lastUsedAt: rState.lastUsedAt,
             parentAccount: parentAccount ?? undefined,
             subAccountAvailable,
+            balanceReadError,
           });
         },
       ),

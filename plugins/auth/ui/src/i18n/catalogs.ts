@@ -122,6 +122,9 @@ export const englishLoginMessages = {
     "Approved — but the publish key failed; return to your terminal",
   "auth.device.delegate.relayerLine":
     "Relayer ({mode}, {network}) holds {balance} — an unfunded relayer is the usual cause.",
+  "auth.device.delegate.balanceUnreadable":
+    "the balance could not be read from the chain ({reason}) — do not treat it as unfunded",
+  "auth.device.delegate.retry": "Try again",
   "auth.device.delegate.remediation":
     "Fix the cause, then re-run `bos login` — or export a signing key with `bos login --key`.",
   "auth.device.approved.cli": "Approved — return to your terminal",
@@ -240,6 +243,7 @@ export const englishLoginMessages = {
   "settings.relayer.accountCopied": "Relayer account copied",
   "settings.relayer.copyAccount": "Copy relayer account",
   "settings.relayer.balance": "Balance",
+  "settings.relayer.balanceUnreadable": "unreadable (chain read failed)",
   "settings.relayer.contracts": "Whitelisted contracts",
   "settings.relayer.contractsAny": "Any contract (no whitelist)",
   "settings.relayer.mode": "{mode} mode",
@@ -576,6 +580,9 @@ const spanishLoginMessages = {
     "Aprobado, pero la clave de publicación falló; vuelve a tu terminal",
   "auth.device.delegate.relayerLine":
     "El relayer ({mode}, {network}) tiene {balance}; un relayer sin fondos es la causa habitual.",
+  "auth.device.delegate.balanceUnreadable":
+    "no se pudo leer el balance de la cadena ({reason}); no lo trates como sin fondos",
+  "auth.device.delegate.retry": "Intentar de nuevo",
   "auth.device.delegate.remediation":
     "Corrige la causa y vuelve a ejecutar `bos login`, o exporta una clave de firma con `bos login --key`.",
   "auth.device.approved.cli": "Aprobado: vuelve a tu terminal",
@@ -698,6 +705,7 @@ const spanishLoginMessages = {
   "settings.relayer.accountCopied": "Cuenta del relayer copiada",
   "settings.relayer.copyAccount": "Copiar cuenta del relayer",
   "settings.relayer.balance": "Saldo",
+  "settings.relayer.balanceUnreadable": "ilegible (falló la lectura de la cadena)",
   "settings.relayer.contracts": "Contratos autorizados",
   "settings.relayer.contractsAny": "Cualquier contrato (sin lista blanca)",
   "settings.relayer.mode": "modo {mode}",
@@ -1037,6 +1045,9 @@ const frenchLoginMessages = {
     "Approuvé — mais la clé de publication a échoué ; retournez à votre terminal",
   "auth.device.delegate.relayerLine":
     "Le relais ({mode}, {network}) détient {balance} — un relais non financé en est généralement la cause.",
+  "auth.device.delegate.balanceUnreadable":
+    "le solde n’a pas pu être lu sur la chaîne ({reason}) — ne le traitez pas comme non financé",
+  "auth.device.delegate.retry": "Réessayer",
   "auth.device.delegate.remediation":
     "Corrigez la cause, puis relancez `bos login` — ou exportez une clé de signature avec `bos login --key`.",
   "auth.device.approved.cli": "Approuvé — retournez à votre terminal",
@@ -1158,6 +1169,7 @@ const frenchLoginMessages = {
   "settings.relayer.accountCopied": "Compte du relais copié",
   "settings.relayer.copyAccount": "Copier le compte du relais",
   "settings.relayer.balance": "Solde",
+  "settings.relayer.balanceUnreadable": "illisible (échec de lecture de la chaîne)",
   "settings.relayer.contracts": "Contrats autorisés",
   "settings.relayer.contractsAny": "Tout contrat (sans liste blanche)",
   "settings.relayer.mode": "mode {mode}",
@@ -1488,6 +1500,8 @@ const chineseLoginMessages = {
   "auth.device.delegate.degradedToast": "已批准——但发布密钥失败；请返回终端",
   "auth.device.delegate.relayerLine":
     "中继（{mode}，{network}）余额为 {balance}——中继未注资通常是原因所在。",
+  "auth.device.delegate.balanceUnreadable": "无法从链上读取余额（{reason}）——请勿将其视为未注资",
+  "auth.device.delegate.retry": "重试",
   "auth.device.delegate.remediation":
     "解决原因后重新运行 `bos login`，或使用 `bos login --key` 导出签名密钥。",
   "auth.device.approved.cli": "已批准——回到你的终端",
@@ -1595,6 +1609,7 @@ const chineseLoginMessages = {
   "settings.relayer.accountCopied": "已复制中继账户",
   "settings.relayer.copyAccount": "复制中继账户",
   "settings.relayer.balance": "余额",
+  "settings.relayer.balanceUnreadable": "无法读取（链上读取失败）",
   "settings.relayer.contracts": "白名单合约",
   "settings.relayer.contractsAny": "任意合约（无白名单）",
   "settings.relayer.mode": "{mode} 模式",
