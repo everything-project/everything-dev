@@ -205,7 +205,7 @@ export function registerKeys(builder: BosBuilder) {
                 : `Logged in as ${approval.accountId}, but the authored config account is ${account}. Publishes will use the configured account.`;
             }
 
-            let publishKey: LoginResult["publishKey"] = null;
+            const publishKey: LoginResult["publishKey"] = null;
 
             let outlayerCli: LoginResult["outlayerCli"] = null;
             const custodyWallet = approval.custodyWallet;

@@ -171,16 +171,6 @@ export async function executeKeychainTransaction(
   throw new NearTransactionError(combined || `Transaction failed with code ${result.exitCode}`);
 }
 
-async function runNearCommand(args: string[]): Promise<void> {
-  if (!process.stdin.isTTY) {
-    throw new NearTransactionError(
-      "No TTY available for keychain signing. Set NEAR_PRIVATE_KEY environment variable to sign locally.",
-    );
-  }
-
-  await execa("near", args, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
-}
-
 export const ensureNearCli = Effect.gen(function* () {
   const isInstalled = yield* Effect.promise(() => isNearCliInstalled());
   if (isInstalled) return;

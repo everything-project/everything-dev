@@ -1366,6 +1366,12 @@ const LogsOptionsSchema = Schema.Struct({
   service: Schema.optional(
     described(Schema.String, "Filter by service name (e.g. host, api, auth, ui, plugin:votes)"),
   ),
+  trace: Schema.optional(
+    described(
+      Schema.String,
+      "Filter by trace id (#1701): joins browser events to server lines for one request (the 8-char id in x-request-id and the session view)",
+    ),
+  ),
   tail: Schema.optional(
     described(
       Schema.Finite.check(

@@ -153,7 +153,13 @@ export function createSsrRender(deps: SsrRenderDeps) {
     })();
   return async (request: Request, ctx: SsrRenderRequestContext): Promise<Response> => {
     const pathname = new URL(request.url).pathname;
-    const requestId = crypto.randomUUID().slice(0, 8);
+    // KEEP (#1701): adopt an inbound id only if it is the 8-char [A-Za-z0-9_-]
+    // format — the id is echoed into the page meta and persisted as
+    // LogMeta.traceId, so a hostile header must never reach the terminal.
+    const inbound = request.headers.get("x-request-id") ?? "";
+    const requestId = /^[A-Za-z0-9_-]{1,8}$/.test(inbound)
+      ? inbound
+      : crypto.randomUUID().slice(0, 8);
     const totalStart = performance.now();
 
     const serving = deps.getServingState ? await deps.getServingState() : undefined;

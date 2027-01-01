@@ -32,6 +32,7 @@ import { createCompositionEventsRoute } from "./routes/composition-events";
 import { createDevErrorsRoute } from "./routes/dev-errors";
 import { mountTlsAskRoute } from "./routes/edge";
 import { getSnapshotBootHealth, type HealthBootInfo } from "./routes/health";
+import { createKickRoute } from "./routes/kick";
 import { createSsrFallbackHandler } from "./routes/ssr";
 import { createSessionMiddleware, registerAuthHandler } from "./services/auth";
 import { clientEventTally } from "./services/client-events";
@@ -396,6 +397,7 @@ export const createStartServer = (onReady?: () => void, platform?: PlatformBuild
 
     app.route("/", createCompositionEventsRoute());
     app.route("/", createDevErrorsRoute());
+    app.route("/", createKickRoute());
 
     const bootInfo: HealthBootInfo = {
       startTime: yield* Clock.currentTimeMillis,

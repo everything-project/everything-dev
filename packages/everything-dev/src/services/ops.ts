@@ -21,7 +21,11 @@ export class OpsService extends Context.Service<
   {
     status: (session: ResolutionSession | null) => Effect.Effect<StatusResult, never>;
     logs: (
-      input: { tail?: number | undefined; service?: string | undefined },
+      input: {
+        tail?: number | undefined;
+        service?: string | undefined;
+        trace?: string | undefined;
+      },
       configDir: string,
     ) => Effect.Effect<LogsResult, never>;
     kill: (input: {
@@ -65,14 +69,18 @@ export class OpsService extends Context.Service<
       logs: (input, configDir) =>
         Effect.tryPromise({
           try: async () => {
-            const events = await readDevLatestEvents(configDir, { tail: input.tail });
+            const events = await readDevLatestEvents(configDir, {});
             const service = input.service;
-            const lines = events
-              .filter((event) => {
-                if (!service) return true;
-                return event.source === service || event.source === `plugin:${service}`;
-              })
-              .map((event) => formatEvent(event, "terminal"));
+            const trace = input.trace;
+            const matched = events.filter((event) => {
+              if (trace && event.traceId !== trace) return false;
+              if (!service) return true;
+              return event.source === service || event.source === `plugin:${service}`;
+            });
+            const tail = input.tail;
+            const lines = (tail ? matched.slice(-tail) : matched).map((event) =>
+              formatEvent(event, "terminal"),
+            );
             return {
               logFile: resolveDevLatestFile(configDir),
               lines,

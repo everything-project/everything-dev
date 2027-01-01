@@ -36,6 +36,9 @@ const CLIENT_SCRIPT = `(function () {
       var count = counts[key];
       counts[key] = 0;
       try {
+        var traceMeta = null;
+        // TODO(#1997): the harness evaluates this script without a document; when it stubs one, drop the guard.
+        try { traceMeta = document.querySelector('meta[name="bos-request-id"]'); } catch (e) {}
         fetch("/__bos/dev-errors", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -44,6 +47,7 @@ const CLIENT_SCRIPT = `(function () {
             message: truncate(String(message)),
             stack: truncate(stack),
             source: source,
+            requestId: traceMeta && traceMeta.content || undefined,
             count: count > 1 ? count : undefined
           })
         }).catch(function () {});

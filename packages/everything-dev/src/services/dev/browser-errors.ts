@@ -27,6 +27,7 @@ interface BrowserErrorReport {
   message: string;
   stack?: string;
   source?: BrowserErrorSource;
+  requestId?: string;
   count?: number;
 }
 
@@ -84,6 +85,7 @@ interface BrowserErrorLine {
   line: string;
   level: LogLevel;
   url?: string;
+  requestId?: string;
 }
 
 interface BrowserErrorFeedOptions {
@@ -206,7 +208,14 @@ export function startBrowserErrorFeed(options: BrowserErrorFeedOptions): Browser
           if (!parsed) return;
           const line = formatBrowserErrorLine(parsed.report);
           const level = browserErrorLevel(parsed.report);
-          const entry: BrowserErrorLine = { line, level, url: parsed.report.url };
+          const entry: BrowserErrorLine = {
+            line,
+            level,
+            url: parsed.report.url,
+            ...(parsed.report.requestId === undefined
+              ? {}
+              : { requestId: parsed.report.requestId }),
+          };
           if (live) options.onLine(entry);
           else replayed.push(entry);
         };
@@ -294,6 +303,7 @@ export const attachBrowserErrorFeed = (input: {
           line: entry.line,
           level: entry.level,
           ...(entry.url === undefined ? {} : { url: entry.url }),
+          ...(entry.requestId === undefined ? {} : { traceId: entry.requestId }),
         });
         input.pipeline.flushSource("browser");
       };

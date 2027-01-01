@@ -108,6 +108,7 @@ export function renderClientShellHtml(
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+          ${requestId ? `<meta name="bos-request-id" content="${escapeHtml(requestId)}" />` : ""}
           <title>${escapeHtml(title)}</title>
           <link rel="manifest" href="${assetsUrl}/site.webmanifest" />
           <link rel="stylesheet" href="${assetsUrl}/static/css/style.css${uiVersion}" />

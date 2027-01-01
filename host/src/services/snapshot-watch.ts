@@ -1,4 +1,4 @@
-import { Context, Duration, Effect, Layer, Schedule } from "effect";
+import { Context, Deferred, Effect, Layer, MutableRef } from "effect";
 import { resolveRemoteVersion } from "everything-dev/deploy/version-manifest";
 import { pointerDigest } from "everything-dev/digest";
 import { compositionRefOfString, registryClientShape } from "everything-dev/registry";
@@ -29,37 +29,24 @@ export const adoptBackoffMs = (intervalMs: number, failureStreak: number): numbe
   return Math.min(intervalMs * 2 ** (failureStreak - 1), ADOPT_BACKOFF_CAP_MS);
 };
 
+const wakeSignal = MutableRef.make<Deferred.Deferred<void> | null>(null);
+
+/**
+ * The advisory wake (#1828): the watch loop parks its between-ticks Deferred
+ * here; a kick completes it — interrupting the sleep only, never the tick's
+ * verification. One process, one watch; the route surface reads this directly.
+ */
+export const notifySnapshotWatchWake = (): boolean => {
+  const wake = wakeSignal.current;
+  if (wake) void Deferred.doneUnsafe(wake, Effect.void);
+  return wake !== null;
+};
+
 /** Escalate once per failing streak — the watch itself never gives up. */
 export const ADOPT_ESCALATION_FAILURES = 6;
 
 export const adoptionEscalationDue = (failureStreak: number): boolean =>
   failureStreak === ADOPT_ESCALATION_FAILURES;
-
-export const watchSchedule = (
-  intervalMs: number,
-): Schedule.Schedule<number, { outcome: WatchTickOutcome; failure?: TickFailure }> =>
-  Schedule.fromStep(
-    Effect.sync(() => {
-      let consecutiveAdoptFailures = 0;
-      return (_now: number, result: { outcome: WatchTickOutcome; failure?: TickFailure }) => {
-        if (result.outcome === "swap-failed") {
-          consecutiveAdoptFailures += 1;
-          if (consecutiveAdoptFailures > 1) {
-            const nextDelayS = adoptBackoffMs(intervalMs, consecutiveAdoptFailures) / 1000;
-            logger.warn(
-              `[SnapshotWatch] adopt still failing for ${result.failure?.digest ?? "…"} — next attempt in ${nextDelayS}s`,
-            );
-          }
-        } else {
-          consecutiveAdoptFailures = 0;
-        }
-        return Effect.succeed([
-          consecutiveAdoptFailures,
-          Duration.millis(adoptBackoffMs(intervalMs, consecutiveAdoptFailures)),
-        ] as const);
-      };
-    }),
-  );
 
 /** Read BOS_SNAPSHOT_WATCH_INTERVAL_MS with the 30s default; 0 disables the
  * watch (a config-path boot's config is the truth — see the start stack). */
@@ -609,7 +596,23 @@ export class SnapshotWatch extends Context.Service<
               }
               return { outcome, failure };
             });
-            yield* Effect.repeat(tickBody, watchSchedule(intervalMs));
+            return yield* Effect.forever(
+              Effect.gen(function* () {
+                if (adoptLedger.failureStreak === 0) {
+                  const wake = yield* Deferred.make<void>();
+                  MutableRef.set(wakeSignal, wake);
+                  yield* tickBody;
+                  return yield* Effect.race(
+                    Effect.sleep(`${adoptBackoffMs(intervalMs, adoptLedger.failureStreak)} millis`),
+                    Deferred.await(wake).pipe(Effect.catch(() => Effect.void)),
+                  ).pipe(Effect.asVoid);
+                }
+                yield* tickBody;
+                yield* Effect.sleep(
+                  `${adoptBackoffMs(intervalMs, adoptLedger.failureStreak)} millis`,
+                );
+              }),
+            );
           }),
         );
         return SnapshotWatch.of({
