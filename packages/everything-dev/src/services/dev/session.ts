@@ -55,6 +55,7 @@ import {
   advanceAdopt,
   type BackendDistSample,
   createBackendDistSampler,
+  createSourceSampler,
   DEV_ADOPT_POLL_MS,
   DEV_ADOPT_SETTLE_MS,
   initialAdoptState,
@@ -104,6 +105,7 @@ import {
   ServiceDescriptorMap,
   ServiceDescriptorMapLive,
 } from "./service-descriptor";
+import { devUnitPlan } from "./unit-plan";
 
 let forceExitInFlight = false;
 const markForceExitInFlight = () => {
@@ -358,6 +360,7 @@ export const runDevSession = (
       pid: process.pid,
       configDir,
       ports: regPorts,
+      units: devUnitPlan(services),
       startedAt: yield* Clock.currentTimeMillis,
       description: orchestrator.description,
     });
@@ -1032,6 +1035,13 @@ export const runDevSession = (
       pipeline,
     });
 
+    yield* forkHostBounce({
+      services,
+      runtimeConfig,
+      replaceUnit,
+      pipeline,
+    });
+
     yield* forkRouteTreeGuard({
       configDir,
       services,
@@ -1107,6 +1117,62 @@ const forkBackendAdopt = (input: {
           }).pipe(
             Effect.catchDefect((defect) =>
               Effect.logError("[Dev] backend adopt tick failed:", defect),
+            ),
+          ),
+          Schedule.spaced(`${DEV_ADOPT_POLL_MS} millis`),
+        ).pipe(Effect.asVoid);
+      }),
+    );
+  });
+
+/**
+ * The host-unit bounce (#1104): the host runs unwatched (`tsx server.ts`),
+ * so an edit to `host/src/**` never reached the running session. This
+ * watcher samples the host source tree's content digest through the shared
+ * adopt state machine (`./adopt` — the same settle semantics that make the
+ * backend adopt loop-safe) and on a settled generation change REPLACEs the
+ * host unit through the spawn machinery — the same path a crash restart
+ * takes, ~2-3s versus a manual kill + full boot. Supervisor-ordered, never
+ * concurrent: the phase-2 compose barrier (#1087) is load-bearing and this
+ * deliberately does not touch spawn ordering.
+ * Development only: production stacks never bounce (ADR 0048).
+ */
+const forkHostBounce = (input: {
+  services: Map<string, ServiceDescriptor>;
+  runtimeConfig: RuntimeConfig;
+  replaceUnit: (pkg: string) => Effect.Effect<void, never, Scope.Scope>;
+  pipeline: LogPipeline;
+}): Effect.Effect<void, never, Scope.Scope> =>
+  Effect.gen(function* () {
+    if (input.runtimeConfig.env !== "development") return;
+    const host = input.services.get("host");
+    if (!host || host.source !== "local" || !host.localPath) return;
+    const sampleHostSource = createSourceSampler(path.join(host.localPath, "src"));
+
+    let state: AdoptState = initialAdoptState;
+    yield* Effect.forkScoped(
+      Effect.gen(function* () {
+        yield* Effect.repeat(
+          Effect.gen(function* () {
+            const sample = yield* Effect.promise(sampleHostSource);
+            const advanced = advanceAdopt(state, {
+              now: Date.now(),
+              settleMs: DEV_ADOPT_SETTLE_MS,
+              observations: [{ key: "host", sample }],
+            });
+            for (const move of advanced.moves) {
+              input.pipeline.ingest({
+                source: "dev",
+                line: `host source changed — bouncing (generation ${move.generation})`,
+                level: "warn",
+              });
+              input.pipeline.flushSource("dev");
+              yield* input.replaceUnit("host");
+            }
+            state = advanced.state;
+          }).pipe(
+            Effect.catchDefect((defect) =>
+              Effect.logError("[Dev] host bounce tick failed:", defect),
             ),
           ),
           Schedule.spaced(`${DEV_ADOPT_POLL_MS} millis`),

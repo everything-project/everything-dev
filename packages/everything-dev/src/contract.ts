@@ -1370,6 +1370,12 @@ const PidEntrySchema = Schema.Struct({
       max: Schema.Finite,
     }),
   ),
+  units: Schema.optional(
+    described(
+      Schema.Array(DevUnitPlanSchema),
+      "The resolved unit plan at registration (#1688) — bos ps renders per-unit rows from it",
+    ),
+  ),
   startedAt: Schema.Finite,
   description: Schema.String,
 });

@@ -117,6 +117,66 @@ export const createBackendDistSampler = (localPath: string) => {
 };
 
 /**
+ * The source-tree sampler for unwatched units (#1104): the host runs
+ * `tsx server.ts` directly, so its generation identity is the CONTENT of
+ * the `src` tree's TypeScript files — the same content-identity rule as the dist sampler,
+ * walked recursively. Returns null only when the source tree is absent.
+ */
+export const createSourceSampler = (sourcePath: string) => {
+  const memo = new Map<string, { statKey: string; content: string }>();
+  const walk = async (dir: string): Promise<string[]> => {
+    const entries = await readdir(dir, { withFileTypes: true });
+    const files: string[] = [];
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        files.push(...(await walk(full)));
+      } else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
+        files.push(full);
+      }
+    }
+    return files;
+  };
+  return async (): Promise<BackendDistSample | null> => {
+    let files: string[];
+    try {
+      files = (await walk(sourcePath)).sort();
+    } catch {
+      return null;
+    }
+    let newestMtimeMs = 0;
+    const digest = createHash("sha256");
+    const seen = new Set<string>();
+    for (const file of files) {
+      seen.add(file);
+      let statKey: string;
+      let mtimeMs: number;
+      try {
+        const info = await stat(file);
+        statKey = `${info.mtimeMs}:${info.size}`;
+        mtimeMs = info.mtimeMs;
+      } catch {
+        continue;
+      }
+      newestMtimeMs = Math.max(newestMtimeMs, mtimeMs);
+      const cached = memo.get(file);
+      const content =
+        cached && cached.statKey === statKey ? cached.content : hashContent(await readFile(file));
+      memo.set(file, { statKey, content });
+      digest.update(`${file}:${content}\n`);
+    }
+    for (const name of memo.keys()) {
+      if (!seen.has(name)) memo.delete(name);
+    }
+    return {
+      digest: digest.digest("hex").slice(0, 32),
+      newestMtimeMs,
+      files: new Map(),
+    };
+  };
+};
+
+/**
  * The builder's done-signal from `dist/dev-generation.json` (#1103): null
  * means no marker — the settle heuristic stays that unit's completion signal.
  */

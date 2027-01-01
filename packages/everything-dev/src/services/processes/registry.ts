@@ -13,12 +13,16 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Data, Effect } from "effect";
+import type { DevUnitPlan } from "../../contract";
 
 export interface PidEntry {
   pid: number;
   configDir: string;
   parentPid?: number;
   ports: Record<string, number>;
+  /** The resolved unit plan (#1688): `bos ps` renders unit rows from here —
+   * agents and scripts stop parsing boot logs to find a plugin's port. */
+  units?: DevUnitPlan[];
   childPids?: number[];
   budget?: { min: number; max: number };
   // Lease seam (ADR 0012 §6): entries are leases on shared resources, keyed
