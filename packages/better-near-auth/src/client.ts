@@ -139,6 +139,9 @@ export interface SIWNClientActions {
     getGasKeyScope: () => Promise<BetterFetchResponse<GasKeyScope>>;
     isGasKeyWalletSupported: () => Promise<boolean>;
     addSessionGasKey: (callbacks?: AuthCallbacks) => Promise<void>;
+    /** Sends pre-typed connector actions (e.g. gas-key AddKey + TransferToGasKey)
+     * through the connected wallet — bypasses near-kit's raw-action builders. */
+    signConnectorActions: (receiverId: string, actions: unknown[]) => Promise<unknown>;
     sendWithGasKey: (params: {
       receiverId: string;
       methodName: string;
@@ -702,6 +705,30 @@ export const siwnClient = (config: SIWNClientConfig) => {
     return { net, accountId, privateKey: stored.privateKey, publicKey: stored.publicKey };
   };
 
+  /** Pre-typed connector actions go straight to the connected wallet — the
+   * adapter and the InjectedWallet wrapper both pass typed actions through
+   * untouched, and the wallet client parses these exact shapes (the
+   * session-gas-key flow has shipped them since its first release). */
+  const sendConnectorActionsInternal = async (
+    receiverId: string,
+    actions: unknown[],
+  ): Promise<unknown> => {
+    const net = activeNetwork.get();
+    const conn = await requireConnector(net);
+    if (!walletConnected.get()) {
+      const reconnected = await ensureWalletConnected(net);
+      if (!reconnected) {
+        throw new Error("Wallet connection required — please approve the connection");
+      }
+    }
+    const { wallet } = await getConnectedWallet(net, conn);
+    const result = await wallet.signAndSendTransaction({
+      receiverId,
+      actions: actions as never,
+    });
+    return result;
+  };
+
   const addSessionGasKeyInternal = async (
     $fetch: BetterFetch,
     callbacks?: AuthCallbacks,
@@ -1200,6 +1227,9 @@ export const siwnClient = (config: SIWNClientConfig) => {
           },
           addSessionGasKey: async (callbacks?: AuthCallbacks) => {
             await addSessionGasKeyInternal($fetch, callbacks);
+          },
+          signConnectorActions: async (receiverId: string, actions: unknown[]) => {
+            return await sendConnectorActionsInternal(receiverId, actions);
           },
           sendWithGasKey: async (params) => {
             return await sendWithGasKeyInternal(params);
