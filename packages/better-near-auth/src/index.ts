@@ -18,6 +18,7 @@ import type {} from "better-call";
 import type { AccountState, PrivateKey, SignedDelegateAction, TransactionBuilder } from "near-kit";
 import {
   decodeSignedDelegateAction,
+  decodeSignedDelegateActionV2,
   generateKey,
   generateNonce,
   InMemoryKeyStore,
@@ -684,28 +685,50 @@ async function relayOnChain(
   payload: string,
   relayerState: RelayerState,
 ): Promise<{ txHash: string }> {
+  // Gas-key delegates arrive as V2 (NEP-611 versioned payload); legacy
+  // allowance-key delegates as V1. Try V1 first, fall back to V2 — the two
+  // wire formats are prefix-tagged so a V2 payload never decodes as valid V1.
   let userAction: ReturnType<typeof decodeSignedDelegateAction>;
+  let userActionV2: ReturnType<typeof decodeSignedDelegateActionV2> | null = null;
   try {
     userAction = decodeSignedDelegateAction(payload);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      `relay: the submitted delegate payload failed to decode (${message}) — ` +
-        `payload ${payload.slice(0, 24)}… (${payload.length} chars)`,
-      { cause: error },
-    );
+  } catch (v1Error) {
+    try {
+      userActionV2 = decodeSignedDelegateActionV2(payload);
+    } catch (v2Error) {
+      const message = v2Error instanceof Error ? v2Error.message : String(v2Error);
+      throw new Error(
+        `relay: the submitted delegate payload failed to decode as V1 or V2 (${message}) — ` +
+          `payload ${payload.slice(0, 24)}… (${payload.length} chars)`,
+        { cause: v2Error },
+      );
+    }
+    void v1Error;
   }
+
   try {
-    const result = await relayerState.near
-      .transaction(relayerState.accountId)
-      .signedDelegateAction(userAction)
-      .send({ waitUntil: "EXECUTED" });
+    const result = await (userActionV2
+      ? relayerState.near
+          .transaction(relayerState.accountId)
+          .signedDelegateActionV2(userActionV2)
+          .send({ waitUntil: "EXECUTED" })
+      : relayerState.near
+          .transaction(relayerState.accountId)
+          .signedDelegateAction(userAction!)
+          .send({ waitUntil: "EXECUTED" }));
     return { txHash: result.transaction.hash };
   } catch (error) {
+    const sender = userActionV2
+      ? userActionV2.delegateV2.delegateAction.v2.senderId
+      : userAction!.signedDelegate.delegateAction.senderId;
+    const actionCount = userActionV2
+      ? userActionV2.delegateV2.delegateAction.v2.actions.length
+      : userAction!.signedDelegate.delegateAction.actions.length;
+    const version = userActionV2 ? "V2 (gas key)" : "V1";
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(
-      `relay: the relayer's RPC submission rejected the delegate — sender ${userAction.signedDelegate.delegateAction.senderId}, ` +
-        `${userAction.signedDelegate.delegateAction.actions.length} action(s), relayer ${relayerState.accountId} (${message})`,
+      `relay: the relayer's RPC submission rejected the ${version} delegate — sender ${sender}, ` +
+        `${actionCount} action(s), relayer ${relayerState.accountId} (${message})`,
       { cause: error },
     );
   }

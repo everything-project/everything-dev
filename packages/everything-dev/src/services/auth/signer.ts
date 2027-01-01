@@ -4,7 +4,7 @@ import type { NetworkId } from "../registry/fastkv";
 import { ensureCustodyBalance, submitRegistryWriteCustody } from "./custody-signer";
 import { ensureDelegateKey, submitRegistryWriteDelegated } from "./delegate-signer";
 import { type SigningStrategy, submitRegistryWrite } from "./near-signer";
-import type { CustodyWalletRecord, SessionCredential } from "./session";
+import { type CustodyWalletRecord, readSessionHandle, type SessionCredential } from "./session";
 /**
  * The signing strategies as one Context.Service (ticket #423): the publish
  * train's custody / wallet-delegate / plain-key dispatch lives here instead
@@ -85,6 +85,10 @@ const dispatchSubmit = (input: SubmitMode): Promise<SubmitOutcome> =>
                     siteUrl: input.credential.siteUrl,
                   })
                 ).privateKey;
+          const gasKey =
+            input.credential.scope === "deploy"
+              ? undefined
+              : readSessionHandle(input.configDir)?.delegateKey?.gasKey === true;
           if (!delegatePrivateKey) {
             console.log(
               `  Signing via ${colors.cyan("scoped publish delegate")} (server-held key, no local NEAR key)`,
@@ -98,6 +102,7 @@ const dispatchSubmit = (input: SubmitMode): Promise<SubmitOutcome> =>
             delegatePrivateKey,
             relayEndpoint: `${input.credential.siteUrl}/api/auth/near/relay`,
             apiKey: input.credential.apiKey,
+            gasKey,
           });
         })()
       : submitRegistryWrite(

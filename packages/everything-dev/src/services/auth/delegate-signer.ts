@@ -26,6 +26,9 @@ interface DelegateSubmitOptions {
   relayEndpoint: string;
   apiKey: string;
   gas?: string;
+  /** The minted key is a NEP-611 gas key — the delegate signs as V2 against a
+   * gas-key nonce slot. */
+  gasKey?: boolean;
 }
 
 function relayErrorMessage(message: string): string {
@@ -85,13 +88,20 @@ async function buildRelayBody(opts: DelegateSubmitOptions) {
     defaultSignerId: opts.account,
     privateKey: assertPrivateKey(opts.delegatePrivateKey),
   });
-  const delegate = await near
+  const delegateBuilder = near
     .transaction(opts.account)
     .functionCall(opts.contract, "__fastdata_kv", opts.args, {
       gas: "30 Tgas",
       attachedDeposit: "0 yocto",
-    })
-    .delegate({ receiverId: opts.contract, blockHeightOffset: 200 });
+    });
+  const isGasKey = opts.gasKey === true;
+  const delegate = isGasKey
+    ? await delegateBuilder.delegateV2({
+        receiverId: opts.contract,
+        nonceIndex: 0,
+        blockHeightOffset: 200,
+      })
+    : await delegateBuilder.delegate({ receiverId: opts.contract, blockHeightOffset: 200 });
   return { payload: delegate.payload };
 }
 
@@ -223,6 +233,7 @@ export async function ensureDelegateKey(
     network: opts.network,
     contract: opts.contract,
     mintedAt: new Date().toISOString(),
+    gasKey: true,
   };
   updateSessionHandle(opts.configDir, (current) => ({ ...current, delegateKey: record }));
   return record;

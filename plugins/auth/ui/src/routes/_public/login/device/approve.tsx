@@ -140,14 +140,17 @@ function DeviceApproveContent() {
           `the browser wallet is no longer connected — reconnect it and approve again to add the key to ${account}`,
         );
       const client = auth.near.getNearClient(delegateNetwork);
+      // NEP-611 gas key (#1971): no allowance — the pot is funded by the
+      // transfer below, in the same approval. Drains → re-run to re-mint.
       const result: unknown = await client
         .transaction(signedInAccountId)
         .addKey(pubKey, {
-          type: "functionCall",
+          type: "gasKeyFunctionCall",
+          numNonces: 4,
           receiverId: contract,
           methodNames: ["__fastdata_kv"],
-          allowance: "0.05 NEAR",
         })
+        .transferToGasKey(pubKey, "0.05 NEAR")
         .send();
       const txHash = (result as { transaction?: { hash?: string } }).transaction?.hash;
       await assertDelegateKeyInstalled(client, signedInAccountId, pubKey, txHash);
