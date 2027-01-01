@@ -449,6 +449,39 @@ export function createDevRenderer(
     listeners.length = 0;
   };
 
+  /** The one append-printer core: changed rows + new logs since the last
+   * flush, deduped by row key and log seq. The non-TTY and append-only TTY
+   * paths differ only in how the pending lines reach the terminal. */
+  const appendPrinter = (() => {
+    let printedLogSeq = -1;
+    const printedRows = new Map<string, string>();
+    const ciPrinter = isCiEnvironment() ? createCiLogPrinter() : null;
+    return {
+      seedRows: () => {
+        for (const row of mergePluginUiRows(state.processes)) {
+          printedRows.set(row.name, rowKey(row));
+        }
+      },
+      pendingLines: (): string[] => {
+        const lines: string[] = [];
+        const rows = mergePluginUiRows(state.processes);
+        const widths = getColumnWidths(rows);
+        for (const row of rows) {
+          if (printedRows.get(row.name) !== rowKey(row)) {
+            printedRows.set(row.name, rowKey(row));
+            lines.push(renderProcessRow(row, widths.name, widths.source));
+          }
+        }
+        for (const log of state.logs) {
+          if (log.seq <= printedLogSeq) continue;
+          printedLogSeq = log.seq;
+          lines.push(ciPrinter ? ciPrinter.print(log) : renderLogLine(log));
+        }
+        return lines;
+      },
+    };
+  })();
+
   const setState = (mutate: () => void) => {
     if (!mounted) return;
     mutate();
@@ -489,9 +522,6 @@ export function createDevRenderer(
 
   if (!isInteractive) {
     let readyPrinted = false;
-    let printedLogSeq = -1;
-    const printedRows = new Map<string, string>();
-    const ciPrinter = isCiEnvironment() ? createCiLogPrinter() : null;
 
     const printHeader = () => {
       const rows = mergePluginUiRows(state.processes);
@@ -505,23 +535,19 @@ export function createDevRenderer(
         lines.push(`  ${chalk.bold(colors.cyan(section.title))}`);
         for (const proc of section.processes) {
           lines.push(renderProcessRow(proc, widths.name, widths.source));
-          printedRows.set(proc.name, rowKey(proc));
         }
       }
       lines.push("");
       output.write(`${lines.join("\n")}\n`);
+      appendPrinter.seedRows();
     };
 
     const printChanges = () => {
-      const rows = mergePluginUiRows(state.processes);
-      const widths = getColumnWidths(rows);
-      for (const row of rows) {
-        if (printedRows.get(row.name) !== rowKey(row)) {
-          printedRows.set(row.name, rowKey(row));
-          output.write(`${renderProcessRow(row, widths.name, widths.source)}\n`);
-        }
+      for (const line of appendPrinter.pendingLines()) {
+        output.write(`${line}\n`);
       }
-      const ready = rows.length > 0 && rows.every((p) => p.status === "ready");
+      const ready =
+        state.processes.length > 0 && state.processes.every((p) => p.status === "ready");
       if (ready && !readyPrinted) {
         readyPrinted = true;
         const block = renderReadyBlock(getHostPort(state.processes));
@@ -529,11 +555,6 @@ export function createDevRenderer(
           block.push(...formatTimingLines(state.serviceTimings, { total: false }));
         }
         output.write(`\n${block.join("\n")}\n\n`);
-      }
-      for (const log of state.logs) {
-        if (log.seq <= printedLogSeq) continue;
-        output.write(`${ciPrinter ? ciPrinter.print(log) : renderLogLine(log)}\n`);
-        printedLogSeq = log.seq;
       }
     };
 
@@ -590,29 +611,12 @@ export function createDevRenderer(
     const cols = (): number => Math.max(20, ttyOutput.columns ?? 80);
     const clip = (line: string): string => clipLine(line, cols());
     output.write(`\r\x1b[K${[...renderBanner(description).map(clip), ""].join("\n")}\n`);
-    let printedLogSeq = -1;
-    const printedRows = new Map<string, string>();
-    const ciPrinter = isCiEnvironment() ? createCiLogPrinter() : null;
     const appendLines = (lines: readonly string[]) => {
       if (lines.length === 0) return;
       output.write(`\r\x1b[K${lines.map(clip).join("\n")}\n`);
     };
     const flush = () => {
-      const lines: string[] = [];
-      const rows = mergePluginUiRows(state.processes);
-      const widths = getColumnWidths(rows);
-      for (const row of rows) {
-        if (printedRows.get(row.name) !== rowKey(row)) {
-          printedRows.set(row.name, rowKey(row));
-          lines.push(renderProcessRow(row, widths.name, widths.source));
-        }
-      }
-      for (const log of state.logs) {
-        if (log.seq <= printedLogSeq) continue;
-        printedLogSeq = log.seq;
-        lines.push(ciPrinter ? ciPrinter.print(log) : renderLogLine(log));
-      }
-      appendLines(lines);
+      appendLines(appendPrinter.pendingLines());
       writePinnedStatus();
     };
     flush();
