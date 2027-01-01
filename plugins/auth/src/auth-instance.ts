@@ -125,23 +125,42 @@ export function resolvePasskeyRelyingPartyOptions(
 }
 
 /**
+ * Device-flow budgets (#1972). The device-authorization plugin's own rule caps
+ * `/device` (the approval page's code lookup) at 5 requests over the whole
+ * code lifetime (30m default) and better-auth's keying falls back to one
+ * shared per-path bucket when no client IP resolves — so a handful of
+ * approval-page reloads locked every login out for half an hour. These
+ * customRules are applied after plugin rules, per action: code generation is
+ * cheap to allow several of, polling is generous (5s interval + slow_down
+ * backoffs), and approval-page loads/reloads get their own moderate budget.
+ */
+const deviceFlowRateRules: Record<string, { window: number; max: number }> = {
+  "/device/code": { window: 60, max: 10 },
+  "/device/token": { window: 60, max: 60 },
+  "/device": { window: 60, max: 20 },
+  "/device/approve": { window: 60, max: 10 },
+  "/device/deny": { window: 60, max: 10 },
+};
+
+/**
  * Maps the authored rateLimit variables to better-auth's option shape,
  * passing only the fields the deployment set — absent fields fall through to
- * better-auth's own defaults (#688).
+ * better-auth's own defaults (#688). The device-flow budgets always ride
+ * along (#1972); better-auth applies customRules after its own and plugin
+ * rules, so an authored window/max still governs every non-device path.
  */
-export function compactRateLimit(
-  rateLimit: AuthRateLimitConfig | undefined,
-): { rateLimit: Record<string, unknown> } | Record<string, never> {
-  if (!rateLimit) return {};
+export function compactRateLimit(rateLimit: AuthRateLimitConfig | undefined): {
+  rateLimit: Record<string, unknown>;
+} {
   const mapped = Object.fromEntries(
     Object.entries({
-      enabled: rateLimit.enabled,
-      window: rateLimit.window,
-      max: rateLimit.max,
-      storage: rateLimit.storage,
+      enabled: rateLimit?.enabled,
+      window: rateLimit?.window,
+      max: rateLimit?.max,
+      storage: rateLimit?.storage,
     }).filter(([, value]) => value !== undefined),
   );
-  return Object.keys(mapped).length > 0 ? { rateLimit: mapped } : {};
+  return { rateLimit: { ...mapped, customRules: deviceFlowRateRules } };
 }
 
 export function compactIpAddress(
