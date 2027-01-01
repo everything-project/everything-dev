@@ -5,7 +5,7 @@ import { readManifestTag } from "../registry/pointer";
 import { type VerifyReport, verifyChain } from "../verify/chain";
 
 /**
- * The pin→bytes proof (#826 drift alarm, the 061 `bos verify` core): for
+ * The pin→bytes proof (#826 drift alarm, the 061 `bos check --leg pins` core): for
  * every pinned remote, SRI-verify the pinned version manifest document, then
  * hash every file the manifest's `files` map names against the bytes the CDN
  * serves — the manual curl+sha384 sweep, automated. A published pin that no

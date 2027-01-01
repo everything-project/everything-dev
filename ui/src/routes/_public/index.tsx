@@ -33,7 +33,7 @@ const CONCEPTS = [
   },
   {
     title: "Publish",
-    body: "The runtime config is signed and published to FastKV on NEAR. The host resolves that artifact, and bos verify checks the served bytes against it.",
+    body: "The runtime config is signed and published to FastKV on NEAR. The host resolves that artifact, and bos check --leg pins verifies the served bytes against it.",
     href: "/docs/book/09-publishing",
   },
 ];

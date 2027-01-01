@@ -59,7 +59,7 @@ bos dev --remote-plugins auth --remote-plugins registry  # force specific plugin
 
 #### `bos check`
 
-Serving parity is `bos compose status`; served bytes are `bos verify`.
+Serving parity is `bos compose status`; served bytes are `bos check --leg pins`.
 
 ```bash
 bos check        # one report, exit 1 on any red
@@ -81,7 +81,7 @@ The full generated catalog — every command, flag, and default, including the a
 
 ## The tasks you will actually be given
 
-**"Regenerate the types."** `bos types gen` — or `pnpm run typecheck` (regenerates first). Never hand-edit `*.gen.ts` files.
+**"Regenerate the types."** `pnpm run typecheck` (regenerates first). Never hand-edit `*.gen.ts` files.
 
 **"Which command deploys?"** `pnpm run deploy` (the full train, tiered by the authored config). Config-only republish is `bos publish`; one plugin is `bos plugin publish <key>`.
 

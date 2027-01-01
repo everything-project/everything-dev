@@ -89,6 +89,6 @@ jobs:
         run: pnpm run bos deploy --env staging${{ inputs.verbose == true && ' --verbose' || '' }}
 
       # Note: staging intentionally has no post-deploy verification parity with
-      # production today — the bundle compatibility check (bos mf check) and the
+      # production today — the bundle compatibility check (bos check --leg composition) and the
       # remote smoke test are production-only because they assert production
       # URLs. Adding staging-scoped verification is a follow-up.

@@ -30,7 +30,7 @@ import { readInstalledFrameworkVersion } from "../services/framework-version";
 import { checkCompositionLock } from "../services/lockfile/freeze";
 import { NodeIoLayer } from "../services/platform/node-io";
 import { ResolutionSessionService } from "../services/resolution/session";
-import { verifyChain } from "../services/verify/chain";
+import { formatChainFailures, verifyChain } from "../services/verify/chain";
 import { readWorkspaceCatalog } from "../services/workspace/catalog";
 import { installWorkspace } from "../services/workspace/install";
 import { typecheckWorkspaces } from "../services/workspace/typecheck";
@@ -114,15 +114,16 @@ export function registerCheck(builder: BosBuilder) {
           }
         }
 
-        // The manifest leg: artifact regeneration + the app manifest write
-        // (ManifestRefresh) + release compat — the refresh every other leg
-        // reads from.
+        // The manifest leg: ManifestRefresh + release compat. Image mode (no
+        // authored config on disk): the session's resolved published pointer
+        // stands in for the gates that verify served reality; freshness is N/A.
         let authored: BosConfig | null = null;
+        const authoredOnDisk = await readAuthoredConfigInput()
+          .then((value) => value as BosConfig | null)
+          .catch(() => null);
+        const sessionConfig = authoredOnDisk ? null : (config as unknown as BosConfig);
+        authored = authoredOnDisk ?? sessionConfig;
         if (run("manifest")) {
-          authored = await readAuthoredConfigInput()
-            .then((value) => value as BosConfig | null)
-            .catch(() => null);
-
           if (!authored) {
             results.push({
               gate: "manifest",
@@ -245,10 +246,19 @@ export function registerCheck(builder: BosBuilder) {
                 .then((value) => value as BosConfig | null)
                 .catch(() => null);
               if (!authored) {
+                // Image mode: walk the published pointer's chain; freshness is N/A.
+                const chain = await verifyChain({
+                  config: config as unknown as BosConfigInput,
+                  depth: input.depth ?? "pointer",
+                });
+                const detail = formatChainFailures(chain)
+                  .split("\n")
+                  .filter((line) => line.length > 0);
+                const red = !chain.ok || detail.length > 0;
                 return {
                   gate: "pins",
-                  status: "ok",
-                  detail: ["no authored config — pin verification activates on first deploy"],
+                  status: red ? "red" : "ok",
+                  ...(red ? { detail } : {}),
                 };
               }
               const lockPath = join(root, "bos.lock.json");
@@ -271,9 +281,12 @@ export function registerCheck(builder: BosBuilder) {
                     ),
                   ]
                 : [];
-              const config: BosConfigInput = authored as unknown as BosConfigInput;
-              const chain = await verifyChain({ config, depth: "pointer" });
-              const freshness = await verifyReleaseFreshness({ config });
+              const authoredConfig: BosConfigInput = authored as unknown as BosConfigInput;
+              const chain = await verifyChain({
+                config: authoredConfig,
+                depth: input.depth ?? "pointer",
+              });
+              const freshness = await verifyReleaseFreshness({ config: authoredConfig });
               const composition = (await Effect.runPromise(
                 checkComposition("audit", [
                   ...coherence,

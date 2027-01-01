@@ -61,7 +61,7 @@ describe("describeSharedIdentityMismatch", () => {
     );
     expect(message).toContain("apps");
     expect(message).toContain("effect: expected 4.0.0-rc.112");
-    expect(message).toContain("bos mf check");
+    expect(message).toContain("bos check --leg composition");
     expect(message).toContain("redeploy");
   });
 

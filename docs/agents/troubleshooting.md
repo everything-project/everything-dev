@@ -28,10 +28,10 @@ ui **or** `plugins/<id>/ui/src/routes/`, so a grep over `ui/src` alone can come 
 
 - The plugin's deployed `mf-manifest.json` may report a `metaData.pluginVersion` older
   than the host's. Each plugin bundle is built against a specific `@module-federation/runtime`; the host and each plugin must agree on that version, and the plugin's bundle must provide every `shared[]` dependency the host requires (`requiredVersion: ^X.Y.Z`).
-- Run `bos mf check` to see which plugin is behind. Redeploy it via
+- Run `bos check --leg composition` to see which plugin is behind. Redeploy it via
   `cd plugins/<key> && bos plugin publish <key>` (the same train as `bos deploy`, scoped
   to the one plugin: preflight → build → upload → version-manifest pin → FastKV
-  publish; or `bos deploy` from the repo root), then re-run `bos mf check`.
+  publish; or `bos deploy` from the repo root), then re-run `bos check --leg composition`.
 - See the `everything-dev#publish-sync` skill for the full failure mode and the
   recovery workflow.
 

@@ -62,6 +62,19 @@ const curatedNotes = Object.fromEntries(
 );
 const skillTasks = readFileSync(join(notesDir, "_skill-tasks.md"), "utf-8").trim();
 
+const orphanNoteGuard = () => {
+  const keys = new Set(Object.keys(cliCommandMeta));
+  const orphans = noteFiles.filter((name) => !keys.has(name.slice(0, -".md".length)));
+  if (orphans.length > 0) {
+    for (const name of orphans) {
+      console.error(`Orphan note ${name} — no bos command with that key exists anymore`);
+      console.error("Delete it or fold its content into the command's schema descriptions");
+    }
+    return false;
+  }
+  return true;
+};
+
 const notesExampleGuard = async () => {
   const known = new Set(
     Object.keys(cliCommandMeta).flatMap((key) =>
@@ -175,7 +188,12 @@ const targets: ReadonlyArray<readonly [path: string, content: () => string]> = [
 ];
 
 const check = process.argv.includes("--check");
-if (!envRegistryGuard() || !(await notesExampleGuard()) || !(await proseEnumerationGuard())) {
+if (
+  !envRegistryGuard() ||
+  !orphanNoteGuard() ||
+  !(await notesExampleGuard()) ||
+  !(await proseEnumerationGuard())
+) {
   process.exit(1);
 }
 let dirty = 0;

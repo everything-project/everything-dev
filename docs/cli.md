@@ -166,7 +166,7 @@ Activate a recorded deployment without rebuilding — verified republish, no rol
 
 #### `bos smoke`
 
-Boot a runtime image the way production boots (identity-driven, published config) and assert the boot surface: /health, SSR, OpenAPI spec, in-image mf check
+Boot a runtime image the way production boots (identity-driven, published config) and assert the boot surface: /health, SSR, OpenAPI spec, in-image composition + pins legs
 
 | Flag | Type | Description | Default |
 |---|---|---|---|
@@ -386,14 +386,6 @@ bos imports add ui --from everything-project/everything-dev@v2.1.0 --yes
 | `--dry-run` | `boolean` | Preview classification and report without writing files | false |
 | `--no-install` | `boolean` | Skip pnpm install | false |
 | `--json` | `boolean` |  | false |
-
-### `mf`
-
-#### `bos mf check`
-
-Verify Module Federation runtime compatibility across published host + plugin bundles
-
-Verify Module Federation runtime compatibility across the published host + plugin config: fetches every `<remote>/mf-manifest.json`, asserts `metaData.pluginVersion` matches the host, and confirms each plugin provides the shared dependencies the host requires at compatible versions. Use after redeploying any plugin. When it fails, redeploy the lagging plugin via `cd plugins/<key> && pnpm run deploy && bos deploy --packages local`.
 
 ### `plugin`
 

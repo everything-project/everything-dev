@@ -38,14 +38,14 @@ function composedRouteInventory(): {
 } {
   if (!existsSync(RUNTIME_MAP_PATH)) {
     try {
-      execSync("pnpm run bos types gen", {
+      execSync("pnpm run bos check --leg manifest", {
         cwd: REPO_ROOT,
         stdio: "ignore",
         env: { ...process.env, BOS_NO_BANNER: "1" },
       });
     } catch (error) {
       throw new Error(
-        `the composed route inventory could not be derived (bos types gen failed): ${String(error)}`,
+        `the composed route inventory could not be derived (bos check --leg manifest failed): ${String(error)}`,
       );
     }
   }

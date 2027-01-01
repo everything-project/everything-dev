@@ -531,7 +531,7 @@ jobs:
         # workspace dists, bundle upload to the R2-backed storage, FastKV
         # publish with read-back confirmation, then the post-publish boot
         # smoke — the runtime image pinned by this train boots against the
-        # just-published config (health/SSR/OpenAPI/in-image mf check) — and
+        # just-published config (health/SSR/OpenAPI/in-image composition + pins legs) — and
         # only then a pull-only Railway redeploy pinned to the digest pushed
         # by the image job (BOS_IMAGE_DIGEST). A
         # red smoke rolls the config back to the previous snapshot; the image
