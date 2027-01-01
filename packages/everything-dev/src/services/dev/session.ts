@@ -294,6 +294,7 @@ export const runDevSession = (
   onSessionReady?: (handle: DevSessionHandle) => void,
   deps: DevSessionDeps = {},
   bootstrapTimings?: PhaseTiming[],
+  options?: { noAttach?: boolean },
 ) =>
   Effect.gen(function* () {
     const bootStartedAtMs = yield* Clock.currentTimeMillis;
@@ -414,7 +415,11 @@ export const runDevSession = (
         shouldExportLogs = true;
         handleRef?.shutdown("graceful");
       },
-      { interactive: useInteractive, onForceExit: () => handleRef?.shutdown("force") },
+      {
+        interactive: useInteractive,
+        onForceExit: () => handleRef?.shutdown("force"),
+        attachLogs: options?.noAttach !== true,
+      },
     );
 
     let shuttingDown = false;
@@ -1137,6 +1142,7 @@ const runApp = (
       },
       undefined,
       data.timings,
+      { noAttach: data.noAttach },
     ),
   ).pipe(
     Effect.provide(
@@ -1181,6 +1187,8 @@ export interface DevSessionData {
   envGenerated: Record<string, string>;
   shellEnv: Record<string, string>;
   timings?: PhaseTiming[];
+  /** #1585's show-axis: the session renders unit status but not unit logs. */
+  noAttach?: boolean;
 }
 
 export interface StartSummary {

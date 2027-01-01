@@ -153,6 +153,11 @@ const SIBLING_PREFIXES = ["builder:", "builder-ui:", "ui-static:", UI_COMPANION_
 const isSiblingRow = (proc: DevProcessState): boolean =>
   SIBLING_PREFIXES.some((prefix) => proc.name.startsWith(prefix));
 
+const rowKey = (row: MergedProcess): string =>
+  `${row.status}:${row.buildState ?? ""}:${row.ui?.port ?? ""}:${(row.builders ?? [])
+    .map((builder) => `${builder.status}:${builder.buildState ?? ""}`)
+    .join(",")}`;
+
 interface MergedProcess extends DevProcessState {
   ui?: DevProcessState;
   builders?: DevProcessState[];
@@ -415,6 +420,7 @@ export function createDevRenderer(
     stdin?: DevRendererInput;
     interactive?: boolean;
     onForceExit?: () => void;
+    attachLogs?: boolean;
   },
 ): DevRendererHandle {
   const output = options?.output ?? process.stdout;
@@ -432,6 +438,7 @@ export function createDevRenderer(
   };
 
   let nextLogSeq = 0;
+  const attachLogs = options?.attachLogs !== false;
 
   let lastLogKey: string | null = null;
   const listeners: Array<() => void> = [];
@@ -461,6 +468,7 @@ export function createDevRenderer(
       }),
     addLog: (source, line, isError = false) =>
       setState(() => {
+        if (!attachLogs) return;
         const nextKey = `${source}:${isError ? "1" : "0"}:${line}`;
         if (nextKey === lastLogKey) return;
         lastLogKey = nextKey;
@@ -484,11 +492,6 @@ export function createDevRenderer(
     let printedLogSeq = -1;
     const printedRows = new Map<string, string>();
     const ciPrinter = isCiEnvironment() ? createCiLogPrinter() : null;
-
-    const rowKey = (row: MergedProcess): string =>
-      `${row.status}:${row.buildState ?? ""}:${row.ui?.port ?? ""}:${(row.builders ?? [])
-        .map((builder) => `${builder.status}:${builder.buildState ?? ""}`)
-        .join(",")}`;
 
     const printHeader = () => {
       const rows = mergePluginUiRows(state.processes);
@@ -540,7 +543,7 @@ export function createDevRenderer(
     return handle;
   }
 
-  output.write("\x1b[?1049h\x1b[?25l");
+  const useAltScreen = process.env.BOS_DEV_ALT_SCREEN === "1";
 
   const ttyOutput = output as DevRendererOutput & {
     rows?: number;
@@ -551,21 +554,67 @@ export function createDevRenderer(
 
   const viewportRows = (): number => Math.max(4, ttyOutput.rows ?? 24);
   const viewportCols = (): number => Math.max(20, ttyOutput.columns ?? 80);
+  let onResize: (() => void) | null = null;
 
-  const repaint = () => {
-    const maxRows = viewportRows() - 1;
-    const lines = renderDevLines(state).slice(0, maxRows);
-    const cols = viewportCols();
-    const frame = lines.map((line) => `${clipLine(line, cols)}\x1b[K`).join("\n");
-    output.write(`\x1b[H${frame}\x1b[J`);
+  const summaryLine = (): string => {
+    const rows = mergePluginUiRows(state.processes);
+    const ready = rows.filter((p) => p.status === "ready").length;
+    const all = rows.length > 0 && ready === rows.length;
+    return `${all ? colors.green(icons.ok) : colors.cyan(icons.scan)} ${ready}/${rows.length} ready${
+      all ? colors.green(" — all services running") : ""
+    }${colors.gray(`   ${icons.dot} q quit ${icons.dot} l logs`)}`;
   };
 
-  repaint();
+  const writePinnedStatus = () => {
+    if (mounted) output.write(`\r\x1b[K${summaryLine()}`);
+  };
 
-  listeners.push(repaint);
+  if (useAltScreen) {
+    output.write("\x1b[?1049h\x1b[?25l");
+    const repaint = () => {
+      const maxRows = viewportRows() - 1;
+      const lines = renderDevLines(state).slice(0, maxRows);
+      const cols = viewportCols();
+      const frame = lines.map((line) => `${clipLine(line, cols)}\x1b[K`).join("\n");
+      output.write(`\x1b[H${frame}\x1b[J`);
+    };
 
-  const onResize = () => repaint();
-  ttyOutput.on?.("resize", onResize);
+    repaint();
+
+    listeners.push(repaint);
+
+    onResize = () => repaint();
+    ttyOutput.on?.("resize", onResize);
+  } else {
+    output.write(`\r\x1b[K${[...renderBanner(description), ""].join("\n")}\n`);
+    let printedLogSeq = -1;
+    const printedRows = new Map<string, string>();
+    const ciPrinter = isCiEnvironment() ? createCiLogPrinter() : null;
+    const appendLines = (lines: readonly string[]) => {
+      if (lines.length === 0) return;
+      output.write(`\r\x1b[K${lines.join("\n")}\n`);
+    };
+    const flush = () => {
+      const lines: string[] = [];
+      const rows = mergePluginUiRows(state.processes);
+      const widths = getColumnWidths(rows);
+      for (const row of rows) {
+        if (printedRows.get(row.name) !== rowKey(row)) {
+          printedRows.set(row.name, rowKey(row));
+          lines.push(renderProcessRow(row, widths.name, widths.source));
+        }
+      }
+      for (const log of state.logs) {
+        if (log.seq <= printedLogSeq) continue;
+        printedLogSeq = log.seq;
+        lines.push(ciPrinter ? ciPrinter.print(log) : renderLogLine(log));
+      }
+      appendLines(lines);
+      writePinnedStatus();
+    };
+    flush();
+    listeners.push(flush);
+  }
 
   const stdin = stdinSource;
   const rawCapable = stdin as DevRendererInput & { setRawMode?: (mode: boolean) => void };
@@ -614,10 +663,14 @@ export function createDevRenderer(
     if (restored) return;
     restored = true;
     rawCapable.removeListener("data", onKey);
-    ttyOutput.removeListener?.("resize", onResize);
+    if (onResize) ttyOutput.removeListener?.("resize", onResize);
     rawCapable.setRawMode?.(false);
     rawCapable.pause?.();
-    output.write("\x1b[?25h\x1b[?1049l");
+    if (useAltScreen) {
+      output.write("\x1b[?25h\x1b[?1049l");
+    } else {
+      output.write("\r\x1b[K\n");
+    }
   };
 
   return handle;

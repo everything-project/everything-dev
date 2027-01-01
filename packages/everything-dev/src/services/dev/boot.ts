@@ -40,6 +40,7 @@ import { bootConformTrace } from "./boot-trace";
 import { devUiCoherenceFailures } from "./coherence";
 import { collectDevPreflightFindings } from "./preflight-probes";
 import { timedPhase } from "./progress";
+import { resolveSelection } from "./selection";
 import {
   buildDescription,
   buildServiceDescriptorMapFromPlan,
@@ -362,6 +363,18 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
       { ssr },
     );
 
+    const selection = yield* resolveSelection(services, {
+      only: input.only,
+      skip: input.skip,
+    }).pipe(
+      Effect.catchTag("DevSelectionError", (error) =>
+        Effect.fail(new DevStepError({ phase: "unit selection", cause: error })),
+      ),
+    );
+    const deselected = [...services.keys()].filter((key) => !selection.selected.has(key));
+    for (const key of deselected) services.delete(key);
+    notices.push(...selection.notices);
+
     plan.orchestrator.packages = [...services.keys()];
 
     if (input.plan) {
@@ -520,6 +533,7 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
         envGenerated: plan.envGenerated,
         shellEnv: shell,
         timings,
+        noAttach: input.noAttach === true,
       } satisfies DevSessionData,
       description: buildDescription(services) || plan.description,
       processes: packages,
