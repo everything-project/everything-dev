@@ -11,7 +11,7 @@ import { MISSING_MANIFEST } from "../../constants";
 import { formatUnknownError } from "../../utils/errors";
 import { NodeIoLayer, readBytes, removePath, runIo } from "../platform/node-io";
 import { type OciEnvConfig, readOciEnv } from "./artifact-store/oci-client";
-import { ociDualWriteLeg } from "./artifact-store/store";
+import { OciArtifactStore, ociDualWriteLeg } from "./artifact-store/store";
 import { diffWorkspaceFiles, localSriMap, mergedFileIntegrity, type PreviousPin } from "./diff";
 import { buildSourceArchive, makeSourceArchiveTempDir } from "./source-archive";
 import {
@@ -94,6 +94,10 @@ async function diffUploadWorkspace(
     base: string;
     previousDigest: PreviousPin | undefined;
     notes: string[];
+    /** registry read (ticket 18 step 2): probe the registry for the previous
+     * manifest when the pin carries its digest, degrading to the legacy probe */
+    oci?: OciEnvConfig;
+    ociFetchImpl?: typeof fetch;
   },
 ): Promise<DiffUploadOutcome> {
   const localSri = localSriMap(input.files);
@@ -101,22 +105,44 @@ async function diffUploadWorkspace(
   let prevFiles: Record<string, string> | undefined;
   let previousDir: string | undefined;
   if (input.previousDigest) {
-    try {
-      const resolved = await deps.resolveRemoteVersion({
-        base: input.base,
-        digest: input.previousDigest,
-      });
-      if (resolved.files) {
-        const diff = diffWorkspaceFiles(input.files, localSri, resolved.files);
-        prevFiles = resolved.files;
-        previousDir = resolved.dir;
-        uploadFiles = diff.upload;
-        if (diff.skipped > 0) {
-          input.notes.push(`${diff.skipped} unchanged file(s) — skipping (manifest diff)`);
+    let files: Record<string, string> | undefined;
+    if (input.oci && input.previousDigest.ociManifestDigest) {
+      try {
+        files = await new OciArtifactStore({
+          oci: input.oci,
+          account: input.account,
+          gateway: input.gateway,
+          workspace: input.workspace,
+          ...(input.ociFetchImpl ? { fetchImpl: input.ociFetchImpl } : {}),
+        }).getFilesByDigest(input.previousDigest.ociManifestDigest);
+        if (files) {
+          input.notes.push("previous manifest resolved from the registry");
         }
+      } catch {
+        input.notes.push("registry probe of the previous manifest failed — trying the legacy path");
       }
-    } catch {
-      input.notes.push("previous manifest unusable — uploading everything");
+    }
+    if (!files) {
+      try {
+        const resolved = await deps.resolveRemoteVersion({
+          base: input.base,
+          digest: input.previousDigest,
+        });
+        if (resolved.files) {
+          files = resolved.files;
+          previousDir = resolved.dir;
+        }
+      } catch {
+        input.notes.push("previous manifest unusable — uploading everything");
+      }
+    }
+    if (files) {
+      const diff = diffWorkspaceFiles(input.files, localSri, files);
+      prevFiles = files;
+      uploadFiles = diff.upload;
+      if (diff.skipped > 0) {
+        input.notes.push(`${diff.skipped} unchanged file(s) — skipping (manifest diff)`);
+      }
     }
   }
 
@@ -370,6 +396,8 @@ export async function uploadWorkspaceBundle(
       base,
       previousDigest: input.previousPin,
       notes,
+      ...(input.oci ? { oci: input.oci } : {}),
+      ...(input.ociFetchImpl ? { ociFetchImpl: input.ociFetchImpl } : {}),
     });
     const report = await Effect.runPromise(
       Effect.provide(deps.readBuildReport(input.distDir), NodeIoLayer),
