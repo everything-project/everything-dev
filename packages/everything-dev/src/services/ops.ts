@@ -69,16 +69,18 @@ export class OpsService extends Context.Service<
       logs: (input, configDir) =>
         Effect.tryPromise({
           try: async () => {
-            const events = await readDevLatestEvents(configDir, { tail: input.tail });
+            const events = await readDevLatestEvents(configDir, {});
             const service = input.service;
             const trace = input.trace;
-            const lines = events
-              .filter((event) => {
-                if (trace) return event.traceId === trace;
-                if (!service) return true;
-                return event.source === service || event.source === `plugin:${service}`;
-              })
-              .map((event) => formatEvent(event, "terminal"));
+            const matched = events.filter((event) => {
+              if (trace && event.traceId !== trace) return false;
+              if (!service) return true;
+              return event.source === service || event.source === `plugin:${service}`;
+            });
+            const tail = input.tail;
+            const lines = (tail ? matched.slice(-tail) : matched).map((event) =>
+              formatEvent(event, "terminal"),
+            );
             return {
               logFile: resolveDevLatestFile(configDir),
               lines,

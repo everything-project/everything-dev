@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { formatCapabilityLine } from "../../services/capability-recipes";
 import { tierLabel } from "../../services/deploy/tier";
-import { kickLocalDevHost } from "../../services/dev/host-kick";
+import { type KickOutcome, kickLocalDevHost } from "../../services/dev/host-kick";
 import { formatCompositionDelta } from "../../services/plugin-composition";
 import { colors, frames, gradients, icons } from "../../utils/theme";
 import { exitCodeFor } from "../exit-codes";
@@ -185,9 +185,15 @@ export const publishRenderers: Record<string, ResultRenderer> = {
       } else if (result.txHash) {
         console.log(`  ${colors.dim("Transaction:")} ${result.txHash}`);
       }
-      await Effect.runPromise(
-        kickLocalDevHost(process.cwd()).pipe(Effect.catch(() => Effect.succeed(false))),
-      ).catch(() => undefined);
+      await Effect.runPromise(kickLocalDevHost(process.cwd())).then((outcome: KickOutcome) => {
+        // One log line, and only when a live dev session refused the kick —
+        // a deploy without a local dev host is the normal case, not news.
+        if (outcome._tag === "Unarmed") {
+          console.log(
+            colors.dim("  dev host not kicked — watch unarmed; the poll cadence is unchanged"),
+          );
+        }
+      });
       console.log(colors.dim("  bos deploy runs the full train (build → upload → host legs)"));
       console.log();
       return;
