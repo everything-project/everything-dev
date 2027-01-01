@@ -140,18 +140,52 @@ function DeviceApproveContent() {
           `the browser wallet is no longer connected — reconnect it and approve again to add the key to ${account}`,
         );
       const client = auth.near.getNearClient(delegateNetwork);
-      const result: unknown = await client
-        .transaction(signedInAccountId)
-        .addKey(pubKey, {
-          type: "functionCall",
-          receiverId: contract,
-          methodNames: ["__fastdata_kv"],
-          allowance: "1 NEAR",
-        })
-        .send();
-      const txHash = (result as { transaction?: { hash?: string } }).transaction?.hash;
-      await assertDelegateKeyInstalled(client, signedInAccountId, pubKey, txHash);
-      return true;
+      const assertInstalled = async (txHash: string | undefined) =>
+        assertDelegateKeyInstalled(client, signedInAccountId, pubKey, txHash);
+      const addAllowanceKey = async (): Promise<true> => {
+        const result: unknown = await client
+          .transaction(signedInAccountId)
+          .addKey(pubKey, {
+            type: "functionCall",
+            receiverId: contract,
+            methodNames: ["__fastdata_kv"],
+            allowance: "0.05 NEAR",
+          })
+          .send();
+        await assertInstalled((result as { transaction?: { hash?: string } }).transaction?.hash);
+        return true;
+      };
+      // NEP-611 gas key preferred (#1971); wallet rejection falls back to the
+      // classic minimal-allowance key — the CLI reads the chain's permission kind.
+      let gasKeyError: Error | null = null;
+      try {
+        const result: unknown = await client
+          .transaction(signedInAccountId)
+          .addKey(pubKey, {
+            type: "gasKeyFunctionCall",
+            numNonces: 4,
+            receiverId: contract,
+            methodNames: ["__fastdata_kv"],
+          })
+          .transferToGasKey(pubKey, "0.05 NEAR")
+          .send();
+        await assertInstalled((result as { transaction?: { hash?: string } }).transaction?.hash);
+        return true;
+      } catch (error) {
+        gasKeyError = error instanceof Error ? error : new Error(String(error));
+      }
+      try {
+        return await addAllowanceKey();
+      } catch (allowanceError) {
+        const gasKeyMessage = gasKeyError.message;
+        const allowanceMessage =
+          allowanceError instanceof Error ? allowanceError.message : String(allowanceError);
+        throw new Error(
+          `both delegate-key mints failed — the gas-key transaction (${gasKeyMessage}) ` +
+            `and the allowance-key transaction (${allowanceMessage})`,
+          { cause: allowanceError },
+        );
+      }
     },
   });
 
@@ -176,6 +210,7 @@ function DeviceApproveContent() {
         mode: data.mode ?? "unknown",
         balance: data.balance ?? "0",
         network: data.network ?? custodyNetwork,
+        balanceReadError: data.balanceReadError,
       };
     } catch {
       return null;
@@ -285,7 +320,13 @@ function DeviceApproveContent() {
 
   if (approved) {
     if (delegateFailure) {
-      return <DegradedApprovalPanel failure={delegateFailure} />;
+      return (
+        <DegradedApprovalPanel
+          failure={delegateFailure}
+          onRetry={isDelegateMode ? () => addDelegateKey.mutate() : undefined}
+          retrying={addDelegateKey.isPending}
+        />
+      );
     }
     return (
       <AuthPanel

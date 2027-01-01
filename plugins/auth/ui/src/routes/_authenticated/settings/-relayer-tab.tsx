@@ -34,6 +34,7 @@ interface RelayerInfoData {
   whitelistedContracts?: string[];
   lastUsedAt?: string | Date;
   error?: string;
+  balanceReadError?: string;
 }
 
 function explorerUrl(network: string, accountId: string): string {
@@ -106,7 +107,9 @@ export function RelayerTab() {
     );
   }
 
-  const underfunded = isRelayerUnderfunded(info.balance ?? "0");
+  // An unreadable balance is UNKNOWN — claiming underfunded would tell the
+  // operator to fund a relayer that may already hold the required NEAR.
+  const underfunded = !info.balanceReadError && isRelayerUnderfunded(info.balance ?? "0");
 
   return (
     <section className="flex flex-col gap-6" data-testid="settings.relayer.panel">
@@ -186,12 +189,21 @@ export function RelayerTab() {
           <ItemContent>
             <ItemTitle>{t("settings.relayer.balance")}</ItemTitle>
             <ItemDescription>
-              <span
-                className={underfunded ? "font-mono text-warning-muted-foreground" : "font-mono"}
-                data-testid="settings.relayer.balance"
-              >
-                {formatNearBalance(info.balance ?? "0")}
-              </span>
+              {info.balanceReadError ? (
+                <span
+                  className="font-mono text-warning-muted-foreground"
+                  data-testid="settings.relayer.balance"
+                >
+                  {t("settings.relayer.balanceUnreadable")}
+                </span>
+              ) : (
+                <span
+                  className={underfunded ? "font-mono text-warning-muted-foreground" : "font-mono"}
+                  data-testid="settings.relayer.balance"
+                >
+                  {formatNearBalance(info.balance ?? "0")}
+                </span>
+              )}
               {" · "}
               {t("settings.relayer.mode", { mode: info.mode ?? "unknown" })} ·{" "}
               {info.network ?? "mainnet"}

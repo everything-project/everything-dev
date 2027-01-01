@@ -82,6 +82,7 @@ import {
   resolveSigningStrategy,
   submitRegistryWrite,
 } from "../../src/services/auth/near-signer";
+import { PUBLISH_KEY_DEFAULT_ALLOWANCE } from "../../src/services/auth/publish-key";
 
 /** A near-kit-shaped error: every class sets `this.name`, and the classifier
  * discriminates on exactly that. */
@@ -583,7 +584,7 @@ describe("checkPublishKeyHealth — the preflight key probe", () => {
       "dev.everything.near",
       "grant-function-call-access",
       "--allowance",
-      "1NEAR",
+      PUBLISH_KEY_DEFAULT_ALLOWANCE,
       "--contract-account-id",
       "dev.everything.near",
       "--function-names",
