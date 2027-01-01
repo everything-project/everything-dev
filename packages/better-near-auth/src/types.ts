@@ -85,12 +85,24 @@ export const VerifyRequest = z.object({
 });
 
 export const RelayRequest = z.object({
-  payload: z.string(),
+  payload: z.string().optional(),
   /** Explicit relayer network for publish-scoped API-key callers (#1841 layer
    * B) — a deploy key's implicit account carries no linked nearAccount to
    * derive it from. Browser sessions always use their linked account's
    * network; old clients omitting the field are unaffected. */
   network: z.enum(["mainnet", "testnet"]).optional(),
+  /** Server-signed publish (#1841 layer C): a publish-scoped deploy-key caller
+   * with no local NEAR key sends the call instead of a signed payload — the
+   * server signs the delegate action with the login's server-held key. */
+  call: z
+    .object({
+      receiverId: z.string().min(1),
+      methodName: z.string().min(1),
+      argsJson: z.record(z.string(), z.unknown()),
+      gas: z.string().optional(),
+      deposit: z.string().optional(),
+    })
+    .optional(),
 });
 export type RelayRequestT = z.infer<typeof RelayRequest>;
 

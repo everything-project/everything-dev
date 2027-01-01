@@ -423,6 +423,110 @@ describe("device login client", () => {
     );
   });
 
+  it("uses the server-held delegate key and binds it after the claim (#1841 layer C)", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const { calls } = stubFetchSequence([
+      { match: "/api/auth/device/code", status: 200, body: deviceCodeResponse() },
+      {
+        match: "/api/auth/device/delegate-key/start",
+        status: 200,
+        body: { publicKey: "ed25519:ServerHeldPubKey" },
+      },
+      { match: "/api/auth/device/token", status: 400, body: { error: "authorization_pending" } },
+      {
+        match: "/api/auth/device/token",
+        status: 200,
+        body: { access_token: "session-token-1", token_type: "Bearer" },
+      },
+      {
+        match: "/api/auth/device-link/claim",
+        status: 200,
+        body: { success: true },
+        headers: { "set-cookie": `${CLAIMED_COOKIE}; Path=/; HttpOnly; SameSite=Lax` },
+      },
+      {
+        match: "/api/auth/api-key/create",
+        status: 200,
+        body: { id: "key-1", key: "edk_test_key" },
+      },
+      {
+        match: "/api/auth/near/list-accounts",
+        status: 200,
+        body: {
+          accounts: [{ accountId: "dev.everything.near" }],
+          activeAccount: { accountId: "dev.everything.near" },
+        },
+      },
+      {
+        match: "/api/auth/device/delegate-key/bind",
+        status: 200,
+        body: { success: true },
+      },
+    ]);
+
+    const login = await startDeviceLogin({
+      siteUrl: SITE,
+      device: "workstation",
+      account: "dev.everything.near",
+      delegate: { pubKey: "ed25519:LocalFallback", contract: "registry.near", network: "mainnet" },
+    });
+
+    expect(login.verificationUrl).toContain("pubKey=ed25519%3AServerHeldPubKey");
+    expect(login.verificationUrl).not.toContain("LocalFallback");
+
+    await login.waitForApproval();
+
+    const bind = calls.find((call) => call.url.includes("/delegate-key/bind"));
+    expect(bind).toBeDefined();
+    expect(JSON.parse((await new Response(bind?.init.body ?? null).text()) || "{}")).toMatchObject({
+      userCode: "ABCD-EFGH",
+      accountId: "dev.everything.near",
+      network: "mainnet",
+    });
+    expect(new Headers(bind?.init.headers).get("cookie")).toBe(CLAIMED_COOKIE);
+    logSpy.mockRestore();
+  });
+
+  it("falls back to the CLI-generated delegate key when the server does not hold one", async () => {
+    stubFetchSequence([
+      { match: "/api/auth/device/code", status: 200, body: deviceCodeResponse() },
+      // no delegate-key/start route → the stub's unmatched-fetch 404 → fallback
+      { match: "/api/auth/device/token", status: 400, body: { error: "authorization_pending" } },
+      {
+        match: "/api/auth/device/token",
+        status: 200,
+        body: { access_token: "session-token-1", token_type: "Bearer" },
+      },
+      {
+        match: "/api/auth/device-link/claim",
+        status: 200,
+        body: { success: true },
+        headers: { "set-cookie": `${CLAIMED_COOKIE}; Path=/; HttpOnly; SameSite=Lax` },
+      },
+      {
+        match: "/api/auth/api-key/create",
+        status: 200,
+        body: { id: "key-1", key: "edk_test_key" },
+      },
+      {
+        match: "/api/auth/near/list-accounts",
+        status: 200,
+        body: {
+          accounts: [{ accountId: "dev.everything.near" }],
+          activeAccount: { accountId: "dev.everything.near" },
+        },
+      },
+    ]);
+
+    const login = await startDeviceLogin({
+      siteUrl: SITE,
+      account: "dev.everything.near",
+      delegate: { pubKey: "ed25519:LocalFallback", contract: "registry.near", network: "mainnet" },
+    });
+
+    expect(login.verificationUrl).toContain("pubKey=ed25519%3ALocalFallback");
+  });
+
   it("reuses the claimed session cookie for https sites too", async () => {
     const { calls } = stubFetchSequence([
       {
