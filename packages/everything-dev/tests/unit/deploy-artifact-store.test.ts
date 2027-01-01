@@ -151,14 +151,15 @@ describe("credentials and failure policy", () => {
     expect(isAvailabilityError(new OciError("boom", "op", 404))).toBe(false);
   });
 
-  it("unknown hosts have no implicit profile — first request fails, not construction", async () => {
+  it("unknown hosts default to the self-hosted basic profile", () => {
     const reg = mockRegistry();
     const client = new OciClient({
       url: "https://registry.example.com",
       token: "test-token",
       fetchImpl: reg.fetchImpl,
     });
-    await expect(client.ping()).rejects.toThrow(/no registry profile/);
+    expect(client.profile.auth).toBe("basic");
+    expect(client.profile.gc).toBe(false);
   });
 });
 
@@ -239,11 +240,18 @@ describe("read side (step 2)", () => {
 });
 
 describe("helpers", () => {
-  it("reads OCI config from env", () => {
+  it("reads OCI config from env, defaulting the profile to basic", () => {
     expect(readOciEnv({})).toBeUndefined();
-    expect(readOciEnv({ BOS_OCI_REGISTRY: "https://ghcr.io", BOS_OCI_TOKEN: "t" })).toEqual({
-      url: "https://ghcr.io",
+    expect(
+      readOciEnv({ BOS_OCI_REGISTRY: "https://registry.internal", BOS_OCI_TOKEN: "t" }),
+    ).toEqual({
+      url: "https://registry.internal",
       token: "t",
+      profile: { auth: "basic", gc: false, concurrency: 8 },
     });
+    expect(
+      readOciEnv({ BOS_OCI_REGISTRY: "https://registry.internal", BOS_OCI_AUTH: "bearer" }).profile
+        ?.auth,
+    ).toBe("bearer");
   });
 });

@@ -19,18 +19,15 @@ const PROFILES: Record<string, RegistryProfile> = {
   "ghcr.io": { auth: "bearer", gc: false, concurrency: 8 },
 };
 
-/** Allow-list, not fallback: a backend whose semantics we have not modeled
- * (retention, auth challenge shape) fails loud instead of inheriting GHCR's. */
+/** Profile selection: known hosts keep their modeled profile (ghcr.io's
+ * Bearer handshake); anything else — i.e. the self-hosted tenant registry —
+ * defaults to HTTP basic over TLS with a platform-held credential
+ * (plan 126 addendum D2/D9). Explicit profiles always win. */
 function registryProfile(host: string): RegistryProfile {
-  const profile = PROFILES[host];
-  if (!profile) {
-    throw new OciError(
-      `no registry profile for ${host} — add one (auth mode, gc, concurrency) before using it`,
-      "profile",
-    );
-  }
-  return profile;
+  return PROFILES[host] ?? DEFAULT_PROFILE;
 }
+
+const DEFAULT_PROFILE: RegistryProfile = { auth: "basic", gc: false, concurrency: 8 };
 
 export interface OciClientOptions {
   url: string;
@@ -340,6 +337,8 @@ export interface OciEnvConfig {
   token?: string;
   /** Minted at deploy time (GitHub App installation token) — overrides `token`. */
   tokenProvider?: () => Promise<string>;
+  /** Explicit registry profile — overrides host-derived defaults. */
+  profile?: RegistryProfile;
 }
 
 /** Availability failures (registry down, throttled, network) can fall back to
@@ -356,10 +355,12 @@ export function isAvailabilityError(error: unknown): boolean {
 export function readOciEnv(env: NodeJS.ProcessEnv = process.env): OciEnvConfig | undefined {
   const url = env.BOS_OCI_REGISTRY;
   if (!url) return undefined;
+  const auth = env.BOS_OCI_AUTH === "bearer" ? "bearer" : "basic";
   return {
     url,
     ...(env.BOS_OCI_USER ? { user: env.BOS_OCI_USER } : {}),
     ...(env.BOS_OCI_TOKEN ? { token: env.BOS_OCI_TOKEN } : {}),
+    profile: { auth, gc: false, concurrency: 8 },
   };
 }
 

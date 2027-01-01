@@ -77,7 +77,7 @@ export class OciArtifactStore implements ArtifactStore {
       ...(options.oci.user ? { user: options.oci.user } : {}),
       ...(options.oci.token ? { token: options.oci.token } : {}),
       ...(options.oci.tokenProvider ? { tokenProvider: options.oci.tokenProvider } : {}),
-      ...(options.profile ? { profile: options.profile } : {}),
+      profile: options.profile ?? options.oci.profile,
       ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
     });
   }

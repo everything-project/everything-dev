@@ -296,12 +296,14 @@ on top of the spike verdict. The implementing agent starts from here.
 
 `ArtifactStore` is **one OCI Distribution-spec v1.1 implementation** (the
 prototype client hardened), not per-backend implementations. What varies per
-registry lives in a thin **registry profile layer**: auth challenge flow
-(GHCR Bearer vs basic), retention/GC semantics (state per registry, per the
-ticket's recorded requirement), and rate-limit behavior. A future R2-backed
-backend means *running a spec-conformant registry over R2* (e.g.
-`distribution/distribution` or `zot` with an s3/R2 storage driver) — a config
-choice, never new client code. Client conformance is testable against the
+registry lives in a thin **registry profile layer**: auth mode (the tenant
+registry, zot, uses HTTP basic over TLS with a platform-held credential —
+D2), retention/GC semantics (state per registry, per the
+ticket's recorded requirement), and rate-limit behavior. Backend selection is
+config, never host-sniffing: the client's profile comes from `BOS_OCI_AUTH`
+(default `basic` for the self-hosted registry) rather than a host allow-list,
+so a self-hosted endpoint needs no code to adopt. Client conformance is
+testable against the
 [OCI distribution-spec conformance suite](https://github.com/opencontainers/distribution-spec/tree/main/conformance).
 
 ### D2 — Brokered credentials; users never see a registry credential
@@ -438,8 +440,8 @@ referrers. The decision is per-path (push vs read), not one shape for both.
 
 | Ticket step | Decisions in play | Gates |
 |---|---|---|
-| **1. Write both, read old** | D1 (client + GHCR profile), D2 (brokered push), D5/D10 (compact-push assessment — decide the push shape here), D6 (cosign + SBOM at push) | GHCR leg proven under the platform identity (retires the spike's re-open condition); digest match between both paths |
-| **2. Read new** | D1 (profile for pulls), D7 (GC anchoring + drill), D8 (spine integration unchanged), D11 (visibility per family) | Full release runs registry-only with fallback unused; GC drill green |
+| **1. Write both, read old** | D1 (client + zot profile), D2 (brokered push), D5/D10 (compact-push assessment — decide the push shape here), D6 (cosign + SBOM at push) | zot leg proven: one real dist pushed and pulled byte-identical through the platform credential (supersedes the spike's GHCR re-open condition); digest match between both paths |
+| **2. Read new** | D1 (profile for pulls), D7 (GC anchoring + drill), D8 (spine integration unchanged), D11 (zot authz covers visibility) | Full release runs registry-only with fallback unused; GC drill green |
 | **3. Builder output** | D2 (one platform credential), D10 (cohort pacing of pushes) | Builder pushes with no upload-client imports |
 | **4. Source-of-record** | D2 (namespaces + authority), D11 (source archives private, non-negotiable) | Ticket 10 shrinks; `ContentRef` contract only |
 | **5. Delete** | — | One green release cycle registry-only + rollback-from-registry; grep clean |
