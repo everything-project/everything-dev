@@ -17,6 +17,9 @@ export interface DevErrorPayload {
   message: string;
   stack?: string;
   source: DevErrorSource;
+  /** The SSR trace id the page carried (#1701) — joins the browser event to
+   * the server's log lines for the same request. */
+  requestId?: string;
   count?: number;
 }
 

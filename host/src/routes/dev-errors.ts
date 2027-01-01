@@ -17,6 +17,7 @@ const devErrorPayloadSchema = z.object({
   message: truncated(),
   stack: truncated().optional(),
   source: z.enum(DEV_ERROR_SOURCES),
+  requestId: z.string().max(64).optional(),
   count: z.number().int().min(1).max(1000).optional(),
 });
 

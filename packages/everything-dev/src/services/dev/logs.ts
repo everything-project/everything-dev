@@ -27,6 +27,8 @@ export interface LogMeta {
   timestamp?: number;
   kind?: LogKind;
   url?: string;
+  /** The SSR request id (#1701) — joins browser events to server lines. */
+  traceId?: string;
 }
 
 export interface RawLogLine extends LogMeta {
@@ -44,6 +46,7 @@ export interface LogEvent {
   kind: LogKind;
   stack?: string;
   url?: string;
+  traceId?: string;
 }
 
 const deriveKind = (source: string): LogKind => {
@@ -269,6 +272,7 @@ export function classifyEvent(raw: RawLogLine): LogEvent {
     kind: raw.kind ?? deriveKind(raw.source),
     stack: raw.stack,
     url: raw.url,
+    traceId: raw.traceId,
   };
 }
 

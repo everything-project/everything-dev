@@ -44,6 +44,7 @@ const CLIENT_SCRIPT = `(function () {
             message: truncate(String(message)),
             stack: truncate(stack),
             source: source,
+            requestId: (document.querySelector('meta[name="bos-request-id"]') || {}).content || undefined,
             count: count > 1 ? count : undefined
           })
         }).catch(function () {});

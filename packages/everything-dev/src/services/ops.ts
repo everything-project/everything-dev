@@ -21,7 +21,11 @@ export class OpsService extends Context.Service<
   {
     status: (session: ResolutionSession | null) => Effect.Effect<StatusResult, never>;
     logs: (
-      input: { tail?: number | undefined; service?: string | undefined },
+      input: {
+        tail?: number | undefined;
+        service?: string | undefined;
+        trace?: string | undefined;
+      },
       configDir: string,
     ) => Effect.Effect<LogsResult, never>;
     kill: (input: {
@@ -67,8 +71,10 @@ export class OpsService extends Context.Service<
           try: async () => {
             const events = await readDevLatestEvents(configDir, { tail: input.tail });
             const service = input.service;
+            const trace = input.trace;
             const lines = events
               .filter((event) => {
+                if (trace) return event.traceId === trace;
                 if (!service) return true;
                 return event.source === service || event.source === `plugin:${service}`;
               })

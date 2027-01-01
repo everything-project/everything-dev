@@ -1,4 +1,4 @@
-import { Context, Duration, Effect, Layer, Schedule } from "effect";
+import { Context, Deferred, Duration, Effect, Layer, MutableRef, Schedule } from "effect";
 import { resolveRemoteVersion } from "everything-dev/deploy/version-manifest";
 import { pointerDigest } from "everything-dev/digest";
 import { compositionRefOfString, registryClientShape } from "everything-dev/registry";
@@ -27,6 +27,18 @@ export const ADOPT_BACKOFF_CAP_MS = 5 * 60_000;
 export const adoptBackoffMs = (intervalMs: number, failureStreak: number): number => {
   if (failureStreak <= 0) return intervalMs;
   return Math.min(intervalMs * 2 ** (failureStreak - 1), ADOPT_BACKOFF_CAP_MS);
+};
+
+const wakeSignal = MutableRef.make<Deferred.Deferred<void> | null>(null);
+
+/**
+ * The advisory wake (#1828): the watch loop parks its between-ticks Deferred
+ * here; a kick completes it — interrupting the sleep only, never the tick's
+ * verification. One process, one watch; the route surface reads this directly.
+ */
+export const notifySnapshotWatchWake = (): void => {
+  const wake = wakeSignal.current;
+  if (wake) void Deferred.doneUnsafe(wake, Effect.void);
 };
 
 /** Escalate once per failing streak — the watch itself never gives up. */
@@ -609,7 +621,21 @@ export class SnapshotWatch extends Context.Service<
               }
               return { outcome, failure };
             });
-            yield* Effect.repeat(tickBody, watchSchedule(intervalMs));
+            const waitBetween = Effect.gen(function* () {
+              const wake = yield* Deferred.make<void>();
+              MutableRef.set(wakeSignal, wake);
+              const delayMs = adoptBackoffMs(intervalMs, adoptLedger.failureStreak);
+              yield* Effect.race(
+                Effect.sleep(`${delayMs} millis`),
+                Deferred.await(wake).pipe(Effect.catch(() => Effect.void)),
+              ).pipe(Effect.asVoid);
+            });
+            yield* Effect.forever(
+              Effect.gen(function* () {
+                yield* tickBody;
+                yield* waitBetween;
+              }),
+            );
           }),
         );
         return SnapshotWatch.of({

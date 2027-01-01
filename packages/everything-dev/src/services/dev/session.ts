@@ -379,6 +379,9 @@ export const runDevSession = (
       if (runtimeConfig.env !== "development") return;
       void logger.write(event);
     };
+    const exportSink = (event: LogEvent) => {
+      allLogs.push(event);
+    };
     const pipeline = createLogPipeline({
       thresholds: { file: "debug", display: logLevel, export: logLevel },
       sinks: {
@@ -386,17 +389,10 @@ export const runDevSession = (
           view?.addLog(event.source, event.line, event.level === "error");
         },
         file: fileSink,
-        export: (event) => {
-          allLogs.push(event);
-        },
+        export: exportSink,
       },
     });
-    attachEffectLogSink((raw) => pipeline.ingest(raw), {
-      file: fileSink,
-      export: (event) => {
-        allLogs.push(event);
-      },
-    });
+    attachEffectLogSink((raw) => pipeline.ingest(raw), { file: fileSink, export: exportSink });
 
     // The TUI is a development surface; production stacks render plain,
     // streaming lines (ADR 0048).

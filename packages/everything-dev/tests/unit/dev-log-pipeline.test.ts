@@ -624,3 +624,19 @@ describe("createLogPipeline broadcast", () => {
     expect(events[1]).toMatchObject({ source: "ui", kind: "unit", url: undefined });
   });
 });
+
+describe("trace ids (#1701)", () => {
+  it("classifyEvent carries the trace id through to the event", () => {
+    const event = classifyEvent({
+      source: "browser",
+      line: "hydration mismatch",
+      traceId: "ab12cd34",
+    });
+    expect(event.traceId).toBe("ab12cd34");
+  });
+
+  it("an event without a trace id leaves the field absent — old lines parse", () => {
+    const event = classifyEvent({ source: "host", line: "listening" });
+    expect(event.traceId).toBeUndefined();
+  });
+});

@@ -153,7 +153,11 @@ export function createSsrRender(deps: SsrRenderDeps) {
     })();
   return async (request: Request, ctx: SsrRenderRequestContext): Promise<Response> => {
     const pathname = new URL(request.url).pathname;
-    const requestId = crypto.randomUUID().slice(0, 8);
+    // Trace id (#1701): adopt an inbound id when one arrives (the dev-error
+    // reporter echoes the page's meta back), else mint one — 8 chars is the
+    // terminal-friendly format the whole chain shares.
+    const requestId =
+      request.headers.get("x-request-id")?.slice(0, 8) || crypto.randomUUID().slice(0, 8);
     const totalStart = performance.now();
 
     const serving = deps.getServingState ? await deps.getServingState() : undefined;
