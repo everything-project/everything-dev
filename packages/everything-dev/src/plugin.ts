@@ -87,7 +87,16 @@ export default createPlugin({
     Effect.gen(function* () {
       const configPath = config.variables.configPath;
       const session = yield* Effect.tryPromise({
-        try: () => openResolution({ path: configPath }),
+        try: () => {
+          // Image mode: no authored config on disk — resolve the published pointer.
+          const envAccount = process.env.BOS_ACCOUNT;
+          const envGateway = process.env.BOS_GATEWAY;
+          const remoteIdentity =
+            configPath || envAccount === undefined || envGateway === undefined
+              ? {}
+              : { account: envAccount, gateway: envGateway };
+          return openResolution({ path: configPath, ...remoteIdentity });
+        },
         catch: (error) => {
           const remedy = regenerationRemedy(dirname(configPath ?? process.cwd()), error);
           if (remedy === null) {
