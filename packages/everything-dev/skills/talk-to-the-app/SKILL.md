@@ -15,7 +15,7 @@ transport. The data is identical.
 
 | The task in front of you | Use |
 |---|---|
-| An MCP client (Claude, Cursor, …) drives the whole API | [MCP](#mcp) |
+| An MCP client (Cursor, …) drives the whole API | [MCP](#mcp) |
 | A script or curl one-off — GET/POST against documented paths | [REST](#rest-openapi) |
 | A typed JSON-RPC call by procedure name | [oRPC RPC](#orpc-rpc) |
 | Anything else: rate limits, auth failures, which surface failed | this file |

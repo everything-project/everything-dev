@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type AdoptObservation,
@@ -12,6 +13,7 @@ import {
   initialAdoptState,
   readDevBuildSignal,
 } from "../../src/services/dev/adopt";
+import { NodeIoLayer } from "../../src/services/platform/node-io";
 
 const sample = (digest: string, mtimeMs = 100): BackendDistSample => ({
   digest,
@@ -262,17 +264,17 @@ describe("createBackendDistSampler", () => {
 
   it("reads the built container and manifest of a workspace dist", async () => {
     const sampler = createBackendDistSampler(workspace);
-    const first = await sampler();
+    const first = await Effect.runPromise(Effect.provide(sampler, NodeIoLayer));
     expect(first).not.toBeNull();
-    const second = await sampler();
+    const second = await Effect.runPromise(Effect.provide(sampler, NodeIoLayer));
     expect(second).toEqual(first);
   });
 
   it("a changed container moves the digest", async () => {
     const sampler = createBackendDistSampler(workspace);
-    const before = await sampler();
+    const before = await Effect.runPromise(Effect.provide(sampler, NodeIoLayer));
     writeFileSync(join(distDir, "remoteEntry.js"), 'console.log("sampler churned");');
-    const after = await sampler();
+    const after = await Effect.runPromise(Effect.provide(sampler, NodeIoLayer));
     expect(after).not.toBeNull();
     expect(after!.digest).not.toBe(before!.digest);
   });
@@ -281,7 +283,7 @@ describe("createBackendDistSampler", () => {
     const empty = mkdtempSync(join(tmpdir(), "dev-adopt-sampler-empty-"));
     try {
       const sampler = createBackendDistSampler(empty);
-      expect(await sampler()).toBeNull();
+      expect(await Effect.runPromise(Effect.provide(sampler, NodeIoLayer))).toBeNull();
     } finally {
       rmSync(empty, { recursive: true, force: true });
     }

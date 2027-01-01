@@ -49,13 +49,6 @@
       "source": "emilkowalski/skills",
       "sourceType": "github"
     },
-    "claude-handoff": {
-      "commit": "61703f8f71d668e40369940cc95e0d758d02e67b",
-      "computedHash": "e903af941877ac195671a1eff550ba42266f5f5a4028ebeae4cd1fec82b88dd4",
-      "skillPath": "skills/in-progress/claude-handoff/SKILL.md",
-      "source": "mattpocock/skills",
-      "sourceType": "github"
-    },
     "code-review": {
       "commit": "61703f8f71d668e40369940cc95e0d758d02e67b",
       "computedHash": "1bcd7a01fbe7aac807def8ae9248b2c30ee8ccf0c4b66971de1b2f44eb8fcd9f",
@@ -96,13 +89,6 @@
       "computedHash": "0228c6280d442bb76e7c7cd6bfe294cee853f163376261825cb4c51c70081fe5",
       "skillPath": "skills/find-animation-opportunities/SKILL.md",
       "source": "emilkowalski/skills",
-      "sourceType": "github"
-    },
-    "git-guardrails-claude-code": {
-      "commit": "61703f8f71d668e40369940cc95e0d758d02e67b",
-      "computedHash": "7aa92e9d469c6cd0b24ed8accb2e4be681c44c1524d71604c06b4055b7b56482",
-      "skillPath": "skills/misc/git-guardrails-claude-code/SKILL.md",
-      "source": "mattpocock/skills",
       "sourceType": "github"
     },
     "grill-me": {

@@ -39,6 +39,7 @@ import {
   type UnitHandle,
   type UnitSpec,
 } from "../boot/units";
+import { type Io, NodeIoLayer } from "../platform/node-io";
 import { reapGroup, reapTree } from "../processes/kill";
 import {
   isPidAlive,
@@ -55,6 +56,7 @@ import {
   advanceAdopt,
   type BackendDistSample,
   createBackendDistSampler,
+  createSourceSampler,
   DEV_ADOPT_POLL_MS,
   DEV_ADOPT_SETTLE_MS,
   initialAdoptState,
@@ -104,6 +106,7 @@ import {
   ServiceDescriptorMap,
   ServiceDescriptorMapLive,
 } from "./service-descriptor";
+import { devUnitPlan } from "./unit-plan";
 
 let forceExitInFlight = false;
 const markForceExitInFlight = () => {
@@ -294,6 +297,7 @@ export const runDevSession = (
   onSessionReady?: (handle: DevSessionHandle) => void,
   deps: DevSessionDeps = {},
   bootstrapTimings?: PhaseTiming[],
+  options?: { noAttach?: boolean },
 ) =>
   Effect.gen(function* () {
     const bootStartedAtMs = yield* Clock.currentTimeMillis;
@@ -357,6 +361,7 @@ export const runDevSession = (
       pid: process.pid,
       configDir,
       ports: regPorts,
+      units: devUnitPlan(services),
       startedAt: yield* Clock.currentTimeMillis,
       description: orchestrator.description,
     });
@@ -410,7 +415,11 @@ export const runDevSession = (
         shouldExportLogs = true;
         handleRef?.shutdown("graceful");
       },
-      { interactive: useInteractive, onForceExit: () => handleRef?.shutdown("force") },
+      {
+        interactive: useInteractive,
+        onForceExit: () => handleRef?.shutdown("force"),
+        attachLogs: options?.noAttach !== true,
+      },
     );
 
     let shuttingDown = false;
@@ -1023,6 +1032,13 @@ export const runDevSession = (
       pipeline,
     });
 
+    yield* forkHostBounce({
+      services,
+      runtimeConfig,
+      replaceUnit,
+      pipeline,
+    });
+
     yield* forkRouteTreeGuard({
       configDir,
       services,
@@ -1047,6 +1063,73 @@ export const runDevSession = (
  * Development only: production stacks never adopt (a dead unit stays a loud
  * failure there, ADR 0048).
  */
+/**
+ * One adopt-watcher fork (#942, #1104): sample watcher keys through the
+ * shared settle state machine (`./adopt`) and REPLACE the moved units
+ * through the spawn machinery — the same path a crash restart takes. The
+ * watchers differ only in what they sample; everything else (the dev-env
+ * gate, the settle cadence, the replace, the log line) lives once, here.
+ * Development only: production stacks never adopt (a dead unit stays a loud
+ * failure there, ADR 0048).
+ */
+const forkAdoptWatcher = (input: {
+  samplers: Map<string, Effect.Effect<BackendDistSample | null, unknown, Io>>;
+  replaceUnit: (pkg: string) => Effect.Effect<void, never, Scope.Scope>;
+  pipeline: LogPipeline;
+  /** The log line for a settled move — wording is the watcher's own. */
+  moveLine: (key: string, generation: number) => string;
+}): Effect.Effect<void, never, Scope.Scope> =>
+  Effect.gen(function* () {
+    if (input.samplers.size === 0) return;
+    let state: AdoptState = initialAdoptState;
+    yield* Effect.forkScoped(
+      Effect.gen(function* () {
+        yield* Effect.repeat(
+          Effect.gen(function* () {
+            const observations = [];
+            for (const [key, sample] of input.samplers) {
+              // The samplers are platform-FS effects; the watcher closes
+              // them on the node io layer — it runs in the dev process.
+              observations.push({
+                key,
+                sample: yield* Effect.provide(sample, NodeIoLayer),
+              });
+            }
+            const advanced = advanceAdopt(state, {
+              now: Date.now(),
+              settleMs: DEV_ADOPT_SETTLE_MS,
+              observations,
+            });
+            for (const move of advanced.moves) {
+              input.pipeline.ingest({
+                source: "dev",
+                line: input.moveLine(move.key, move.generation),
+                level: "warn",
+              });
+              input.pipeline.flushSource("dev");
+              yield* input.replaceUnit(move.key);
+            }
+            state = advanced.state;
+          }).pipe(
+            Effect.catch((cause) => Effect.logError("[Dev] adopt watcher tick failed:", cause)),
+            Effect.catchDefect((defect) =>
+              Effect.logError("[Dev] adopt watcher tick failed:", defect),
+            ),
+          ),
+          Schedule.spaced(`${DEV_ADOPT_POLL_MS} millis`),
+        ).pipe(Effect.asVoid);
+      }),
+    );
+  });
+
+/**
+ * The backend adopt loop (#942): watch the built dists of the local `api`,
+ * `auth`, and `plugin:*` children and REPLACE a child that moved to a
+ * settled generation. The host's dev adopt
+ * (host/src/services/dev-plugin-adopt.ts) is the plane that moves
+ * host-mediated serving — the two watchers share the dist-digest and settle
+ * semantics from `./adopt`, and stay otherwise independent.
+ */
 const forkBackendAdopt = (input: {
   configDir: string;
   services: Map<string, ServiceDescriptor>;
@@ -1056,8 +1139,7 @@ const forkBackendAdopt = (input: {
 }): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
     if (input.runtimeConfig.env !== "development") return;
-
-    const samplers = new Map<string, () => Promise<BackendDistSample | null>>();
+    const samplers = new Map<string, Effect.Effect<BackendDistSample | null, unknown, Io>>();
     const labels = new Map<string, string>();
     for (const [key, descriptor] of input.services.entries()) {
       if (descriptor.source !== "local" || !descriptor.localPath) continue;
@@ -1069,41 +1151,37 @@ const forkBackendAdopt = (input: {
         relative && !relative.startsWith("..") ? relative : path.basename(descriptor.localPath),
       );
     }
-    if (samplers.size === 0) return;
+    yield* forkAdoptWatcher({
+      samplers,
+      replaceUnit: input.replaceUnit,
+      pipeline: input.pipeline,
+      moveLine: (key, generation) => `${labels.get(key) ?? key} moved to generation ${generation}`,
+    });
+  });
 
-    let state: AdoptState = initialAdoptState;
-    yield* Effect.forkScoped(
-      Effect.gen(function* () {
-        yield* Effect.repeat(
-          Effect.gen(function* () {
-            const observations = [];
-            for (const [key, sample] of samplers) {
-              observations.push({ key, sample: yield* Effect.promise(sample) });
-            }
-            const advanced = advanceAdopt(state, {
-              now: Date.now(),
-              settleMs: DEV_ADOPT_SETTLE_MS,
-              observations,
-            });
-            for (const move of advanced.moves) {
-              yield* input.replaceUnit(move.key);
-              input.pipeline.ingest({
-                source: "dev",
-                line: `${labels.get(move.key) ?? move.key} moved to generation ${move.generation}`,
-                level: "warn",
-              });
-              input.pipeline.flushSource("dev");
-            }
-            state = advanced.state;
-          }).pipe(
-            Effect.catchDefect((defect) =>
-              Effect.logError("[Dev] backend adopt tick failed:", defect),
-            ),
-          ),
-          Schedule.spaced(`${DEV_ADOPT_POLL_MS} millis`),
-        ).pipe(Effect.asVoid);
-      }),
-    );
+/**
+ * The host-unit bounce (#1104): the host runs unwatched (`tsx server.ts`),
+ * so an edit to the host's source tree never reached the running session.
+ * The same adopt-watcher fork samples the host source's content digest and
+ * bounces the unit on a settled generation change — supervisor-ordered,
+ * never concurrent (the phase-2 compose barrier, #1087, is load-bearing).
+ */
+const forkHostBounce = (input: {
+  services: Map<string, ServiceDescriptor>;
+  runtimeConfig: RuntimeConfig;
+  replaceUnit: (pkg: string) => Effect.Effect<void, never, Scope.Scope>;
+  pipeline: LogPipeline;
+}): Effect.Effect<void, never, Scope.Scope> =>
+  Effect.gen(function* () {
+    if (input.runtimeConfig.env !== "development") return;
+    const host = input.services.get("host");
+    if (!host || host.source !== "local" || !host.localPath) return;
+    yield* forkAdoptWatcher({
+      samplers: new Map([["host", createSourceSampler(path.join(host.localPath, "src"))]]),
+      replaceUnit: input.replaceUnit,
+      pipeline: input.pipeline,
+      moveLine: (_key, generation) => `host source changed — bouncing (generation ${generation})`,
+    });
   });
 
 const runApp = (
@@ -1133,6 +1211,7 @@ const runApp = (
       },
       undefined,
       data.timings,
+      { noAttach: data.noAttach },
     ),
   ).pipe(
     Effect.provide(
@@ -1177,6 +1256,8 @@ export interface DevSessionData {
   envGenerated: Record<string, string>;
   shellEnv: Record<string, string>;
   timings?: PhaseTiming[];
+  /** #1585's show-axis: the session renders unit status but not unit logs. */
+  noAttach?: boolean;
 }
 
 export interface StartSummary {

@@ -21,9 +21,11 @@
  * BOS_MAP_ALLOW_UNRESOLVED=1 for offline work (the map is still written,
  * with the unresolved sources).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Clock, Data, Effect } from "effect";
+import { writeArtifactIfChanged } from "./artifact-writer";
 import type { RouteTreeWideningResult } from "./route-tree-composed";
 import { widenRouteTreeWithComposedRoutes } from "./route-tree-composed";
 
@@ -941,8 +943,7 @@ export const generateCompositionMapEffect = Effect.fn("generateCompositionMap")(
   };
 
   const jsonPath = mapPath;
-  mkdirSync(dirname(jsonPath), { recursive: true });
-  writeFileSync(jsonPath, `${JSON.stringify(map, null, 2)}\n`);
+  writeArtifactIfChanged(jsonPath, `${JSON.stringify(map, null, 2)}\n`);
 
   // The TS emission requires a local core ui workspace; a remote-only core
   // ui skips it with a note.
@@ -951,8 +952,7 @@ export const generateCompositionMapEffect = Effect.fn("generateCompositionMap")(
   let widened: RouteTreeWideningResult | null = null;
   if (uiLocalPath && existsSync(join(uiLocalPath, "src"))) {
     tsPath = join(uiLocalPath, "src/lib/composition-map.gen.ts");
-    mkdirSync(dirname(tsPath), { recursive: true });
-    writeFileSync(tsPath, renderTypeScript(map));
+    writeArtifactIfChanged(tsPath, renderTypeScript(map));
 
     try {
       widened = widenRouteTreeWithComposedRoutes(

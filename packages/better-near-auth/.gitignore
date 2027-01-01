@@ -65,4 +65,3 @@ examples/*/plugins/*/*.db
 
 # Agent files
 AGENTS.md
-CLAUDE.md

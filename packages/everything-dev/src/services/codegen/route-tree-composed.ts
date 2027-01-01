@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { writeArtifactIfChanged } from "./artifact-writer";
 import type { ComposedRoute } from "./composition-map-schema";
 
 /**
@@ -263,7 +264,7 @@ export function widenRouteTreeWithComposedRoutes(
 
   patched = `${patched.replace(/\n+$/, "\n")}\n${block}\n`;
 
-  if (patched !== source) writeFileSync(treePath, patched);
+  writeArtifactIfChanged(treePath, patched);
 
   return {
     path: treePath,

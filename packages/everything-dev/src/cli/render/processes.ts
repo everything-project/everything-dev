@@ -38,6 +38,20 @@ export function renderPs(result: PsResult): void {
     if (portPairs.length > 0) {
       console.log(`    ${colors.dim("ports:")}  ${portPairs.join("  ")}`);
     }
+    const units = entry.units ?? [];
+    if (units.length > 0) {
+      console.log(`    ${colors.dim("units:")}`);
+      const unitWidth = Math.max(6, ...units.map((u) => u.unit.length));
+      for (const unit of units) {
+        const port = unit.unit === "host" ? (entry.ports?.host ?? unit.port) : unit.port;
+        const readiness = unit.readiness ? colors.dim(`  ${unit.readiness}`) : "";
+        console.log(
+          `      ${colors.cyan(unit.unit.padEnd(unitWidth))}  ${colors.dim(unit.kind.padEnd(8))} ${
+            port > 0 ? colors.green(`:${port}`) : colors.dim("-")
+          }${readiness}`,
+        );
+      }
+    }
     if (entry.budget) {
       console.log(`    ${colors.dim("budget:")} [${entry.budget.min}, ${entry.budget.max}]`);
     }

@@ -59,7 +59,7 @@ export class DevRenderer extends Context.Service<
       env: Record<string, string>,
       requestShutdown: () => void,
       requestExportShutdown: () => void,
-      options: { interactive: boolean; onForceExit: () => void },
+      options: { interactive: boolean; onForceExit: () => void; attachLogs?: boolean },
     ) => DevRendererHandle;
   }
 >()("bos/DevRenderer") {}

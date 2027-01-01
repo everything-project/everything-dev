@@ -145,10 +145,10 @@ the substrate-credential posture.
 
 Ran with zero model credentials: `AI.scripted` plays the process in place of
 a model, `AI.layerInMemory` hosts it, `effect/ai`'s own MCP server stands in
-for the platform. Prototype:
-[prototypes/alchemy-ai-loop](./prototypes/alchemy-ai-loop/README.md) (own
+for the platform. Prototype: `prototypes/alchemy-ai-loop` (own
 pins: `effect@~4.2.0`, `@alchemy.run/ai@2.0.0-beta.88`; TS 5; detached
-workspace).
+workspace) — **removed from the tree**; its README and findings were
+recorded here and in plan 092 before deletion.
 
 Research questions answered so far:
 
@@ -331,9 +331,9 @@ different surface); sandbox lease pricing (plan 032 lineage).
 
 | Purpose | Command | Expected on success |
 |---|---|---|
-| Prototype deps | `cd docs/plans/prototypes/alchemy-ai-loop && pnpm install` | lockfile resolves on its own pins |
-| Prototype run | `pnpm start` (in the prototype) | the tenant-turn transcript + measurements in output |
-| Repo gates stay green | `pnpm run typecheck && pnpm run lint` (repo root) | exit 0 (prototype tree exempt) |
+| Prototype deps | removed — the prototype tree is deleted (superseded by #1437) | — |
+| Prototype run | removed | the transcript + measurements are captured in this plan |
+| Repo gates stay green | `pnpm run typecheck && pnpm run lint` (repo root) | exit 0 |
 | Skill files (reference) | `npx skills add alchemy-run/alchemy --skill alchemy-ai` | prose/skill mapping evidence |
 
 ## Git workflow
