@@ -572,11 +572,23 @@ async function resolveRelayCredential(
                 where: [{ field: "id", operator: "eq", value: sessionId }],
               })
             : null;
-        } catch {
+        } catch (error) {
+          // A masked lookup miss read as "unscoped key" and 403'd publishes
+          // that the credential actually allowed (#2013 live pass).
+          console.error(
+            `[relay] deploy-key record lookup threw for session ${session.session?.id}: ` +
+              (error instanceof Error ? error.message : String(error)),
+          );
           return null;
         }
       })()
     : null;
+  if (session.session?.id && !apiKeyRecord) {
+    console.error(
+      `[relay] no deploy-key record resolved for session ${session.session?.id} — ` +
+        "server-side signing will refuse; check the key's permissions/metadata",
+    );
+  }
   const scopedPublish = apiKeyRecord
     ? resolveScopedPublish(apiKeyRecord.permissions, apiKeyRecord.metadata)
     : null;
