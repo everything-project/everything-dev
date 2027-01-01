@@ -566,7 +566,8 @@ export function createDevRenderer(
   };
 
   const writePinnedStatus = () => {
-    if (mounted) output.write(`\r\x1b[K${summaryLine()}`);
+    if (mounted)
+      output.write(`\r\x1b[K${clipLine(summaryLine(), Math.max(20, ttyOutput.columns ?? 80))}`);
   };
 
   if (useAltScreen) {
@@ -586,13 +587,15 @@ export function createDevRenderer(
     onResize = () => repaint();
     ttyOutput.on?.("resize", onResize);
   } else {
-    output.write(`\r\x1b[K${[...renderBanner(description), ""].join("\n")}\n`);
+    const cols = (): number => Math.max(20, ttyOutput.columns ?? 80);
+    const clip = (line: string): string => clipLine(line, cols());
+    output.write(`\r\x1b[K${[...renderBanner(description).map(clip), ""].join("\n")}\n`);
     let printedLogSeq = -1;
     const printedRows = new Map<string, string>();
     const ciPrinter = isCiEnvironment() ? createCiLogPrinter() : null;
     const appendLines = (lines: readonly string[]) => {
       if (lines.length === 0) return;
-      output.write(`\r\x1b[K${lines.join("\n")}\n`);
+      output.write(`\r\x1b[K${lines.map(clip).join("\n")}\n`);
     };
     const flush = () => {
       const lines: string[] = [];
@@ -614,6 +617,8 @@ export function createDevRenderer(
     };
     flush();
     listeners.push(flush);
+    onResize = () => writePinnedStatus();
+    ttyOutput.on?.("resize", onResize);
   }
 
   const stdin = stdinSource;

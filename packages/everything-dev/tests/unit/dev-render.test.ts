@@ -907,6 +907,39 @@ describe("createDevRenderer (TTY append-only default, #1588)", () => {
     renderer.unmount();
   });
 
+  it("clips long lines and the pin to the terminal width — a narrow terminal never garbles the pin", () => {
+    const chunks: string[] = [];
+    const output = { write: (s: string) => chunks.push(s), isTTY: true, rows: 30, columns: 40 };
+    const stdin = new EventEmitter() as EventEmitter & {
+      setRawMode: (mode: boolean) => void;
+      isTTY: boolean;
+    };
+    stdin.isTTY = true;
+    stdin.setRawMode = vi.fn();
+    const renderer = createDevRenderer(
+      baseState.processes,
+      "dev session",
+      {},
+      undefined,
+      undefined,
+      { output, interactive: true, stdin },
+    );
+    chunks.length = 0;
+    renderer.addLog(
+      "api",
+      "a very long log line that definitely exceeds forty columns of terminal width and must clip",
+    );
+    const written = chunks.join("");
+    expect(written).toContain("…");
+    // Strip the ANSI/OSC framing and carriage returns, then assert the
+    // visible width holds: clipping is what keeps the pin from garbling.
+    const stripped = stripAnsi(written).replace(/\r/g, "");
+    for (const line of stripped.split("\n")) {
+      expect(displayWidth(line)).toBeLessThanOrEqual(40);
+    }
+    renderer.unmount();
+  });
+
   it("--no-attach keeps the status rows but never renders unit logs", () => {
     const { stdin, chunks, output } = makeTty();
     const renderer = createDevRenderer(
