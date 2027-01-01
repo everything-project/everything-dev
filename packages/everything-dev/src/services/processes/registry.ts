@@ -13,7 +13,7 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Data, Effect } from "effect";
-import type { DevUnitPlan } from "../../contract";
+import type { DevUnitPlan } from "../../services/dev/unit-plan";
 
 export interface PidEntry {
   pid: number;
