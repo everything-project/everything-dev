@@ -19,6 +19,13 @@
 - **Category**: framework CLI
 - **Planned at**: HEAD, 2026-12-31
 - **Design research**: PR #1575 (dev-experience research doc)
+- **Landed**: #1588 + #1585 in PR #1992 (append-only default, pinned status
+  line, `BOS_DEV_ALT_SCREEN=1`, selection axes with owner-name expansion —
+  `services/dev/selection.ts`, seam-tested). `progress.ts` deliberately
+  survives (see implementation notes). The `DevSessionEvents` service
+  (Step 1, written and seam-tested on effect 4.2.3) moves to the
+  UnitSupervisor PR — its first real consumer — rather than landing
+  unreferenced past the export-surface ratchet.
 
 ## Why this matters
 

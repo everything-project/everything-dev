@@ -8,6 +8,18 @@
 > **Depends on**: Plan 128 (Stack 1) — the supervisor lands on the session
 > event stream, and the unit-plan work assumes the post-selection shape.
 > **Drift check (run first)**: Plan 128's done criteria must be met.
+>
+> **Landed (2026-12-31)**: #1104 host-unit bounce + #1688 unit-plan
+> persistence in PR #1993 (`createSourceSampler` + `forkHostBounce` through
+> the shared `advanceAdopt` machine; `PidEntry.units` + `bos ps` rows). The
+> port-map consolidation was attempted and reverted — the registry's port
+> map encodes semantics the plan doesn't (local-only binding, auth-mirror
+> exclusion, host-always) and the session tests pin them. #1459's write-path
+> consolidation landed in PR #1994 (`codegen/artifact-writer.ts`, one
+> mkdir+read-compare-write; composition map's unconditional writes gain
+> change detection). **Remaining**: the UnitSupervisor extraction (with the
+> `DevSessionEvents` stream as its emit channel) and input-hash staleness
+> that skips generation compute, not just the write.
 
 ## Status
 

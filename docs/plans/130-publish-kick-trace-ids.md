@@ -9,6 +9,15 @@
 > (host/publish-side vs CLI/dev-side) and can run in parallel with them.
 > **Drift check (run first)**: `git diff --stat HEAD -- host/src packages/everything-dev/src/services/dev/logs.ts`
 > must be empty at plan start.
+>
+> **Landed (2026-12-31)**: #1828 advisory kick + #1701 trace ids in PR
+> #1995 (`POST /__bos/kick` waking the snapshot watch's between-ticks sleep
+> with the failure backoff preserved; the CLI kicks the pid-registry host
+> after a confirmed publish; SSR adopts/mints `x-request-id`, the page
+> carries it as a meta tag, browser dev-errors echo it back, `LogMeta.traceId`
+> lands additively, `bos logs --trace <id>` filters). **Remaining**: the
+> logger-façade deletion (17 `utils/logger` call sites — stdout formatting
+> the smoke consumes; its own PR) and the OTel-shaped production sink.
 
 ## Status
 
