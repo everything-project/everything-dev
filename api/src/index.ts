@@ -62,6 +62,7 @@ import {
   sourceSummaryWire,
 } from "./lib/source-of-record";
 import { settleStuckStageDeployments, stageRowStore } from "./lib/stage-settle";
+import { TenantsToken } from "./lib/tenants-token";
 
 const toNodeBinding = (row: typeof nodes.$inferSelect) => ({
   hostname: row.hostname,
@@ -290,6 +291,12 @@ export default createPlugin.withPlugins<PluginsClient>()({
       .describe(
         "Fly.io API token for the stage plane — dedicated tenant stages on Fly Machines (hosting.reconciler.substrate: fly). Absent — the substrate degrades to the unavailable adapter and every hosting operation reports why.",
       ),
+    BOS_TENANTS_TOKEN: z
+      .string()
+      .optional()
+      .describe(
+        "Bearer token the host's tenant-binding resolution presents to GET /api/tenants/bindings. Absent — the bindings endpoint is unauthenticated (self-gated by namespace).",
+      ),
   }),
 
   context: ContextSchema,
@@ -301,6 +308,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
       yield* Effect.logInfo("[API] Initialized");
       const base = Layer.mergeAll(
         DeployHistoryService.layer,
+        Layer.succeed(TenantsToken, config.secrets.BOS_TENANTS_TOKEN),
         SecretsStoreLive(config.secrets.BETTER_AUTH_SECRET).pipe(
           Layer.provideMerge(DatabaseLive(config)),
         ),
@@ -311,13 +319,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
         config.variables.hosting?.rollback,
         config.secrets.ROLLBACK_PRIVATE_KEY,
       );
-      const substrate =
-        (process.env.BOS_HOSTING_SUBSTRATE === "fly" ||
-        process.env.BOS_HOSTING_SUBSTRATE === "docker"
-          ? process.env.BOS_HOSTING_SUBSTRATE
-          : undefined) ??
-        reconciler?.substrate ??
-        "docker";
+      const substrate = reconciler?.substrate ?? "docker";
       const loaded = yield* Effect.result(
         hostingLayers(substrate, {
           region: reconciler?.fly?.region,
@@ -1061,7 +1063,7 @@ export default createPlugin.withPlugins<PluginsClient>()({
 
       tenants: {
         bindings: builder.tenants.bindings.effect(function* ({ context, errors }) {
-          const expected = process.env.BOS_TENANTS_TOKEN;
+          const expected = yield* TenantsToken;
           if (expected) {
             const headers = (context as { reqHeaders?: Record<string, string> }).reqHeaders;
             if (headers?.["x-bos-tenants-token"] !== expected) {
