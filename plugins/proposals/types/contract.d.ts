@@ -205,17 +205,9 @@ export declare const contract: {
                 }>>;
             }, z.core.$strip>;
         };
-        BAD_REQUEST: {
-            readonly status: 400;
-            readonly data: z.ZodObject<{
-                invalidFields: z.ZodOptional<z.ZodArray<z.ZodString>>;
-                validationErrors: z.ZodOptional<z.ZodArray<z.ZodObject<{
-                    field: z.ZodString;
-                    message: z.ZodString;
-                    code: z.ZodOptional<z.ZodString>;
-                }, z.core.$strip>>>;
-            }, z.core.$strip>;
-        };
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", {
+            reason?: "STALE_PROPOSAL" | undefined;
+        }>;
     }>;
     approve: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         pluginId: z.ZodString;
@@ -278,24 +270,10 @@ export declare const contract: {
                 action: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>;
         };
-        NOT_FOUND: {
-            readonly status: 404;
-            readonly data: z.ZodObject<{
-                resource: z.ZodOptional<z.ZodString>;
-                resourceId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>;
-        };
-        BAD_REQUEST: {
-            readonly status: 400;
-            readonly data: z.ZodObject<{
-                invalidFields: z.ZodOptional<z.ZodArray<z.ZodString>>;
-                validationErrors: z.ZodOptional<z.ZodArray<z.ZodObject<{
-                    field: z.ZodString;
-                    message: z.ZodString;
-                    code: z.ZodOptional<z.ZodString>;
-                }, z.core.$strip>>>;
-            }, z.core.$strip>;
-        };
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", Record<string, never>>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", {
+            reason?: "STALE_PROPOSAL" | undefined;
+        }>;
     }>;
     reject: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         pluginId: z.ZodString;
@@ -359,24 +337,10 @@ export declare const contract: {
                 action: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>;
         };
-        NOT_FOUND: {
-            readonly status: 404;
-            readonly data: z.ZodObject<{
-                resource: z.ZodOptional<z.ZodString>;
-                resourceId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>;
-        };
-        BAD_REQUEST: {
-            readonly status: 400;
-            readonly data: z.ZodObject<{
-                invalidFields: z.ZodOptional<z.ZodArray<z.ZodString>>;
-                validationErrors: z.ZodOptional<z.ZodArray<z.ZodObject<{
-                    field: z.ZodString;
-                    message: z.ZodString;
-                    code: z.ZodOptional<z.ZodString>;
-                }, z.core.$strip>>>;
-            }, z.core.$strip>;
-        };
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", Record<string, never>>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", {
+            reason?: "STALE_PROPOSAL" | undefined;
+        }>;
     }>;
     reopen: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         pluginId: z.ZodString;
@@ -439,24 +403,10 @@ export declare const contract: {
                 action: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>;
         };
-        NOT_FOUND: {
-            readonly status: 404;
-            readonly data: z.ZodObject<{
-                resource: z.ZodOptional<z.ZodString>;
-                resourceId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>;
-        };
-        BAD_REQUEST: {
-            readonly status: 400;
-            readonly data: z.ZodObject<{
-                invalidFields: z.ZodOptional<z.ZodArray<z.ZodString>>;
-                validationErrors: z.ZodOptional<z.ZodArray<z.ZodObject<{
-                    field: z.ZodString;
-                    message: z.ZodString;
-                    code: z.ZodOptional<z.ZodString>;
-                }, z.core.$strip>>>;
-            }, z.core.$strip>;
-        };
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", Record<string, never>>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", {
+            reason?: "STALE_PROPOSAL" | undefined;
+        }>;
     }>;
     remove: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         pluginId: z.ZodString;
@@ -519,24 +469,10 @@ export declare const contract: {
                 action: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>;
         };
-        NOT_FOUND: {
-            readonly status: 404;
-            readonly data: z.ZodObject<{
-                resource: z.ZodOptional<z.ZodString>;
-                resourceId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>;
-        };
-        BAD_REQUEST: {
-            readonly status: 400;
-            readonly data: z.ZodObject<{
-                invalidFields: z.ZodOptional<z.ZodArray<z.ZodString>>;
-                validationErrors: z.ZodOptional<z.ZodArray<z.ZodObject<{
-                    field: z.ZodString;
-                    message: z.ZodString;
-                    code: z.ZodOptional<z.ZodString>;
-                }, z.core.$strip>>>;
-            }, z.core.$strip>;
-        };
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", Record<string, never>>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", {
+            reason?: "STALE_PROPOSAL" | undefined;
+        }>;
     }>;
     markApplied: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         pluginId: z.ZodString;
@@ -600,24 +536,10 @@ export declare const contract: {
                 action: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>;
         };
-        NOT_FOUND: {
-            readonly status: 404;
-            readonly data: z.ZodObject<{
-                resource: z.ZodOptional<z.ZodString>;
-                resourceId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>;
-        };
-        BAD_REQUEST: {
-            readonly status: 400;
-            readonly data: z.ZodObject<{
-                invalidFields: z.ZodOptional<z.ZodArray<z.ZodString>>;
-                validationErrors: z.ZodOptional<z.ZodArray<z.ZodObject<{
-                    field: z.ZodString;
-                    message: z.ZodString;
-                    code: z.ZodOptional<z.ZodString>;
-                }, z.core.$strip>>>;
-            }, z.core.$strip>;
-        };
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", Record<string, never>>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", {
+            reason?: "STALE_PROPOSAL" | undefined;
+        }>;
     }>;
     markApplyFailed: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         pluginId: z.ZodString;
@@ -681,24 +603,10 @@ export declare const contract: {
                 action: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>;
         };
-        NOT_FOUND: {
-            readonly status: 404;
-            readonly data: z.ZodObject<{
-                resource: z.ZodOptional<z.ZodString>;
-                resourceId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>;
-        };
-        BAD_REQUEST: {
-            readonly status: 400;
-            readonly data: z.ZodObject<{
-                invalidFields: z.ZodOptional<z.ZodArray<z.ZodString>>;
-                validationErrors: z.ZodOptional<z.ZodArray<z.ZodObject<{
-                    field: z.ZodString;
-                    message: z.ZodString;
-                    code: z.ZodOptional<z.ZodString>;
-                }, z.core.$strip>>>;
-            }, z.core.$strip>;
-        };
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", Record<string, never>>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", {
+            reason?: "STALE_PROPOSAL" | undefined;
+        }>;
     }>;
     markRemoved: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         pluginId: z.ZodString;
@@ -761,24 +669,10 @@ export declare const contract: {
                 action: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>;
         };
-        NOT_FOUND: {
-            readonly status: 404;
-            readonly data: z.ZodObject<{
-                resource: z.ZodOptional<z.ZodString>;
-                resourceId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>;
-        };
-        BAD_REQUEST: {
-            readonly status: 400;
-            readonly data: z.ZodObject<{
-                invalidFields: z.ZodOptional<z.ZodArray<z.ZodString>>;
-                validationErrors: z.ZodOptional<z.ZodArray<z.ZodObject<{
-                    field: z.ZodString;
-                    message: z.ZodString;
-                    code: z.ZodOptional<z.ZodString>;
-                }, z.core.$strip>>>;
-            }, z.core.$strip>;
-        };
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", Record<string, never>>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", {
+            reason?: "STALE_PROPOSAL" | undefined;
+        }>;
     }>;
     markRemoveFailed: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         pluginId: z.ZodString;
@@ -842,24 +736,10 @@ export declare const contract: {
                 action: z.ZodOptional<z.ZodString>;
             }, z.core.$strip>;
         };
-        NOT_FOUND: {
-            readonly status: 404;
-            readonly data: z.ZodObject<{
-                resource: z.ZodOptional<z.ZodString>;
-                resourceId: z.ZodOptional<z.ZodString>;
-            }, z.core.$strip>;
-        };
-        BAD_REQUEST: {
-            readonly status: 400;
-            readonly data: z.ZodObject<{
-                invalidFields: z.ZodOptional<z.ZodArray<z.ZodString>>;
-                validationErrors: z.ZodOptional<z.ZodArray<z.ZodObject<{
-                    field: z.ZodString;
-                    message: z.ZodString;
-                    code: z.ZodOptional<z.ZodString>;
-                }, z.core.$strip>>>;
-            }, z.core.$strip>;
-        };
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", Record<string, never>>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", {
+            reason?: "STALE_PROPOSAL" | undefined;
+        }>;
     }>;
     getProposals: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         pluginId: z.ZodOptional<z.ZodString>;
@@ -916,7 +796,7 @@ export declare const contract: {
             hasMore: z.ZodBoolean;
             nextCursor: z.ZodNullable<z.ZodString>;
         }, z.core.$strip>;
-    }, z.core.$strip>, Record<never, never>>;
+    }, z.core.$strip>, {}>;
     getProposalCount: import("@orpc/contract").ProcedureContract<import("effect/StandardSchema").StandardJSONSchemaV1<{
         readonly pluginId: string;
         readonly entityId: string;
@@ -936,7 +816,7 @@ export declare const contract: {
         pluginId: z.ZodString;
         entityId: z.ZodString;
         totalCount: z.ZodNumber;
-    }, z.core.$strip>, Record<never, never>>;
+    }, z.core.$strip>, {}>;
     getAuditLog: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         pluginId: z.ZodString;
         entityId: z.ZodString;
@@ -958,7 +838,7 @@ export declare const contract: {
             hasMore: z.ZodBoolean;
             nextCursor: z.ZodNullable<z.ZodString>;
         }, z.core.$strip>;
-    }, z.core.$strip>, Record<never, never>>;
+    }, z.core.$strip>, {}>;
     getSubmissions: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         pluginId: z.ZodString;
         entityId: z.ZodString;
@@ -1121,6 +1001,6 @@ export declare const contract: {
         removeStatus: "failed" | "not_started" | "removed" | "removing";
         submissionCount: number;
         timestamp: string;
-    }, unknown, void>>, Record<never, never>>;
+    }, unknown, void>>, {}>;
 };
 export type ContractType = typeof contract;

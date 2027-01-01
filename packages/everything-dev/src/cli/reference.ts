@@ -141,7 +141,7 @@ export const renderCliReference = (options?: {
       }
     }
     lines.push(
-      "The full generated catalog — every command, flag, and default, including the advanced groups — is [docs/cli.md](../../../../docs/cli.md).",
+      "The full generated catalog — every command, flag, and default, including the advanced groups — is `docs/cli.md` in the repository root (also published at `/docs/cli` on a runtime composing the docs plugin).",
       "",
     );
     return lines.join("\n");
