@@ -87,15 +87,23 @@ export default createPlugin({
     Effect.gen(function* () {
       const configPath = config.variables.configPath;
       const session = yield* Effect.tryPromise({
-        try: () => {
-          // Image mode: no authored config on disk — resolve the published pointer.
+        try: async () => {
           const envAccount = process.env.BOS_ACCOUNT;
           const envGateway = process.env.BOS_GATEWAY;
-          const remoteIdentity =
-            configPath || envAccount === undefined || envGateway === undefined
-              ? {}
-              : { account: envAccount, gateway: envGateway };
-          return openResolution({ path: configPath, ...remoteIdentity });
+          // Image mode (no authored config): resolve the published pointer, softly.
+          if (!configPath && envAccount && envGateway) {
+            try {
+              return await openResolution({ account: envAccount, gateway: envGateway });
+            } catch (error) {
+              console.error(
+                `[CLI] published-config resolution failed — continuing without a session: ${
+                  error instanceof Error ? error.message : String(error)
+                }`,
+              );
+              return null;
+            }
+          }
+          return openResolution({ path: configPath });
         },
         catch: (error) => {
           const remedy = regenerationRemedy(dirname(configPath ?? process.cwd()), error);

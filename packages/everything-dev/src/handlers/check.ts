@@ -30,7 +30,7 @@ import { readInstalledFrameworkVersion } from "../services/framework-version";
 import { checkCompositionLock } from "../services/lockfile/freeze";
 import { NodeIoLayer } from "../services/platform/node-io";
 import { ResolutionSessionService } from "../services/resolution/session";
-import { verifyChain } from "../services/verify/chain";
+import { formatChainFailures, verifyChain } from "../services/verify/chain";
 import { readWorkspaceCatalog } from "../services/workspace/catalog";
 import { installWorkspace } from "../services/workspace/install";
 import { typecheckWorkspaces } from "../services/workspace/typecheck";
@@ -251,19 +251,14 @@ export function registerCheck(builder: BosBuilder) {
                   config: config as unknown as BosConfigInput,
                   depth: input.depth ?? "pointer",
                 });
-                const detail = chain.remotes
-                  .filter((remote) => remote.manifestOk !== true)
-                  .map(
-                    (remote) =>
-                      `${remote.remote}: ${remote.manifestReason ?? "manifest incompatible"}`,
-                  );
+                const detail = formatChainFailures(chain)
+                  .split("\n")
+                  .filter((line) => line.length > 0);
                 const red = !chain.ok || detail.length > 0;
                 return {
                   gate: "pins",
                   status: red ? "red" : "ok",
-                  ...(red
-                    ? { detail: [...detail, "the published pins do not resolve (rot)"] }
-                    : {}),
+                  ...(red ? { detail } : {}),
                 };
               }
               const lockPath = join(root, "bos.lock.json");

@@ -24,7 +24,7 @@ import {
 } from "every-plugin/shared-deps-spec";
 import { CORE_UI_PLUGIN_KEY, CORE_UI_REQUIRED_CAPABILITIES } from "every-plugin/ui/manifest";
 import { MF_MANIFEST_FILENAME } from "every-plugin/ui/manifest/contract";
-import type { BosConfig, BosPluginRef } from "../../types";
+import type { BosConfig, BosPluginRef, RemoteDigest } from "../../types";
 import { fetchRaw } from "../../utils/http-client";
 import { satisfiesConstraint } from "../../utils/semver";
 import type { IntegrityRegistry } from "../deploy/integrity";
@@ -127,17 +127,49 @@ async function fetchManifest(url: string, timeoutMs: number): Promise<unknown> {
   return res.json();
 }
 
-function listFederationRemotes(bosConfig: BosConfig): Array<{ role: string; url: string }> {
-  const out: Array<{ role: string; url: string }> = [];
+function listFederationRemotes(
+  bosConfig: BosConfig,
+): Array<{ role: string; url: string; digest: unknown }> {
+  const out: Array<{ role: string; url: string; digest: unknown }> = [];
   for (const role of ["api", "auth"] as const) {
-    const url = readProductionUrl((bosConfig?.app as Record<string, unknown> | undefined)?.[role]);
-    if (url) out.push({ role, url });
+    const entry = (bosConfig?.app as Record<string, unknown> | undefined)?.[role];
+    const url = readProductionUrl(entry);
+    if (url) out.push({ role, url, digest: (entry as { digest?: unknown })?.digest });
   }
   for (const [id, remote] of Object.entries(bosConfig?.plugins ?? {})) {
     const url = readProductionUrl(remote);
-    if (url) out.push({ role: id, url });
+    if (url) out.push({ role: id, url, digest: (remote as { digest?: unknown })?.digest });
   }
   return out;
+}
+
+/**
+ * The immutable manifest-document probe for a pinned remote (#874) — the
+ * fixed name at the mutable slot root answers with the newest bytes, which
+ * the boot (the pin is the contract) never loads. Resolution failure keeps
+ * the floating probe: best-effort diagnostics, the boot path decides.
+ */
+async function pinnedProbeUrl(base: string, digest: unknown): Promise<string> {
+  const pin = digestOfEntry(digest);
+  if (!pin) return base;
+  try {
+    const resolved = await resolveRemoteVersion({ base, digest: pin });
+    return pinnedManifestDocumentUrl(base, resolved);
+  } catch {
+    return base;
+  }
+}
+
+function digestOfEntry(digest: unknown): RemoteDigest | null {
+  const manifest =
+    typeof (digest as { manifest?: unknown } | undefined)?.manifest === "string"
+      ? (digest as { manifest: string }).manifest
+      : undefined;
+  const integrity =
+    typeof (digest as { integrity?: unknown } | undefined)?.integrity === "string"
+      ? (digest as { integrity: string }).integrity
+      : undefined;
+  return manifest && integrity ? { manifest, integrity } : null;
 }
 
 interface UiCompositionRemote {
@@ -169,14 +201,18 @@ export async function checkUiCompositionCompat(
 ): Promise<UiCompositionReport> {
   const timeoutMs = opts.timeoutMs ?? 15_000;
 
-  const uiRemotes: Array<{ remote: string; url: string }> = [];
+  const uiRemotes: Array<{ remote: string; url: string; digest: unknown }> = [];
   const pushRemote = (remote: string, entry: unknown): void => {
-    const asRef = entry as { browserManifestUrl?: string; production?: string };
+    const asRef = entry as {
+      browserManifestUrl?: string;
+      production?: string;
+      digest?: unknown;
+    };
     const url =
       typeof asRef?.browserManifestUrl === "string" && asRef.browserManifestUrl
         ? asRef.browserManifestUrl
         : readProductionUrl(entry);
-    if (url) uiRemotes.push({ remote, url });
+    if (url) uiRemotes.push({ remote, url, digest: asRef?.digest });
   };
   pushRemote("app.ui", (bosConfig?.app as Record<string, unknown> | undefined)?.ui);
   for (const [id, remote] of Object.entries(bosConfig?.plugins ?? {})) {
@@ -188,9 +224,10 @@ export async function checkUiCompositionCompat(
   if (uiRemotes.length === 0) return { ok: true, remotes: [] };
 
   const resolved = await Promise.all(
-    uiRemotes.map(async ({ remote, url }) => {
+    uiRemotes.map(async ({ remote, url, digest }) => {
       try {
-        const manifest = (await fetchManifest(url, timeoutMs)) as RemoteManifest;
+        const probeUrl = await pinnedProbeUrl(url, digest);
+        const manifest = (await fetchManifest(probeUrl, timeoutMs)) as RemoteManifest;
         return { remote, url, reachable: true, shared: manifest.shared ?? [] };
       } catch (e) {
         return {
@@ -374,22 +411,7 @@ export async function checkFederationCompat(
   }
 
   const hostUrl = bosConfig.app.host.production;
-  // Probe the pin's immutable coordinates when the slot pins one (#874) —
-  // the fixed name at the mutable slot root answers with the newest bytes,
-  // so the check would grade the composition the boot will never load.
-  // Resolution failure keeps the floating probe (diagnostic surface stays
-  // best-effort; the boot path is where the pin is a contract).
-  let probeUrl = hostUrl;
-  const hostPin = bosConfig.app.host.digest;
-  if (hostPin) {
-    // Same probe as above (#874): the pin's immutable manifest document.
-    try {
-      const resolvedPin = await resolveRemoteVersion({ base: hostUrl, digest: hostPin });
-      probeUrl = pinnedManifestDocumentUrl(hostUrl, resolvedPin);
-    } catch {
-      probeUrl = hostUrl;
-    }
-  }
+  let probeUrl = await pinnedProbeUrl(hostUrl, bosConfig.app.host.digest);
   let hostManifest: RemoteManifest | null = null;
   let hostReason: string | undefined;
   try {
@@ -405,11 +427,12 @@ export async function checkFederationCompat(
 
   const remotes = listFederationRemotes(bosConfig);
   const settled = await Promise.allSettled(
-    remotes.map(async ({ role, url }) => {
+    remotes.map(async ({ role, url, digest }) => {
       let manifest: RemoteManifest | null = null;
       let reason: string | undefined;
       try {
-        manifest = (await fetchManifest(url, timeoutMs)) as RemoteManifest;
+        const probeUrl = await pinnedProbeUrl(url, digest);
+        manifest = (await fetchManifest(probeUrl, timeoutMs)) as RemoteManifest;
       } catch (e) {
         reason = e instanceof Error ? e.message : String(e);
       }
