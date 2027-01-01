@@ -411,7 +411,7 @@ export async function checkFederationCompat(
   }
 
   const hostUrl = bosConfig.app.host.production;
-  let probeUrl = await pinnedProbeUrl(hostUrl, bosConfig.app.host.digest);
+  const probeUrl = await pinnedProbeUrl(hostUrl, bosConfig.app.host.digest);
   let hostManifest: RemoteManifest | null = null;
   let hostReason: string | undefined;
   try {
