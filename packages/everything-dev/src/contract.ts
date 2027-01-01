@@ -1812,6 +1812,12 @@ const CheckOptionsSchema = Schema.Struct({
       "Repeatable: run only these legs (default: all)",
     ),
   ),
+  depth: Schema.optional(
+    described(
+      Schema.Literals(["pointer", "entries", "files"]),
+      "Pins-leg walk depth (default: pointer) — entries also SRI-verifies every pinned entry document, files hashes every bundle file they name",
+    ),
+  ),
   timeoutMs: defaulted(
     described(Schema.Finite, "Per-gate network timeout for remote checks"),
     15_000,
@@ -2571,7 +2577,7 @@ export const cliCommandMeta = {
   smoke: {
     commandPath: ["smoke"],
     summary:
-      "Boot a runtime image the way production boots (identity-driven, published config) and assert the boot surface: /health, SSR, OpenAPI spec, in-image mf check",
+      "Boot a runtime image the way production boots (identity-driven, published config) and assert the boot surface: /health, SSR, OpenAPI spec, in-image composition + pins legs",
     interactive: false,
   },
   login: {
@@ -2623,12 +2629,6 @@ export const cliCommandMeta = {
     fields: {
       file: { positional: true },
     },
-  },
-  mfCheck: {
-    commandPath: ["mf", "check"],
-    summary:
-      "Verify Module Federation runtime compatibility across published host + plugin bundles",
-    interactive: false,
   },
   composeStatus: {
     commandPath: ["compose", "status"],

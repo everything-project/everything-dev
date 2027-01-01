@@ -290,7 +290,7 @@ Add a plugin entry:
 }
 ```
 
-There is no `routes` list and no hand-declared `shared` map: mounts derive from the UI route files' `_`-prefixed segments (see [Plugin UI](#plugin-ui)), and shared singletons are wired by the build stack from the workspace catalog (`bos mf check` verifies them).
+There is no `routes` list and no hand-declared `shared` map: mounts derive from the UI route files' `_`-prefixed segments (see [Plugin UI](#plugin-ui)), and shared singletons are wired by the build stack from the workspace catalog (`bos check --leg composition` verifies them).
 
 The CLI updates the authored config (`bos.app.ts`) automatically when you run `bos plugin add` / `bos plugin remove`.
 
@@ -312,7 +312,7 @@ bos plugin add <url-or-key> --as my-key --production https://…   # explicit ke
 - Local sources merge the plugin manifest's declared secret names into the entry.
 - `<key>` alone resolves the entry from a runtime in the extends chain; a plugin nothing declares requires an explicit `--source`.
 - The added entry must resolve — an unresolvable add rolls the authored config back.
-- On a composition save whose type regeneration fails, the command says so and asks for `bos types gen` + retry.
+- On a composition save whose type regeneration fails, the command says so and asks for `bos check --leg manifest` + retry.
 
 ## Step 6: `bos.dev.ts`
 
@@ -404,7 +404,7 @@ In production, set this to a real PostgreSQL connection string in the host's env
 
 ## Calling Other Plugins
 
-Use `createPlugin.withPlugins<PluginsClient>()` to get typed access to other plugin factories. The `plugins-client.gen.ts` file provides the `PluginsClient` type. Regenerate with `bos types gen`.
+Use `createPlugin.withPlugins<PluginsClient>()` to get typed access to other plugin factories. The `plugins-client.gen.ts` file provides the `PluginsClient` type. Regenerate with `bos check --leg manifest`.
 
 ## Plugin UI
 
@@ -476,7 +476,7 @@ Builds the plugin, pins the deterministic image-native production URL into the p
 
 1. `cp -r plugins/_template plugins/your-plugin` then edit names
 2. Register in the authored config (or `bos plugin add`)
-3. `bos types gen`
+3. `bos check --leg manifest`
 4. `bos dev` to develop
 5. `bos plugin publish` to deploy
 

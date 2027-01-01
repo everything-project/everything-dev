@@ -103,7 +103,7 @@ harness-owned agent loop runs after every change.
 bos check        # one report, exit 1 on any red
 ```
 
-Serving parity is `bos compose status`; served bytes are `bos verify`.
+Serving parity is `bos compose status`; served bytes are `bos check --leg pins`.
 
 → [`publish-sync`](.) skill for the lockfile and the verification spine.
 
@@ -161,15 +161,15 @@ bos publish                          # after `bos login`: gasless relayed delega
 
 → [`publish-sync`](.) skill for config sections, SRI integrity, rollback, and FastKV troubleshooting.
 
-### `bos mf check`
+### `bos check --leg composition` (was `bos check --leg composition`)
 
 Verify Module Federation runtime compatibility across the published host + plugin config. Fetches every `<remote>/mf-manifest.json`, asserts `metaData.pluginVersion` matches the host, and confirms each plugin provides the shared dependencies the host requires at compatible versions.
 
 ```bash
-bos mf check     # exits 0 if compatible, 1 with diagnostic output if not
+bos check --leg composition     # exits 0 if compatible, 1 with diagnostic output if not
 ```
 
-Use after redeploying any plugin to verify federation reachability before the next deploy. CI runs this on every push/PR; do not disable the gate. When it fails, redeploy the lagging plugin via `cd plugins/<key> && pnpm run deploy && bos deploy --packages local`.
+Use after redeploying any plugin to verify federation reachability before the next deploy. CI runs this via `bos check`; do not disable the gate. When it fails, redeploy the lagging plugin via `cd plugins/<key> && pnpm run deploy && bos deploy --packages local`.
 
 → [`publish-sync`](.) skill for the federation-compat failure mode and the recovery workflow.
 
@@ -317,24 +317,25 @@ bos stage credentials --mint   # also mint FLY_API_TOKEN (fly tokens create org)
 
 ## Types & DB
 
-### `bos types gen`
+### `bos check --leg manifest` (was `bos check --leg manifest`)
 
-Generate and fetch type definitions from configured API and plugin contracts. Runs automatically on `pnpm install`, `bos dev`, `bos build`, `bos plugin add`, and `bos plugin remove`. Also the hermetic local-resolution step: it writes `.bos/bos.resolved-config.json` and regenerates the ui route tree, so a fresh checkout needs exactly one `bos types gen` before `pnpm typecheck` to match CI.
+Generate and fetch type definitions from configured API and plugin contracts. Runs automatically on `pnpm install`, `bos dev`, `bos build`, `bos plugin add`, and `bos plugin remove`. Also the hermetic local-resolution step: it writes `.bos/bos.resolved-config.json` and regenerates the ui route tree, so a fresh checkout needs exactly one `bos check --leg manifest` before `pnpm typecheck` to match CI.
 
-**Flags:** `--env <development|production>` `--dry-run` `--remote-plugins <ids>`
+**Flags:** `--leg <gate>` (repeatable) `--depth <pointer|entries|files>` `--json`
 
 ```bash
-bos types gen                     # development mode (local + remote sources)
-bos types gen --env production    # production mode (remote sources only)
-bos types gen --dry-run           # preview without writing files
-bos types gen --remote-plugins auth --remote-plugins registry  # fetch contract types remotely
+bos check --leg manifest                     # manifest refresh: types + composition map + resolved config
+bos check --leg pins --depth entries         # pin→bytes proof: SRI every pinned entry document
+bos check --leg manifest --json              # json gate verdicts
 ```
+
+Pins-leg `--depth`: `pointer` (default) = chain + freshness; `entries` adds SRI per pinned entry; `files` hashes every named bundle file.
 
 Generated files: `api-types.gen.ts`, `auth-types.gen.ts` (ui, api, host), `plugins-types.gen.ts`, plus the **composition map** — `.bos/generated/composition-map.json` + `ui/src/lib/composition-map.gen.ts` (the composition inventory: ui sources, backends incl. host/api/auth/plugins — remote ones carry the composed plugin version + contract hash — mounts, owned routes, shadowed claims). Route/service ownership questions ("who owns /settings?", "which auth-plugin version is composing?") are answered from the composition map — see `docs/agents/composition-map.md`; never by grepping `node_modules`. Uses `local:` sources in dev and production URLs in production mode.
 
 Composed types (plan 113): when the authored config declares `types`, it reads each declared type through its `bos.lock.json` pin and writes `.bos/generated/types/index.ts` (an Effect validator and TypeScript type per type ID, a `Types` map and a `Composed` union over the IDs) and `.bos/generated/types/schema.json` (JSON Schema with the same union as `oneOf`, extra properties allowed). A type that isn't pinned, or a pinned record that no longer matches its pin, is listed under `failed` and nothing is written — run `bos lock` first. Two declarations of one type, short and account-qualified, are refused: declare one. A declaration with `{ "source": "types/<name>.ts" }` under the composition's own domain compiles from that file, under the same checks `bos types publish` applies, until it is published and pinned; after that the pin wins, and `bos lock --check` fails until it is.
 
-**Runtime-map degradation:** strict in `bos types gen` — an unresolvable remote manifest fails the run so typecheck catches upstream renames; dev/build/train boots warn and continue. `BOS_MAP_ALLOW_UNRESOLVED=1` forces offline tolerance; `BOS_MAP_FETCH_TIMEOUT_MS` tunes the fetch timeout.
+**Runtime-map degradation:** strict in `bos check --leg manifest` — an unresolvable remote manifest fails the run so typecheck catches upstream renames; dev/build/train boots warn and continue. `BOS_MAP_ALLOW_UNRESOLVED=1` forces offline tolerance; `BOS_MAP_FETCH_TIMEOUT_MS` tunes the fetch timeout.
 
 ### `bos db studio`
 
@@ -352,7 +353,7 @@ Requires the `DATABASE_URL` secret to be set on the target plugin. Uses the plug
 
 ## The tasks you will actually be given
 
-**"Regenerate the types."** `bos types gen` — or `pnpm run typecheck` (regenerates first). Never hand-edit `*.gen.ts` files.
+**"Regenerate the types."** `bos check --leg manifest` — or `pnpm run typecheck` (regenerates first). Never hand-edit `*.gen.ts` files.
 
 **"Which command deploys?"** `pnpm run deploy` (the full train, tiered by the authored config: preflight → build → upload → publish → host legs when `ci.railway.service` or an owned image says self-deploy). Config-only republish is `bos publish`; one plugin is `bos plugin publish <key>`.
 

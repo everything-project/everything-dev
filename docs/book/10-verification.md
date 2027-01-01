@@ -50,7 +50,7 @@ All of this runs through one engine (fetch, hash, compare, fail with a named err
 that returns a `Verified<T>` artifact. Consumers accept only verified values, so
 unverified bytes cannot flow into composition by accident: the type is the gate. A
 chain walker reuses the engine at three depths (`pointer`, `entries`, `files`), and
-`bos verify` is the command over the deepest one.
+`bos check --leg pins` is the command over the deepest one.
 ([ADR 0046, the verification spine](../adr/0046-verification-spine.md))
 
 ## Attribution
@@ -93,8 +93,8 @@ serving behind the published pointer. Each has a detector:
 |---|---|
 | The lockfile no longer matches a resolution | `bos lock --check` |
 | The app is behind the latest release | `bos upgrade --check` |
-| A composed remote disagrees on shared singletons | `bos mf check`, then a named boot error |
-| Served bytes or attribution differ from the pins | `bos verify`, the smoke gate, the adopt check |
+| A composed remote disagrees on shared singletons | `bos check --leg composition`, then a named boot error |
+| Served bytes or attribution differ from the pins | `bos check --leg pins`, the smoke gate, the adopt check |
 
 ## The supply chain
 
@@ -114,8 +114,8 @@ checked. A bounded, fail-loud fetch mitigates it.
 
 ## Check it
 
-- `bos verify`: walks the spine for a runtime and reports each leg.
-- `bos mf check`: every composed remote's shared singletons.
+- `bos check --leg pins`: walks the spine for a runtime and reports each leg.
+- `bos check --leg composition`: every composed remote's shared singletons.
 - `bos lock --check`, `bos upgrade --check`: the two drift alarms.
 
 ## Further reading

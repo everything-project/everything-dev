@@ -246,7 +246,7 @@ bos upgrade --check      # Manual drift alarm (ADR 0034): exit 1 when updates ar
 ### Flow
 1. Resolve the platform release manifest through the extends chain (unpinned — the upgrade itself is the pathway that moves the pin). When one resolves, its catalog is the version source (one registry read)
 2. Stamp the new release pin (`release:`) in the authored config (restores a missing pin too — e.g. a child scaffolded with `--source`)
-3. Bump the root `package.json` catalog + all workspace refs to `catalog:`, then `pnpm install` + `bos types gen`
+3. Bump the root `package.json` catalog + all workspace refs to `catalog:`, then `pnpm install` + `bos check --leg manifest`
 4. **Pre-flight:** run the staged template sync as a dry-run first — any conflict between a child hand-edit and a template change aborts the whole run, listing the conflicted files and the upstream-issue URL
 5. Run the real sync, migrate the root package manifest, reconcile shared deps, and re-exec the remaining migration phases with `--from <previousVersion>` (internal)
 
@@ -324,7 +324,7 @@ bos upgrade --dry-run    # Preview without making changes
 1. Check npm registry for latest versions of `everything-dev` and `every-plugin`
 2. Update root `package.json` workspaces.catalog
 3. Update all workspace `package.json` to use `catalog:` references
-4. `pnpm install` + `bos types gen`
+4. `pnpm install` + `bos check --leg manifest`
 5. Reconcile framework-owned files from the parent template (the template wins; your prior copies back up under `.bos/sync-backup/`)
 6. Rewrite legacy UI imports (e.g., `from "@/auth"` → `from "@/app"`)
 7. Remove obsolete files
@@ -423,7 +423,7 @@ Unknown keys go after known keys. See `everything-dev#extends-config` for full o
 
 ## The tasks you will actually be given
 
-**"Scaffold a child that extends the base runtime."** `bos init --extends bos://<parent-account>/<gateway> --account <you>.near --domain <your.domain> --no-interactive`, then customize `account` / `domain` / `app.ui` in the authored config; init's tail runs `pnpm install` + `bos types gen` (unless `--no-install`).
+**"Scaffold a child that extends the base runtime."** `bos init --extends bos://<parent-account>/<gateway> --account <you>.near --domain <your.domain> --no-interactive`, then customize `account` / `domain` / `app.ui` in the authored config; init's tail runs `pnpm install` + `bos check --leg manifest` (unless `--no-install`).
 
 **"Sync/upgrade reports conflicted files."** Upgrade refuses atomically — nothing was applied. Your local edits diverged from the init snapshot AND the template changed since your pin. Diff the listed files; if the template should win re-run with `--force` (your copies land in `.bos/sync-backup/`), re-apply your change on top, or port it upstream by filing an issue (ADR 0032).
 

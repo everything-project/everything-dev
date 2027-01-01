@@ -78,7 +78,7 @@ remain **source-owned** by each app or plugin, following the shared token,
 accessibility, and behavior contract instead of a mandatory shared kit. The `ui` slot
 in `bos.app.ts` selects the active provider: omit it to inherit the parent's, declare
 a local UI to replace it. A replacement must satisfy the required capability
-exports, and `bos mf check` fails loudly when it does not.
+exports, and `bos check --leg composition` fails loudly when it does not.
 ([ADR 0059](../adr/0059-host-surface-and-federated-capabilities.md))
 
 ### Lazy by construction
@@ -116,7 +116,7 @@ Every UI remote negotiates one copy of each shared dependency with the page:
 Two copies of React crash with "Invalid hook call"; two copies of the session
 module disagree into redirect loops. Critical entries are exact-version
 singletons with no bundled fallback; a mismatch fails loudly
-(`SharedDependencyConflictError`, and `bos mf check` before that). Tolerant entries
+(`SharedDependencyConflictError`, and `bos check --leg composition` before that). Tolerant entries
 keep a fallback so old and new remotes can coexist during a rollout.
 ([ADR 0018](../adr/0018-session-single-owner.md),
 [ADR 0037](../adr/0037-sonner-shared-singleton.md))
@@ -173,7 +173,7 @@ and the `bos routes` composition inspector.
 
 - `.bos/generated/composition-map.json`: every route with its owner and mount, every shadowed claim.
 - `bos check --leg manifest`: regenerates the map and the typed cross-plugin route paths.
-- `bos mf check`: every composed remote against the shared singletons it must satisfy.
+- `bos check --leg composition`: every composed remote against the shared singletons it must satisfy.
 
 ## Further reading
 

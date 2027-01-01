@@ -344,27 +344,14 @@ export declare const contract: {
             };
         };
     }>, {
-        UNAUTHORIZED: {
-            message: string;
-        };
-        BAD_REQUEST: {
-            message: string;
-        };
-        CONFLICT: {
-            message: string;
-        };
-        SERVICE_UNAVAILABLE: {
-            message: string;
-        };
-        TOO_MANY_REQUESTS: {
-            message: string;
-        };
-        BAD_GATEWAY: {
-            message: string;
-        };
-        INTERNAL_SERVER_ERROR: {
-            message: string;
-        };
+        UNAUTHORIZED: import("@orpc/contract").ORPCErrorFactory<"UNAUTHORIZED", unknown>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", unknown>;
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", unknown>;
+        CONFLICT: import("@orpc/contract").ORPCErrorFactory<"CONFLICT", unknown>;
+        SERVICE_UNAVAILABLE: import("@orpc/contract").ORPCErrorFactory<"SERVICE_UNAVAILABLE", unknown>;
+        TOO_MANY_REQUESTS: import("@orpc/contract").ORPCErrorFactory<"TOO_MANY_REQUESTS", unknown>;
+        BAD_GATEWAY: import("@orpc/contract").ORPCErrorFactory<"BAD_GATEWAY", unknown>;
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
     }>;
     agentList: import("@orpc/contract").ProcedureContract<import("@orpc/contract").InitialInputSchema, z.ZodCustom<{
         data: {
@@ -447,27 +434,14 @@ export declare const contract: {
         }[];
         next_cursor: string | null;
     }>, {
-        UNAUTHORIZED: {
-            message: string;
-        };
-        BAD_REQUEST: {
-            message: string;
-        };
-        CONFLICT: {
-            message: string;
-        };
-        TOO_MANY_REQUESTS: {
-            message: string;
-        };
-        SERVICE_UNAVAILABLE: {
-            message: string;
-        };
-        BAD_GATEWAY: {
-            message: string;
-        };
-        INTERNAL_SERVER_ERROR: {
-            message: string;
-        };
+        UNAUTHORIZED: import("@orpc/contract").ORPCErrorFactory<"UNAUTHORIZED", unknown>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", unknown>;
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", unknown>;
+        CONFLICT: import("@orpc/contract").ORPCErrorFactory<"CONFLICT", unknown>;
+        TOO_MANY_REQUESTS: import("@orpc/contract").ORPCErrorFactory<"TOO_MANY_REQUESTS", unknown>;
+        SERVICE_UNAVAILABLE: import("@orpc/contract").ORPCErrorFactory<"SERVICE_UNAVAILABLE", unknown>;
+        BAD_GATEWAY: import("@orpc/contract").ORPCErrorFactory<"BAD_GATEWAY", unknown>;
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
     }>;
     agentGet: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         agentId: z.ZodString;
@@ -546,30 +520,14 @@ export declare const contract: {
             unfreeze_available_at: string | null;
         };
     }>, {
-        UNAUTHORIZED: {
-            message: string;
-        };
-        BAD_REQUEST: {
-            message: string;
-        };
-        CONFLICT: {
-            message: string;
-        };
-        TOO_MANY_REQUESTS: {
-            message: string;
-        };
-        NOT_FOUND: {
-            message: string;
-        };
-        SERVICE_UNAVAILABLE: {
-            message: string;
-        };
-        BAD_GATEWAY: {
-            message: string;
-        };
-        INTERNAL_SERVER_ERROR: {
-            message: string;
-        };
+        UNAUTHORIZED: import("@orpc/contract").ORPCErrorFactory<"UNAUTHORIZED", unknown>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", unknown>;
+        CONFLICT: import("@orpc/contract").ORPCErrorFactory<"CONFLICT", unknown>;
+        TOO_MANY_REQUESTS: import("@orpc/contract").ORPCErrorFactory<"TOO_MANY_REQUESTS", unknown>;
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", unknown>;
+        SERVICE_UNAVAILABLE: import("@orpc/contract").ORPCErrorFactory<"SERVICE_UNAVAILABLE", unknown>;
+        BAD_GATEWAY: import("@orpc/contract").ORPCErrorFactory<"BAD_GATEWAY", unknown>;
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
     }>;
     prepareIntent: import("@orpc/contract").ProcedureContract<z.ZodDiscriminatedUnion<[z.ZodObject<{
         type: z.ZodLiteral<"agent_create">;
@@ -926,30 +884,14 @@ export declare const contract: {
             };
         };
     }>, {
-        UNAUTHORIZED: {
-            message: string;
-        };
-        NOT_FOUND: {
-            message: string;
-        };
-        BAD_REQUEST: {
-            message: string;
-        };
-        CONFLICT: {
-            message: string;
-        };
-        SERVICE_UNAVAILABLE: {
-            message: string;
-        };
-        TOO_MANY_REQUESTS: {
-            message: string;
-        };
-        BAD_GATEWAY: {
-            message: string;
-        };
-        INTERNAL_SERVER_ERROR: {
-            message: string;
-        };
+        UNAUTHORIZED: import("@orpc/contract").ORPCErrorFactory<"UNAUTHORIZED", unknown>;
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", unknown>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", unknown>;
+        CONFLICT: import("@orpc/contract").ORPCErrorFactory<"CONFLICT", unknown>;
+        SERVICE_UNAVAILABLE: import("@orpc/contract").ORPCErrorFactory<"SERVICE_UNAVAILABLE", unknown>;
+        TOO_MANY_REQUESTS: import("@orpc/contract").ORPCErrorFactory<"TOO_MANY_REQUESTS", unknown>;
+        BAD_GATEWAY: import("@orpc/contract").ORPCErrorFactory<"BAD_GATEWAY", unknown>;
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
     }>;
     intentSubmit: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         type: z.ZodEnum<{
@@ -1916,30 +1858,14 @@ export declare const contract: {
             [key: string]: unknown;
         };
     }>, {
-        UNAUTHORIZED: {
-            message: string;
-        };
-        NOT_FOUND: {
-            message: string;
-        };
-        BAD_REQUEST: {
-            message: string;
-        };
-        CONFLICT: {
-            message: string;
-        };
-        SERVICE_UNAVAILABLE: {
-            message: string;
-        };
-        TOO_MANY_REQUESTS: {
-            message: string;
-        };
-        BAD_GATEWAY: {
-            message: string;
-        };
-        INTERNAL_SERVER_ERROR: {
-            message: string;
-        };
+        UNAUTHORIZED: import("@orpc/contract").ORPCErrorFactory<"UNAUTHORIZED", unknown>;
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", unknown>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", unknown>;
+        CONFLICT: import("@orpc/contract").ORPCErrorFactory<"CONFLICT", unknown>;
+        SERVICE_UNAVAILABLE: import("@orpc/contract").ORPCErrorFactory<"SERVICE_UNAVAILABLE", unknown>;
+        TOO_MANY_REQUESTS: import("@orpc/contract").ORPCErrorFactory<"TOO_MANY_REQUESTS", unknown>;
+        BAD_GATEWAY: import("@orpc/contract").ORPCErrorFactory<"BAD_GATEWAY", unknown>;
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
     }>;
     intentStatus: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         correlationId: z.ZodString;
@@ -2901,24 +2827,14 @@ export declare const contract: {
             [key: string]: unknown;
         };
     }>, {
-        UNAUTHORIZED: {
-            message: string;
-        };
-        NOT_FOUND: {
-            message: string;
-        };
-        SERVICE_UNAVAILABLE: {
-            message: string;
-        };
-        TOO_MANY_REQUESTS: {
-            message: string;
-        };
-        BAD_GATEWAY: {
-            message: string;
-        };
-        INTERNAL_SERVER_ERROR: {
-            message: string;
-        };
+        UNAUTHORIZED: import("@orpc/contract").ORPCErrorFactory<"UNAUTHORIZED", unknown>;
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", unknown>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", unknown>;
+        CONFLICT: import("@orpc/contract").ORPCErrorFactory<"CONFLICT", unknown>;
+        SERVICE_UNAVAILABLE: import("@orpc/contract").ORPCErrorFactory<"SERVICE_UNAVAILABLE", unknown>;
+        TOO_MANY_REQUESTS: import("@orpc/contract").ORPCErrorFactory<"TOO_MANY_REQUESTS", unknown>;
+        BAD_GATEWAY: import("@orpc/contract").ORPCErrorFactory<"BAD_GATEWAY", unknown>;
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
     }>;
     grantList: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         agentId: z.ZodString;
@@ -3005,30 +2921,14 @@ export declare const contract: {
             };
         }>>;
     }, z.core.$strip>, {
-        UNAUTHORIZED: {
-            message: string;
-        };
-        BAD_REQUEST: {
-            message: string;
-        };
-        CONFLICT: {
-            message: string;
-        };
-        TOO_MANY_REQUESTS: {
-            message: string;
-        };
-        NOT_FOUND: {
-            message: string;
-        };
-        SERVICE_UNAVAILABLE: {
-            message: string;
-        };
-        BAD_GATEWAY: {
-            message: string;
-        };
-        INTERNAL_SERVER_ERROR: {
-            message: string;
-        };
+        UNAUTHORIZED: import("@orpc/contract").ORPCErrorFactory<"UNAUTHORIZED", unknown>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", unknown>;
+        CONFLICT: import("@orpc/contract").ORPCErrorFactory<"CONFLICT", unknown>;
+        TOO_MANY_REQUESTS: import("@orpc/contract").ORPCErrorFactory<"TOO_MANY_REQUESTS", unknown>;
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", unknown>;
+        SERVICE_UNAVAILABLE: import("@orpc/contract").ORPCErrorFactory<"SERVICE_UNAVAILABLE", unknown>;
+        BAD_GATEWAY: import("@orpc/contract").ORPCErrorFactory<"BAD_GATEWAY", unknown>;
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
     }>;
 };
 export type ContractType = typeof contract;

@@ -35,7 +35,7 @@ flowchart LR
 ```
 
 Every hop is an attestation checked on its own — nothing is trusted transitively.
-`bos verify` walks the spine (`--depth` `pointer`, `entries` or `files`); the same
+`bos check --leg pins` walks the spine (`--depth` `pointer`, `entries` or `files`); the same
 chain walker gates the host's adopt path and the smoke gate; the engine underneath
 returns a `Verified<T>` value, so unverified bytes cannot flow into composition.
 [10 · Verification](../book/10-verification.md) and

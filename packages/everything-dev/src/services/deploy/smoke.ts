@@ -21,7 +21,10 @@ import {
  * boots — identity from BOS_ACCOUNT/BOS_GATEWAY env and the published config
  * from the registry — and asserts the boot surface: /health, one SSR page
  * (including the HostSurface/status-sphere markers on rendered documents —
- * ADR 0059 §1), the OpenAPI spec, `bos mf check` in-image, and one client
+ * ADR 0059 §1), the OpenAPI spec, the `bos check` composition + pins legs
+ * in-image (the retired `bos mf check` / `bos verify` verdicts — #1910; the
+ * pins leg walks at `entries` depth for the full pin→bytes proof), and
+ * one client
  * hydration of a plugin route from the served compose payload (#1461). Health/SSR/API polls run
  * concurrently against a shared boot deadline; a container that exits early
  * fails fast (the start stack exits non-zero when a service fails to boot),
@@ -412,43 +415,46 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
       hydrateNote = hydration.detail;
     }
 
-    console.log(`  … bos mf check (in-image)`);
+    console.log(`  … bos check --leg composition (in-image)`);
     const mf = await pollUntil(
-      "bos mf check",
+      "bos check --leg composition",
       async () => {
         const result = docker([
           "exec",
           container,
           "node",
           "./node_modules/everything-dev/dist/cli.mjs",
-          "mf",
           "check",
+          "--leg",
+          "composition",
         ]);
         if (result.status !== 0) {
           throw new Error(
-            `bos mf check failed (exit ${result.status})\n${result.stdout}${result.stderr}`,
+            `bos check --leg composition failed (exit ${result.status})\n${result.stdout}${result.stderr}`,
           );
         }
         return (result.stdout.trim().split("\n").at(-1) ?? "").slice(0, 400);
       },
       60_000,
     );
-    console.log(`  … bos verify --depth entries (in-image)`);
+    console.log(`  … bos check --leg pins (in-image)`);
     const chain = await pollUntil(
-      "bos verify --depth entries",
+      "bos check --leg pins",
       async () => {
         const result = docker([
           "exec",
           container,
           "node",
           "./node_modules/everything-dev/dist/cli.mjs",
-          "verify",
+          "check",
+          "--leg",
+          "pins",
           "--depth",
           "entries",
         ]);
         if (result.status !== 0) {
           throw new Error(
-            `bos verify failed (exit ${result.status})\n${result.stdout}${result.stderr}`,
+            `bos check --leg pins failed (exit ${result.status})\n${result.stdout}${result.stderr}`,
           );
         }
         return (result.stdout.trim().split("\n").at(-1) ?? "").slice(0, 400);
@@ -475,7 +481,7 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
     const mb = (Number(sizeResult.stdout.trim()) / (1024 * 1024)).toFixed(1);
     console.log(`  ℹ image size: ${mb} MB (${image})`);
 
-    const summary = `health: ${health}; ssr: ${ssr}; api: ${api}; surface: ${surface}; hydrate: ${hydrateNote}; mf compat: ${mf}; chain: ${chain}; platform: ${platformVersion}`;
+    const summary = `health: ${health}; ssr: ${ssr}; api: ${api}; surface: ${surface}; hydrate: ${hydrateNote}; composition: ${mf}; pins: ${chain}; platform: ${platformVersion}`;
     stepOk("boot gate passed");
     return { ok: true, image, summary };
   } catch (error) {

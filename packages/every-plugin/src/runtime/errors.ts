@@ -376,7 +376,7 @@ export const classifyPluginFailure = (error: unknown): PluginFailureClassificati
         retryable: false,
         message: extractErrorMessage(current),
         suggestion:
-          "Run bos mf check — the deployed plugin bundle is likely stale (sharedDep / pluginVersion mismatch), then redeploy the plugin and run bos deploy --packages local",
+          "Run bos check --leg composition — the deployed plugin bundle is likely stale (sharedDep / pluginVersion mismatch), then redeploy the plugin and run bos deploy --packages local",
       };
     }
     if (current instanceof ValidationError) {

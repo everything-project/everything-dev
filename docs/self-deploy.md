@@ -90,7 +90,7 @@ The scaffolded `deploy.yml` calls this repository's `consumer-deploy.yml` with `
 - `bos deploy` prints the `live config:` URL — the FastKV read of `bos://<account>/<domain>` — and a `Pointer digest:`.
 - `curl https://<your-domain>/.well-known/version` — its `pointerDigest` equals the deploy's.
 - `curl https://<your-domain>/health` — `"status":"ready"`.
-- `bos verify` — hashes every pinned bundle file against the bytes being served.
+- `bos check --leg pins` — hashes every pinned bundle file against the bytes being served.
 
 ## Stage deploys (the fly substrate)
 

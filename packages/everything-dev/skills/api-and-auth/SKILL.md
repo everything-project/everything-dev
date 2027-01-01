@@ -421,4 +421,4 @@ The host (`host/src/program.ts`) creates RPC and OpenAPI handlers from each plug
 | `UNAUTHORIZED` type error on the fail call | its `data` requires `{ apiKeyProvided: boolean }`; all-optional error shapes still need explicit `data: {}` |
 | runtime 401 with what looks like a valid session | the session middleware resolution returned nulls — check `GET /api/auth/getSession` before blaming the route |
 | `tsc` clean but Effect diagnostics | run `pnpm run lint:effect` (oxlint type-aware) — floating effects and tag mismatches surface there |
-| `ModuleFederationError` / `N plugin(s) failed to load` at startup | the API plugin itself failed to load — `bos mf check`, republish the lagging plugin, restart the host |
+| `ModuleFederationError` / `N plugin(s) failed to load` at startup | the API plugin itself failed to load — `bos check --leg composition`, republish the lagging plugin, restart the host |

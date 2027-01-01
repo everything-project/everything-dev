@@ -60,7 +60,7 @@ pnpm run changeset
   waits a bounded 15 minutes, then refuses; the publish leg cuts the canonical tag
   first and retries lock generation; the invariant checks the release record.
 - **Smoke before promote:** `bos deploy --smoke` boots the pinned image identity-driven
-  against the just-published config (health/SSR/OpenAPI, in-image `mf check`, the
+  against the just-published config (health/SSR/OpenAPI, in-image `bos check --leg composition`, the
   platform-manifest self-description) and only a green smoke promotes to Railway
   (pull-only, image-backed; the train repoints the service to `ref@sha256:<digest>` —
   a workspace-scoped `RAILWAY_API_TOKEN` is required, ADR 0021). A red smoke rolls the

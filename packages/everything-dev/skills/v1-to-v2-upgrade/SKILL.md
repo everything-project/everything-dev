@@ -48,7 +48,7 @@ Apply steps (each logged with wrote/deleted/note lines):
    framework release that doesn't publish it needs the shim)
 4. **apply-manifest** — consumerized refs, legacy import rewrites, obsolete-file deletion, plugin dep declarations
 
-After apply: `pnpm install && bos types gen && bos upgrade`.
+After apply: `pnpm install && bos check --leg manifest && bos upgrade`.
 
 ## Post-upgrade maintenance (re-runnable regression guards)
 

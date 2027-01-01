@@ -272,7 +272,7 @@ export function registerCheck(builder: BosBuilder) {
                   ]
                 : [];
               const config: BosConfigInput = authored as unknown as BosConfigInput;
-              const chain = await verifyChain({ config, depth: "pointer" });
+              const chain = await verifyChain({ config, depth: input.depth ?? "pointer" });
               const freshness = await verifyReleaseFreshness({ config });
               const composition = (await Effect.runPromise(
                 checkComposition("audit", [

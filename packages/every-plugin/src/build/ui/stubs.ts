@@ -18,14 +18,14 @@ import { dirname, join } from "node:path";
 
 export const CORE_UI_STUBS: Record<string, string> = {
   "src/entry.gen.ts": `// GENERATED FILE — do not edit. Regenerated from the installed framework version
-// by \`bos dev\` / \`bos build\` / \`bos typecheck\` (gitignored).
+// by \`bos dev\` / \`bos build\` / \`bos check --leg manifest\` (gitignored).
 import "./styles.css";
 import { runEntry } from "everything-dev/ui/entry";
 
 runEntry(() => import("./hydrate.gen"));
 `,
   "src/hydrate.gen.tsx": `// GENERATED FILE — do not edit. Regenerated from the installed framework version
-// by \`bos dev\` / \`bos build\` / \`bos typecheck\` (gitignored).
+// by \`bos dev\` / \`bos build\` / \`bos check --leg manifest\` (gitignored).
 import "./styles.css";
 import { hydrate as coreHydrate } from "everything-dev/ui/hydrate";
 import { apiConnectionError } from "./app";
@@ -44,7 +44,7 @@ export function hydrate() {
 export default hydrate;
 `,
   "src/router.server.gen.tsx": `// GENERATED FILE — do not edit. Regenerated from the installed framework version
-// by \`bos dev\` / \`bos build\` / \`bos typecheck\` (gitignored).
+// by \`bos dev\` / \`bos build\` / \`bos check --leg manifest\` (gitignored).
 import { createServerRouterModule } from "everything-dev/ui/router-server";
 import { appLocale } from "./app";
 import { createQueryClient, createRouter } from "./router";
@@ -60,7 +60,7 @@ const routerModule = createServerRouterModule({
 export default routerModule;
 `,
   "src/compose.gen.ts": `// GENERATED FILE — do not edit. Regenerated from the installed framework version
-// by \`bos dev\` / \`bos build\` / \`bos typecheck\` (gitignored).
+// by \`bos dev\` / \`bos build\` / \`bos check --leg manifest\` (gitignored).
 export type {
   ConstructedTree,
   ConstructInput,
@@ -75,7 +75,7 @@ export { CORE_UI_PLUGIN_KEY, ComposePayloadSchema } from "everything-dev/ui/mani
 export { constructTree } from "everything-dev/ui/compose";
 `,
   "src/globals.gen.ts": `// GENERATED FILE — do not edit. Regenerated from the installed framework version
-// by \`bos dev\` / \`bos build\` / \`bos typecheck\` (gitignored).
+// by \`bos dev\` / \`bos build\` / \`bos check --leg manifest\` (gitignored).
 /// <reference types="@rsbuild/core/types" />
 `,
 };
