@@ -121,10 +121,16 @@ interface EnsureDelegateKeyOptions {
 }
 
 type KeyInstalledVerdict =
-  | { state: "installed" }
+  | { state: "installed"; keyKind: "gasKey" | "functionCall" }
   | { state: "absent" }
   | { state: "unreachable"; cause: unknown };
 
+/** Ground truth for "the key exists on the account" — per-key view_access_key
+ * (never the key-list enumeration, so high-churn accounts stay fine), three
+ * attempts with a settle delay. An RPC error whose message marks the key as
+ * missing is "absent"; any other failure is "unreachable" (#1971). The key's
+ * permission kind rides along so the delegate version (V2 gas-key vs V1
+ * allowance) always matches what the chain actually holds. */
 const verifyKeyInstalled = async (
   opts: { account: string; network: NetworkId },
   publicKey: string,
@@ -134,8 +140,17 @@ const verifyKeyInstalled = async (
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1_000));
     try {
-      await rpc.rpc.getAccessKey(opts.account, publicKey);
-      return { state: "installed" };
+      const accessKey = await rpc.rpc.getAccessKey(opts.account, publicKey);
+      const permission = (
+        accessKey as {
+          permission?: { gasKeyFunctionCall?: unknown } | { functionCall?: unknown } | string;
+        }
+      ).permission;
+      const keyKind: "gasKey" | "functionCall" =
+        permission && typeof permission === "object" && "gasKeyFunctionCall" in permission
+          ? "gasKey"
+          : "functionCall";
+      return { state: "installed", keyKind };
     } catch (error) {
       lastError = error;
       const message = error instanceof Error ? error.message : String(error);
@@ -158,7 +173,9 @@ export async function ensureDelegateKey(
     existing.network === opts.network
   ) {
     const verdict = await verifyKeyInstalled(opts, existing.publicKey);
-    if (verdict.state === "installed") return existing;
+    if (verdict.state === "installed") {
+      return { ...existing, gasKey: verdict.keyKind === "gasKey" };
+    }
     if (verdict.state === "unreachable") {
       console.log(
         `  ${colors.yellow("⚠")} could not verify the recorded delegate key on-chain (${verdict.cause instanceof Error ? verdict.cause.message : String(verdict.cause)}) — proceeding with the recorded key`,
@@ -233,7 +250,7 @@ export async function ensureDelegateKey(
     network: opts.network,
     contract: opts.contract,
     mintedAt: new Date().toISOString(),
-    gasKey: true,
+    gasKey: verdict.keyKind === "gasKey",
   };
   updateSessionHandle(opts.configDir, (current) => ({ ...current, delegateKey: record }));
   return record;
