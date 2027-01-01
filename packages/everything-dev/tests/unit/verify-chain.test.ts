@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { OciArtifactStore, ociTagForDir } from "../../src/services/deploy/artifact-store/store";
 import { verifyPublishedPins } from "../../src/services/deploy/verify";
 import { formatChainFailures, verifyChain } from "../../src/services/verify/chain";
 import type { BosConfigInput } from "../../src/types";
+import { mockRegistry } from "../helpers/oci-mock-registry";
 
 const sriOf = (content: string): string =>
   `sha384-${createHash("sha384").update(content).digest("base64")}`;
@@ -198,5 +200,77 @@ describe("verifyChain — files depth (the bos verify sweep)", () => {
     expect(remote.dir).toBe(`versions/${dirId}`);
     expect(remote.filesChecked).toBe(2);
     expect(remote.mismatches).toEqual([]);
+  });
+});
+
+describe("verifyChain — registry arm (ticket 18 step 2)", () => {
+  const REGISTRY_PROFILE = { auth: "bearer" as const, gc: false, concurrency: 4 };
+
+  const registryWithDist = async () => {
+    const reg = mockRegistry();
+    const store = new OciArtifactStore({
+      oci: { url: "https://ghcr.io", user: "tester", token: "test-token" },
+      account: "a.test",
+      gateway: "gw.test",
+      workspace: "auth",
+      profile: REGISTRY_PROFILE,
+      fetchImpl: reg.fetchImpl,
+    });
+    await store.putBundle({
+      tag: ociTagForDir(`versions/${dirId}`),
+      files: [
+        { path: entryName, bytes: new TextEncoder().encode("the entry bytes") },
+        { path: chunkName, bytes: new TextEncoder().encode("the chunk bytes") },
+      ],
+    });
+    return { reg, store };
+  };
+
+  const registryOci = { url: "https://ghcr.io", user: "tester", token: "test-token" };
+
+  it("files-depth reads bytes from the registry and never touches the CDN file URLs", async () => {
+    const { reg } = await registryWithDist();
+    const objects = healthyObjects();
+    const fileUrls = Object.keys(objects).filter((u) => !u.endsWith(".json"));
+    const { impl, hits } = fixtureCdn(objects);
+    const fetchBoth = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return url.startsWith("https://ghcr.io") || url.startsWith("https://auth.example.com")
+        ? reg.fetchImpl(input, init)
+        : impl(input, init);
+    }) as typeof fetch;
+    const chain = await verifyChain({
+      config: healthyPin(objects),
+      depth: "files",
+      fetchImpl: fetchBoth,
+      oci: registryOci,
+    });
+    expect(chain.ok).toBe(true);
+    expect(hits.some((url) => fileUrls.includes(url))).toBe(false);
+  });
+
+  it("falls back to the CDN per file when the registry does not resolve", async () => {
+    const objects = healthyObjects();
+    const { impl, hits } = fixtureCdn(objects);
+    const chain = await verifyChain({
+      config: healthyPin(objects),
+      depth: "files",
+      fetchImpl: impl,
+      oci: registryOci,
+    });
+    expect(chain.ok).toBe(true);
+    const fileUrls = Object.keys(objects).filter((u) => !u.endsWith(".json"));
+    expect(hits.some((url) => fileUrls.includes(url))).toBe(true);
+  });
+
+  it("no OCI config — CDN only, unchanged behavior", async () => {
+    const objects = healthyObjects();
+    const { impl } = fixtureCdn(objects);
+    const chain = await verifyChain({
+      config: healthyPin(objects),
+      depth: "files",
+      fetchImpl: impl,
+    });
+    expect(chain.ok).toBe(true);
   });
 });

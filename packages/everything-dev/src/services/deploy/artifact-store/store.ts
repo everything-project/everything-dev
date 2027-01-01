@@ -295,6 +295,7 @@ export async function ociDualWriteLeg(input: {
   | { kind: "ok"; repo: string; tag: string; manifestDigest: Sha256 }
   | { kind: "unavailable"; note: string }
 > {
+  const tag = ociTagForDir(input.tag);
   const store = new OciArtifactStore({
     oci: input.oci,
     account: input.account,
@@ -305,14 +306,14 @@ export async function ociDualWriteLeg(input: {
   try {
     const put = await putAndVerifyAgainstLegacy({
       store,
-      tag: input.tag,
+      tag,
       files: input.files,
       integrity: input.integrity,
     });
     return {
       kind: "ok",
       repo: store.repo,
-      tag: input.tag,
+      tag,
       manifestDigest: put.manifestDigest,
     };
   } catch (error) {
@@ -327,3 +328,11 @@ export async function ociDualWriteLeg(input: {
 function toSriMap(config: BundleArtifactConfig): Record<string, string> {
   return Object.fromEntries(Object.entries(config.files).map(([path, d]) => [path, d.sri]));
 }
+
+/** OCI tags are single path components — the version-dir id is the tag, not
+ * the `versions/<id>` path. Both the push leg and the verify chain derive it
+ * the same way so the registry probe joins on the manifest's dir. */
+export function ociTagForDir(dir: string): string {
+  return dir.replace(/^versions\//, "");
+}
+
