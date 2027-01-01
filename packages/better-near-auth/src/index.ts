@@ -15,7 +15,7 @@ import {
 import { setSessionCookie } from "better-auth/cookies";
 import type { Account, DBAdapter, User } from "better-auth/types";
 import type {} from "better-call";
-import type { AccountState, PrivateKey, SignedDelegateAction, TransactionBuilder } from "near-kit";
+import type { AccountState, PrivateKey, TransactionBuilder } from "near-kit";
 import {
   decodeSignedDelegateAction,
   decodeSignedDelegateActionV2,
@@ -681,54 +681,89 @@ async function signServerDelegate(
   return delegate.payload;
 }
 
+type RelayAction = {
+  functionCall?: { gas: bigint; deposit: bigint };
+  transfer?: { deposit: bigint };
+} & Record<string, unknown>;
+
+interface DecodedRelayPayload {
+  version: "v1" | "v2";
+  senderId: string;
+  receiverId: string;
+  actions: readonly RelayAction[];
+  submit: (relayerState: RelayerState) => Promise<{ transaction: { hash: string } }>;
+}
+
+/** Decode a relayed delegate payload — V2 (NEP-611 gas-key delegates) when the
+ * caller names the format, else V1-then-V2 probing for older callers. The V1
+ * and V2 wire formats are bare structs with no transport prefix: the
+ * versioned-payload enums are signing domain tags only, so probing is
+ * structural and must not be trusted when the caller knows the format. */
+async function decodeRelayPayload(
+  payload: string,
+  version?: "v1" | "v2",
+): Promise<DecodedRelayPayload> {
+  const decodeFailure = (error: unknown, attempted: string): Error => {
+    const message = error instanceof Error ? error.message : String(error);
+    return new Error(
+      `relay: the submitted delegate payload failed to decode as ${attempted} (${message}) — ` +
+        `payload ${payload.slice(0, 24)}… (${payload.length} chars)`,
+      { cause: error },
+    );
+  };
+
+  if (version !== "v2") {
+    try {
+      const decoded = decodeSignedDelegateAction(payload);
+      const delegateAction = decoded.signedDelegate.delegateAction;
+      return {
+        version: "v1",
+        senderId: delegateAction.senderId,
+        receiverId: delegateAction.receiverId,
+        actions: delegateAction.actions,
+        submit: (relayerState) =>
+          relayerState.near
+            .transaction(relayerState.accountId)
+            .signedDelegateAction(decoded)
+            .send({ waitUntil: "EXECUTED" }),
+      };
+    } catch (error) {
+      if (version === "v1") throw decodeFailure(error, "v1");
+    }
+  }
+  try {
+    const decoded = decodeSignedDelegateActionV2(payload);
+    const delegateAction = decoded.delegateV2.delegateAction.v2;
+    return {
+      version: "v2",
+      senderId: delegateAction.senderId,
+      receiverId: delegateAction.receiverId,
+      actions: delegateAction.actions,
+      submit: (relayerState) =>
+        relayerState.near
+          .transaction(relayerState.accountId)
+          .signedDelegateActionV2(decoded)
+          .send({ waitUntil: "EXECUTED" }),
+    };
+  } catch (error) {
+    throw decodeFailure(error, version === "v2" ? "v2" : "v1 then v2");
+  }
+}
+
 async function relayOnChain(
   payload: string,
   relayerState: RelayerState,
+  version?: "v1" | "v2",
 ): Promise<{ txHash: string }> {
-  // Gas-key delegates arrive as V2 (NEP-611 versioned payload); legacy
-  // allowance-key delegates as V1. Try V1 first, fall back to V2 — the two
-  // wire formats are prefix-tagged so a V2 payload never decodes as valid V1.
-  let userAction: ReturnType<typeof decodeSignedDelegateAction>;
-  let userActionV2: ReturnType<typeof decodeSignedDelegateActionV2> | null = null;
+  const decoded = await decodeRelayPayload(payload, version);
   try {
-    userAction = decodeSignedDelegateAction(payload);
-  } catch (v1Error) {
-    try {
-      userActionV2 = decodeSignedDelegateActionV2(payload);
-    } catch (v2Error) {
-      const message = v2Error instanceof Error ? v2Error.message : String(v2Error);
-      throw new Error(
-        `relay: the submitted delegate payload failed to decode as V1 or V2 (${message}) — ` +
-          `payload ${payload.slice(0, 24)}… (${payload.length} chars)`,
-        { cause: v2Error },
-      );
-    }
-    void v1Error;
-  }
-
-  try {
-    const result = await (userActionV2
-      ? relayerState.near
-          .transaction(relayerState.accountId)
-          .signedDelegateActionV2(userActionV2)
-          .send({ waitUntil: "EXECUTED" })
-      : relayerState.near
-          .transaction(relayerState.accountId)
-          .signedDelegateAction(userAction!)
-          .send({ waitUntil: "EXECUTED" }));
+    const result = await decoded.submit(relayerState);
     return { txHash: result.transaction.hash };
   } catch (error) {
-    const sender = userActionV2
-      ? userActionV2.delegateV2.delegateAction.v2.senderId
-      : userAction!.signedDelegate.delegateAction.senderId;
-    const actionCount = userActionV2
-      ? userActionV2.delegateV2.delegateAction.v2.actions.length
-      : userAction!.signedDelegate.delegateAction.actions.length;
-    const version = userActionV2 ? "V2 (gas key)" : "V1";
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(
-      `relay: the relayer's RPC submission rejected the ${version} delegate — sender ${sender}, ` +
-        `${actionCount} action(s), relayer ${relayerState.accountId} (${message})`,
+      `relay: the relayer's RPC submission rejected the ${decoded.version.toUpperCase()} delegate — sender ${decoded.senderId}, ` +
+        `${decoded.actions.length} action(s), relayer ${relayerState.accountId}, payload ${payload.slice(0, 24)}… (${message})`,
       { cause: error },
     );
   }
@@ -2025,10 +2060,13 @@ export const siwn = (options: SIWNPluginOptions) => {
           }
 
           try {
-            const decoded: SignedDelegateAction = decodeSignedDelegateAction(signedPayload);
-            const delegateAction = decoded.signedDelegate.delegateAction;
+            const relayPayload = await decodeRelayPayload(
+              signedPayload,
+              (ctx.body as { version?: "v1" | "v2" }).version,
+            );
+            const { senderId, receiverId, actions: relayedActions } = relayPayload;
 
-            if (delegateAction.senderId !== requiredSender) {
+            if (senderId !== requiredSender) {
               throw new APIError("UNAUTHORIZED", {
                 message: scopedPublish
                   ? "Delegate action sender does not match the deploy key's bound account"
@@ -2040,9 +2078,9 @@ export const siwn = (options: SIWNPluginOptions) => {
             const relayerConfigForNetwork = getRelayerConfig(network);
             const whitelistedContracts = relayerConfigForNetwork?.whitelistedContracts;
             if (whitelistedContracts?.length) {
-              if (!whitelistedContracts.includes(delegateAction.receiverId)) {
+              if (!whitelistedContracts.includes(receiverId)) {
                 throw new APIError("FORBIDDEN", {
-                  message: `Contract ${delegateAction.receiverId} is not whitelisted for relay`,
+                  message: `Contract ${receiverId} is not whitelisted for relay`,
                   status: 403,
                 });
               }
@@ -2050,8 +2088,8 @@ export const siwn = (options: SIWNPluginOptions) => {
 
             const maxGasPerTransaction = relayerConfigForNetwork?.maxGasPerTransaction;
             if (maxGasPerTransaction) {
-              const totalGas = delegateAction.actions.reduce((sum: bigint, a) => {
-                return sum + ("functionCall" in a ? a.functionCall.gas : 0n);
+              const totalGas = relayedActions.reduce((sum: bigint, a) => {
+                return sum + (a.functionCall ? a.functionCall.gas : 0n);
               }, 0n);
               if (totalGas > BigInt(maxGasPerTransaction)) {
                 throw new APIError("BAD_REQUEST", {
@@ -2063,9 +2101,9 @@ export const siwn = (options: SIWNPluginOptions) => {
 
             const maxDepositPerTransaction = relayerConfigForNetwork?.maxDepositPerTransaction;
             if (maxDepositPerTransaction) {
-              const totalDeposit = delegateAction.actions.reduce((sum: bigint, a) => {
-                if ("functionCall" in a) return sum + a.functionCall.deposit;
-                if ("transfer" in a) return sum + a.transfer.deposit;
+              const totalDeposit = relayedActions.reduce((sum: bigint, a) => {
+                if (a.functionCall) return sum + a.functionCall.deposit;
+                if (a.transfer) return sum + a.transfer.deposit;
                 return sum;
               }, 0n);
               if (totalDeposit > BigInt(maxDepositPerTransaction)) {
@@ -2076,15 +2114,19 @@ export const siwn = (options: SIWNPluginOptions) => {
               }
             }
 
-            const result = await relayOnChain(signedPayload, rState);
+            const result = await relayOnChain(
+              signedPayload,
+              rState,
+              (ctx.body as { version?: "v1" | "v2" }).version,
+            );
 
             await ctx.context.adapter.create({
               model: "relayedTransaction",
               data: {
                 userId: session.user.id,
                 txHash: result.txHash,
-                senderId: delegateAction.senderId,
-                receiverId: delegateAction.receiverId,
+                senderId: relayPayload.senderId,
+                receiverId: relayPayload.receiverId,
                 network,
                 status: "pending",
                 createdAt: new Date(),

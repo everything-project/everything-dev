@@ -102,7 +102,7 @@ async function buildRelayBody(opts: DelegateSubmitOptions) {
         blockHeightOffset: 200,
       })
     : await delegateBuilder.delegate({ receiverId: opts.contract, blockHeightOffset: 200 });
-  return { payload: delegate.payload };
+  return { payload: delegate.payload, version: isGasKey ? ("v2" as const) : ("v1" as const) };
 }
 
 function assertPrivateKey(key: string): PrivateKey {

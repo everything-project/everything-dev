@@ -363,7 +363,7 @@ export async function checkPublishKeyHealth(input: {
       error:
         `the signing ${kind}'s remaining ${isGasKey ? "balance" : "allowance"} (${capped} ` +
         `yoctoNEAR) is below one publish's prepaid gas (~${MIN_PUBLISH_ALLOWANCE_YOCTO} ` +
-        "yoctoNEAR) — re-add the key without an allowance cap",
+        `yoctoNEAR) — ${isGasKey ? "re-run `bos login` to re-mint and re-fund the gas key" : "re-add the key without an allowance cap"}`,
     };
   }
   return { ok: true };
