@@ -181,6 +181,10 @@ const skillBody = () =>
 const targets: ReadonlyArray<readonly [path: string, content: () => string]> = [
   ["docs/cli.md", () => renderCliReference({ curatedNotes })],
   [
+    "packages/everything-dev/skills/cli-reference/catalog.md",
+    () => renderCliReference({ curatedNotes }),
+  ],
+  [
     "packages/everything-dev/skills/cli-reference/SKILL.md",
     () => `${skillFrontmatter}${skillBody()}\n${skillTasks}\n`,
   ],
