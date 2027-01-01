@@ -114,6 +114,7 @@ bos check        # one report, exit 1 on any red
 Deploy train: preflight → build → upload bundles → publish config, plus the host legs the authored config asks for — with ci.railway.service or an owned runtime image (self-deploy) the train also builds/pins the runtime image and redeploys Railway; without one (hosted) it ends at the publish and the platform's shared host serves the config
 
 **Tiers (#1735):** with `ci.railway.service` (or an owned runtime image — a Dockerfile at the config root or `BOS_IMAGE`) the train is **self-deploy**: after the publish it runs the runtime-image leg, the optional smoke gate, and the Railway redeploy. Without one it is **hosted**: the train ends at the publish, the platform's shared host serves the config, and no `RAILWAY_TOKEN` is needed.
+
 **Image legs** (image / smoke / railway) report per-leg outcomes (✓ ok / – skipped / ✗ failed) and are tier-aware (ADR 0020/0021): a runtime that owns its image is "root" and must pin a digest before Railway; a runtime inheriting the universal image is "child" — its image ref derives from the platform release manifest (`release:` pin, ADR 0034). The deploy exits 0 whenever the config publishes and no leg failed. `ci.image` in an authored config fails the deploy with a migration pointer.
 
 ```bash
@@ -499,7 +500,7 @@ Own workspaces locally — the one extension verb. Each named workspace (default
 bos imports add                                           # own ui + api through the extends chain
 bos imports add ui --dry-run                              # preview the conflict report
 bos imports add plugins/auth --from bos://base.near/base  # chain of a published runtime
-bos imports add ui --from everything-project/everything-dev@v2.1.0 --yes
+bos imports add ui --from owner/repo@v2.1.0 --yes
 ```
 
 | Flag | Type | Description | Default |
