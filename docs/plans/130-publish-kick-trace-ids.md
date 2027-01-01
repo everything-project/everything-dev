@@ -15,9 +15,15 @@
 > with the failure backoff preserved; the CLI kicks the pid-registry host
 > after a confirmed publish; SSR adopts/mints `x-request-id`, the page
 > carries it as a meta tag, browser dev-errors echo it back, `LogMeta.traceId`
-> lands additively, `bos logs --trace <id>` filters). **Remaining**: the
-> logger-façade deletion (17 `utils/logger` call sites — stdout formatting
-> the smoke consumes; its own PR) and the OTel-shaped production sink.
+> lands additively, `bos logs --trace <id>` filters). **Remaining**: the OTel-shaped production sink;
+> plugin propagation of `x-request-id` (the chain is browser↔host only).
+> The logger-façade deletion shipped in #1998 (the console wrapper funnels
+> through `Logging.emit` — one plane, one capture window). Review fixes:
+> the failing streak's adoption backoff is no longer kickable, the kick
+> route answers `kicked` honestly, the publish side logs once on a refused
+> kick, the inbound trace id is charset-validated before it can reach the
+> terminal, `watchSchedule` and its orphaned suite are deleted, and
+> `bos logs` filters before tailing (`--trace` intersects `--service`).
 
 ## Status
 

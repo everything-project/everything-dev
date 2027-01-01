@@ -18,8 +18,15 @@
 > consolidation landed in PR #1994 (`codegen/artifact-writer.ts`, one
 > mkdir+read-compare-write; composition map's unconditional writes gain
 > change detection). **Remaining**: the UnitSupervisor extraction (with the
-> `DevSessionEvents` stream as its emit channel) and input-hash staleness
-> that skips generation compute, not just the write.
+> `DevSessionEvents` stream as its emit channel); input-hash staleness
+> that skips generation compute, not just the write, plus the golden
+> fixture suite and a measured ≤3s subset-regen target (the write path
+> shipped unmeasured); the compose-gate-after-bounce test the #1087
+> barrier demanded (the sampler and settle machine are tested; the
+> bounce-through-replaceUnit path is not); #1688's shareable-preview
+> half. Review consolidations landed: one `forkAdoptWatcher` (the two
+> fork loops had even drifted in their replace/log ordering) and one
+> `createDigestSampler` core.
 
 ## Status
 
