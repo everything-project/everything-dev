@@ -82,7 +82,7 @@ const shapeOf = (ast: SchemaAST.AST): FieldShape => {
   return { kind: "string" };
 };
 
-type FieldPlan = {
+export type FieldPlan = {
   name: string;
   positional: boolean;
   alias?: string;
@@ -167,6 +167,15 @@ const argumentOf = (plan: FieldPlan): Argument.Argument<unknown> => {
   if (plan.description) argument = argument.pipe(Argument.withDescription(plan.description));
   if (hasDefault(plan)) return argument.pipe(Argument.withDefault(plan.defaultValue as never));
   return argument.pipe(Argument.optional) as Argument.Argument<unknown>;
+};
+
+export const commandFieldPlans = (key: string): FieldPlan[] => {
+  const schema = commandOptionSchemas[key as keyof typeof commandOptionSchemas] as unknown as {
+    fields?: Record<string, unknown>;
+  };
+  return Object.entries(schema?.fields ?? {}).map(([fieldName, field]) =>
+    fieldPlanOf(key, fieldName, field),
+  );
 };
 
 type CompiledParams = {

@@ -101,13 +101,6 @@ An explicitly pinned port that is occupied fails loudly instead of moving.
 Test-spawned stacks never persist ports (`BOS_NO_PERSIST_PORTS=1`). A PID registry at
 `~/.cache/everything-dev/pids.json` tracks running `bos dev` sessions.
 
-```bash
-bos ps                  # Tracked development processes (PID, role, ports, age)
-bos kill                # SIGTERM the processes owned by the cwd (--all: every config dir; --signal SIGKILL: force)
-bos status              # Project health check
-bos config              # The resolved configuration
-```
-
 `bos kill` escalates SIGTERM → 5s → SIGKILL, reaps orphaned children of dead sessions,
 and verifies the ports are actually free; new sessions adopt and reap orphans left by
 dead same-project sessions at boot.
@@ -139,17 +132,10 @@ on it, and `bos upgrade` renames it (#920). The app root (the directory holding 
 pair) is distinct from the pnpm workspace root — see ADR 0022 for the two-roots model.
 
 **Sync and Publish:** `bos sync` was retired (#541) — syncing framework-owned files is
-a phase of `bos upgrade`.
-
-```bash
-bos upgrade              # Check for new framework versions, update, then sync — TTY shows the plan first; --force skips it
-bos upgrade --check      # Manual drift alarm: exit 1 when updates are available
-bos lock                 # Freeze the resolved composition + sync baseline into bos.lock.json — commit it in an app repo; --check is the CI drift gate
-bos clean                # Remove regenerable .bos state (logs, staging, caches) — --dry-run previews; never touches db, session, ports, deploy-state
-bos manifest             # Show the resolved release manifest (--check adds the compat gate)
-bos publish              # Config-only republish to FastKV (authored edits merge over what's live — no build, no host legs)
-bos deploy               # The deploy train — execution tier derives from the authored config (#1735): self-deploy (ci.railway.service or an owned image) runs the runtime image + Railway legs too; hosted ends at the publish. --smoke boots the pinned image before promoting
-```
+a phase of `bos upgrade`. The lifecycle commands (`upgrade`, `lock`, `clean`,
+`manifest`, `publish`, `deploy`) and every other `bos` verb are in the
+[command reference](docs/cli.md) — generated from the CLI's own schemas, never
+restated here. Environment flags are in the [environment reference](docs/env-reference.md).
 
 **Publish → user:** what a deploy changes (hot UI bundles vs boot-frozen backends),
 how the banner reaches open tabs, and every failure mode:
@@ -242,6 +228,7 @@ account while inheriting the base platform via `extends`. Guide:
 - **Plugin Changes**: Edit `plugins/<id>/src/` files → the dev adopt picks the rebuilt generation up without a restart (ADR 0051): the host reloads the in-process plugin and swaps the serving router, and the dev session replaces the plugin child
 - **API / Auth Changes**: Edit `api/src/` or the auth plugin's backend → adopted live like plugins (ADR 0051 amendment, #1032): the host's dev adopt reloads the app slot and swaps the api cell, the session middleware, and `/api/rpc/auth` + `/api/auth/*`. The MCP tool LIST stays boot-frozen until a restart (tool calls follow the serving generation)
 - **Documentation Changes**: Edit `docs/book/` for concepts and `docs/adr/` for decisions; link by repository path (the docs reader resolves it); run `pnpm run docs:check`
+- **CLI / env surface changes**: run `pnpm run docs:gen` — the command reference, the CLI skill, the env reference, and `.env.example`'s operator block are generated from `cliCommandMeta` (including its `description` and `examples`), the option schemas, and the env registry; `docs:check` fails on stale or hand-edited output, examples whose flags don't exist, or prose that enumerates flags
 - **CLI/Scaffolding Changes**: Edit `packages/everything-dev/` when changing init/dev/publish flows or child-project scaffolding
 - **New Components**: Create in `ui/src/components/ui/`, export from `ui/src/components/index.ts`
 - **New Routes**: Create a file in `ui/src/routes/`; TanStack Router auto-generates the tree

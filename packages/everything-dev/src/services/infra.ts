@@ -5,6 +5,7 @@ import { pgliteDefaultUrlForSlug } from "../db/binding";
 import defaults from "../db/defaults.json";
 import { DEFAULT_HOST_PORT } from "../infra/ports";
 import type { RuntimeConfig } from "../types";
+import { operatorFlagRows } from "./env-registry";
 import { frameworkOwnedHeaderComment } from "./scaffold/ownership";
 
 const HOST_SECRET = "CORS_ORIGIN";
@@ -275,43 +276,10 @@ export { renderEnvFile };
 /** Operator flags — read from the environment, never from the authored
  * config — rendered into `.env.example` so the opt-in surface is visible
  * where operators provision. Every default is empty: that is the current
- * behavior. KEEP: this list is the only home; the committed `.env.example`
- * is regenerated from it, so a hand-added block would be clobbered. */
-const OPERATOR_FLAGS: ReadonlyArray<readonly [name: string, comment: string]> = [
-  [
-    "BOS_HOLD_ON_BACKEND_CHANGE",
-    "1 holds a UI adoption when the published generation also moves a boot-frozen backend (api, auth, plugin backends), so UI and backends move as one unit. Default off.",
-  ],
-  [
-    "BOS_RECONCILE_HELD_GENERATIONS",
-    "1 lets the reconciler replace a held generation by terminating this instance — only with a supervisor that restarts it. Production only; default off.",
-  ],
-  [
-    "BOS_SNAPSHOT_DIR",
-    "Where the host writes its boot snapshot. Default: .bos/snapshot under the working directory.",
-  ],
-  [
-    "BOS_LOG_LEVEL",
-    "Console log level: error, warn (default), info or debug. The log file always gets everything; --log-level overrides this.",
-  ],
-  [
-    "AUTH_ALLOW_PGLITE_DEFAULT",
-    "1 lets auth bind the per-workspace PGlite data dir in a production-mode host (local dev). Generated child .env stamps it; deployed environments should set a postgres:// AUTH_DATABASE_URL instead.",
-  ],
-  [
-    "BOS_CLIENT_IP_HEADER",
-    "Header the host trusts for the client IP in rate-limit identity (e.g. CF-Connecting-IP) — must be set by your edge, never client-sent. Falls back to the auth config's ipAddress.ipAddressHeaders[0], then the socket address.",
-  ],
-  [
-    "CSP_STRICT",
-    'Set to "false" to serve with the strict production CSP in development too. Production is always strict.',
-  ],
-  [
-    "RATE_LIMIT_WINDOW_MS",
-    "Host rate-limit window in milliseconds (default 900000). The regression plane pins this lower to exercise 429s.",
-  ],
-  ["BODY_LIMIT_MAX", "Global /api/* request-body ceiling in bytes (default 10485760)."],
-];
+ * behavior. KEEP: the registry (services/env-registry.ts) is the only home;
+ * the committed `.env.example` is regenerated from it, so a hand-added block
+ * would be clobbered. */
+const OPERATOR_FLAGS = operatorFlagRows();
 
 export function renderOperatorFlags(): string[] {
   return [
