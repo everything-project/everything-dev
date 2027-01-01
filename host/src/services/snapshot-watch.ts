@@ -630,7 +630,7 @@ export class SnapshotWatch extends Context.Service<
                 Deferred.await(wake).pipe(Effect.catch(() => Effect.void)),
               ).pipe(Effect.asVoid);
             });
-            yield* Effect.forever(
+            return yield* Effect.forever(
               Effect.gen(function* () {
                 yield* tickBody;
                 yield* waitBetween;
