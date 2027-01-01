@@ -36,6 +36,8 @@ const CLIENT_SCRIPT = `(function () {
       var count = counts[key];
       counts[key] = 0;
       try {
+        var traceMeta = null;
+        try { traceMeta = document.querySelector('meta[name="bos-request-id"]'); } catch (e) {}
         fetch("/__bos/dev-errors", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -44,7 +46,7 @@ const CLIENT_SCRIPT = `(function () {
             message: truncate(String(message)),
             stack: truncate(stack),
             source: source,
-            requestId: (document.querySelector('meta[name="bos-request-id"]') || {}).content || undefined,
+            requestId: traceMeta && traceMeta.content || undefined,
             count: count > 1 ? count : undefined
           })
         }).catch(function () {});
