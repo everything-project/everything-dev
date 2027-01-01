@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 export type Sha256 = `sha256:${string}`;
 
-export type AuthMode = "bearer" | "basic" | "none";
+type AuthMode = "bearer" | "basic" | "none";
 
 export interface RegistryProfile {
   auth: AuthMode;
@@ -21,7 +21,7 @@ const PROFILES: Record<string, RegistryProfile> = {
 
 /** Allow-list, not fallback: a backend whose semantics we have not modeled
  * (retention, auth challenge shape) fails loud instead of inheriting GHCR's. */
-export function registryProfile(host: string): RegistryProfile {
+function registryProfile(host: string): RegistryProfile {
   const profile = PROFILES[host];
   if (!profile) {
     throw new OciError(
@@ -43,7 +43,7 @@ export interface OciClientOptions {
   fetchImpl?: typeof fetch;
 }
 
-export interface Layer {
+interface Layer {
   mediaType: string;
   digest: Sha256;
   size: number;
@@ -67,7 +67,7 @@ export interface IndexManifest {
 }
 
 const MEDIA_MANIFEST = "application/vnd.oci.image.manifest.v1+json";
-export const MEDIA_INDEX = "application/vnd.oci.image.index.v1+json";
+const MEDIA_INDEX = "application/vnd.oci.image.index.v1+json";
 
 export class OciError extends Error {
   constructor(
@@ -88,7 +88,7 @@ export function sri384(bytes: Uint8Array): string {
 }
 
 /** Content-addressed no-op capture for the dual-write digest check. */
-export interface PushStats {
+interface PushStats {
   blobsUploaded: number;
   blobsPresent: number;
   requests: number;
@@ -122,10 +122,6 @@ export class OciClient {
     this.#user = options.user;
     this.#fetch = options.fetchImpl ?? fetch;
     this.#profile = options.profile ?? registryProfile(new URL(this.#base).host);
-  }
-
-  get profile(): RegistryProfile {
-    return this.#profile;
   }
 
   /** Single-flight: N concurrent upload workers share one handshake. */

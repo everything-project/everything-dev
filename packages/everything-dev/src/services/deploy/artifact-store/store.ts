@@ -7,9 +7,11 @@ import {
   bundleConfig,
 } from "./bundle";
 import {
+  isAvailabilityError,
   OciClient,
   type OciEnvConfig,
   OciError,
+  ociRepoName,
   type RegistryProfile,
   type Sha256,
 } from "./oci-client";
@@ -40,20 +42,29 @@ export interface StorePutResult {
   integrity: Record<string, string>;
 }
 
-export interface OciStoreOptions {
-  oci: OciEnvConfig;
-  repo: string;
-  profile?: RegistryProfile;
-  fetchImpl?: typeof fetch;
-}
+export type { OciEnvConfig };
 
 /** Registry implementation: one artifact per dist (config = the files map,
- * one layer per file), manifest tagged with the content-addressed dir id. */
+ * one layer per file), manifest tagged with the content-addressed dir id.
+ * Repository coordinates are derived and validated here — callers cannot
+ * bypass the namespace rules. */
 export class OciArtifactStore implements ArtifactStore {
+  readonly repo: string;
   readonly #client: OciClient;
-  readonly #repo: string;
 
-  constructor(options: OciStoreOptions) {
+  constructor(options: {
+    oci: OciEnvConfig;
+    account: string;
+    gateway: string;
+    workspace: string;
+    profile?: RegistryProfile;
+    fetchImpl?: typeof fetch;
+  }) {
+    this.repo = ociRepoName({
+      account: options.account,
+      gateway: options.gateway,
+      workspace: options.workspace,
+    });
     this.#client = new OciClient({
       url: options.oci.url,
       ...(options.oci.user ? { user: options.oci.user } : {}),
@@ -62,18 +73,12 @@ export class OciArtifactStore implements ArtifactStore {
       ...(options.profile ? { profile: options.profile } : {}),
       ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
     });
-    this.#repo = options.repo;
-  }
-
-  /** The repository coordinates this store was bound to. */
-  repoOf(): string {
-    return this.#repo;
   }
 
   async putBundle(input: { tag: string; files: BundleFile[] }): Promise<StorePutResult> {
     const config = bundleConfig(input.files);
     const { digest } = await this.#client.pushArtifact({
-      repo: this.#repo,
+      repo: this.repo,
       tag: input.tag,
       artifactType: BUNDLE_ARTIFACT_TYPE,
       configMediaType: BUNDLE_CONFIG_MEDIA_TYPE,
@@ -87,18 +92,18 @@ export class OciArtifactStore implements ArtifactStore {
   }
 
   async getFilesByDigest(digest: string): Promise<Record<string, string> | undefined> {
-    const fetched = await this.#client.getManifest(this.#repo, digest).catch((error) => {
+    const fetched = await this.#client.getManifest(this.repo, digest).catch((error) => {
       if (error instanceof OciError && error.status === 404) return undefined;
       throw error;
     });
     if (!fetched || !("config" in fetched.manifest)) return undefined;
-    const configBytes = await this.#client.getBlob(this.#repo, fetched.manifest.config.digest);
+    const configBytes = await this.#client.getBlob(this.repo, fetched.manifest.config.digest);
     return toSriMap(JSON.parse(new TextDecoder().decode(configBytes)) as BundleArtifactConfig);
   }
 
   async exists(reference: string): Promise<boolean> {
     return this.#client
-      .getManifest(this.#repo, reference)
+      .getManifest(this.repo, reference)
       .then(() => true)
       .catch((error) => {
         if (error instanceof OciError && error.status === 404) return false;
@@ -108,13 +113,11 @@ export class OciArtifactStore implements ArtifactStore {
 }
 
 /**
- * Ticket 18 step 1's dual-write policy, spoken against the seam: push to the
- * registry store, then verify the two paths agree — per-file sha384 SRI
- * equality against the legacy leg's server-computed map (both directions),
- * plus a digest-verified read-back of the stored config. Any disagreement
- * throws: in dual-write the registry is verified-identical or the deploy
- * fails loud. Availability failures are the caller's policy (see
- * `isAvailabilityError`).
+ * The migration leg's policy, spoken against the seam: push to the registry
+ * store, then verify the two paths agree — per-file sha384 SRI equality
+ * against the legacy leg's server-computed map (both directions), plus a
+ * digest-verified read-back of the stored config. Any disagreement throws:
+ * in dual-write the registry is verified-identical or the deploy fails loud.
  */
 export async function putAndVerifyAgainstLegacy(input: {
   store: OciArtifactStore;
@@ -122,7 +125,7 @@ export async function putAndVerifyAgainstLegacy(input: {
   files: BundleFile[];
   /** server-computed SRI map from the legacy upload leg */
   integrity: Record<string, string>;
-}): Promise<StorePutResult> {
+}): Promise<StorePutResult & { manifestDigest: Sha256 }> {
   const put = await input.store.putBundle({ tag: input.tag, files: input.files });
   const legacyPaths = Object.keys(input.integrity);
   const pushedPaths = Object.keys(put.integrity);
@@ -144,9 +147,56 @@ export async function putAndVerifyAgainstLegacy(input: {
       `[publish] OCI dual-write read-back mismatch for tag ${input.tag} — the stored config does not round-trip`,
     );
   }
-  return put;
+  return put as StorePutResult & { manifestDigest: Sha256 };
 }
 
-export function toSriMap(config: BundleArtifactConfig): Record<string, string> {
+/** The dual-write leg upload.ts runs when `BOS_OCI_REGISTRY` is configured:
+ * push + verify, and the availability policy — registry outages/throttling
+ * degrade to a returned note while the legacy path serves reads; integrity
+ * failures always throw. */
+export async function ociDualWriteLeg(input: {
+  oci: OciEnvConfig;
+  account: string;
+  gateway: string;
+  workspace: string;
+  tag: string;
+  files: BundleFile[];
+  /** server-computed SRI map from the legacy upload leg */
+  integrity: Record<string, string>;
+  fetchImpl?: typeof fetch;
+}): Promise<
+  | { kind: "ok"; repo: string; tag: string; manifestDigest: Sha256 }
+  | { kind: "unavailable"; note: string }
+> {
+  const store = new OciArtifactStore({
+    oci: input.oci,
+    account: input.account,
+    gateway: input.gateway,
+    workspace: input.workspace,
+    ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
+  });
+  try {
+    const put = await putAndVerifyAgainstLegacy({
+      store,
+      tag: input.tag,
+      files: input.files,
+      integrity: input.integrity,
+    });
+    return {
+      kind: "ok",
+      repo: store.repo,
+      tag: input.tag,
+      manifestDigest: put.manifestDigest,
+    };
+  } catch (error) {
+    if (!isAvailabilityError(error)) throw error;
+    return {
+      kind: "unavailable",
+      note: `oci dual-write unavailable (${error instanceof Error ? error.message : String(error)}) — legacy path serves reads; deploy proceeds`,
+    };
+  }
+}
+
+function toSriMap(config: BundleArtifactConfig): Record<string, string> {
   return Object.fromEntries(Object.entries(config.files).map(([path, d]) => [path, d.sri]));
 }

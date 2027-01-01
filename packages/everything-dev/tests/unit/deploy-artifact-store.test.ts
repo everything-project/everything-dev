@@ -126,10 +126,12 @@ const files = (n: number) =>
     bytes: new TextEncoder().encode(`console.log(${i})`),
   }));
 
-const store = (reg: { fetchImpl: typeof fetch }, repo = "test-repo") =>
+const store = (reg: { fetchImpl: typeof fetch }, repo = "test/gw/ws") =>
   new OciArtifactStore({
     oci: { url: "https://registry.example.com", user: "tester", token: "test-token" },
-    repo,
+    account: repo.split("/")[0]!,
+    gateway: repo.split("/")[1]!,
+    workspace: repo.split("/")[2]!,
     profile: TEST_PROFILE,
     fetchImpl: reg.fetchImpl,
   });
