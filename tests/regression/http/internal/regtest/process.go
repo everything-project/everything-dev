@@ -116,6 +116,7 @@ func buildTargetEnv(cfg *Config) []string {
 	}
 	setIfUnset("CORS_ORIGIN", cfg.BaseURL)
 	setIfUnset("BETTER_AUTH_SECRET", cfg.AuthSecret)
+	setIfUnset("BETTER_AUTH_RATE_LIMIT_DISABLED", "1")
 	setIfUnset("CI", "true")
 	setIfUnset("RATE_LIMIT_WINDOW_MS", "1000")
 	setIfUnset("RATE_LIMIT_MAX", "100")
