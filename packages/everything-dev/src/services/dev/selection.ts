@@ -17,7 +17,9 @@ interface SelectionInput {
 }
 
 interface SelectionResult {
-  readonly selected: ReadonlySet<string>;
+  /** The units that run, as their own map — the caller filters with this
+   * instead of mutating the descriptor map it was handed. */
+  readonly selected: ReadonlyMap<string, ServiceDescriptor>;
   readonly notices: readonly string[];
 }
 
@@ -43,7 +45,7 @@ export const resolveSelection = (
     const only = namesOf(input.only);
     const skip = namesOf(input.skip);
     if (only.length === 0 && skip.length === 0) {
-      return { selected: new Set(services.keys()), notices: [] };
+      return { selected: services, notices: [] };
     }
 
     const ownerNames = new Set<string>();
@@ -106,11 +108,11 @@ export const resolveSelection = (
       });
     }
 
-    const selected = new Set<string>();
+    const selected = new Map<string, ServiceDescriptor>();
     for (const [key, descriptor] of services) {
       const owner = descriptor.owner;
       if (base.has(key) || (owner !== undefined && owner !== key && base.has(owner))) {
-        selected.add(key);
+        selected.set(key, descriptor);
       }
     }
 

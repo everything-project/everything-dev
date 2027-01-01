@@ -36,7 +36,7 @@ describe("the unit-selection axes (#1585)", () => {
 
   it("--only runs the named units plus the host, and the named units' siblings ride along", async () => {
     const { selected } = await run({ only: ["plugin:registry"] });
-    expect([...selected].sort()).toEqual([
+    expect([...selected.keys()].sort()).toEqual([
       "builder:registry",
       "host",
       "plugin-ui:registry",

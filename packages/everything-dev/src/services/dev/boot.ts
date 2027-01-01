@@ -357,13 +357,13 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
     const identityEnv = devRuntimeIdentityEnv(plan.runtimeConfig, operatorEnv);
     Object.assign(plan.envGenerated, identityEnv);
 
-    const { descriptors: services } = withStaticSlots(
+    const { descriptors: allServices } = withStaticSlots(
       buildServiceDescriptorMapFromPlan(plan, { ssr, proxy }),
       staticSlots,
       { ssr },
     );
 
-    const selection = yield* resolveSelection(services, {
+    const selection = yield* resolveSelection(allServices, {
       only: input.only,
       skip: input.skip,
     }).pipe(
@@ -371,10 +371,8 @@ export const devBootstrap = (deps: BootstrapDeps, input: DevOptions, timings: Ph
         Effect.fail(new DevStepError({ phase: "unit selection", cause: error })),
       ),
     );
-    const deselected = [...services.keys()].filter((key) => !selection.selected.has(key));
-    for (const key of deselected) services.delete(key);
     notices.push(...selection.notices);
-
+    const services = new Map(selection.selected);
     plan.orchestrator.packages = [...services.keys()];
 
     if (input.plan) {
