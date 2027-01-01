@@ -1,5 +1,7 @@
 # Plan 088: Headless custody — env-var credential ingestion (build) + machine-mintable issuance (design spike)
 
+> Superseded 2026-12-31 by the one credential story (#1840): `bos login` → scoped publish delegate → sponsored gas; the credential flags and the env-var ingestion described below are removed.
+
 > **Executor instructions**: This plan has two phases. **Phase 1 is a build** —
 > follow it step by step. **Phase 2 is a design spike** — its deliverable is a
 > design document, not production code; do not implement it. Run every

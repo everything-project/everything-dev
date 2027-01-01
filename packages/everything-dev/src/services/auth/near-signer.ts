@@ -118,10 +118,9 @@ export async function resolveSigningStrategy(opts: {
 
   throw new NearTransactionError(
     `No signing key available for ${opts.account} on ${opts.network}. ` +
-      `Run \`bos login\` to sign through your browser (no local key), or set NEAR_PRIVATE_KEY ` +
-      `(or BOS_NEAR_PRIVATE_KEY) / store credentials at ` +
+      `Run \`bos login\` to sign through your browser (no local key), or store credentials at ` +
       `~/.near-credentials/${opts.network}/${opts.account}.json for direct key signing ` +
-      `(mint one with \`bos login --key\`).`,
+      `(the self-tier escape hatch, ADR 0079).`,
   );
 }
 
@@ -406,7 +405,7 @@ export function describePublishRejection(error: unknown, account: string): strin
     return `stale nonce — another publish signed with this key in the same window; resubmit`;
   }
   if (invalidTx.AccessKeyDoesNotExist || invalidTx.InvalidSignerKey) {
-    return `the signing key is not an access key on ${account} — re-mint with \`bos login --key\``;
+    return `the signing key is not an access key on ${account} — run \`bos login\` to restore the gasless path`;
   }
   if (invalidTx.Expired) {
     return `the transaction's block reference expired before inclusion — resubmit`;
@@ -533,6 +532,6 @@ function publishKeyRepairHint(
   return (
     `the signing key ${publicKey} is not a publish key on ${account}. Fix on-chain, then re-run: ` +
     `\`${command}\` ` +
-    "signed by any existing full-access signer, or re-mint with `bos login --key` and update NEAR_PRIVATE_KEY"
+    "signed by any existing full-access signer, or run `bos login` for the gasless path"
   );
 }

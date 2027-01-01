@@ -21,7 +21,8 @@ describe("degraded login remediation (#1736)", () => {
     expect(steps[1]).toContain("ephemeral");
     expect(steps[1]).toContain("0.0200Ⓝ");
     expect(steps.some((step) => step.includes("api/auth/near/relayer-info"))).toBe(true);
-    expect(steps.some((step) => step.includes("bos login --key"))).toBe(true);
+    expect(steps.some((step) => step.includes("bos login"))).toBe(true);
+    expect(steps.some((step) => step.includes("bos login --key"))).toBe(false);
     expect(steps.at(-1)).toContain("bos doctor");
     expect(steps.some((step) => step.includes("/settings/relayer"))).toBe(false);
   });

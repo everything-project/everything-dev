@@ -1,5 +1,7 @@
 # Plan 086: Custody credential endpoints refuse API-key sessions unless the key carries the custody permission
 
+> Superseded 2026-12-31 by the one credential story (#1840): `bos login` → scoped publish delegate → sponsored gas; the credential flags described below are removed.
+
 > **Executor instructions**: Follow this plan step by step. Run every
 > verification command and confirm the expected result before moving to the
 > next step. If anything in the "STOP conditions" section occurs, stop and

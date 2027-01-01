@@ -1,5 +1,7 @@
 # 068 — The spawn loop: a reusable `bos init` app-spawn skill, exercised by the ejlbraem.com portfolio
 
+> Superseded 2026-12-31 by the one credential story (#1840): `bos login` → scoped publish delegate → sponsored gas; the credential flags described below are removed.
+
 Written 2026-11-28. Executes plan [067](./067-init-starter-quality-and-scaffold-regression.md)'s
 deferred **Phase 5** (the portfolio consumer) and adds the missing half: a reusable
 skill + prompt so any fresh idea becomes a spawned app in one session, with every

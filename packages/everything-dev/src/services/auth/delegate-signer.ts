@@ -21,7 +21,8 @@ interface DelegateSubmitOptions {
   contract: string;
   network: NetworkId;
   args: Record<string, string | null>;
-  delegatePrivateKey: string;
+  /** Absent for a scoped deploy-key session — the relay server signs (#1840). */
+  delegatePrivateKey?: string;
   relayEndpoint: string;
   apiKey: string;
   gas?: string;
@@ -35,24 +36,10 @@ export async function submitRegistryWriteDelegated(
   opts: DelegateSubmitOptions,
   siteClient: Pick<SiteClientShape, "authPost"> = realSiteClient,
 ): Promise<RelayResult> {
-  const near = new Near({
-    network: opts.network,
-    defaultSignerId: opts.account,
-    privateKey: assertPrivateKey(opts.delegatePrivateKey),
-  });
-
-  const delegate = await near
-    .transaction(opts.account)
-    .functionCall(opts.contract, "__fastdata_kv", opts.args, {
-      gas: "30 Tgas",
-      attachedDeposit: "0 yocto",
-    })
-    .delegate({ receiverId: opts.contract, blockHeightOffset: 200 });
-
   const { status, json } = await siteClient.authPost(
     opts.relayEndpoint.replace(/\/api\/auth\/near\/relay$/, ""),
     "/near/relay",
-    { payload: delegate.payload },
+    await buildRelayBody(opts),
     undefined,
     { "x-api-key": opts.apiKey },
   );
@@ -71,8 +58,41 @@ export async function submitRegistryWriteDelegated(
     throw new Error(detail);
   }
 
-  const body = json as { txHash?: string };
-  return { success: true, txHash: body.txHash };
+  const responseBody = json as { txHash?: string };
+  return { success: true, txHash: responseBody.txHash };
+}
+
+/**
+ * The relay body: a locally held delegate key signs client-side; a scoped
+ * deploy key (#1841) sends the unsigned call and the relay endpoint signs
+ * with the server-held login key.
+ */
+async function buildRelayBody(opts: DelegateSubmitOptions) {
+  if (!opts.delegatePrivateKey) {
+    return {
+      call: {
+        receiverId: opts.contract,
+        methodName: "__fastdata_kv",
+        argsJson: opts.args,
+        gas: "30 Tgas",
+        deposit: "0 yocto",
+      },
+      network: opts.network,
+    };
+  }
+  const near = new Near({
+    network: opts.network,
+    defaultSignerId: opts.account,
+    privateKey: assertPrivateKey(opts.delegatePrivateKey),
+  });
+  const delegate = await near
+    .transaction(opts.account)
+    .functionCall(opts.contract, "__fastdata_kv", opts.args, {
+      gas: "30 Tgas",
+      attachedDeposit: "0 yocto",
+    })
+    .delegate({ receiverId: opts.contract, blockHeightOffset: 200 });
+  return { payload: delegate.payload };
 }
 
 function assertPrivateKey(key: string): PrivateKey {

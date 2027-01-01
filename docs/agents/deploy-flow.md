@@ -79,12 +79,11 @@ The two in-instance flags are a pair: only the guard fills `pendingRestart`, so 
 
 | Secret | Root (`.github/workflows/deploy.yml`) | Child (`.github/workflows/consumer-deploy.yml`) |
 |---|---|---|
-| `NEAR_PRIVATE_KEY` | Signs the FastKV config publish | Same |
-| `BOS_STORAGE_API_KEY` | Bundle upload to the platform storage | Same |
+| `BOS_STORAGE_API_KEY` | The scoped deploy key — bundle upload to the platform storage and the FastKV config publish | Same |
 | `RAILWAY_TOKEN` | Railway deploy. The workspace token below takes over the leg when set | Optional — self-deploy configs only: unset, the Railway leg is skipped (the preflight warns first) and the deploy still exits green; a hosted config never needs it |
 | `RAILWAY_API_TOKEN`, with the `RAILWAY_PROJECT_ID` and `RAILWAY_ENVIRONMENT_ID` repository variables | Workspace scope: lets the train repoint the service to the smoked digest | Optional: lets a pinned child repoint its service to the release pin |
 
-Run `bos login` from the app root: when the authored config names `account` and `domain` it mints a scoped deploy key and stores it in `.bos/session.json`, which is all an interactive deploy needs. For CI add `--key`: it additionally exports a NEAR publish key to `~/.near-credentials` and prints the deploy key as `BOS_STORAGE_API_KEY=…` (`packages/everything-dev/src/handlers/keys.ts`, `packages/everything-dev/src/cli/commands/lifecycle.ts`). Staging uses other names: the root's `.github/workflows/staging.yml` reads `NEAR_TESTNET_PRIVATE_KEY`, `BOS_STORAGE_API_KEY` and `RAILWAY_STAGING_TOKEN`; a child's `.github/workflows/consumer-staging.yml` reads `NEAR_PRIVATE_KEY`, `BOS_STAGING_STORAGE_API_KEY` (falling back to `BOS_STORAGE_API_KEY`) and `RAILWAY_TOKEN`.
+Run `bos login` from the app root: one browser approval mints the **scoped publish delegate** (a deploy key scoped to your account and domain) and binds your account into the authored config, storing the delegate in `.bos/session.json` — which is all an interactive deploy needs: the CLI signs the config publish with that delegate, and gas is sponsored by the relayer per [ADR 0084](../adr/0084-composition-verdict.md). CI works the same way — `bos login` prints the delegate once as `BOS_STORAGE_API_KEY=…`; set it as the workflow secret and headless deploys sign with the same scoped credential, no NEAR key material anywhere (`packages/everything-dev/src/handlers/keys.ts`, `packages/everything-dev/src/cli/commands/lifecycle.ts`). Staging: the root's `.github/workflows/staging.yml` reads `BOS_STORAGE_API_KEY` and `RAILWAY_STAGING_TOKEN`; a child's `.github/workflows/consumer-staging.yml` reads `BOS_STAGING_STORAGE_API_KEY` (falling back to `BOS_STORAGE_API_KEY`) and `RAILWAY_TOKEN`.
 
 ## Framework upgrades
 
@@ -105,7 +104,7 @@ A child's `.github/workflows/*.yml` wrappers do not track `@main`: `bos init` an
 
 | Symptom | Meaning | Fix |
 |---|---|---|
-| Preflight stops before anything builds | A signing, session, publish-key, balance or upload-credential guard failed (`packages/everything-dev/src/services/deploy/preflight.ts`) | Follow the printed message. The usual cases: run `bos login` (for CI `bos login --key`, then set `BOS_STORAGE_API_KEY`), or set `NEAR_PRIVATE_KEY` |
+| Preflight stops before anything builds | A signing, session, publish-delegate or upload-credential guard failed (`packages/everything-dev/src/services/deploy/preflight.ts`) | Follow the printed message. The usual case: run `bos login` to mint the scoped publish delegate (CI: set `BOS_STORAGE_API_KEY` from the login output) |
 | `platform manifest does not match the uploaded bundles` | The publish truth gate refused: a workspace's installed shared-singleton versions disagree with the release manifest (`packages/everything-dev/src/services/deploy/publish/pipeline.ts`) | A stale install or a misaligned version bump — realign the workspace with the catalog and deploy again |
 | `SharedDependencyConflictError` in the host log, at boot or on an adopt that then fails | Two composed UI remotes were built against different versions of one shared singleton (`host/src/services/ui-compose.ts`) | Redeploy the older bundle: `bos upgrade` realigns the platform pin and `bos deploy` rebuilds against it. `bos mf check` names what is behind |
 | Post-publish smoke failed | The pinned image did not boot cleanly against the new config; the train then republishes the previous snapshot and says whether that succeeded | Read the captured logs under `.bos/logs/smoke`, fix the breakage, deploy again |

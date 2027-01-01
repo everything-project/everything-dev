@@ -1,6 +1,5 @@
 import process from "node:process";
 import { Clock, Effect, Result } from "effect";
-import { parseKey } from "near-kit";
 import {
   DEFAULT_DEPLOY_KEY_EXPIRES_IN_SECONDS,
   DEFAULT_LOGIN_EXPIRES_IN_SECONDS,
@@ -10,7 +9,6 @@ import {
 import { DeviceLoginService, openInBrowser } from "../services/auth/device-login";
 import { generateNearKeyPair } from "../services/auth/near-cli";
 import { loginOutlayerCli } from "../services/auth/outlayer";
-import { mintPublishKey } from "../services/auth/publish-key";
 import type { DelegateKeyRecord, SessionCredential } from "../services/auth/session";
 import { SessionStore } from "../services/auth/session-store";
 import { SiteClient, type SiteClientShape } from "../services/auth/site-client";
@@ -50,15 +48,16 @@ export function registerKeys(builder: BosBuilder) {
       const gateway = staging
         ? (config?.staging?.domain ?? config?.domain ?? "")
         : (config?.domain ?? "");
+      // The scoped deploy key (bundles:write for the config's account/gateway)
+      // is the session credential whenever the config names both (#1841).
+      const deployKeyPreset = Boolean(account && gateway);
       const expiresIn =
         input.expiresIn ??
-        (input.key ? DEFAULT_DEPLOY_KEY_EXPIRES_IN_SECONDS : DEFAULT_LOGIN_EXPIRES_IN_SECONDS);
-
-      // The scoped deploy key (bundles:write for the config's account/gateway)
-      // is the session credential whenever the config names both — uploads
-      // verify it, so `bos deploy` works right after login.
+        (deployKeyPreset
+          ? DEFAULT_DEPLOY_KEY_EXPIRES_IN_SECONDS
+          : DEFAULT_LOGIN_EXPIRES_IN_SECONDS);
       let deployKey: { account: string; gateway: string } | undefined;
-      if (account && gateway) {
+      if (deployKeyPreset) {
         deployKey = { account, gateway };
       }
 
@@ -80,15 +79,15 @@ export function registerKeys(builder: BosBuilder) {
         existingDelegate.network === network
           ? existingDelegate
           : null;
-      const pendingKeyPair =
-        account && !reusableDelegate && !input.custody ? generateNearKeyPair() : null;
+      const pendingKeyPair = account && !reusableDelegate ? generateNearKeyPair() : null;
 
       const login = yield* deviceLogin
         .start({
           siteUrl,
           device: input.device,
           account: account || undefined,
-          custody: input.custody ? { network } : undefined,
+          // Custody identity is not an opt-in (#1840) — it rides every login; the OutLayer CLI link stays gated below.
+          custody: { network },
           delegate: pendingKeyPair
             ? { pubKey: pendingKeyPair.publicKey, contract, network }
             : undefined,
@@ -162,6 +161,7 @@ export function registerKeys(builder: BosBuilder) {
                 siteUrl,
                 createdAt: isoAt(startedMs),
                 expiresAt,
+                ...(deployKey && !approval.deployKeyWarning ? { scope: "deploy" as const } : {}),
               },
               publishKey: null,
               delegateKey,
@@ -199,10 +199,6 @@ export function registerKeys(builder: BosBuilder) {
             if (bindNote) {
               warning = warning ? `${warning} ${bindNote}` : bindNote;
             }
-            if (input.custody && !approval.custodyWallet) {
-              warning =
-                "Custody wallet credential could not be fetched after approval. Re-run `bos login --custody` — the wallet is kept server-side.";
-            }
             if (account && approval.accountId && approval.accountId !== account) {
               warning = warning
                 ? `${warning} Logged in as ${approval.accountId}, but the authored config account is ${account}. Publishes will use the configured account.`
@@ -210,19 +206,10 @@ export function registerKeys(builder: BosBuilder) {
             }
 
             let publishKey: LoginResult["publishKey"] = null;
-            if (input.key) {
-              try {
-                publishKey = await exportPublishKey(sessions, account, input.registry);
-              } catch (error) {
-                warning = `Session stored, but publish-key export failed: ${
-                  error instanceof Error ? error.message : "unknown error"
-                }`;
-              }
-            }
 
             let outlayerCli: LoginResult["outlayerCli"] = null;
             const custodyWallet = approval.custodyWallet;
-            if (input.custody && custodyWallet) {
+            if (custodyWallet && config?.publish?.auth === "custody") {
               outlayerCli = await loginOutlayerCli(custodyWallet);
               if (outlayerCli.status === "error") {
                 const failure = `OutLayer CLI login failed: ${outlayerCli.detail}`;
@@ -241,7 +228,7 @@ export function registerKeys(builder: BosBuilder) {
               remediation: delegateRemediation,
               ...(delegateRemediation ? { code: 1 } : {}),
               deployKey:
-                input.key && deployKey && approval.apiKey && !approval.deployKeyWarning
+                deployKey && approval.apiKey && !approval.deployKeyWarning
                   ? {
                       key: approval.apiKey.key,
                       account: deployKey.account,
@@ -330,8 +317,8 @@ async function logoutBody(
     );
     removedPublishKey = true;
     warning = warning
-      ? `${warning} Re-run ${colors.cyan("bos login --key")} to re-export a publish key.`
-      : "Removed the exported publish key. Re-run bos login --key to re-export one.";
+      ? `${warning} Removed the exported publish key from ~/.near-credentials.`
+      : "Removed the exported publish key from ~/.near-credentials.";
   }
 
   sessions.delete(configDir);
@@ -408,38 +395,6 @@ async function deriveExtendsRootSite(
   return { url: null, note: null };
 }
 
-/** `login --key`'s export: the shared mint, then the near-cli-rs keystore
- * handoff (~/.near-credentials) with a 0600 permission fix-up. */
-async function exportPublishKey(
-  sessions: { nearCredentialsPath: (network: "mainnet" | "testnet", account: string) => string },
-  account: string,
-  registry: string | undefined,
-): Promise<NonNullable<LoginResult["publishKey"]>> {
-  const minted = await mintPublishKey({ account, registry });
-
-  const { FileKeyStore } = await import("near-kit/keys/file");
-  const keyStore = new FileKeyStore("~/.near-credentials", minted.network);
-  await keyStore.add(account, parseNearPrivateKey(minted.keyPair.privateKey));
-  try {
-    const { statSync, chmodSync } = await import("node:fs");
-    const credentialPath = sessions.nearCredentialsPath(minted.network, account);
-    if (statSync(credentialPath).mode & 0o077) {
-      chmodSync(credentialPath, 0o600);
-    }
-  } catch {}
-
-  return {
-    publicKey: minted.keyPair.publicKey,
-    network: minted.network,
-    contract: minted.contract,
-    exportedTo: sessions.nearCredentialsPath(minted.network, account),
-  };
-}
-
-function parseNearPrivateKey(privateKey: string): ReturnType<typeof parseKey> {
-  return parseKey(privateKey);
-}
-
 /**
  * The degraded-login remediation (#1736): the session completed but the
  * gasless publish key is not on the account, so gasless publish stays
@@ -466,10 +421,7 @@ export function gaslessKeyRemediation(
   }
   steps.push(
     `Relayer status: POST ${siteUrl}/api/auth/near/relayer-info (bos doctor runs it)`,
-    "Install the key later:",
-    "  bos login — retry the key (fixes a transient failure or a since-funded relayer)",
-    "  bos login --key — export a NEAR signing key to ~/.near-credentials instead",
-    "  or place a key for the account in ~/.near-credentials manually",
+    "Install the key later: bos login — retry the gasless publish key (fixes a transient failure or a since-funded relayer)",
     "Check the relayer anytime with: bos doctor",
   );
   return steps;

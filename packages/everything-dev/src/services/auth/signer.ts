@@ -71,19 +71,31 @@ const dispatchSubmit = (input: SubmitMode): Promise<SubmitOutcome> =>
       })()
     : input.mode === "session"
       ? (async () => {
-          const record = await ensureDelegateKey({
-            configDir: input.configDir,
-            account: input.account,
-            contract: input.contract,
-            network: input.network,
-            siteUrl: input.credential.siteUrl,
-          });
+          // A scoped deploy-key credential relays without any local NEAR key —
+          // the relay endpoint signs with the server-held login key (#1841).
+          const delegatePrivateKey =
+            input.credential.scope === "deploy"
+              ? undefined
+              : (
+                  await ensureDelegateKey({
+                    configDir: input.configDir,
+                    account: input.account,
+                    contract: input.contract,
+                    network: input.network,
+                    siteUrl: input.credential.siteUrl,
+                  })
+                ).privateKey;
+          if (!delegatePrivateKey) {
+            console.log(
+              `  Signing via ${colors.cyan("scoped publish delegate")} (server-held key, no local NEAR key)`,
+            );
+          }
           return submitRegistryWriteDelegated({
             account: input.account,
             contract: input.contract,
             network: input.network,
             args: input.args,
-            delegatePrivateKey: record.privateKey,
+            delegatePrivateKey,
             relayEndpoint: `${input.credential.siteUrl}/api/auth/near/relay`,
             apiKey: input.credential.apiKey,
           });

@@ -43,7 +43,7 @@ export default App({
 
 Run `bos login`: one browser trip, by default to the base runtime's site (`--site <url>` overrides). Approve with the wallet for your `account`. `.bos/session.json` (gitignored, mode `0600`) then holds a **deploy key** — an API key scoped to `bundles:write` for your account and domain — and a **gasless publish key**, whose public half the approval page adds to your account while the private half never leaves the session file. `bos deploy` signs the config write with the publish key and the platform relayer submits it.
 
-Approve with a different wallet, or none, and the publish key is not installed: sign with a key (step 6) or use custody instead. `bos login --custody` registers an OutLayer custody wallet. Publish with it by setting `publish: { auth: "custody" }` and making `account` the wallet's account — preflight fails on a mismatch, and checks the wallet's gas balance before any build.
+Approve with a different wallet, or none, and the publish delegate is not installed: run `bos login` again and approve with the wallet for your `account`. The delegate and the relayer-sponsored gas are the only publish mechanics a self-deploy operator needs; there are no credential flags to reach for.
 
 ## 4. Deploy
 
@@ -58,7 +58,7 @@ The legs after the publish derive from the authored config (#1735): with `ci.rai
 
 A child never builds an image: its image leg derives `ghcr.io/everything-project/everything-dev:v<version>` from the release manifest and resolves the digest. The Railway leg needs `RAILWAY_TOKEN` or `RAILWAY_API_TOKEN` plus a service (`ci.railway.service`, or `--service`). It skips a UI-only change unless you pass `--force-railway`, because the running host adopts that change without a restart.
 
-Signing mode resolves in this order (`preflightPublish` in `packages/everything-dev/src/services/deploy/preflight.ts`): `--private-key`; then `publish.auth` in `bos.app.ts`; then a local key (`NEAR_PRIVATE_KEY` or `~/.near-credentials/`), when one exists; otherwise the login session — only if it was created for your config's `account`.
+Signing resolves through the login session: `bos deploy` signs the config publish with the scoped publish delegate from `.bos/session.json`, and the relayer sponsors the gas — no flags, no local key material in this path. Self-tier operators who genuinely need a local key (`--private-key` / `NEAR_PRIVATE_KEY`) can find that escape hatch documented — and only there — in [ADR 0079](adr/0079-managed-tier.md).
 
 ## 5. Run the universal image
 
@@ -82,8 +82,7 @@ The host rate-limits each client to 2000 requests per 15 minutes, and to 60 for 
 
 The scaffolded `deploy.yml` calls this repository's `consumer-deploy.yml` with `secrets: inherit`. Set:
 
-- `NEAR_PRIVATE_KEY` — a publish key: a function-call key scoped to `__fastdata_kv`, minted by `bos login --key` (it needs the `near` CLI and a terminal) into `~/.near-credentials/<network>/<account>.json`.
-- `BOS_STORAGE_API_KEY` — the deploy key; `bos login --key` prints it once as `BOS_STORAGE_API_KEY=…`.
+- `BOS_STORAGE_API_KEY` — the scoped deploy key; `bos login` prints it once as `BOS_STORAGE_API_KEY=…`, and CI signs the publish with that same delegate.
 - `RAILWAY_TOKEN` — optional project token; the Railway leg skips without a token. A workspace-scoped `RAILWAY_API_TOKEN` plus the `RAILWAY_PROJECT_ID` and `RAILWAY_ENVIRONMENT_ID` variables also repoints the service to the pinned image.
 
 ## Check it

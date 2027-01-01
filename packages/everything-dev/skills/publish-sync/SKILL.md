@@ -34,7 +34,7 @@ The execution tier derives from the authored config, never a flag: with `ci.rail
 
 `--packages` accepts a comma-separated key list, `all` (default), or `local`. `local` selects only the entries whose `development` field starts with `local:`, so it auto-tracks whatever plugins or apps live in this repo without you editing workflow files when a plugin is added. CI deploy configuration should use `--packages local` exclusively; remote-only plugins can't be redeployed from this repo and will fail with a missing-local-path error.
 
-The registry transaction is signed in-process via near-kit — key resolution order: explicit key → `NEAR_PRIVATE_KEY` / `BOS_NEAR_PRIVATE_KEY` env → `~/.near-credentials/<network>/<account>.json` → near-cli-rs OS keychain (`sign-with-keychain`, interactive only). Publishes are skipped when FastKV already holds an identical config. Reads are indexed by tx signer, so the config resolves at `bos://<account>/<gateway>` only when signed by `<account>` itself — see the `registry` skill for the namespace=signer law and composing other runtimes (`bos registry use`).
+The registry transaction is signed in-process via near-kit with the scoped publish delegate from `.bos/session.json` (minted by `bos login`; gas sponsored by the relayer). Publishes are skipped when FastKV already holds an identical config. Reads are indexed by tx signer, so the config resolves at `bos://<account>/<gateway>` only when signed by `<account>` itself — see the `registry` skill for the namespace=signer law and composing other runtimes (`bos registry use`).
 
 After `bos deploy`:
 1. Each workspace builds; the publish writes deterministic bundle URLs (`https://<domain>/bundles/<account>/<gateway>/<workspace>/`)
@@ -82,7 +82,7 @@ You don't need to wait for CI/CD to see changes in production. Publish your own 
    ```bash
    near account create-account fund-my-account <your-account>.testnet use-faucet network-config testnet
    ```
-3. `bos login` — one browser approval installs the session, the scoped deploy key, and the publish key the publish path signs with (a function-call key restricted to `__fastdata_kv`, allowance-capped, exported to the near-cli-rs keystore). Headless machines: `bos login --key` mints the same publish key without a browser — set `NEAR_PRIVATE_KEY` only where the keystore isn't readable (CI). `bos logout` revokes the session and removes the exported key.
+3. `bos login` — one browser approval mints the scoped publish delegate, binds the account, and installs the session: the delegate (a function-call key restricted to `__fastdata_kv`, allowance-capped) is what the publish path signs with, and gas is sponsored by the relayer. Headless machines sign with the same delegate — `bos login` prints it once as `BOS_STORAGE_API_KEY=…`; set it as `BOS_STORAGE_API_KEY` in CI, no key material otherwise. `bos logout` revokes the session and the delegate.
 4. Update `bos.config.json`: set `account` to your NEAR account, add `"extends": "bos://<parent-account>/<parent-gateway>"`, keep `domain` as the parent gateway
 5. `bos deploy` — builds workspaces, writes deterministic bundle URLs, publishes config to FastKV at `bos://<your-account>/<gateway>` (self-deploy tier once `ci.railway.service` is set in a later step — until then the train ends at the publish)
 6. Deploy to Railway (one-click [template](https://railway.com/deploy/everything-dev-template?referralCode=MuB_vg&utm_medium=integration&utm_source=template&utm_campaign=generic) or `railway up`), set `BOS_ACCOUNT`, `BOS_GATEWAY` (same as parent), `BETTER_AUTH_SECRET` — the host fetches your config from FastKV and serves live
@@ -269,13 +269,13 @@ bos dev                # Restart
 
 **"Roll back a bad publish."** `bos rollback --previous` — republishes a verified FastKV snapshot without touching git; the manual path is `git checkout <ref> -- bos.app.ts` + `bos publish`.
 
-**"Deploy my own runtime under my own account."** NEAR account + `bos login` (headless: `bos login --key`); authored config sets your `account` + `extends` the parent and keeps `domain` as the parent gateway; `bos deploy`; run the image with `BOS_ACCOUNT` / `BOS_GATEWAY`.
+**"Deploy my own runtime under my own account."** NEAR account + `bos login` (headless CI uses the delegate printed at login); authored config sets your `account` + `extends` the parent and keeps `domain` as the parent gateway; `bos deploy`; run the image with `BOS_ACCOUNT` / `BOS_GATEWAY`.
 
 ## What comes back when it refuses
 
 | word | do |
 |---|---|
-| publish returns `status: "error"` before signing | preflight failed — key resolution (no `NEAR_PRIVATE_KEY` / credentials / keychain) or the registry read; run `bos publish --dry-run` to see the plan |
+| publish returns `status: "error"` before signing | preflight failed — session/delegate resolution (no `bos login`) or the registry read; run `bos publish --dry-run` to see the plan |
 | config resolves to nothing at `bos://<account>/<gateway>` | namespace = signer — the tx was signed by a different account than the config's `account`; sign with the publisher's key (see the `registry` skill) |
 | `integrity mismatch for <url>` | the remote entry's SRI hash diverges from the published config — redeploy that workspace and republish; the host blocks HTML/SSR on mismatch and client-renders without the remote |
 | `N plugin(s) failed to load` at host startup | `bos mf check` — a plugin's `metaData.pluginVersion` lags the host; republish that plugin |

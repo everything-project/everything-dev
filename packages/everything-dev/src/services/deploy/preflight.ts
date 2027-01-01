@@ -12,7 +12,6 @@ import {
   checkPublishBalance,
   checkPublishKeyHealth,
   describeSigningStrategy,
-  hasLocalSigningKey,
   resolveSigningStrategy,
   type SigningStrategy,
 } from "../auth/near-signer";
@@ -342,23 +341,27 @@ export async function preflightPublish(
   // CDN credential derivation consumes the raw credential as before.
   const sessionFile = readSessionHandle(configDir);
 
-  // Signing-mode selection, explicit beats implicit: --private-key, then the
-  // authored publish.auth, then a locally available key (env or
-  // ~/.near-credentials — existing setups keep working), then the login
-  // session (gasless relay under a delegate key the browser approved at login).
+  // Signing-mode selection, explicit beats implicit: --private-key (self tier,
+  // ADR 0079), authored publish.auth, then the login session (#1840). Local key
+  // files only apply when no session exists, never ahead of it.
   const publishAuth: PublishConfig["auth"] = bosConfig.publish?.auth;
   const sessionCredential = sessionFile?.credential ?? undefined;
-  const sessionUsable = Boolean(sessionCredential && sessionCredential.accountId === account);
+  // A scoped deploy key relays for its bound account (#1841) — the binding
+  // lives in the key's server-side metadata, not the session's accountId.
+  const sessionUsable = Boolean(
+    sessionCredential &&
+      (sessionCredential.accountId === account || sessionCredential.scope === "deploy"),
+  );
 
   let mode: PublishMode;
   if (input.privateKey) {
     mode = "key";
   } else if (publishAuth) {
     mode = publishAuth;
-  } else if (!sessionUsable) {
-    mode = "key";
+  } else if (sessionUsable) {
+    mode = "session";
   } else {
-    mode = (await hasLocalSigningKey({ account, network })) ? "key" : "session";
+    mode = "key";
   }
 
   let pendingSigning: Exclude<PublishSigning, { mode: "key" }> | undefined;
@@ -376,8 +379,7 @@ export async function preflightPublish(
               `account is ${account}. Gasless publish relays the FastKV write under the session's ` +
               "NEAR account. Run `bos login` again under the matching account."
           : "The CLI session has no NEAR account (a non-wallet login), so it cannot relay a publish " +
-              `for ${account}. Run \`bos login\` with the account's wallet, or sign with a key ` +
-              "(--private-key / NEAR_PRIVATE_KEY).",
+              `for ${account}. Run \`bos login\` with the account's wallet.`,
       );
     }
     pendingSigning = { mode: "session", credential: sessionCredential };

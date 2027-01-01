@@ -49,12 +49,12 @@ The thin tag names `versions/<v>.json`, which carries the platform release manif
 
 `bos deploy` and `bos publish` sign the registry transaction **in-process** via near-kit — no near-cli-rs, no external binary:
 
-1. Key resolution: explicit key → `NEAR_PRIVATE_KEY` / `BOS_NEAR_PRIVATE_KEY` env → `~/.near-credentials/<network>/<account>.json` (near-cli-rs compatible, via `FileKeyStore`) → near-cli-rs OS keychain (`sign-with-keychain`, interactive terminals only).
+1. Key resolution: the scoped publish delegate from `.bos/session.json` — minted by `bos login` (one browser approval: delegate mint + account binding; gas is sponsored by the relayer).
 2. The transaction is a function call on the namespace contract (`__fastdata_kv`) with `{ "apps/<account>/<gateway>/bos.config.json": "<config json>" }`, gas `300 Tgas`, deposit `0`.
 3. Publishes are **skipped** when FastKV already holds an identical config (`isConfigAlreadyPublished`) — free no-op detection before spending gas.
 4. `waitForPublishedConfig` re-reads the registry until the published value matches (confirmation, ~120s timeout).
 
-Mint the scoped signing key with `bos login --key` (function-call key restricted to `__fastdata_kv` with an allowance — the allowance bounds leak damage; exported to the near-cli-rs keystore, never printed).
+The delegate is a function-call key restricted to `__fastdata_kv` with an allowance — the allowance bounds leak damage; the private half never leaves the session file.
 
 ## Reading / composing another composition
 
@@ -69,7 +69,7 @@ To read a published composition without composing it: `bos manifest <account>/<g
 
 - **Config "missing" after publishing with the wrong key** — the write landed under the signing account's namespace, not the config's `account`. Sign with the account named in the authored config.
 - **Editing the committed authored config URLs and expecting runtime changes** — the runtime source of truth is FastKV; the repo copy is the publish *input*.
-- **Expecting near-cli-rs for publish** — signing is in-process; near-cli-rs is only needed for account creation (the publish key comes from `bos login`)
+- **Expecting an external tool for publish** — signing is in-process via near-kit; the only prerequisite is `bos login` (the delegate comes with the approval)
 
 ## The tasks you will actually be given
 
@@ -83,7 +83,7 @@ To read a published composition without composing it: `bos manifest <account>/<g
 
 | word | do |
 |---|---|
-| read 404 / config "missing" right after publish | the write landed under the signer's namespace, not the config's `account` — sign with the account named in the authored config (the `bos login` publish key FCAK, or the wallet/delegate) |
-| publish errors before signing | preflight failed — key resolution or registry URL; check `NEAR_PRIVATE_KEY` / `BOS_NEAR_PRIVATE_KEY` / `~/.near-credentials/<network>/<account>.json` |
+| read 404 / config "missing" right after publish | the write landed under the signer's namespace, not the config's `account` — sign with the account named in the authored config (the `bos login` delegate, or the wallet/custody path) |
+| publish errors before signing | preflight failed — session resolution or registry URL; run `bos login` to mint the scoped publish delegate |
 | `waitForPublishedConfig` timeout | the read-back didn't match within ~120s — fetch the URL by hand; if `predecessor_id` is wrong, the wrong key signed |
-| relayer-signed publish invisible | a relayer signing its own tx writes to the *relayer's* namespace — there is no sign-on-behalf; use the publisher's FCAK or a NEP-366 delegate |
+| relayer-signed publish invisible | a relayer signing its own tx writes to the *relayer's* namespace — there is no sign-on-behalf; the relayer only sponsors gas; publishes always sign with the publisher's own credential (the delegate or a NEP-366 delegate) |
