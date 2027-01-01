@@ -102,9 +102,21 @@ export class OciClient {
   readonly #fetch: typeof fetch;
   readonly #profile: RegistryProfile;
   #bearer?: string;
+  #authFlight?: Promise<string | undefined>;
 
   constructor(options: OciClientOptions) {
-    this.#base = options.url.replace(/\/+$/, "");
+    const base = options.url.replace(/\/+$/, "");
+    const scheme = new URL(base).protocol;
+    const host = new URL(base).hostname;
+    const insecure =
+      scheme === "http:" && host !== "localhost" && host !== "127.0.0.1" && host !== "::1";
+    if (scheme !== "https:" && insecure) {
+      throw new OciError(
+        `registry URL must be https (got ${scheme} for ${host}) — credentials over cleartext`,
+        "url",
+      );
+    }
+    this.#base = base;
     this.#token = options.token;
     this.#tokenProvider = options.tokenProvider;
     this.#user = options.user;
@@ -116,9 +128,17 @@ export class OciClient {
     return this.#profile;
   }
 
+  /** Single-flight: N concurrent upload workers share one handshake. */
   async #authFor(path: string): Promise<string | undefined> {
     if (this.#profile.auth === "none") return undefined;
     if (this.#bearer) return this.#bearer;
+    this.#authFlight ??= this.#doAuth(path).finally(() => {
+      this.#authFlight = undefined;
+    });
+    return this.#authFlight;
+  }
+
+  async #doAuth(path: string): Promise<string | undefined> {
     const staticToken =
       this.#token ?? (this.#tokenProvider ? await this.#tokenProvider() : undefined);
     if (!staticToken) return undefined;
@@ -206,9 +226,20 @@ export class OciClient {
     return digest;
   }
 
+  /** Digests everywhere: returned bytes are verified against the requested
+   * digest before they leave this method. */
   async getBlob(repo: string, digest: Sha256): Promise<Uint8Array> {
     const response = await this.#request("blob-get", `/v2/${repo}/blobs/${digest}`);
-    return new Uint8Array(await response.arrayBuffer());
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const computed = sha256Digest(bytes);
+    if (computed !== digest) {
+      throw new OciError(
+        `blob ${digest} → registry returned ${computed} — bytes do not match the requested digest`,
+        "blob-get",
+        response.status,
+      );
+    }
+    return bytes;
   }
 
   async getManifest(
@@ -219,13 +250,19 @@ export class OciClient {
       headers: { accept: `${MEDIA_MANIFEST}, ${MEDIA_INDEX}` },
     });
     const bytes = new Uint8Array(await response.arrayBuffer());
+    const computed = sha256Digest(bytes);
+    const headerDigest = response.headers.get("docker-content-digest");
+    if (headerDigest && headerDigest !== computed) {
+      throw new OciError(
+        `manifest ${reference} → header digest ${headerDigest} ≠ computed ${computed}`,
+        "manifest-get",
+        response.status,
+      );
+    }
     const manifest = JSON.parse(new TextDecoder().decode(bytes)) as
       | ArtifactManifest
       | IndexManifest;
-    return {
-      manifest,
-      digest: (response.headers.get("docker-content-digest") ?? sha256Digest(bytes)) as Sha256,
-    };
+    return { manifest, digest: (headerDigest ?? computed) as Sha256 };
   }
 
   async putManifest(

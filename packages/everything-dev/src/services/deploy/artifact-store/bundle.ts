@@ -69,11 +69,13 @@ export interface OciEnvConfig {
   tokenProvider?: () => Promise<string>;
 }
 
-/** Availability failures (registry down, throttled) can fall back to a warning
- * while the legacy path still serves reads; integrity failures never do. */
+/** Availability failures (registry down, throttled, network) can fall back to
+ * a warning while the legacy path still serves reads. Anything else — auth
+ * misconfiguration, integrity drift, 404 on a digest we just pushed — is
+ * fatal: those indicate bugs or corruption, never "try again later". */
 export function isAvailabilityError(error: unknown): boolean {
   if (error instanceof OciError)
-    return error.status === undefined || error.status >= 500 || error.status === 429;
+    return error.status !== undefined && (error.status >= 500 || error.status === 429);
   return error instanceof TypeError;
 }
 
@@ -87,13 +89,25 @@ export function readOciEnv(env: NodeJS.ProcessEnv = process.env): OciEnvConfig |
   };
 }
 
-/** GHCR repository names are lowercase-strict. */
+/** GHCR repository names are lowercase-strict, and every segment is
+ * registry-path material: reject anything outside the legal char set instead
+ * of interpolating user-influenced names (traversal into other namespaces). */
 export function ociRepoName(input: {
   account: string;
   gateway: string;
   workspace: string;
 }): string {
-  return `${input.account}/${input.gateway}/${input.workspace}`.toLowerCase();
+  const name = `${input.account}/${input.gateway}/${input.workspace}`.toLowerCase();
+  const segments = name.split("/");
+  if (
+    segments.length !== 3 ||
+    segments.some((segment) => !/^[a-z0-9][a-z0-9._-]*$/.test(segment))
+  ) {
+    throw new Error(
+      `[publish] invalid OCI repository coordinates: ${input.account}/${input.gateway}/${input.workspace}`,
+    );
+  }
+  return name;
 }
 
 export interface DualWriteOutcome {
@@ -162,7 +176,9 @@ export async function dualWriteBundle(input: {
   }
   const pulled = await client.getBlob(repo, fetched.manifest.config.digest);
   const pulledConfig = JSON.parse(new TextDecoder().decode(pulled)) as BundleArtifactConfig;
-  const pulledMatches = JSON.stringify(pulledConfig) === JSON.stringify(result.config);
+  const pulledMatches =
+    Object.keys(pulledConfig.files ?? {}).length === pushedPaths.length &&
+    pushedPaths.every((path) => pulledConfig.files?.[path]?.sri === result.config.files[path]?.sri);
 
   if (!sriMatched || !pulledMatches) {
     throw new Error(

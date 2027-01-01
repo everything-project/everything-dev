@@ -268,12 +268,14 @@ describe("credentials and failure policy", () => {
     expect(mints).toBe(1);
   });
 
-  it("classifies registry outages as availability failures and mismatches as not", () => {
+  it("classifies registry outages as availability failures and everything else as fatal", () => {
     expect(isAvailabilityError(new TypeError("fetch failed"))).toBe(true);
     expect(isAvailabilityError(new OciError("boom", "op", 503))).toBe(true);
     expect(isAvailabilityError(new OciError("boom", "op", 429))).toBe(true);
+    expect(isAvailabilityError(new OciError("boom", "op"))).toBe(false);
     expect(isAvailabilityError(new Error("digest mismatch for acct/gw/ws"))).toBe(false);
     expect(isAvailabilityError(new OciError("boom", "op", 401))).toBe(false);
+    expect(isAvailabilityError(new OciError("boom", "op", 404))).toBe(false);
   });
 
   it("unknown hosts have no implicit profile", () => {
@@ -286,5 +288,51 @@ describe("credentials and failure policy", () => {
           fetchImpl: reg.fetchImpl,
         }),
     ).toThrow(/no registry profile/);
+  });
+});
+
+describe("security boundaries", () => {
+  it("rejects cleartext registry URLs outside local development", () => {
+    expect(
+      () =>
+        new OciClient({
+          url: "http://registry.example.com",
+          token: "t",
+          profile: TEST_PROFILE,
+        }),
+    ).toThrow(/must be https/);
+    expect(
+      () =>
+        new OciClient({
+          url: "http://localhost:5000",
+          token: "t",
+          profile: TEST_PROFILE,
+        }),
+    ).not.toThrow();
+  });
+
+  it("rejects repository coordinates that escape the namespace", () => {
+    expect(() => ociRepoName({ account: "a", gateway: "g", workspace: "../other" })).toThrow(
+      /invalid OCI repository coordinates/,
+    );
+    expect(() => ociRepoName({ account: "a/b", gateway: "g", workspace: "w" })).toThrow(
+      /invalid OCI repository coordinates/,
+    );
+    expect(ociRepoName({ account: "a", gateway: "g", workspace: "app.ui" })).toBe("a/g/app.ui");
+  });
+
+  it("verifies pulled blob bytes against the requested digest", async () => {
+    const reg = mockRegistry();
+    const client = new OciClient({
+      url: "https://registry.example.com",
+      token: "test-token",
+      user: "tester",
+      profile: TEST_PROFILE,
+      fetchImpl: reg.fetchImpl,
+    });
+    const bytes = new TextEncoder().encode("tamper-check");
+    const digest = await client.uploadBlob("test-repo", bytes);
+    reg.blobs.set(digest, { bytes: new TextEncoder().encode("tampered!") });
+    await expect(client.getBlob("test-repo", digest)).rejects.toThrow(/do not match/);
   });
 });
