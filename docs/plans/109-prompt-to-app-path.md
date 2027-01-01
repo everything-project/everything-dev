@@ -75,7 +75,7 @@ AFK loop closes on custody, and the whole thing is measured rather than assumed.
   managed guidance by default (`--map` is opt-in), `intent list` scans
   installed dependencies without executing package code, `intent load` fetches
   on demand, `intent hooks install` adds session catalogs/edit gates for
-  Claude Code and Codex. `intent stale`/`validate` are unchanged — this repo's
+  Codex. `intent stale`/`validate` are unchanged — this repo's
   skills CI is already current there.
 
 ## The inform-don't-manage invariant (applies to every workstream)

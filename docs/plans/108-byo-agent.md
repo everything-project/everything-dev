@@ -1,7 +1,7 @@
 # 108 — Bring your own agent: the harness-owned loop
 
 Written 2026-12-10 against commit `2caf615d`. The personal-website arc: a user
-copies a prompt, **their** agent (T3 Code, OpenCode, Claude, Codex, vibestack)
+copies a prompt, **their** agent (T3 Code, OpenCode, Codex, vibestack)
 builds the app, and the platform publishes it, serves it, and gives them a link
 and a domain. The platform owns the surface; the harness owns the loop.
 

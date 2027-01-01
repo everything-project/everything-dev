@@ -10,7 +10,6 @@ const STEP_BYTES = 256;
 const SKILL_BODY_PATTERN = /^packages\/[^/]+\/skills\/[^/]+\/SKILL\.md$/;
 const SCOPE = [
   /^AGENTS\.md$/,
-  /^CLAUDE\.md$/,
   /^GLOSSARY\.md$/,
   /^ui\/public\/llms\.txt$/,
   /^ui\/public\/skill\.md$/,
@@ -161,7 +160,7 @@ if (isMain) {
   --update     rewrite the baseline from the working tree (ratchet down only)
   --list       print every budgeted file with bytes and token estimates
 
-Scope: AGENTS.md, CLAUDE.md, GLOSSARY.md, ui/public/{llms.txt,skill.md},
+Scope: AGENTS.md, GLOSSARY.md, ui/public/{llms.txt,skill.md},
 docs/agents/*.md, packages/*/skills/**/SKILL.md. Vendored .agents/skills and
 generated child artifacts are not owned here. Skill bodies additionally obey the
 Agent Skills spec ceiling of 500 lines (agentskills.io/specification).`);
