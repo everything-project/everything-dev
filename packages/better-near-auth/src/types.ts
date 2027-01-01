@@ -86,6 +86,11 @@ export const VerifyRequest = z.object({
 
 export const RelayRequest = z.object({
   payload: z.string(),
+  /** Explicit relayer network for publish-scoped API-key callers (#1841 layer
+   * B) — a deploy key's implicit account carries no linked nearAccount to
+   * derive it from. Browser sessions always use their linked account's
+   * network; old clients omitting the field are unaffected. */
+  network: z.enum(["mainnet", "testnet"]).optional(),
 });
 export type RelayRequestT = z.infer<typeof RelayRequest>;
 

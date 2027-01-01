@@ -103,6 +103,7 @@ export { getImageUrl } from "./profile.js";
 export * from "./types.js";
 
 import { decryptPrivateKey, encryptPrivateKey } from "./crypto.js";
+import { gatewayMatches, resolveScopedPublish } from "./relay-scope.js";
 import { bytesToHex, formatErrorCauseChain } from "./utils.js";
 
 async function hashNonce(nonce: Uint8Array): Promise<string> {
@@ -1774,22 +1775,66 @@ export const siwn = (options: SIWNPluginOptions) => {
             });
           }
 
-          const nearAccount: NearAccount | null = await ctx.context.adapter.findOne({
-            model: "nearAccount",
-            where: [
-              { field: "userId", operator: "eq", value: session.user.id },
-              { field: "isPrimary", operator: "eq", value: true },
-            ],
-          });
-
-          if (!nearAccount) {
-            throw new APIError("UNAUTHORIZED", {
-              message: "No NEAR account linked to session",
-              status: 401,
+          // #1841 layer B: api_-key sessions need publish write + bound metadata; lookup miss → plain-session path.
+          const apiKeyRecord = session.session?.id
+            ? await (async () => {
+                try {
+                  return await ctx.context.adapter.findOne<{
+                    permissions: unknown;
+                    metadata: unknown;
+                  }>({
+                    model: "apiKey",
+                    where: [{ field: "id", operator: "eq", value: session.session.id }],
+                  });
+                } catch {
+                  return null;
+                }
+              })()
+            : null;
+          const scopedPublish = apiKeyRecord
+            ? resolveScopedPublish(apiKeyRecord.permissions, apiKeyRecord.metadata)
+            : null;
+          if (apiKeyRecord && !scopedPublish) {
+            throw new APIError("FORBIDDEN", {
+              message:
+                "This API key is not scoped for relayed publishes — a deploy key with publish: write is required",
+              status: 403,
             });
           }
 
-          const network = nearAccount.network as "mainnet" | "testnet";
+          const requestHost = ctx.request ? new URL(ctx.request.url).hostname : null;
+          if (scopedPublish && !gatewayMatches(scopedPublish.gateway, requestHost)) {
+            throw new APIError("FORBIDDEN", {
+              message: `This deploy key is bound to gateway ${scopedPublish.gateway} — this request did not come from that host`,
+              status: 403,
+            });
+          }
+
+          let requiredSender: string;
+          let network: "mainnet" | "testnet";
+          if (scopedPublish) {
+            requiredSender = scopedPublish.account;
+            network = (ctx.body as { network?: "mainnet" | "testnet" }).network ?? "mainnet";
+          } else {
+            const nearAccount: NearAccount | null = await ctx.context.adapter.findOne({
+              model: "nearAccount",
+              where: [
+                { field: "userId", operator: "eq", value: session.user.id },
+                { field: "isPrimary", operator: "eq", value: true },
+              ],
+            });
+
+            if (!nearAccount) {
+              throw new APIError("UNAUTHORIZED", {
+                message: "No NEAR account linked to session",
+                status: 401,
+              });
+            }
+
+            requiredSender = nearAccount.accountId;
+            network = nearAccount.network as "mainnet" | "testnet";
+          }
+
           const rState = await ensureRelayer(ctx.context.adapter, ctx.context.secret, network);
 
           if (!rState) {
@@ -1803,9 +1848,11 @@ export const siwn = (options: SIWNPluginOptions) => {
             const decoded: SignedDelegateAction = decodeSignedDelegateAction(payload);
             const delegateAction = decoded.signedDelegate.delegateAction;
 
-            if (delegateAction.senderId !== nearAccount.accountId) {
+            if (delegateAction.senderId !== requiredSender) {
               throw new APIError("UNAUTHORIZED", {
-                message: "Delegate action sender does not match session account",
+                message: scopedPublish
+                  ? "Delegate action sender does not match the deploy key's bound account"
+                  : "Delegate action sender does not match session account",
                 status: 401,
               });
             }
