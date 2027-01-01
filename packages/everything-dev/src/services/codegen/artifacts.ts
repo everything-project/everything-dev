@@ -209,38 +209,29 @@ export const generateCodeArtifactsEffect = Effect.fn("generateCodeArtifacts")(fu
   });
 
   const uiStubs: string[] = [];
-  for (const target of authoringUiTargets(configDir, composition, opts?.forceRouteTree)) {
-    if (target.pluginName !== CORE_UI_PLUGIN_KEY) {
-      yield* Effect.tryPromise({
-        try: () =>
-          generateUiManifest({
-            workspaceRoot: target.workspaceRoot,
-            pluginName: target.pluginName,
-            emitRouteTree: target.emitRouteTree,
-            ...(target.componentExposeFile
-              ? { componentExposeFiles: [target.componentExposeFile] }
-              : {}),
-          }),
-        catch: (cause) =>
-          new ArtifactGenError({ phase: `generate ui manifest (${target.pluginName})`, cause }),
-      });
-      continue;
-    }
-    const written = yield* Effect.try({
-      try: () => emitCoreUiStubs(target.workspaceRoot),
-      catch: (cause) =>
-        new ArtifactGenError({ phase: `emit ui stubs (${target.pluginName})`, cause }),
-    });
-    uiStubs.push(...written.map((rel) => relative(configDir, join(target.workspaceRoot, rel))));
+  const manifestTargets = uiManifestTargets(runtimeConfig, opts?.forceRouteTree);
+  const targetKey = (target: UiManifestTarget): string =>
+    `${target.workspaceRoot}\u0000${target.pluginName}`;
+  const manifestKeys = new Set(manifestTargets.map(targetKey));
+  const mergedTargets = new Map<string, UiManifestTarget>();
+  for (const target of [
+    ...authoringUiTargets(configDir, composition, opts?.forceRouteTree),
+    ...manifestTargets,
+  ]) {
+    mergedTargets.set(targetKey(target), target);
   }
-
-  for (const target of uiManifestTargets(runtimeConfig, opts?.forceRouteTree)) {
+  for (const target of mergedTargets.values()) {
     if (target.pluginName === CORE_UI_PLUGIN_KEY) {
-      yield* Effect.try({
+      const written = yield* Effect.try({
         try: () => emitCoreUiStubs(target.workspaceRoot),
         catch: (cause) =>
           new ArtifactGenError({ phase: `emit ui stubs (${target.pluginName})`, cause }),
       });
+      uiStubs.push(...written.map((rel) => relative(configDir, join(target.workspaceRoot, rel))));
+    }
+    // An authoring-only core target keeps the old skip-manifest semantics.
+    if (target.pluginName === CORE_UI_PLUGIN_KEY && !manifestKeys.has(targetKey(target))) {
+      continue;
     }
     yield* Effect.tryPromise({
       try: () =>
