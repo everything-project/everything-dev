@@ -10,6 +10,7 @@ import { signaturePayloadOf, versionDirPath } from "every-plugin/version-manifes
 import { MISSING_MANIFEST } from "../../constants";
 import { formatUnknownError } from "../../utils/errors";
 import { NodeIoLayer, readBytes, removePath, runIo } from "../platform/node-io";
+import { dualWriteBundle, type OciEnvConfig, readOciEnv } from "./artifact-store/bundle";
 import { diffWorkspaceFiles, localSriMap, mergedFileIntegrity, type PreviousPin } from "./diff";
 import { buildSourceArchive, makeSourceArchiveTempDir } from "./source-archive";
 import {
@@ -308,6 +309,10 @@ interface UploadWorkspaceBundleInput {
    * manifest attribution (publish.verification, ADR 0056) */
   sign?: (payload: string) => Promise<ManifestSignature>;
   deps?: StorageDeps;
+  /** explicit OCI dual-write target — overrides `readOciEnv()` (tests, callers
+   * that resolved the registry target themselves) */
+  oci?: OciEnvConfig;
+  ociFetchImpl?: typeof fetch;
 }
 
 export type WorkspaceBundleUpload =
@@ -441,6 +446,23 @@ export async function uploadWorkspaceBundle(
     const pin = pinned.pin;
     if (outcome.result.storage === "memory" || pin.storage === "memory") {
       return { kind: "memory" };
+    }
+
+    const oci = input.oci ?? readOciEnv();
+    if (oci) {
+      const ociOutcome = await dualWriteBundle({
+        oci,
+        account: input.account,
+        gateway: input.gateway,
+        workspace: input.workspaceKey,
+        tag: dirPath,
+        files: distFiles,
+        integrity: outcome.fileIntegrity,
+        ...(input.ociFetchImpl ? { fetchImpl: input.ociFetchImpl } : {}),
+      });
+      notes.push(
+        `oci dual-write ${ociOutcome.repo}:${ociOutcome.tag} — ${ociOutcome.stats.blobsUploaded} uploaded, ${ociOutcome.stats.blobsPresent} present, manifest ${ociOutcome.manifestDigest}`,
+      );
     }
 
     return {

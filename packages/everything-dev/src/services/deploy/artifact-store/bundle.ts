@@ -1,0 +1,157 @@
+import { OciClient, type PushStats, type Sha256, sha256Digest, sri384 } from "./oci-client";
+
+export const BUNDLE_ARTIFACT_TYPE = "application/vnd.everything.bundle.v1";
+export const BUNDLE_LAYER_MEDIA_TYPE = "application/vnd.everything.bundle.file.v1";
+export const BUNDLE_CONFIG_MEDIA_TYPE = "application/vnd.everything.bundle.config.v1+json";
+
+export interface BundleFile {
+  path: string;
+  bytes: Uint8Array;
+}
+
+/** The artifact config IS the version manifest's files map: per-file sha256
+ * blob digest + sha384 SRI, so the verification spine reads SRI from a config
+ * it has already digest-verified — no parallel integrity record. */
+export interface BundleArtifactConfig {
+  files: Record<string, { sha256: string; sri: string }>;
+}
+
+export interface BundlePushResult {
+  manifestDigest: Sha256;
+  config: BundleArtifactConfig;
+  stats: PushStats;
+}
+
+export function bundleConfig(files: BundleFile[]): BundleArtifactConfig {
+  const out: BundleArtifactConfig = { files: {} };
+  for (const file of files) {
+    out.files[file.path] = { sha256: sha256Digest(file.bytes), sri: sri384(file.bytes) };
+  }
+  return out;
+}
+
+export async function pushBundleArtifact(input: {
+  client: OciClient;
+  repo: string;
+  tag: string;
+  files: BundleFile[];
+}): Promise<BundlePushResult> {
+  const config = bundleConfig(input.files);
+  const stats: PushStats = { blobsUploaded: 0, blobsPresent: 0, requests: 0 };
+  const { digest } = await input.client.pushArtifact({
+    repo: input.repo,
+    tag: input.tag,
+    artifactType: BUNDLE_ARTIFACT_TYPE,
+    configMediaType: BUNDLE_CONFIG_MEDIA_TYPE,
+    config: config,
+    layers: input.files.map((file) => ({
+      mediaType: BUNDLE_LAYER_MEDIA_TYPE,
+      bytes: file.bytes,
+    })),
+    stats,
+  });
+  return { manifestDigest: digest, config, stats };
+}
+
+export interface OciEnvConfig {
+  url: string;
+  user?: string;
+  token?: string;
+}
+
+export function readOciEnv(env: NodeJS.ProcessEnv = process.env): OciEnvConfig | undefined {
+  const url = env.BOS_OCI_REGISTRY;
+  if (!url) return undefined;
+  return {
+    url,
+    ...(env.BOS_OCI_USER ? { user: env.BOS_OCI_USER } : {}),
+    ...(env.BOS_OCI_TOKEN ? { token: env.BOS_OCI_TOKEN } : {}),
+  };
+}
+
+/** GHCR repository names are lowercase-strict. */
+export function ociRepoName(input: {
+  account: string;
+  gateway: string;
+  workspace: string;
+}): string {
+  return `${input.account}/${input.gateway}/${input.workspace}`.toLowerCase();
+}
+
+export interface DualWriteOutcome {
+  repo: string;
+  tag: string;
+  manifestDigest: Sha256;
+  digestsMatched: boolean;
+  sriMatched: boolean;
+  stats: PushStats;
+}
+
+/**
+ * Ticket 18 step 1 — write both, read old. Pushes the same dist the legacy
+ * upload just stored as one OCI artifact and verifies the two paths agree:
+ * per-file sha384 SRI equality against the server-computed integrity map,
+ * plus a pull-back of the config blob. Any disagreement throws — in dual-write
+ * the registry is verified-identical or the deploy fails loud.
+ */
+export async function dualWriteBundle(input: {
+  oci: OciEnvConfig;
+  account: string;
+  gateway: string;
+  workspace: string;
+  tag: string;
+  files: BundleFile[];
+  /** server-computed SRI map from the legacy upload leg */
+  integrity: Record<string, string>;
+  fetchImpl?: typeof fetch;
+}): Promise<DualWriteOutcome> {
+  const client = new OciClient({
+    url: input.oci.url,
+    ...(input.oci.user ? { user: input.oci.user } : {}),
+    ...(input.oci.token ? { token: input.oci.token } : {}),
+    ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
+  });
+  const repo = ociRepoName({
+    account: input.account,
+    gateway: input.gateway,
+    workspace: input.workspace,
+  });
+  const result = await pushBundleArtifact({
+    client,
+    repo,
+    tag: input.tag,
+    files: input.files,
+  });
+
+  const sriMatched = Object.entries(result.config.files).every(
+    ([path, digests]) => input.integrity[path] === digests.sri,
+  );
+  const fetched = await client.getManifest(repo, result.manifestDigest);
+  if (fetched.digest !== result.manifestDigest) {
+    throw new Error(
+      `[publish] OCI dual-write manifest digest drift for ${repo}:${input.tag} — stored ${fetched.digest} ≠ pushed ${result.manifestDigest}`,
+    );
+  }
+  if (!("config" in fetched.manifest)) {
+    throw new Error(
+      `[publish] OCI dual-write: manifest for ${repo}:${input.tag} is not an artifact manifest`,
+    );
+  }
+  const pulled = await client.getBlob(repo, fetched.manifest.config.digest);
+  const pulledConfig = JSON.parse(new TextDecoder().decode(pulled)) as BundleArtifactConfig;
+  const pulledMatches = JSON.stringify(pulledConfig) === JSON.stringify(result.config);
+
+  if (!sriMatched || !pulledMatches) {
+    throw new Error(
+      `[publish] OCI dual-write digest mismatch for ${repo}:${input.tag} — sriMatched=${sriMatched} pulledMatches=${pulledMatches}`,
+    );
+  }
+  return {
+    repo,
+    tag: input.tag,
+    manifestDigest: result.manifestDigest,
+    digestsMatched: true,
+    sriMatched: true,
+    stats: result.stats,
+  };
+}
