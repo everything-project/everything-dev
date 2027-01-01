@@ -385,7 +385,9 @@ describe("normalizeAuthConfig", () => {
 
   it("compacts the rateLimit mapping to better-auth's option shape — absent fields fall through", () => {
     const deviceFlowRateRules = compactRateLimit(undefined).rateLimit.customRules;
-    expect(compactRateLimit(undefined)).toEqual({ rateLimit: { customRules: deviceFlowRateRules } });
+    expect(compactRateLimit(undefined)).toEqual({
+      rateLimit: { customRules: deviceFlowRateRules },
+    });
     expect(compactRateLimit({})).toEqual({ rateLimit: { customRules: deviceFlowRateRules } });
     expect(compactRateLimit({ enabled: true, window: 60, max: 500, storage: "database" })).toEqual({
       rateLimit: {
@@ -402,8 +404,10 @@ describe("normalizeAuthConfig", () => {
   });
 
   it("carries device-flow budgets per action so one noisy step cannot lock login out (#1972)", () => {
-    const deviceFlowRateRules = compactRateLimit(undefined).rateLimit
-      .customRules as Record<string, { window: number; max: number }>;
+    const deviceFlowRateRules = compactRateLimit(undefined).rateLimit.customRules as Record<
+      string,
+      { window: number; max: number }
+    >;
     const verify = deviceFlowRateRules["/device"];
     const token = deviceFlowRateRules["/device/token"];
     expect(verify).toBeDefined();
