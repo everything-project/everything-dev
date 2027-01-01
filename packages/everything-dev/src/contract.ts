@@ -30,7 +30,7 @@ export const DevOptionsSchema = Schema.Struct({
   ssr: Schema.optional(
     described(
       Schema.Boolean,
-      "Compat no-op when true; --no-ssr opts a ui-local dev session out of the SSR container (web-only build, CSR rendering)",
+      "The default; pass --no-ssr to opt a ui-local dev session out of the SSR container (web-only build, CSR rendering)",
     ),
   ),
   port: Schema.optional(Schema.Finite),
@@ -2449,12 +2449,10 @@ export type CliCommandMeta = {
   summary: string;
   description?: string;
   examples?: string[];
-  interactive?: boolean;
-  longRunning?: boolean;
   fields?: Record<string, { positional?: boolean; description?: string; alias?: string }>;
   /** The one-line loop description shown in the front-door help section.
-   * Presence marks the command as one of the five loop commands; the loop
-   * order lives in `frontDoorOrder` (cli/catalog.ts). */
+   * Presence marks the command as a loop command; the loop order lives in
+   * `cliLoopOrder` (cli/catalog.ts). */
   frontDoor?: string;
 };
 
@@ -2470,8 +2468,6 @@ export const cliCommandMeta = {
     ],
     commandPath: ["dev"],
     summary: "Start a development session",
-    interactive: true,
-    longRunning: true,
     frontDoor: "Run the app locally",
   },
   start: {
@@ -2482,8 +2478,6 @@ export const cliCommandMeta = {
     ],
     commandPath: ["start"],
     summary: "Start the production host",
-    interactive: false,
-    longRunning: true,
   },
   build: {
     description: `\`--packages\` accepts a comma-separated key list, \`all\` (default), or \`local\`. \`local\` selects only entries whose \`development\` field starts with \`local:\`, so the build set auto-tracks whatever apps and plugins live in this repo. CI deploy invokes \`bos deploy --packages local\` instead of a hand-maintained CSV. (\`--deploy\` is retired on build — \`bos deploy\` runs the full train.)`,
@@ -2495,7 +2489,6 @@ export const cliCommandMeta = {
     ],
     commandPath: ["build"],
     summary: "Build selected workspaces",
-    interactive: false,
     fields: {
       packages: { positional: true },
     },
@@ -2504,7 +2497,6 @@ export const cliCommandMeta = {
     commandPath: ["install"],
     summary:
       "Checkout front door: render the bos-owned package surfaces (authored shared pins, workspace catalog), pnpm install, run prepare, regenerate types (--check reports hand-edited drift, exits 1, installs nothing)",
-    interactive: false,
   },
   config: {
     examples: [
@@ -2513,7 +2505,6 @@ export const cliCommandMeta = {
     ],
     commandPath: ["config"],
     summary: "Print the loaded BOS configuration",
-    interactive: false,
   },
   pluginAdd: {
     examples: [
@@ -2525,7 +2516,6 @@ export const cliCommandMeta = {
     commandPath: ["plugin", "add"],
     summary:
       "Compose a plugin: <key> resolves from the extends chain (parent first, ADR 0058) or an explicit --source; types regenerate; prints the composition delta line `plugin.added key=<key> scope=<app|plugins> mounts=<routes|none> secrets=<names|none> ref=<ref|none> skill=<intent-skill>`",
-    interactive: false,
     fields: {
       key: { positional: true },
     },
@@ -2535,7 +2525,6 @@ export const cliCommandMeta = {
     commandPath: ["plugin", "remove"],
     summary:
       "Drop a plugin from the composition: auth (app-level) writes the explicit auth: null omit, declared keys are deleted; types regenerate; prints the composition delta line `plugin.removed key=<key> scope=<app|plugins> mounts=<routes|none> secrets=<names|none> skill=<intent-skill>`",
-    interactive: false,
     fields: {
       key: { positional: true },
     },
@@ -2543,18 +2532,15 @@ export const cliCommandMeta = {
   pluginList: {
     commandPath: ["plugin", "list"],
     summary: "List configured plugins",
-    interactive: false,
   },
   pluginPublish: {
     commandPath: ["plugin", "publish"],
     summary: "Publish a single plugin",
-    interactive: false,
   },
   capabilityAdd: {
     commandPath: ["capability", "add"],
     summary:
       "Add a capability recipe (ADR 0058): auth — compose the auth plugin, verify/scaffold the public sign-in affordance, print AUTH_DATABASE_URL + social-provider variables; i18n — verify/scaffold the catalogs + AppI18nProvider seam and the language selector, print the catalog check command; docs — compose the docs plugin and print the content-source reminder. Prints `capability.added kind=<kind> mounts=<routes|none> secrets=<names|none> skill=<intent-skill>` (or capability.unchanged on a re-run)",
-    interactive: false,
     fields: {
       capability: { positional: true },
     },
@@ -2569,36 +2555,30 @@ export const cliCommandMeta = {
     commandPath: ["publish"],
     summary:
       "Config-only republish of the authored config (no build, no host legs — the hotfix/rollback path); bos deploy runs the full train",
-    interactive: false,
   },
   lock: {
     commandPath: ["lock"],
     summary:
       "Freeze the resolved composition into bos.lock.json (--check verifies drift for CI — exit 1)",
-    interactive: false,
   },
   clean: {
     commandPath: ["clean"],
     summary:
       "Remove regenerable .bos state (logs, staging, caches) — never db, session, ports, deploy-state (--dry-run previews)",
-    interactive: false,
   },
   seed: {
     commandPath: ["seed"],
     summary:
       "Run the declared seed (auth owner admin first, then steps) — dev by default; production requires postgres:// URLs, env-provided owner credentials, and confirmation",
-    interactive: true,
   },
   rollback: {
     commandPath: ["rollback"],
     summary: "Republish an earlier config snapshot from the registry publish history",
-    interactive: true,
   },
   promote: {
     commandPath: ["promote"],
     summary:
       "Activate a recorded deployment without rebuilding — verified republish, no rollback branding (the lockfile + pointer ride the train)",
-    interactive: false,
     fields: {
       version: { positional: true },
     },
@@ -2615,14 +2595,12 @@ export const cliCommandMeta = {
     commandPath: ["deploy"],
     summary:
       "Deploy train: preflight → build → upload bundles → publish config, plus the host legs the authored config asks for — with ci.railway.service or an owned runtime image (self-deploy) the train also builds/pins the runtime image and redeploys Railway; without one (hosted) it ends at the publish and the platform's shared host serves the config",
-    interactive: false,
     frontDoor: "Build, publish, and ship — the deploy train",
   },
   smoke: {
     commandPath: ["smoke"],
     summary:
       "Boot a runtime image the way production boots (identity-driven, published config) and assert the boot surface: /health, SSR, OpenAPI spec, in-image composition + pins legs",
-    interactive: false,
   },
   login: {
     description: `\`bos login\` opens a browser (one approval), and that single approval mints the **scoped publish delegate** (a deploy key: \`bundles:write\` plus the publish-scoped signing credential for the config's account/gateway), binds the account, persists the delegate in \`.bos/session.json\` (gitignored), and registers the OutLayer custody wallet — the agent-owned publish identity. \`bos deploy\` signs the config publish with the delegate and the relayer sponsors the gas. The same session also grants API access (\`x-api-key\` on \`/api/*\`, \`/api/rpc/*\`, \`/api/mcp\`); headless/CI signs with the same delegate (printed once as \`BOS_STORAGE_API_KEY=…\`), no alternative credential path exists. Local-key escape hatches exist only as ADR 0079's hidden self tier. Sessions/keys expire (90 days by default); re-login is non-destructive; a failed key leg exits 1.`,
@@ -2633,12 +2611,10 @@ export const cliCommandMeta = {
     commandPath: ["login"],
     summary:
       "Sign in via the hosted site — one browser approval installs the scoped deploy key and the gasless publish key `bos deploy` uses",
-    interactive: true,
   },
   logout: {
     commandPath: ["logout"],
     summary: "Revoke the stored CLI session and delete the exported publish key",
-    interactive: false,
   },
   check: {
     description: `Serving parity is \`bos compose status\`; served bytes are \`bos check --leg pins\`.`,
@@ -2646,7 +2622,6 @@ export const cliCommandMeta = {
     commandPath: ["check"],
     summary:
       "One verdict: manifest refresh + install drift + lock + composition integrity + published pins + routes + workspace typecheck, all reading bos.manifest.json — --leg narrows",
-    interactive: false,
     frontDoor: "One verdict: every gate in one pass",
   },
   init: {
@@ -2660,7 +2635,6 @@ export const cliCommandMeta = {
     commandPath: ["init"],
     summary:
       "Create a minimal app that extends a published runtime — an authored descriptor plus the workspace scaffolding, no identity, no prompts",
-    interactive: false,
     fields: {
       directory: { positional: true },
     },
@@ -2677,7 +2651,6 @@ export const cliCommandMeta = {
     commandPath: ["imports", "add"],
     summary:
       "Own workspaces locally: copy the upstream subtree, claim it in the authored config, bring the root scaffold — defaults to ui and api",
-    interactive: true,
     fields: {
       workspaces: { positional: true },
     },
@@ -2685,12 +2658,10 @@ export const cliCommandMeta = {
   upgrade: {
     commandPath: ["upgrade"],
     summary: "Upgrade framework packages and sync template files",
-    interactive: true,
   },
   typesPublish: {
     commandPath: ["types", "publish"],
     summary: "Publish the type IDs a schema module declares to the registry (plan 113)",
-    interactive: false,
     fields: {
       file: { positional: true },
     },
@@ -2698,24 +2669,20 @@ export const cliCommandMeta = {
   composeStatus: {
     commandPath: ["compose", "status"],
     summary: "Frozen composition (lockfile) vs served reality — per-slot parity or named drift",
-    interactive: false,
   },
   doctor: {
     commandPath: ["doctor"],
     summary:
       "One diagnostic read: live session, composition slots, serving verdict, origin map, recent errors",
-    interactive: false,
   },
   composeLog: {
     commandPath: ["compose", "log"],
     summary:
       "Adopted-pointer history from the publish ledger, newest first, with config change summaries",
-    interactive: false,
   },
   composeExplain: {
     commandPath: ["compose", "explain"],
     summary: "Decision trace for one remote or route: pin, serving state, guard verdicts",
-    interactive: false,
     fields: {
       subject: { positional: true },
     },
@@ -2724,7 +2691,6 @@ export const cliCommandMeta = {
     commandPath: ["info"],
     summary:
       "Tenant health from the published pointer + /.well-known/version — verdict lockstep / restart pending / adopt failing (exit 1, the restart-crash-loop precursor) / unreachable (exit 0); --json carries every field",
-    interactive: false,
     fields: {
       domain: { positional: true },
     },
@@ -2733,7 +2699,6 @@ export const cliCommandMeta = {
     commandPath: ["manifest"],
     summary:
       "Show the release manifest — the booted host or the resolved release self-describes (ADR 0034)",
-    interactive: false,
   },
   secretsSet: {
     description: `The deploy console's secrets vault — sealed runtime secrets keyed by \`(account, gateway, name)\`, sealed at rest with the sealed-box cipher under a per-runtime KEK. Values are never echoed back — \`list\` shows names + set/missing status against the declared config only. Reserved names: \`BOS_*\` and \`PORT\` (the platform composes them into instance env).`,
@@ -2746,7 +2711,6 @@ export const cliCommandMeta = {
     commandPath: ["secrets", "set"],
     summary:
       "Store a runtime secret in the deploy console's vault — sealed at rest, never echoed back",
-    interactive: true,
     fields: {
       name: { positional: true },
     },
@@ -2755,18 +2719,15 @@ export const cliCommandMeta = {
     commandPath: ["secrets", "list"],
     summary:
       "List the runtime's secrets as names + set/missing status against the declared config (never values)",
-    interactive: false,
   },
   secretsRotate: {
     commandPath: ["secrets", "rotate"],
     summary:
       "Re-seal the vault under the current root secret — every row is proven against the previous secret and re-sealed (idempotent)",
-    interactive: true,
   },
   secretsRemove: {
     commandPath: ["secrets", "remove"],
     summary: "Remove a runtime secret from the vault",
-    interactive: true,
     fields: {
       name: { positional: true },
     },
@@ -2775,7 +2736,6 @@ export const cliCommandMeta = {
     commandPath: ["source", "push"],
     summary:
       "Snapshot a checkout into the source-of-record — the git-mirror adapter's manual path: reads the authored surface, puts a content-addressed snapshot, prints its ContentRef (ADR 0079 ticket 10)",
-    interactive: false,
   },
   dbStudio: {
     description: `Requires the \`DATABASE_URL\` secret to be set on the target plugin. Uses the plugin's drizzle.config.ts for schema discovery.`,
@@ -2806,28 +2766,23 @@ export const cliCommandMeta = {
   status: {
     commandPath: ["status"],
     summary: "Show project health, versions, and update availability",
-    interactive: false,
   },
   ps: {
     commandPath: ["ps"],
     summary: "List tracked development processes",
-    interactive: false,
   },
   logs: {
     commandPath: ["logs"],
     summary: "Read dev session logs (.bos/logs/dev-latest.log)",
-    interactive: false,
   },
   kill: {
     commandPath: ["kill"],
     summary: "Stop tracked development processes",
-    interactive: false,
   },
   search: {
     commandPath: ["search"],
     summary:
       "Search the registry's published apps — prints machine-parsable rows key=<account/gateway> title= digest= description= (agents: one row per app, `bos init --source <ref>` to adopt)",
-    interactive: false,
     fields: {
       query: { positional: true },
     },
@@ -2837,7 +2792,6 @@ export const cliCommandMeta = {
     commandPath: ["stage", "deploy"],
     summary:
       "Deploy a runtime stage — one alchemy stage on the hosting substrate (fly machines or a local docker container), env-only boot of the universal image",
-    interactive: false,
     fields: {
       stage: { positional: true },
     },
@@ -2845,7 +2799,6 @@ export const cliCommandMeta = {
   stageStatus: {
     commandPath: ["stage", "status"],
     summary: "Observe a deployed stage (running state, URL, image)",
-    interactive: false,
     fields: {
       stage: { positional: true },
     },
@@ -2853,12 +2806,10 @@ export const cliCommandMeta = {
   stageList: {
     commandPath: ["stage", "list"],
     summary: "List the stages this runtime has deployed (the fleet inventory)",
-    interactive: false,
   },
   stageStop: {
     commandPath: ["stage", "stop"],
     summary: "Park a stage (redeploy it with `stage deploy` — the descriptor reconverges)",
-    interactive: false,
     fields: {
       stage: { positional: true },
     },
@@ -2866,7 +2817,6 @@ export const cliCommandMeta = {
   stageDestroy: {
     commandPath: ["stage", "destroy"],
     summary: "Destroy a stage — release its fly machines and app (docker: remove the container)",
-    interactive: false,
     fields: {
       stage: { positional: true },
     },
@@ -2880,6 +2830,5 @@ export const cliCommandMeta = {
     commandPath: ["stage", "credentials"],
     summary:
       "Assemble the hosting credentials the stage orchestrator deploys with (FLY_API_TOKEN, NEON_API_KEY, Cloudflare) — probes the provider CLIs, --mint mints fly/neon tokens, prints a paste-ready env block",
-    interactive: false,
   },
 } as const satisfies Record<string, CliCommandMeta>;

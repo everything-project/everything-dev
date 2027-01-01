@@ -1,7 +1,8 @@
 import { cliCommandMeta } from "../contract";
+import { cliLoopOrder, commandDisplay } from "./catalog";
 import { commandFieldPlans, type FieldPlan } from "./flags";
 
-export const CLI_LOOP_KEYS = ["init", "search", "pluginAdd", "dev", "check", "deploy"] as const;
+export const CLI_LOOP_KEYS = cliLoopOrder;
 
 interface CliReferenceEntry {
   key: string;
@@ -14,44 +15,17 @@ interface CliReferenceEntry {
   flags: FieldPlan[];
 }
 
-interface MetaShape {
-  commandPath?: string[];
-  summary?: string;
-  description?: string;
-  examples?: string[];
-  frontDoor?: string;
-}
-
-const metaOf = (key: string): MetaShape => (cliCommandMeta as Record<string, MetaShape>)[key] ?? {};
-
-const commandPathOf = (key: string): string[] => metaOf(key).commandPath ?? kebabWords(key);
-
-const kebabWords = (key: string): string[] =>
-  key
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .split(/\s+/)
-    .map((part) => part.trim().toLowerCase())
-    .filter(Boolean);
-
-const shortOf = (key: string, summary: string): string => {
-  const frontDoor = metaOf(key).frontDoor;
-  if (frontDoor) return frontDoor;
-  const clause = summary.split(" — ")[0]?.split(":")[0] ?? summary;
-  return clause.length > 0 ? clause : summary;
-};
-
 export const cliReferenceModel = (): CliReferenceEntry[] =>
   (Object.keys(cliCommandMeta) as string[]).map((key) => {
-    const meta = metaOf(key);
-    const summary = meta.summary ?? kebabWords(key).join(" ");
+    const display = commandDisplay(key);
     return {
       key,
-      path: commandPathOf(key),
-      summary,
-      description: meta.description,
-      examples: meta.examples ?? [],
-      short: shortOf(key, summary),
-      loop: (CLI_LOOP_KEYS as readonly string[]).includes(key),
+      path: display.commandPath,
+      summary: display.summary,
+      description: display.description,
+      examples: display.examples,
+      short: display.short,
+      loop: (cliLoopOrder as readonly string[]).includes(key),
       flags: commandFieldPlans(key),
     };
   });
@@ -117,9 +91,9 @@ export const renderCliReference = (options?: {
   sections?: "all" | "loop";
 }): string => {
   const entries = cliReferenceModel();
-  const loop = CLI_LOOP_KEYS.map((key) => entries.find((entry) => entry.key === key)).filter(
-    (entry): entry is CliReferenceEntry => Boolean(entry),
-  );
+  const loop = cliLoopOrder
+    .map((key) => entries.find((entry) => entry.key === key))
+    .filter((entry): entry is CliReferenceEntry => Boolean(entry));
   const advanced = entries.filter((entry) => !entry.loop);
 
   const lines = [

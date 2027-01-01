@@ -79,7 +79,7 @@ bos dev --remote-plugins auth --remote-plugins registry  # force specific plugin
 | `--auth` | `local | remote` |  | "local" |
 | `--remote-plugins` | `string (repeatable)` | Repeatable: pass --remote-plugins <id> per plugin to force remote |  |
 | `--proxy` | `boolean` |  | false |
-| `--ssr` | `boolean` | Compat no-op when true; --no-ssr opts a ui-local dev session out of the SSR container (web-only build, CSR rendering) |  |
+| `--ssr` | `boolean` | The default; pass --no-ssr to opt a ui-local dev session out of the SSR container (web-only build, CSR rendering) |  |
 | `--port` | `number` |  |  |
 | `--api-port` | `number` |  |  |
 | `--ui-port` | `number` |  |  |
