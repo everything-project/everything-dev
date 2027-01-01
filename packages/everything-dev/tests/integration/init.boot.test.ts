@@ -206,11 +206,18 @@ describe("init — born healthy (boot lane)", () => {
   const installClassification = () =>
     reports.find((entry) => entry.gate === "install")?.classification;
 
+  const releaseUnpublished = () =>
+    reports.find((entry) => entry.classification?.kind === "release-unpublished")?.classification;
+
   for (const gate of BOOT_GATES) {
     it(`gate ${gate}`, (ctx) => {
       const report = reports.find((entry) => entry.gate === gate);
       expect(report, `gate ${gate} never reported — the lane stalled`).toBeDefined();
       if (gate !== "install" && installClassification()?.kind === "catalog-unresolved") {
+        ctx.skip();
+        return;
+      }
+      if (gate !== "install" && releaseUnpublished()) {
         ctx.skip();
         return;
       }
@@ -243,7 +250,11 @@ describe("init — born healthy (boot lane)", () => {
       expect(
         report?.ok,
         classification
-          ? catalogUnresolvedSummary(classification)
+          ? classification.kind === "catalog-unresolved"
+            ? catalogUnresolvedSummary(classification)
+            : classification.kind === "release-unpublished"
+              ? releaseUnpublishedSummary(classification)
+              : skewSummary(classification)
           : (report?.detail ?? `gate ${gate} failed`),
       ).toBe(true);
     });
@@ -257,6 +268,16 @@ describe("init — born healthy (boot lane)", () => {
       entry.detail?.startsWith("blocked by install (catalog-unresolved"),
     );
     expect(blocked.length, "downstream gates carry the classification").toBeGreaterThan(0);
+  });
+
+  it("the release-unpublished window names the pinned version", (ctx) => {
+    const classification = releaseUnpublished();
+    if (classification?.kind !== "release-unpublished") ctx.skip();
+    expect(classification?.version).toMatch(/^\d+\.\d+\.\d+/);
+    const blocked = reports.filter(
+      (entry) => entry.detail?.startsWith("blocked by") && entry.gate !== "install",
+    );
+    expect(blocked.length, "downstream gates carry the block").toBeGreaterThan(0);
   });
 
   it("the mid-train skew names both sides of the singleton split", (ctx) => {

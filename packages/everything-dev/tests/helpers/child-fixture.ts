@@ -49,6 +49,10 @@ const NO_MATCHING_VERSION = /No matching version found for ([^\s]+)/;
 export const catalogUnresolvedSummary = (classification: CatalogUnresolved): string =>
   `${classification.kind}: ${classification.missing} — ${classification.hint}`;
 
+/** One line: the release-unpublished sentinel a classified red reports as. */
+export const releaseUnpublishedSummary = (classification: ReleaseUnpublished): string =>
+  `${classification.kind}: ${classification.version} — ${classification.hint}`;
+
 /**
  * The mirror of the catalog-unresolved sentinel: a version bump leaves the
  * source one publish ahead of the inherited baseline, and the published auth
@@ -61,7 +65,14 @@ export interface SharedSingletonSkew {
   hint: string;
 }
 
-export type GateClassification = CatalogUnresolved | SharedSingletonSkew;
+export interface ReleaseUnpublished {
+  kind: "release-unpublished";
+  /** The release whose record the live chain does not serve yet. */
+  version: string;
+  hint: string;
+}
+
+export type GateClassification = CatalogUnresolved | SharedSingletonSkew | ReleaseUnpublished;
 
 /** The dev log's shared-identity refusal, with the version pair. */
 export const SHARED_SKEW_RE =
@@ -71,6 +82,13 @@ export const SHARED_SKEW_RE =
  * seen through `bos check --leg manifest` instead of a dev boot. */
 export const MANIFEST_SHARED_DEP_RE =
   /shared-dep: strict singleton "([^"]+)" is (\S+), the release pins (\S+)/;
+
+/** The resolution dead-end for a pin whose immutable record the live chain
+ * does not serve — the release train's own chicken-and-egg: the gate runs
+ * before the leg that publishes the record it pins. The inner detail names
+ * the version; the wrapped runtime error says "never published it" — the
+ * `release pin <v>:` prefix survives both wrappings. */
+const RELEASE_UNPUBLISHED_RE = /release pin (\S+): no version record/;
 
 export const skewSummary = (classification: SharedSingletonSkew): string =>
   `${classification.kind}: ${classification.provided} provided, baseline needs ${classification.required} — ${classification.hint}`;
@@ -112,7 +130,31 @@ export const classifyGateError = (error: GateError): GateClassification | undefi
       hint: "the source tree is one publish ahead of the inherited baseline — the nightly proves the composition once the train lands",
     };
   }
+  const unpublished = RELEASE_UNPUBLISHED_RE.exec(error.output);
+  if (unpublished?.[1]) {
+    const localVersion = localFrameworkVersion();
+    if (unpublished[1] === localVersion) {
+      return {
+        kind: "release-unpublished",
+        version: unpublished[1],
+        hint: "the gate pins this tree's own release, whose record publishes at the end of the very train running the gate — the nightly proves the composition once the train lands",
+      };
+    }
+  }
   return undefined;
+};
+
+/** This tree's framework version — the release the fixture stamps into the
+ * scaffolded child's authored config. */
+const localFrameworkVersion = (): string => {
+  try {
+    const pkg = JSON.parse(
+      readFileSync(join(REPO_ROOT, "packages", "everything-dev", "package.json"), "utf8"),
+    ) as { version?: string };
+    return pkg.version ?? "";
+  } catch {
+    return "";
+  }
 };
 
 /** A scaffolded child: hermetic, no node_modules. The scaffold gate's token. */
@@ -673,6 +715,8 @@ export const runLane = (
           blockedSuffix = ` (${catalogUnresolvedSummary(classification)})`;
         } else if (classification?.kind === "shared-singleton-skew") {
           blockedSuffix = ` (${skewSummary(classification)})`;
+        } else if (classification?.kind === "release-unpublished") {
+          blockedSuffix = ` (${releaseUnpublishedSummary(classification)})`;
         }
         reports.push({
           gate: step.gate,
