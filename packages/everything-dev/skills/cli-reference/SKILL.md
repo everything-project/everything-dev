@@ -74,11 +74,10 @@ bos check        # one report, exit 1 on any red
 ```bash
 bos deploy                              # the full train, tiered by the authored config
 bos deploy --packages local             # build/upload only this repo's local workspaces
-bos deploy --no-build                   # republish the current dists, skip the build train
 bos deploy --service my-railway         # override the Railway service (makes the deploy self-deploy)
 ```
 
-The full generated catalog — every command, flag, and default, including the advanced groups — is [docs/cli.md](../../../docs/cli.md).
+The full generated catalog — every command, flag, and default, including the advanced groups — is [docs/cli.md](../../../../docs/cli.md).
 
 ## The tasks you will actually be given
 

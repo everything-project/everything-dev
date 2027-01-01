@@ -101,13 +101,6 @@ An explicitly pinned port that is occupied fails loudly instead of moving.
 Test-spawned stacks never persist ports (`BOS_NO_PERSIST_PORTS=1`). A PID registry at
 `~/.cache/everything-dev/pids.json` tracks running `bos dev` sessions.
 
-```bash
-bos ps                  # Tracked development processes (PID, role, ports, age)
-bos kill                # SIGTERM the processes owned by the cwd (--all: every config dir; --signal SIGKILL: force)
-bos status              # Project health check
-bos config              # The resolved configuration
-```
-
 `bos kill` escalates SIGTERM → 5s → SIGKILL, reaps orphaned children of dead sessions,
 and verifies the ports are actually free; new sessions adopt and reap orphans left by
 dead same-project sessions at boot.
@@ -139,17 +132,10 @@ on it, and `bos upgrade` renames it (#920). The app root (the directory holding 
 pair) is distinct from the pnpm workspace root — see ADR 0022 for the two-roots model.
 
 **Sync and Publish:** `bos sync` was retired (#541) — syncing framework-owned files is
-a phase of `bos upgrade`.
-
-```bash
-bos upgrade              # Check for new framework versions, update, then sync — TTY shows the plan first; --force skips it
-bos upgrade --check      # Manual drift alarm: exit 1 when updates are available
-bos lock                 # Freeze the resolved composition + sync baseline into bos.lock.json — commit it in an app repo; --check is the CI drift gate
-bos clean                # Remove regenerable .bos state (logs, staging, caches) — --dry-run previews; never touches db, session, ports, deploy-state
-bos manifest             # Show the resolved release manifest (--check adds the compat gate)
-bos publish              # Config-only republish to FastKV (authored edits merge over what's live — no build, no host legs)
-bos deploy               # The deploy train — execution tier derives from the authored config (#1735): self-deploy (ci.railway.service or an owned image) runs the runtime image + Railway legs too; hosted ends at the publish. --smoke boots the pinned image before promoting
-```
+a phase of `bos upgrade`. The lifecycle commands (`upgrade`, `lock`, `clean`,
+`manifest`, `publish`, `deploy`) and every other `bos` verb are in the
+[command reference](docs/cli.md) — generated from the CLI's own schemas, never
+restated here. Environment flags are in the [environment reference](docs/env-reference.md).
 
 **Publish → user:** what a deploy changes (hot UI bundles vs boot-frozen backends),
 how the banner reaches open tabs, and every failure mode:

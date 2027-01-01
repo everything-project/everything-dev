@@ -108,7 +108,9 @@
     "oxc-parser": "0.148.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
+    "remark": "^15.0.1",
     "tsx": "^4.21.0",
+    "unist-util-visit": "^5.2.0",
     "vitest": "catalog:"
   },
   "peerDependencies": {
