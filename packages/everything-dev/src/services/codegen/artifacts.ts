@@ -210,15 +210,15 @@ export const generateCodeArtifactsEffect = Effect.fn("generateCodeArtifacts")(fu
 
   const uiStubs: string[] = [];
   const manifestTargets = uiManifestTargets(runtimeConfig, opts?.forceRouteTree);
-  const manifestFor = new Set(
-    manifestTargets.map((t) => `${t.workspaceRoot}\u0000${t.pluginName}`),
-  );
+  const targetKey = (target: UiManifestTarget): string =>
+    `${target.workspaceRoot}\u0000${target.pluginName}`;
+  const manifestKeys = new Set(manifestTargets.map(targetKey));
   const mergedTargets = new Map<string, UiManifestTarget>();
   for (const target of [
     ...authoringUiTargets(configDir, composition, opts?.forceRouteTree),
     ...manifestTargets,
   ]) {
-    mergedTargets.set(`${target.workspaceRoot}\u0000${target.pluginName}`, target);
+    mergedTargets.set(targetKey(target), target);
   }
   for (const target of mergedTargets.values()) {
     if (target.pluginName === CORE_UI_PLUGIN_KEY) {
@@ -229,10 +229,8 @@ export const generateCodeArtifactsEffect = Effect.fn("generateCodeArtifacts")(fu
       });
       uiStubs.push(...written.map((rel) => relative(configDir, join(target.workspaceRoot, rel))));
     }
-    if (
-      target.pluginName === CORE_UI_PLUGIN_KEY &&
-      !manifestFor.has(`${target.workspaceRoot}\u0000${target.pluginName}`)
-    ) {
+    // An authoring-only core target keeps the old skip-manifest semantics.
+    if (target.pluginName === CORE_UI_PLUGIN_KEY && !manifestKeys.has(targetKey(target))) {
       continue;
     }
     yield* Effect.tryPromise({
