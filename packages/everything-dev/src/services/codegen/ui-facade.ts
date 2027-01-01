@@ -6,6 +6,7 @@ import process from "node:process";
 import { Effect, Schema } from "effect";
 import { CORE_UI_PLUGIN_KEY } from "every-plugin/ui/manifest";
 import type { RuntimeConfig } from "../../types";
+import { writeArtifactIfChanged } from "./artifact-writer";
 
 interface UiFacadeConsumer {
   readonly name: string;
@@ -180,13 +181,6 @@ function rewriteAliasSpecifiers(content: string, fromFile: string, treeRoot: str
   return content
     .replace(/from "@\/([^"]+)"/g, (_match, alias: string) => `from "${target(alias)}"`)
     .replace(/import\("@\/([^"]+)"\)/g, (_match, alias: string) => `import("${target(alias)}")`);
-}
-
-function writeIfChanged(path: string, content: string): boolean {
-  if (existsSync(path) && readFileSync(path, "utf8") === content) return false;
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, content);
-  return true;
 }
 
 interface BarrelExport {
@@ -424,7 +418,7 @@ export const emitUiFacadesEffect = Effect.fn("emitUiFacades")(function* (
             target,
             consumerSrcInTree,
           );
-          if (writeIfChanged(target, rewritten)) copied++;
+          if (writeArtifactIfChanged(target, rewritten)) copied++;
         }
         const facadeDir = dirname(facadePath);
         const upRaw = relative(facadeDir, join(workspaceRoot, "src", "lib"))
@@ -433,7 +427,7 @@ export const emitUiFacadesEffect = Effect.fn("emitUiFacades")(function* (
         const up = upRaw.startsWith(".") ? upRaw : `./${upRaw}`;
         const treeImportPath = `${up}/ui-types.gen/${source.relFromProject}/${source.entryRel.replace(/\.tsx?$/, "")}`;
         if (
-          writeIfChanged(
+          writeArtifactIfChanged(
             facadePath,
             facadeContent(
               source,

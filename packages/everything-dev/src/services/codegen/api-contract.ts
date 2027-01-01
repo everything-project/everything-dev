@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { Context, Effect, Layer, ManagedRuntime, Schema } from "effect";
@@ -15,6 +15,7 @@ import { fetchJsonOrNull, fetchResponse } from "../../utils/http-client";
 import { resolveRemoteVersion } from "../deploy/version-manifest";
 import { isAuthMirrorPluginEntry } from "../dev/service-descriptor";
 import { Verifier } from "../verify/engine";
+import { writeArtifactIfChanged } from "./artifact-writer";
 import { buildAuthContractStub, buildAuthExportStub, buildAuthTypesGenContent } from "./auth-types";
 
 export class ApiManifestFetchError extends Schema.TaggedError<ApiManifestFetchError>()(
@@ -207,7 +208,7 @@ export class ApiContractResolver extends Context.Service<
           const generatedPath = join(opts.runtimeDir, opts.generatedSubdir, "contract.d.ts");
           yield* Effect.sync(() => {
             mkdirSync(dirname(generatedPath), { recursive: true });
-            writeFileIfChanged(generatedPath, opts.contractTypes);
+            writeArtifactIfChanged(generatedPath, opts.contractTypes);
           });
 
           return {
@@ -303,7 +304,7 @@ export class ApiContractResolver extends Context.Service<
         const generatedPath = join(opts.runtimeDir, "auth", "auth-export.d.ts");
         yield* Effect.sync(() => {
           mkdirSync(dirname(generatedPath), { recursive: true });
-          writeFileIfChanged(generatedPath, content);
+          writeArtifactIfChanged(generatedPath, content);
         });
         return generatedPath;
       });
@@ -402,17 +403,6 @@ function sanitizeIdentifier(input: string): string {
 function toImportPath(fromFile: string, targetFile: string): string {
   const rel = relative(dirname(fromFile), targetFile).replace(/\\/g, "/");
   return rel.startsWith(".") ? rel : `./${rel}`;
-}
-
-function writeFileIfChanged(filePath: string, content: string) {
-  try {
-    if (readFileSync(filePath, "utf8") === content) return false;
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
-  }
-
-  writeFileSync(filePath, content);
-  return true;
 }
 
 function getApiPluginManifestUrl(apiBaseUrl: string): string {
@@ -620,7 +610,7 @@ function writePluginClientGen(opts: {
   }
 
   mkdirSync(dirname(targetPath), { recursive: true });
-  writeFileIfChanged(targetPath, `${lines.join("\n")}\n`);
+  writeArtifactIfChanged(targetPath, `${lines.join("\n")}\n`);
 }
 
 export function writeGeneratedFiles(opts: {
@@ -674,7 +664,7 @@ export function writeGeneratedFiles(opts: {
     uiLines.push("};");
   }
   mkdirSync(dirname(uiContractPath), { recursive: true });
-  writeFileIfChanged(uiContractPath, `${uiLines.join("\n")}\n`);
+  writeArtifactIfChanged(uiContractPath, `${uiLines.join("\n")}\n`);
 
   // Filtered by apiDependsOn when explicit; includes all plugins + auth when implicit
   if (hasLocalApiWorkspace) {
@@ -722,7 +712,7 @@ export function writeGeneratedFiles(opts: {
     }
 
     mkdirSync(dirname(pluginsClientPath), { recursive: true });
-    writeFileIfChanged(pluginsClientPath, `${pluginsClientLines.join("\n")}\n`);
+    writeArtifactIfChanged(pluginsClientPath, `${pluginsClientLines.join("\n")}\n`);
   }
 
   const allSourcesForLookup = [...pluginSources];
@@ -788,7 +778,7 @@ export function writeGeneratedFiles(opts: {
         join(dirname(opts.authExportPath), "contract.d.ts"),
       );
       mkdirSync(dirname(authTypesPath), { recursive: true });
-      writeFileIfChanged(
+      writeArtifactIfChanged(
         authTypesPath,
         buildAuthTypesGenContent(exportImportPath, contractImportPath),
       );
@@ -803,7 +793,7 @@ export function writeGeneratedFiles(opts: {
     );
     mkdirSync(dirname(generatedAuthExportPath), { recursive: true });
     if (!existsSync(generatedAuthExportPath)) {
-      writeFileIfChanged(generatedAuthExportPath, buildAuthExportStub());
+      writeArtifactIfChanged(generatedAuthExportPath, buildAuthExportStub());
     }
     const generatedAuthContractPath = join(
       opts.configDir,
@@ -813,7 +803,7 @@ export function writeGeneratedFiles(opts: {
       "contract.d.ts",
     );
     if (!existsSync(generatedAuthContractPath)) {
-      writeFileIfChanged(generatedAuthContractPath, buildAuthContractStub());
+      writeArtifactIfChanged(generatedAuthContractPath, buildAuthContractStub());
     }
 
     for (const authTypesPath of authTypeTargets) {
@@ -823,7 +813,7 @@ export function writeGeneratedFiles(opts: {
         join(opts.configDir, ".bos", "generated", "auth", "contract.d.ts"),
       );
       mkdirSync(dirname(authTypesPath), { recursive: true });
-      writeFileIfChanged(
+      writeArtifactIfChanged(
         authTypesPath,
         buildAuthTypesGenContent(exportImportPath, contractImportPath),
       );
