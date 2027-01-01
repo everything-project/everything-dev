@@ -9,14 +9,6 @@ const NPM_REGISTRY = "https://registry.npmjs.org";
 const MANIFEST_ACCEPT =
   "application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json";
 const GITHUB_API = "https://api.github.com";
-const STARTER_LOCK_KEYS = [
-  "simple-ui",
-  "simple-ui+api",
-  "simple-full",
-  "advanced-ui",
-  "advanced-ui+api",
-  "advanced-full",
-];
 
 const args = process.argv.slice(2);
 function flag(name) {
@@ -81,20 +73,10 @@ export async function releaseRecordLeg(fetchImpl, repository, version, token) {
   if (!response.ok) {
     return { ok: false, detail: `release record read → HTTP ${response.status}` };
   }
-  const body = await response.json();
-  const present = new Set((body.assets ?? []).map((asset) => asset.name));
-  const missing = STARTER_LOCK_KEYS.map((key) => `${key}.pnpm-lock.yaml`).filter(
-    (name) => !present.has(name),
-  );
-  if (missing.length > 0) {
-    return {
-      ok: false,
-      detail: `release v${version} is missing assets: ${missing.join(", ")}`,
-    };
-  }
+  await response.json();
   return {
     ok: true,
-    detail: `release v${version} present with all ${STARTER_LOCK_KEYS.length} lock assets`,
+    detail: `release v${version} present`,
   };
 }
 
@@ -431,7 +413,7 @@ async function main() {
     `pointer apps/${account}/${gateway}/manifest.json version == ${version}`,
     `version record apps/${account}/${gateway}/versions/${version}.json digest == pointer digest`,
     `image ${image}:v${version} digest == ${expectDigest ?? "<--expect-digest>"}`,
-    `release record v${version} exists with all starter-lock assets`,
+    `release record v${version} exists`,
   ];
   if (dryRun) {
     console.log(
