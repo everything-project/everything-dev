@@ -19,14 +19,27 @@ const PROFILES: Record<string, RegistryProfile> = {
   "ghcr.io": { auth: "bearer", gc: false, concurrency: 8 },
 };
 
+/** Allow-list, not fallback: a backend whose semantics we have not modeled
+ * (retention, auth challenge shape) fails loud instead of inheriting GHCR's. */
 export function registryProfile(host: string): RegistryProfile {
-  return PROFILES[host] ?? { auth: "bearer", gc: false, concurrency: 8 };
+  const profile = PROFILES[host];
+  if (!profile) {
+    throw new OciError(
+      `no registry profile for ${host} — add one (auth mode, gc, concurrency) before using it`,
+      "profile",
+    );
+  }
+  return profile;
 }
 
 export interface OciClientOptions {
   url: string;
+  /** Static token, or minted lazily at deploy time (GitHub App installation token). */
   token?: string;
+  tokenProvider?: () => Promise<string>;
   user?: string;
+  /** Explicit profile — required when the host has no built-in one. */
+  profile?: RegistryProfile;
   fetchImpl?: typeof fetch;
 }
 
@@ -84,6 +97,7 @@ export interface PushStats {
 export class OciClient {
   readonly #base: string;
   readonly #token?: string;
+  readonly #tokenProvider?: () => Promise<string>;
   readonly #user?: string;
   readonly #fetch: typeof fetch;
   readonly #profile: RegistryProfile;
@@ -92,9 +106,10 @@ export class OciClient {
   constructor(options: OciClientOptions) {
     this.#base = options.url.replace(/\/+$/, "");
     this.#token = options.token;
+    this.#tokenProvider = options.tokenProvider;
     this.#user = options.user;
     this.#fetch = options.fetchImpl ?? fetch;
-    this.#profile = registryProfile(new URL(this.#base).host);
+    this.#profile = options.profile ?? registryProfile(new URL(this.#base).host);
   }
 
   get profile(): RegistryProfile {
@@ -102,10 +117,13 @@ export class OciClient {
   }
 
   async #authFor(path: string): Promise<string | undefined> {
-    if (this.#profile.auth === "none" || !this.#token) return undefined;
+    if (this.#profile.auth === "none") return undefined;
     if (this.#bearer) return this.#bearer;
+    const staticToken =
+      this.#token ?? (this.#tokenProvider ? await this.#tokenProvider() : undefined);
+    if (!staticToken) return undefined;
     if (this.#profile.auth === "basic") {
-      this.#bearer = `Basic ${btoa(`${this.#user ?? "token"}:${this.#token}`)}`;
+      this.#bearer = `Basic ${btoa(`${this.#user ?? "token"}:${staticToken}`)}`;
       return this.#bearer;
     }
     const repo = path.split("/v2/")[1]?.split("/")[0] ?? "";
@@ -120,7 +138,7 @@ export class OciClient {
     const scope = /scope="([^"]+)"/.exec(wwwAuth)?.[1] ?? `repository:${repo}:pull,push`;
     const auth = await this.#fetch(
       `${realm}?service=${encodeURIComponent(service)}&scope=${encodeURIComponent(scope)}`,
-      { headers: { authorization: `Basic ${btoa(`${this.#user ?? "token"}:${this.#token}`)}` } },
+      { headers: { authorization: `Basic ${btoa(`${this.#user ?? "token"}:${staticToken}`)}` } },
     );
     if (!auth.ok) {
       throw new OciError(`token handshake failed: ${auth.status}`, "auth", auth.status);

@@ -10,7 +10,12 @@ import { signaturePayloadOf, versionDirPath } from "every-plugin/version-manifes
 import { MISSING_MANIFEST } from "../../constants";
 import { formatUnknownError } from "../../utils/errors";
 import { NodeIoLayer, readBytes, removePath, runIo } from "../platform/node-io";
-import { dualWriteBundle, type OciEnvConfig, readOciEnv } from "./artifact-store/bundle";
+import {
+  dualWriteBundle,
+  isAvailabilityError,
+  type OciEnvConfig,
+  readOciEnv,
+} from "./artifact-store/bundle";
 import { diffWorkspaceFiles, localSriMap, mergedFileIntegrity, type PreviousPin } from "./diff";
 import { buildSourceArchive, makeSourceArchiveTempDir } from "./source-archive";
 import {
@@ -313,6 +318,9 @@ interface UploadWorkspaceBundleInput {
    * that resolved the registry target themselves) */
   oci?: OciEnvConfig;
   ociFetchImpl?: typeof fetch;
+  /** availability failures abort the deploy instead of degrading to a note
+   * (default false in step 1 — the legacy path still serves reads) */
+  ociRequired?: boolean;
 }
 
 export type WorkspaceBundleUpload =
@@ -330,6 +338,8 @@ export type WorkspaceBundleUpload =
       shared?: Record<string, string>;
       uploaded: number;
       skipped: number;
+      /** the dual-write leg's registry coordinates — present when BOS_OCI_REGISTRY is configured */
+      oci?: { repo: string; tag: string; manifestDigest: string };
       durationMs: number;
       /** attributed upload detail (#431) — the renderer decides how it shows;
        * the leg itself stays silent */
@@ -382,6 +392,7 @@ export async function uploadWorkspaceBundle(
     // addressed over the dist's file map — an unchanged dist lands in the
     // same directory, and a previous pin already carrying that directory
     // means every key exists with identical bytes.
+    let ociResult: { repo: string; tag: string; manifestDigest: string } | undefined;
     const dirPath = versionDirPath(outcome.fileIntegrity);
     if (outcome.result.storage !== "memory") {
       if (outcome.previousDir === dirPath) {
@@ -450,19 +461,34 @@ export async function uploadWorkspaceBundle(
 
     const oci = input.oci ?? readOciEnv();
     if (oci) {
-      const ociOutcome = await dualWriteBundle({
-        oci,
-        account: input.account,
-        gateway: input.gateway,
-        workspace: input.workspaceKey,
-        tag: dirPath,
-        files: distFiles,
-        integrity: outcome.fileIntegrity,
-        ...(input.ociFetchImpl ? { fetchImpl: input.ociFetchImpl } : {}),
-      });
-      notes.push(
-        `oci dual-write ${ociOutcome.repo}:${ociOutcome.tag} — ${ociOutcome.stats.blobsUploaded} uploaded, ${ociOutcome.stats.blobsPresent} present, manifest ${ociOutcome.manifestDigest}`,
-      );
+      try {
+        const ociOutcome = await dualWriteBundle({
+          oci,
+          account: input.account,
+          gateway: input.gateway,
+          workspace: input.workspaceKey,
+          tag: dirPath,
+          files: distFiles,
+          integrity: outcome.fileIntegrity,
+          ...(input.ociFetchImpl ? { fetchImpl: input.ociFetchImpl } : {}),
+        });
+        notes.push(
+          `oci dual-write ${ociOutcome.repo}:${ociOutcome.tag} — ${ociOutcome.stats.blobsUploaded} uploaded, ${ociOutcome.stats.blobsPresent} present, manifest ${ociOutcome.manifestDigest}`,
+        );
+        ociResult = {
+          repo: ociOutcome.repo,
+          tag: ociOutcome.tag,
+          manifestDigest: ociOutcome.manifestDigest,
+        };
+      } catch (error) {
+        if (isAvailabilityError(error) && !(input.ociRequired ?? false)) {
+          notes.push(
+            `oci dual-write unavailable (${formatUnknownError(error)}) — legacy path serves reads; deploy proceeds`,
+          );
+        } else {
+          throw error;
+        }
+      }
     }
 
     return {
@@ -474,6 +500,7 @@ export async function uploadWorkspaceBundle(
       ...(pinned.shared ? { shared: pinned.shared } : {}),
       uploaded: outcome.uploaded,
       skipped: outcome.skipped,
+      ...(ociResult ? { oci: ociResult } : {}),
       durationMs: Date.now() - startedAt,
       detail: {
         base,

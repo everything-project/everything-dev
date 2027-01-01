@@ -1,4 +1,12 @@
-import { OciClient, type PushStats, type Sha256, sha256Digest, sri384 } from "./oci-client";
+import {
+  OciClient,
+  OciError,
+  type PushStats,
+  type RegistryProfile,
+  type Sha256,
+  sha256Digest,
+  sri384,
+} from "./oci-client";
 
 export const BUNDLE_ARTIFACT_TYPE = "application/vnd.everything.bundle.v1";
 export const BUNDLE_LAYER_MEDIA_TYPE = "application/vnd.everything.bundle.file.v1";
@@ -57,6 +65,16 @@ export interface OciEnvConfig {
   url: string;
   user?: string;
   token?: string;
+  /** Minted at deploy time (GitHub App installation token) — overrides `token`. */
+  tokenProvider?: () => Promise<string>;
+}
+
+/** Availability failures (registry down, throttled) can fall back to a warning
+ * while the legacy path still serves reads; integrity failures never do. */
+export function isAvailabilityError(error: unknown): boolean {
+  if (error instanceof OciError)
+    return error.status === undefined || error.status >= 500 || error.status === 429;
+  return error instanceof TypeError;
 }
 
 export function readOciEnv(env: NodeJS.ProcessEnv = process.env): OciEnvConfig | undefined {
@@ -104,11 +122,14 @@ export async function dualWriteBundle(input: {
   /** server-computed SRI map from the legacy upload leg */
   integrity: Record<string, string>;
   fetchImpl?: typeof fetch;
+  profile?: RegistryProfile;
 }): Promise<DualWriteOutcome> {
   const client = new OciClient({
     url: input.oci.url,
     ...(input.oci.user ? { user: input.oci.user } : {}),
     ...(input.oci.token ? { token: input.oci.token } : {}),
+    ...(input.oci.tokenProvider ? { tokenProvider: input.oci.tokenProvider } : {}),
+    ...(input.profile ? { profile: input.profile } : {}),
     ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
   });
   const repo = ociRepoName({
@@ -123,9 +144,11 @@ export async function dualWriteBundle(input: {
     files: input.files,
   });
 
-  const sriMatched = Object.entries(result.config.files).every(
-    ([path, digests]) => input.integrity[path] === digests.sri,
-  );
+  const legacyPaths = Object.keys(input.integrity);
+  const pushedPaths = Object.keys(result.config.files);
+  const sriMatched =
+    legacyPaths.length === pushedPaths.length &&
+    legacyPaths.every((path) => result.config.files[path]?.sri === input.integrity[path]);
   const fetched = await client.getManifest(repo, result.manifestDigest);
   if (fetched.digest !== result.manifestDigest) {
     throw new Error(

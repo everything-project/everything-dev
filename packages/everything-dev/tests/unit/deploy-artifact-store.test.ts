@@ -3,11 +3,16 @@ import {
   BUNDLE_ARTIFACT_TYPE,
   bundleConfig,
   dualWriteBundle,
+  isAvailabilityError,
   ociRepoName,
   pushBundleArtifact,
   readOciEnv,
 } from "../../src/services/deploy/artifact-store/bundle";
-import { OciClient, sha256Digest } from "../../src/services/deploy/artifact-store/oci-client";
+import {
+  OciClient,
+  OciError,
+  sha256Digest,
+} from "../../src/services/deploy/artifact-store/oci-client";
 
 interface StoredBlob {
   bytes: Uint8Array;
@@ -114,6 +119,8 @@ function mockRegistry() {
   };
 }
 
+const TEST_PROFILE = { auth: "bearer" as const, gc: false, concurrency: 4 };
+
 const files = (n: number) =>
   Array.from({ length: n }, (_, i) => ({
     path: `chunk.${i}.js`,
@@ -127,6 +134,7 @@ describe("oci client", () => {
       url: "https://registry.example.com",
       token: "test-token",
       user: "tester",
+      profile: TEST_PROFILE,
       fetchImpl: reg.fetchImpl,
     });
     expect(await client.ping()).toBe(true);
@@ -140,6 +148,7 @@ describe("oci client", () => {
       url: "https://registry.example.com",
       token: "test-token",
       user: "tester",
+      profile: TEST_PROFILE,
       fetchImpl: reg.fetchImpl,
     });
     const bytes = new TextEncoder().encode("same bytes");
@@ -158,6 +167,7 @@ describe("pushBundleArtifact", () => {
       url: "https://registry.example.com",
       token: "test-token",
       user: "tester",
+      profile: TEST_PROFILE,
       fetchImpl: reg.fetchImpl,
     });
     const result = await pushBundleArtifact({
@@ -187,6 +197,7 @@ describe("dualWriteBundle", () => {
     );
     const outcome = await dualWriteBundle({
       oci: env,
+      profile: TEST_PROFILE,
       account: "acct",
       gateway: "gw",
       workspace: "ws",
@@ -205,6 +216,7 @@ describe("dualWriteBundle", () => {
     await expect(
       dualWriteBundle({
         oci: env,
+        profile: TEST_PROFILE,
         account: "acct",
         gateway: "gw",
         workspace: "ws",
@@ -234,5 +246,45 @@ describe("helpers", () => {
 
   it("uses the plan's media types", () => {
     expect(BUNDLE_ARTIFACT_TYPE).toBe("application/vnd.everything.bundle.v1");
+  });
+});
+
+describe("credentials and failure policy", () => {
+  it("mints the bearer token through the provider at first use", async () => {
+    const reg = mockRegistry();
+    let mints = 0;
+    const client = new OciClient({
+      url: "https://registry.example.com",
+      tokenProvider: async () => {
+        mints += 1;
+        return "test-token";
+      },
+      user: "tester",
+      profile: TEST_PROFILE,
+      fetchImpl: reg.fetchImpl,
+    });
+    await client.ping();
+    await client.ping();
+    expect(mints).toBe(1);
+  });
+
+  it("classifies registry outages as availability failures and mismatches as not", () => {
+    expect(isAvailabilityError(new TypeError("fetch failed"))).toBe(true);
+    expect(isAvailabilityError(new OciError("boom", "op", 503))).toBe(true);
+    expect(isAvailabilityError(new OciError("boom", "op", 429))).toBe(true);
+    expect(isAvailabilityError(new Error("digest mismatch for acct/gw/ws"))).toBe(false);
+    expect(isAvailabilityError(new OciError("boom", "op", 401))).toBe(false);
+  });
+
+  it("unknown hosts have no implicit profile", () => {
+    const reg = mockRegistry();
+    expect(
+      () =>
+        new OciClient({
+          url: "https://registry.example.com",
+          token: "test-token",
+          fetchImpl: reg.fetchImpl,
+        }),
+    ).toThrow(/no registry profile/);
   });
 });
