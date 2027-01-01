@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 export type Sha256 = `sha256:${string}`;
 
-export type AuthMode = "bearer" | "basic" | "none";
+type AuthMode = "bearer" | "basic" | "none";
 
 export interface RegistryProfile {
   auth: AuthMode;
@@ -21,7 +21,7 @@ const PROFILES: Record<string, RegistryProfile> = {
 
 /** Allow-list, not fallback: a backend whose semantics we have not modeled
  * (retention, auth challenge shape) fails loud instead of inheriting GHCR's. */
-export function registryProfile(host: string): RegistryProfile {
+function registryProfile(host: string): RegistryProfile {
   const profile = PROFILES[host];
   if (!profile) {
     throw new OciError(
@@ -43,7 +43,7 @@ export interface OciClientOptions {
   fetchImpl?: typeof fetch;
 }
 
-export interface Layer {
+interface Layer {
   mediaType: string;
   digest: Sha256;
   size: number;
@@ -67,7 +67,7 @@ export interface IndexManifest {
 }
 
 const MEDIA_MANIFEST = "application/vnd.oci.image.manifest.v1+json";
-export const MEDIA_INDEX = "application/vnd.oci.image.index.v1+json";
+const MEDIA_INDEX = "application/vnd.oci.image.index.v1+json";
 
 export class OciError extends Error {
   constructor(
@@ -88,7 +88,7 @@ export function sri384(bytes: Uint8Array): string {
 }
 
 /** Content-addressed no-op capture for the dual-write digest check. */
-export interface PushStats {
+interface PushStats {
   blobsUploaded: number;
   blobsPresent: number;
   requests: number;
@@ -122,10 +122,6 @@ export class OciClient {
     this.#user = options.user;
     this.#fetch = options.fetchImpl ?? fetch;
     this.#profile = options.profile ?? registryProfile(new URL(this.#base).host);
-  }
-
-  get profile(): RegistryProfile {
-    return this.#profile;
   }
 
   /** Single-flight: N concurrent upload workers share one handshake. */
@@ -328,4 +324,54 @@ export class OciClient {
     const digest = await this.putManifest(input.repo, input.tag, manifest);
     return { manifest, digest };
   }
+}
+
+export interface OciEnvConfig {
+  url: string;
+  user?: string;
+  token?: string;
+  /** Minted at deploy time (GitHub App installation token) — overrides `token`. */
+  tokenProvider?: () => Promise<string>;
+}
+
+/** Availability failures (registry down, throttled, network) can fall back to
+ * a warning while the legacy path still serves reads. Anything else — auth
+ * misconfiguration, integrity drift, 404 on a digest we just pushed — is
+ * fatal: those indicate bugs or corruption, never "try again later". */
+export function isAvailabilityError(error: unknown): boolean {
+  if (error instanceof OciError) {
+    return error.status !== undefined && (error.status >= 500 || error.status === 429);
+  }
+  return error instanceof TypeError;
+}
+
+export function readOciEnv(env: NodeJS.ProcessEnv = process.env): OciEnvConfig | undefined {
+  const url = env.BOS_OCI_REGISTRY;
+  if (!url) return undefined;
+  return {
+    url,
+    ...(env.BOS_OCI_USER ? { user: env.BOS_OCI_USER } : {}),
+    ...(env.BOS_OCI_TOKEN ? { token: env.BOS_OCI_TOKEN } : {}),
+  };
+}
+
+/** GHCR repository names are lowercase-strict, and every segment is
+ * registry-path material: reject anything outside the legal char set instead
+ * of interpolating user-influenced names (traversal into other namespaces). */
+export function ociRepoName(input: {
+  account: string;
+  gateway: string;
+  workspace: string;
+}): string {
+  const name = `${input.account}/${input.gateway}/${input.workspace}`.toLowerCase();
+  const segments = name.split("/");
+  if (
+    segments.length !== 3 ||
+    segments.some((segment) => !/^[a-z0-9][a-z0-9._-]*$/.test(segment))
+  ) {
+    throw new Error(
+      `[publish] invalid OCI repository coordinates: ${input.account}/${input.gateway}/${input.workspace}`,
+    );
+  }
+  return name;
 }

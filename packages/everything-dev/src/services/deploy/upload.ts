@@ -10,12 +10,8 @@ import { signaturePayloadOf, versionDirPath } from "every-plugin/version-manifes
 import { MISSING_MANIFEST } from "../../constants";
 import { formatUnknownError } from "../../utils/errors";
 import { NodeIoLayer, readBytes, removePath, runIo } from "../platform/node-io";
-import {
-  dualWriteBundle,
-  isAvailabilityError,
-  type OciEnvConfig,
-  readOciEnv,
-} from "./artifact-store/bundle";
+import { type OciEnvConfig, readOciEnv } from "./artifact-store/oci-client";
+import { ociDualWriteLeg } from "./artifact-store/store";
 import { diffWorkspaceFiles, localSriMap, mergedFileIntegrity, type PreviousPin } from "./diff";
 import { buildSourceArchive, makeSourceArchiveTempDir } from "./source-archive";
 import {
@@ -461,33 +457,23 @@ export async function uploadWorkspaceBundle(
 
     const oci = input.oci ?? readOciEnv();
     if (oci) {
-      try {
-        const ociOutcome = await dualWriteBundle({
-          oci,
-          account: input.account,
-          gateway: input.gateway,
-          workspace: input.workspaceKey,
-          tag: dirPath,
-          files: distFiles,
-          integrity: outcome.fileIntegrity,
-          ...(input.ociFetchImpl ? { fetchImpl: input.ociFetchImpl } : {}),
-        });
-        notes.push(
-          `oci dual-write ${ociOutcome.repo}:${ociOutcome.tag} — ${ociOutcome.stats.blobsUploaded} uploaded, ${ociOutcome.stats.blobsPresent} present, manifest ${ociOutcome.manifestDigest}`,
-        );
-        ociResult = {
-          repo: ociOutcome.repo,
-          tag: ociOutcome.tag,
-          manifestDigest: ociOutcome.manifestDigest,
-        };
-      } catch (error) {
-        if (isAvailabilityError(error) && !(input.ociRequired ?? false)) {
-          notes.push(
-            `oci dual-write unavailable (${formatUnknownError(error)}) — legacy path serves reads; deploy proceeds`,
-          );
-        } else {
-          throw error;
-        }
+      const leg = await ociDualWriteLeg({
+        oci,
+        account: input.account,
+        gateway: input.gateway,
+        workspace: input.workspaceKey,
+        tag: dirPath,
+        files: distFiles,
+        integrity: outcome.fileIntegrity,
+        ...(input.ociFetchImpl ? { fetchImpl: input.ociFetchImpl } : {}),
+      });
+      if (leg.kind === "ok") {
+        notes.push(`oci dual-write ${leg.repo}:${leg.tag} — manifest ${leg.manifestDigest}`);
+        ociResult = { repo: leg.repo, tag: leg.tag, manifestDigest: leg.manifestDigest };
+      } else if (input.ociRequired ?? false) {
+        throw new Error(`[publish] OCI dual-write unavailable — ${leg.note}`);
+      } else {
+        notes.push(leg.note);
       }
     }
 
