@@ -56,6 +56,24 @@ export const DevOptionsSchema = Schema.Struct({
       "Print the unit plan as JSON — unit, kind, owner, command, port, readiness — and exit without spawning anything",
     ),
   ),
+  only: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
+      "Repeatable: run only these units (comma lists work; names may be owner names, e.g. registry) plus the host and the named units' derived siblings",
+    ),
+  ),
+  skip: Schema.optional(
+    described(
+      Schema.Array(Schema.String),
+      "Repeatable: do not run these units (comma lists work) — their derived siblings are skipped too; the host always runs",
+    ),
+  ),
+  noAttach: Schema.optional(
+    described(
+      Schema.Boolean,
+      "Show unit status only — unit log lines stay in the log file and are not rendered into the session view",
+    ),
+  ),
 });
 
 const DevUnitPlanSchema = Schema.Struct({

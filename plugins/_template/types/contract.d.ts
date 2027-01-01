@@ -64,21 +64,12 @@ export declare const contract: {
         }, z.core.$strip>;
         userId: z.ZodString;
     }, z.core.$strip>, {
-        UNAUTHORIZED: {
-            message: string;
-        };
-        FORBIDDEN: {
-            message: string;
-        };
-        NOT_FOUND: {
-            message: string;
-        };
-        CONFLICT: {
-            message: string;
-        };
-        BAD_REQUEST: {
-            message: string;
-        };
+        UNAUTHORIZED: import("@orpc/contract").ORPCErrorFactory<"UNAUTHORIZED", unknown>;
+        FORBIDDEN: import("@orpc/contract").ORPCErrorFactory<"FORBIDDEN", unknown>;
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", unknown>;
+        CONFLICT: import("@orpc/contract").ORPCErrorFactory<"CONFLICT", unknown>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", unknown>;
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
     }>;
     search: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         query: z.ZodString;
@@ -97,11 +88,11 @@ export declare const contract: {
             createdAt: string;
         };
         score: number;
-    }, unknown, void>>, Record<never, never>>;
+    }, unknown, void>>, {}>;
     ping: import("@orpc/contract").ProcedureContract<import("@orpc/contract").InitialInputSchema, z.ZodObject<{
         status: z.ZodLiteral<"ok">;
         timestamp: z.ZodString;
-    }, z.core.$strip>, Record<never, never>>;
+    }, z.core.$strip>, {}>;
     listenBackground: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         maxResults: z.ZodOptional<z.ZodNumber>;
         lastEventId: z.ZodOptional<z.ZodString>;
@@ -113,12 +104,12 @@ export declare const contract: {
         id: string;
         index: number;
         timestamp: number;
-    }, unknown, void>>, Record<never, never>>;
+    }, unknown, void>>, {}>;
     enqueueBackground: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         id: z.ZodOptional<z.ZodString>;
     }, z.core.$strip>, z.ZodObject<{
         ok: z.ZodBoolean;
-    }, z.core.$strip>, Record<never, never>>;
+    }, z.core.$strip>, {}>;
     createThing: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         thingId: z.ZodString;
         payload: z.ZodUnknown;
@@ -130,12 +121,9 @@ export declare const contract: {
         updatedAt: z.ZodString;
         action: z.ZodString;
     }, z.core.$strip>, {
-        CONFLICT: {
-            message: string;
-        };
-        UNAUTHORIZED: {
-            message: string;
-        };
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
+        CONFLICT: import("@orpc/contract").ORPCErrorFactory<"CONFLICT", unknown>;
+        UNAUTHORIZED: import("@orpc/contract").ORPCErrorFactory<"UNAUTHORIZED", unknown>;
     }>;
     getThing: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         thingId: z.ZodString;
@@ -146,10 +134,8 @@ export declare const contract: {
         createdAt: z.ZodString;
         updatedAt: z.ZodString;
     }, z.core.$strip>, {
-        NOT_FOUND: {
-            status: number;
-            message: string;
-        };
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", unknown>;
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
     }>;
     listThings: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         type: z.ZodOptional<z.ZodString>;
@@ -168,7 +154,9 @@ export declare const contract: {
             hasMore: z.ZodBoolean;
             nextCursor: z.ZodNullable<z.ZodString>;
         }, z.core.$strip>;
-    }, z.core.$strip>, Record<never, never>>;
+    }, z.core.$strip>, {
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
+    }>;
     subscribeThings: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         thingId: z.ZodOptional<z.ZodString>;
         type: z.ZodOptional<z.ZodString>;
@@ -183,19 +171,15 @@ export declare const contract: {
         type: string;
         action: string;
         timestamp: string;
-    }, unknown, void>>, Record<never, never>>;
+    }, unknown, void>>, {}>;
     deleteThing: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         thingId: z.ZodString;
     }, z.core.$strip>, z.ZodObject<{
         success: z.ZodLiteral<true>;
     }, z.core.$strip>, {
-        NOT_FOUND: {
-            status: number;
-            message: string;
-        };
-        UNAUTHORIZED: {
-            message: string;
-        };
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", unknown>;
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
+        UNAUTHORIZED: import("@orpc/contract").ORPCErrorFactory<"UNAUTHORIZED", unknown>;
     }>;
     testError: import("@orpc/contract").ProcedureContract<z.ZodObject<{
         kind: z.ZodEnum<{
@@ -209,21 +193,12 @@ export declare const contract: {
     }, z.core.$strip>, z.ZodObject<{
         ok: z.ZodLiteral<true>;
     }, z.core.$strip>, {
-        UNAUTHORIZED: {
-            message: string;
-        };
-        FORBIDDEN: {
-            message: string;
-        };
-        NOT_FOUND: {
-            message: string;
-        };
-        CONFLICT: {
-            message: string;
-        };
-        BAD_REQUEST: {
-            message: string;
-        };
+        INTERNAL_SERVER_ERROR: import("@orpc/contract").ORPCErrorFactory<"INTERNAL_SERVER_ERROR", unknown>;
+        UNAUTHORIZED: import("@orpc/contract").ORPCErrorFactory<"UNAUTHORIZED", unknown>;
+        FORBIDDEN: import("@orpc/contract").ORPCErrorFactory<"FORBIDDEN", unknown>;
+        NOT_FOUND: import("@orpc/contract").ORPCErrorFactory<"NOT_FOUND", unknown>;
+        CONFLICT: import("@orpc/contract").ORPCErrorFactory<"CONFLICT", unknown>;
+        BAD_REQUEST: import("@orpc/contract").ORPCErrorFactory<"BAD_REQUEST", unknown>;
     }>;
 };
 export type ContractType = typeof contract;

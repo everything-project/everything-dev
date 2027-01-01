@@ -549,6 +549,7 @@ describe("createDevRenderer (non-TTY incremental)", () => {
 
 describe("createDevRenderer (TTY alt-screen)", () => {
   const makeTty = () => {
+    process.env.BOS_DEV_ALT_SCREEN = "1";
     const chunks: string[] = [];
     const output = { write: (s: string) => chunks.push(s), isTTY: true, rows: 30, columns: 100 };
     const stdin = new EventEmitter() as EventEmitter & {
@@ -837,5 +838,124 @@ describe("clipLine", () => {
   it("variation selectors and ZWJ do not add cells", () => {
     expect(displayWidth("⚠️"), "warning sign + VS16").toBe(2);
     expect(displayWidth("👍\u200d👍"), "ZWJ sequence").toBe(4);
+  });
+});
+
+describe("createDevRenderer (TTY append-only default, #1588)", () => {
+  const makeTty = () => {
+    delete process.env.BOS_DEV_ALT_SCREEN;
+    const chunks: string[] = [];
+    const output = { write: (s: string) => chunks.push(s), isTTY: true, rows: 30, columns: 100 };
+    const stdin = new EventEmitter() as EventEmitter & {
+      setRawMode: (mode: boolean) => void;
+      isTTY: boolean;
+    };
+    stdin.isTTY = true;
+    stdin.setRawMode = vi.fn();
+    return { stdin, chunks, output };
+  };
+
+  it("never enters the alternate screen — content flows into scrollback", () => {
+    const { stdin, chunks, output } = makeTty();
+    const renderer = createDevRenderer(
+      baseState.processes,
+      "dev session",
+      {},
+      undefined,
+      undefined,
+      { output, interactive: true, stdin },
+    );
+    expect(chunks.join("")).not.toContain("\x1b[?1049h");
+    renderer.unmount();
+    expect(chunks.join("")).not.toContain("\x1b[?1049l");
+  });
+
+  it("appends unit rows on state change and keeps one pinned status line", () => {
+    const { stdin, chunks, output } = makeTty();
+    const renderer = createDevRenderer(
+      baseState.processes,
+      "dev session",
+      {},
+      undefined,
+      undefined,
+      { output, interactive: true, stdin },
+    );
+    chunks.length = 0;
+    renderer.updateProcess("ui", "ready");
+    const written = chunks.join("");
+    expect(written).toContain("running :3003");
+    expect(written).toContain("3/4 ready");
+    expect(written).not.toContain("\x1b[H");
+    renderer.unmount();
+  });
+
+  it("appends log lines below the pin without erasing history", () => {
+    const { stdin, chunks, output } = makeTty();
+    const renderer = createDevRenderer(
+      baseState.processes,
+      "dev session",
+      {},
+      undefined,
+      undefined,
+      { output, interactive: true, stdin },
+    );
+    chunks.length = 0;
+    renderer.addLog("api", "listening on :3001");
+    const written = chunks.join("");
+    expect(written).toContain("listening on :3001");
+    expect(written).toContain("\x1b[K");
+    renderer.unmount();
+  });
+
+  it("clips long lines and the pin to the terminal width — a narrow terminal never garbles the pin", () => {
+    const chunks: string[] = [];
+    const output = { write: (s: string) => chunks.push(s), isTTY: true, rows: 30, columns: 40 };
+    const stdin = new EventEmitter() as EventEmitter & {
+      setRawMode: (mode: boolean) => void;
+      isTTY: boolean;
+    };
+    stdin.isTTY = true;
+    stdin.setRawMode = vi.fn();
+    const renderer = createDevRenderer(
+      baseState.processes,
+      "dev session",
+      {},
+      undefined,
+      undefined,
+      { output, interactive: true, stdin },
+    );
+    chunks.length = 0;
+    renderer.addLog(
+      "api",
+      "a very long log line that definitely exceeds forty columns of terminal width and must clip",
+    );
+    const written = chunks.join("");
+    expect(written).toContain("…");
+    // Strip the ANSI/OSC framing and carriage returns, then assert the
+    // visible width holds: clipping is what keeps the pin from garbling.
+    const stripped = stripAnsi(written).replace(/\r/g, "");
+    for (const line of stripped.split("\n")) {
+      expect(displayWidth(line)).toBeLessThanOrEqual(40);
+    }
+    renderer.unmount();
+  });
+
+  it("--no-attach keeps the status rows but never renders unit logs", () => {
+    const { stdin, chunks, output } = makeTty();
+    const renderer = createDevRenderer(
+      baseState.processes,
+      "dev session",
+      {},
+      undefined,
+      undefined,
+      { output, interactive: true, stdin, attachLogs: false },
+    );
+    chunks.length = 0;
+    renderer.addLog("api", "secret noise should not render");
+    renderer.updateProcess("api", "ready");
+    const written = chunks.join("");
+    expect(written).not.toContain("secret noise");
+    expect(written).toContain("running :3001");
+    renderer.unmount();
   });
 });
