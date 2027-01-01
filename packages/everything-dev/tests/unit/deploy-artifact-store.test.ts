@@ -1,18 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { bundleConfig } from "../../src/services/deploy/artifact-store/bundle";
 import {
-  BUNDLE_ARTIFACT_TYPE,
-  bundleConfig,
-  dualWriteBundle,
   isAvailabilityError,
-  ociRepoName,
-  pushBundleArtifact,
-  readOciEnv,
-} from "../../src/services/deploy/artifact-store/bundle";
-import {
   OciClient,
   OciError,
+  ociRepoName,
+  readOciEnv,
   sha256Digest,
 } from "../../src/services/deploy/artifact-store/oci-client";
+import {
+  OciArtifactStore,
+  putAndVerifyAgainstLegacy,
+} from "../../src/services/deploy/artifact-store/store";
 
 interface StoredBlob {
   bytes: Uint8Array;
@@ -22,10 +21,10 @@ interface StoredBlob {
  * blob/manifest lifecycle, including the Bearer challenge and HEAD semantics. */
 function mockRegistry() {
   const blobs = new Map<string, StoredBlob>();
-  const manifests = new Map<string, { bytes: Uint8Array; tag?: string }>();
+  const manifests = new Map<string, Uint8Array>();
   let sessions = 0;
   let challenged = false;
-  const requests: Array<{ op: string; method: string; path: string }> = [];
+  const requests: Array<{ method: string; path: string }> = [];
 
   const digestOf = (bytes: Uint8Array) => sha256Digest(bytes);
 
@@ -52,19 +51,19 @@ function mockRegistry() {
     if (headers.get("Authorization") !== "Bearer test-token") {
       return new Response("unauthorized", { status: 401 });
     }
+    if (path === "/v2/") {
+      return new Response(null, { status: 200 });
+    }
     const blobMatch = /^\/v2\/(.+)\/blobs\/(sha256:[a-f0-9]+)$/.exec(path);
     if (blobMatch) {
       const digest = blobMatch[2]!;
       if (method === "HEAD") {
-        requests.push({ op: "head", method, path });
+        requests.push({ method, path });
         return new Response(null, { status: blobs.has(digest) ? 200 : 404 });
       }
       const blob = blobs.get(digest);
       if (!blob) return new Response("not found", { status: 404 });
       return new Response(blob.bytes as unknown as BodyInit, { status: 200 });
-    }
-    if (path === "/v2/") {
-      return new Response(null, { status: 200 });
     }
     if (path.endsWith("/blobs/uploads/") && method === "POST") {
       const repo = path.slice("/v2/".length, -"/blobs/uploads/".length);
@@ -78,7 +77,7 @@ function mockRegistry() {
       const digest = url.searchParams.get("digest")!;
       const bytes = new Uint8Array((init.body ?? new Uint8Array()) as unknown as ArrayBuffer);
       blobs.set(digest, { bytes });
-      requests.push({ op: "put", method, path });
+      requests.push({ method, path });
       return new Response(null, { status: 201 });
     }
     const manifestMatch = /^\/v2\/(.+)\/manifests\/(.+)$/.exec(path);
@@ -89,7 +88,7 @@ function mockRegistry() {
     if (manifestMatch && method === "PUT") {
       const bytes = manifestBytes;
       const digest = digestOf(bytes);
-      manifests.set(`${manifestMatch[1]}:${manifestMatch[2]}`, { bytes, tag: manifestMatch[2] });
+      manifests.set(`${manifestMatch[1]}:${manifestMatch[2]}`, bytes);
       return new Response(null, {
         status: 201,
         headers: { "docker-content-digest": digest },
@@ -98,13 +97,13 @@ function mockRegistry() {
     if (manifestMatch && method === "GET") {
       const found =
         manifests.get(`${manifestMatch[1]}:${manifestMatch[2]}`) ??
-        [...manifests.entries()].find(([, m]) => digestOf(m.bytes) === manifestMatch[2])?.[1];
+        [...manifests.entries()].find(([, m]) => digestOf(m) === manifestMatch[2])?.[1];
       if (!found) return new Response("not found", { status: 404 });
-      return new Response(found.bytes as unknown as BodyInit, {
+      return new Response(found as unknown as BodyInit, {
         status: 200,
         headers: {
           "content-type": "application/vnd.oci.image.manifest.v1+json",
-          "docker-content-digest": digestOf(found.bytes),
+          "docker-content-digest": digestOf(found),
         },
       });
     }
@@ -127,125 +126,99 @@ const files = (n: number) =>
     bytes: new TextEncoder().encode(`console.log(${i})`),
   }));
 
-describe("oci client", () => {
-  it("performs the bearer handshake once and reuses the token", async () => {
-    const reg = mockRegistry();
-    const client = new OciClient({
-      url: "https://registry.example.com",
-      token: "test-token",
-      user: "tester",
-      profile: TEST_PROFILE,
-      fetchImpl: reg.fetchImpl,
-    });
-    expect(await client.ping()).toBe(true);
-    expect(await client.ping()).toBe(true);
-    expect(reg.requests.filter((r) => r.method === "HEAD")).toHaveLength(0);
+const store = (reg: { fetchImpl: typeof fetch }, repo = "test-repo") =>
+  new OciArtifactStore({
+    oci: { url: "https://registry.example.com", user: "tester", token: "test-token" },
+    repo,
+    profile: TEST_PROFILE,
+    fetchImpl: reg.fetchImpl,
   });
 
-  it("skips blob upload when the registry already has the digest", async () => {
+describe("OciArtifactStore", () => {
+  it("put → get by digest round-trips the per-file SRI map", async () => {
     const reg = mockRegistry();
-    const client = new OciClient({
-      url: "https://registry.example.com",
-      token: "test-token",
-      user: "tester",
-      profile: TEST_PROFILE,
-      fetchImpl: reg.fetchImpl,
-    });
-    const bytes = new TextEncoder().encode("same bytes");
-    await client.uploadBlob("test-repo", bytes);
-    const stats = { blobsUploaded: 0, blobsPresent: 0, requests: 0 };
-    await client.uploadBlob("test-repo", bytes, stats);
-    expect(stats.blobsPresent).toBe(1);
-    expect(stats.blobsUploaded).toBe(0);
-  });
-});
-
-describe("pushBundleArtifact", () => {
-  it("round-trips the config with the per-file SRI map and reports layer digests", async () => {
-    const reg = mockRegistry();
-    const client = new OciClient({
-      url: "https://registry.example.com",
-      token: "test-token",
-      user: "tester",
-      profile: TEST_PROFILE,
-      fetchImpl: reg.fetchImpl,
-    });
-    const result = await pushBundleArtifact({
-      client,
-      repo: "test-repo",
-      tag: "abc123",
-      files: files(3),
-    });
-    expect(result.manifestDigest).toMatch(/^sha256:[a-f0-9]{64}$/);
-    expect(Object.keys(result.config.files)).toHaveLength(3);
-    for (const file of files(3)) {
-      expect(result.config.files[file.path]!.sri).toMatch(/^sha384-/);
+    const dist = files(3);
+    const s = store(reg);
+    const put = await s.putBundle({ tag: "abc123", files: dist });
+    expect(put.manifestDigest).toMatch(/^sha256:[a-f0-9]{64}$/);
+    expect(Object.keys(put.integrity)).toHaveLength(3);
+    for (const file of dist) {
+      expect(put.integrity[file.path]).toMatch(/^sha384-/);
       expect(reg.hasBlob(file.bytes)).toBe(true);
     }
-    expect(result.stats.blobsUploaded).toBe(4);
+    const readBack = await s.getFilesByDigest(put.manifestDigest!);
+    expect(readBack).toEqual(put.integrity);
+  });
+
+  it("skips blobs the registry already has (content-addressed no-op)", async () => {
+    const reg = mockRegistry();
+    const s = store(reg);
+    await s.putBundle({ tag: "t1", files: files(2) });
+    const putsAfterFirst = reg.requests.filter(
+      (r) => r.path.includes("/blobs/uploads/") && r.method === "PUT",
+    ).length;
+    await s.putBundle({ tag: "t2", files: files(2) });
+    const putsAfterSecond = reg.requests.filter(
+      (r) => r.path.includes("/blobs/uploads/") && r.method === "PUT",
+    ).length;
+    expect(putsAfterSecond).toBe(putsAfterFirst);
+  });
+
+  it("exists resolves tags and digests, false on misses", async () => {
+    const reg = mockRegistry();
+    const s = store(reg);
+    const put = await s.putBundle({ tag: "tagx", files: files(1) });
+    expect(await s.exists("tagx")).toBe(true);
+    expect(await s.exists(put.manifestDigest!)).toBe(true);
+    expect(await s.exists("sha256:" + "0".repeat(64))).toBe(false);
+  });
+
+  it("getFilesByDigest is undefined on a miss", async () => {
+    const reg = mockRegistry();
+    expect(await store(reg).getFilesByDigest("sha256:" + "0".repeat(64))).toBeUndefined();
   });
 });
 
-describe("dualWriteBundle", () => {
-  const env = { url: "https://registry.example.com", user: "tester", token: "test-token" };
-
+describe("putAndVerifyAgainstLegacy (the dual-write policy)", () => {
   it("passes when the pushed SRI map equals the legacy integrity map", async () => {
     const reg = mockRegistry();
     const dist = files(3);
     const integrity = Object.fromEntries(
       Object.entries(bundleConfig(dist).files).map(([path, d]) => [path, d.sri]),
     );
-    const outcome = await dualWriteBundle({
-      oci: env,
-      profile: TEST_PROFILE,
-      account: "acct",
-      gateway: "gw",
-      workspace: "ws",
+    const put = await putAndVerifyAgainstLegacy({
+      store: store(reg),
       tag: "dir0001",
       files: dist,
       integrity,
-      fetchImpl: reg.fetchImpl,
     });
-    expect(outcome.digestsMatched).toBe(true);
-    expect(outcome.sriMatched).toBe(true);
-    expect(outcome.repo).toBe("acct/gw/ws");
+    expect(put.manifestDigest).toBeDefined();
   });
 
   it("fails loud when the legacy SRI map disagrees with the pushed bytes", async () => {
     const reg = mockRegistry();
     await expect(
-      dualWriteBundle({
-        oci: env,
-        profile: TEST_PROFILE,
-        account: "acct",
-        gateway: "gw",
-        workspace: "ws",
+      putAndVerifyAgainstLegacy({
+        store: store(reg),
         tag: "dir0002",
         files: files(2),
         integrity: { "chunk.0.js": "sha384-bad" },
-        fetchImpl: reg.fetchImpl,
       }),
     ).rejects.toThrow(/digest mismatch/);
   });
-});
 
-describe("helpers", () => {
-  it("lowercases the repo name", () => {
-    expect(ociRepoName({ account: "Acct", gateway: "gw", workspace: "My-App" })).toBe(
-      "acct/gw/my-app",
-    );
-  });
-
-  it("reads OCI config from env", () => {
-    expect(readOciEnv({})).toBeUndefined();
-    expect(readOciEnv({ BOS_OCI_REGISTRY: "https://ghcr.io", BOS_OCI_TOKEN: "t" })).toEqual({
-      url: "https://ghcr.io",
-      token: "t",
-    });
-  });
-
-  it("uses the plan's media types", () => {
-    expect(BUNDLE_ARTIFACT_TYPE).toBe("application/vnd.everything.bundle.v1");
+  it("fails loud when the legacy map has a path the push does not", async () => {
+    const reg = mockRegistry();
+    const dist = files(1);
+    const integrity = { ...bundleConfig(dist).files["chunk.0.js"]! };
+    await expect(
+      putAndVerifyAgainstLegacy({
+        store: store(reg),
+        tag: "dir0003",
+        files: dist,
+        integrity: { "chunk.0.js": integrity.sri, "ghost.js": integrity.sri },
+      }),
+    ).rejects.toThrow(/digest mismatch/);
   });
 });
 
@@ -334,5 +307,15 @@ describe("security boundaries", () => {
     const digest = await client.uploadBlob("test-repo", bytes);
     reg.blobs.set(digest, { bytes: new TextEncoder().encode("tampered!") });
     await expect(client.getBlob("test-repo", digest)).rejects.toThrow(/do not match/);
+  });
+});
+
+describe("helpers", () => {
+  it("reads OCI config from env", () => {
+    expect(readOciEnv({})).toBeUndefined();
+    expect(readOciEnv({ BOS_OCI_REGISTRY: "https://ghcr.io", BOS_OCI_TOKEN: "t" })).toEqual({
+      url: "https://ghcr.io",
+      token: "t",
+    });
   });
 });

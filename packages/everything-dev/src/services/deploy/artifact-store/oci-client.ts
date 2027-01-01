@@ -329,3 +329,53 @@ export class OciClient {
     return { manifest, digest };
   }
 }
+
+export interface OciEnvConfig {
+  url: string;
+  user?: string;
+  token?: string;
+  /** Minted at deploy time (GitHub App installation token) — overrides `token`. */
+  tokenProvider?: () => Promise<string>;
+}
+
+/** Availability failures (registry down, throttled, network) can fall back to
+ * a warning while the legacy path still serves reads. Anything else — auth
+ * misconfiguration, integrity drift, 404 on a digest we just pushed — is
+ * fatal: those indicate bugs or corruption, never "try again later". */
+export function isAvailabilityError(error: unknown): boolean {
+  if (error instanceof OciError) {
+    return error.status !== undefined && (error.status >= 500 || error.status === 429);
+  }
+  return error instanceof TypeError;
+}
+
+export function readOciEnv(env: NodeJS.ProcessEnv = process.env): OciEnvConfig | undefined {
+  const url = env.BOS_OCI_REGISTRY;
+  if (!url) return undefined;
+  return {
+    url,
+    ...(env.BOS_OCI_USER ? { user: env.BOS_OCI_USER } : {}),
+    ...(env.BOS_OCI_TOKEN ? { token: env.BOS_OCI_TOKEN } : {}),
+  };
+}
+
+/** GHCR repository names are lowercase-strict, and every segment is
+ * registry-path material: reject anything outside the legal char set instead
+ * of interpolating user-influenced names (traversal into other namespaces). */
+export function ociRepoName(input: {
+  account: string;
+  gateway: string;
+  workspace: string;
+}): string {
+  const name = `${input.account}/${input.gateway}/${input.workspace}`.toLowerCase();
+  const segments = name.split("/");
+  if (
+    segments.length !== 3 ||
+    segments.some((segment) => !/^[a-z0-9][a-z0-9._-]*$/.test(segment))
+  ) {
+    throw new Error(
+      `[publish] invalid OCI repository coordinates: ${input.account}/${input.gateway}/${input.workspace}`,
+    );
+  }
+  return name;
+}

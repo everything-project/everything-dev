@@ -11,11 +11,12 @@ import { MISSING_MANIFEST } from "../../constants";
 import { formatUnknownError } from "../../utils/errors";
 import { NodeIoLayer, readBytes, removePath, runIo } from "../platform/node-io";
 import {
-  dualWriteBundle,
   isAvailabilityError,
   type OciEnvConfig,
+  ociRepoName,
   readOciEnv,
-} from "./artifact-store/bundle";
+} from "./artifact-store/oci-client";
+import { OciArtifactStore, putAndVerifyAgainstLegacy } from "./artifact-store/store";
 import { diffWorkspaceFiles, localSriMap, mergedFileIntegrity, type PreviousPin } from "./diff";
 import { buildSourceArchive, makeSourceArchiveTempDir } from "./source-archive";
 import {
@@ -462,23 +463,26 @@ export async function uploadWorkspaceBundle(
     const oci = input.oci ?? readOciEnv();
     if (oci) {
       try {
-        const ociOutcome = await dualWriteBundle({
+        const store = new OciArtifactStore({
           oci,
-          account: input.account,
-          gateway: input.gateway,
-          workspace: input.workspaceKey,
+          repo: ociRepoName({
+            account: input.account,
+            gateway: input.gateway,
+            workspace: input.workspaceKey,
+          }),
+          ...(input.ociFetchImpl ? { fetchImpl: input.ociFetchImpl } : {}),
+        });
+        const put = await putAndVerifyAgainstLegacy({
+          store,
           tag: dirPath,
           files: distFiles,
           integrity: outcome.fileIntegrity,
-          ...(input.ociFetchImpl ? { fetchImpl: input.ociFetchImpl } : {}),
         });
-        notes.push(
-          `oci dual-write ${ociOutcome.repo}:${ociOutcome.tag} — ${ociOutcome.stats.blobsUploaded} uploaded, ${ociOutcome.stats.blobsPresent} present, manifest ${ociOutcome.manifestDigest}`,
-        );
+        notes.push(`oci dual-write ${store.repoOf()}:${dirPath} — manifest ${put.manifestDigest}`);
         ociResult = {
-          repo: ociOutcome.repo,
-          tag: ociOutcome.tag,
-          manifestDigest: ociOutcome.manifestDigest,
+          repo: store.repoOf(),
+          tag: dirPath,
+          manifestDigest: put.manifestDigest!,
         };
       } catch (error) {
         if (isAvailabilityError(error) && !(input.ociRequired ?? false)) {
