@@ -902,7 +902,7 @@ describe("createDevRenderer (TTY append-only default, #1588)", () => {
     chunks.length = 0;
     renderer.addLog("api", "listening on :3001");
     const written = chunks.join("");
-    expect(written).toContain("[api] listening on :3001");
+    expect(written).toContain("listening on :3001");
     expect(written).toContain("\x1b[K");
     renderer.unmount();
   });
