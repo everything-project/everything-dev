@@ -3,6 +3,8 @@
 Date: 2026-12-17
 Status: Proposed
 
+> Note (#1840, 2026-12-31): this ADR is the documented home of the self-tier local-key escape hatch — `--private-key` / `NEAR_PRIVATE_KEY` signing remains available here and nowhere else; every other doc tells the one credential story (`bos login` → scoped publish delegate → sponsored gas).
+
 Depends on: [ADR 0035](0035-deploy-console-hosting-adapter.md) (the hosting adapter seam — Accepted, Fly live), [ADR 0062](0062-nodes-and-stages-tenancy-model.md) (everything running is a stage), [ADR 0034](0034-platform-release-manifest.md) (one pin, everything derived), [ADR 0078](0078-release-ledger-reconciliation.md) (the release ledger), [ADR 0046](0046-verification-spine.md) (the verification spine), [ADR 0061](0061-secrets-trust-model.md) (namespace trust, the vault), [ADR 0075](0075-validate-only-walk.md) (the every-plugin sequencing), [ADR 0073](0073-agent-surface-positioning.md) (the platform is the substrate; the harness owns the loop), plan [078](../plans/078-silo-fly-spike.md) (the Fly spike, measured), #1733 (managed roots — hosting follows the extends edge), #1536 (the Effectful Constructor).
 
 Implements the design session for #1733 and the repoless-upgrade direction: a platform release should upgrade the fleet with **zero child-side action** — no scheduled bot, no per-child CI leg, and, in the end state, no git repo at all.

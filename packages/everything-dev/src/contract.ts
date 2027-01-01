@@ -780,19 +780,6 @@ export const DEFAULT_LOGIN_EXPIRES_IN_SECONDS = 90 * 24 * 60 * 60;
 export const DEFAULT_DEPLOY_KEY_EXPIRES_IN_SECONDS = 365 * 24 * 60 * 60;
 
 const LoginOptionsSchema = Schema.Struct({
-  key: defaulted(
-    described(
-      Schema.Boolean,
-      "Additionally mint and export a NEAR publish key to ~/.near-credentials for headless/CI key signing (the deploy key itself is always minted for interactive use)",
-    ),
-    false,
-  ),
-
-  custody: defaulted(
-    described(Schema.Boolean, "Also register an OutLayer custody wallet for custody publishes"),
-    false,
-  ),
-
   site: Schema.optional(
     described(
       Schema.String,

@@ -1,5 +1,7 @@
 # 080 — The tenant loop: one prompt → init → compose → change → deploy → share
 
+> Superseded 2026-12-31 by the one credential story (#1840): `bos login` → scoped publish delegate → sponsored gas; the credential flags described below are removed.
+
 Written 2026-12-01 against commit `ced9f7df`. Extends plan
 [068](./068-spawn-app-loop.md)'s spawn loop from "spawn a child" to the full
 tenant lifecycle, driven by one pasted prompt: a fresh local workspace, composed

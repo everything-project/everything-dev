@@ -11,6 +11,9 @@ export interface SessionCredential {
   siteUrl: string;
   createdAt: string;
   expiresAt: string | null;
+  /** Set when the credential is a scoped publish delegate (#1841): it relays
+   * publishes for its bound account without any local NEAR key. */
+  scope?: "deploy";
 }
 
 interface PublishKeyRecord {

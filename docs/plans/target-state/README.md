@@ -5,6 +5,10 @@
 > space that follow from it. Decisions recorded here graduate into ADRs when
 > they land; open items become plan files when they are ready
 > to be decided. Nothing in this doc gates an executor.
+>
+> Updated 2026-12-31 for the one credential story (#1840): the credential
+> decisions below now read `bos login` → scoped publish delegate → sponsored
+> gas (ADR 0084); the flag-based paths the older text described are removed.
 
 ## Thesis
 
@@ -31,7 +35,7 @@ stays open.
 | Primitive | What it is | Grounded in | Open |
 |---|---|---|---|
 | **Identity** | Named NEAR account (vanity, subaccounts), implicit hex account (machine identity), custody wallet (`wk_`, TEE-held), agent account (on NEAR Intents) | ADR 0001 (namespace = signer), custody publish (see AGENTS.md "Custody publish") | Custody ↔ named-account bridge (decision: hex accepted for now — see "The default path") |
-| **Credentials** | `api_` (platform access), `wk_` (custody: signing + compute payment), `naa_` (Agent API partner), `ngt_` (agent grant), session gas key (NEP-611), minted deploy keys | auth plugin (API keys, statements/roles), ADR 0017, `bos login --key`, OutLayer custody | Scoped publish delegate for CI (design below) |
+| **Credentials** | `api_` (platform access), `wk_` (custody: signing + compute payment), `naa_` (Agent API partner), `ngt_` (agent grant), session gas key (NEP-611), minted deploy keys | auth plugin (API keys, statements/roles), ADR 0017, the `bos login` delegate mint, OutLayer custody | — (the scoped publish delegate ships: the login approval mints it) |
 | **Registry** | FastKV — self-authenticating namespaces (namespace = signer), action-indexed immutable writes, history as audit trail | ADR 0001 | Metering/fee hooks on writes (economy, below) |
 | **Composition** | `bos.app.ts` authored descriptor; `extends` lineage; plugins; `bos import` byte-sourcing with SRI-verified source archives | ADR 0005, 0022, 0030; beta-v2 plan | — |
 | **Distribution** | One universal image (digest-pinned), CDN bundles (SRI-pinned), the deploy train with post-publish smoke and rollback | ADR 0011, 0020, 0021 | Confidential verified-serving tier: the image in a Dstack CVM, hardware attestation binding the config hash (ADR 0064 "Direction"; [#490](https://github.com/everything-project/everything-dev/issues/490), [#491](https://github.com/everything-project/everything-dev/issues/491)) |
@@ -96,16 +100,16 @@ An app's whole lifecycle, with no human ever holding a raw private key:
 
 Decisions (operator, 2026-10-16):
 
-- **Custody-first login.** `bos login` becomes the single login flow —
-  session + `api_` key + custody wallet registration in one step. The
-  `--custody` flag is dropped (it is the default); escape hatches remain as
-  flags for named-account publishing.
-- **`publish.auth` auto-resolves**: custody wallet stored → custody publish;
-  else wallet session → session publish; else `NEAR_PRIVATE_KEY`. Explicit
-  authored config still wins over auto-resolution.
-- **`NEAR_PRIVATE_KEY` is an escape hatch** — advanced / named-account /
-  break-glass use. `bos key generate` and the near-cli-rs steps move out of
-  the default self-deploy flow into escape-hatch docs.
+- **Custody-first login.** `bos login` is the single login flow —
+  session + `api_` key + custody wallet registration in one step. There are
+  no credential flags; the named-account and break-glass cases are the
+  self-tier escape hatch under ADR 0079, not flags.
+- **Publish signing auto-resolves**: custody wallet stored → custody publish;
+  else the login session → scoped-delegate publish. Explicit authored config
+  still wins over auto-resolution.
+- **Local keys are an escape hatch, not a path** — `bos key generate`,
+  near-cli-rs, and env-var key material are gone from the default flow and
+  documented only under ADR 0079's self tier.
 - **Relayer explicit mode (`RelayerExplicitConfig`) is deleted** — already
   vestigial; ephemeral mode is the only relayer configuration.
 - **Funding is manual for now** — the handoff URL is documented in the login
@@ -123,13 +127,12 @@ Decisions (operator, 2026-10-16):
 
 ### Graduation path (implementation backlog, not built yet)
 
-1. `bos login` default flow: custody registration folded in, `--custody`
-   flag retired.
-2. `publish.auth` auto-resolution in `publish.ts` (custody → session →
-   `NEAR_PRIVATE_KEY`).
-3. Scoped publish delegate mint (extends the deploy-key mint server route to
-   FastKV write scope).
-4. Delete `RelayerExplicitConfig` + re-add-`NEAR_RELAYER_PRIVATE_KEY` docs.
+1. `bos login` default flow: custody registration folded in — done, no
+   credential flags remain.
+2. `publish.auth` auto-resolution in `publish.ts` (custody → session).
+3. Scoped publish delegate mint — done: the login approval mints it and CI
+   signs with the minted `BOS_STORAGE_API_KEY`.
+4. Delete `RelayerExplicitConfig` + the relayer private-key docs.
 5. Self-deploy doc rewrite around the 3-command default path.
 
 ## The economy layer (open design space)
@@ -192,7 +195,7 @@ users (the two-level distribution problem).
 ## Use cases this unlocks
 
 - **Zero-key onboarding** — `bos init` → `bos login` → `bos deploy`; no
-  near-cli-rs, no env secrets, no crypto knowledge required to run a
+  external key tooling, no env secrets, no crypto knowledge required to run a
   production app.
 - **Agents as full-stack deployers** — an agent with a custody wallet
   authors, publishes, rents compute, and operates an app end to end; a human

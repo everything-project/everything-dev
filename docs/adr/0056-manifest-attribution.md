@@ -15,8 +15,10 @@ SRI is integrity, not attribution. Registry writes are NEAR-signed (on-chain, au
 
 **Who signs.** The deploy train, at pin time (`pinWorkspaceVersionManifest`), with the runtime's existing publish identity — no new key material:
 
-- explicit publish key: `resolveSigningKey` (env `NEAR_PRIVATE_KEY` / `BOS_NEAR_PRIVATE_KEY` / keychain credentials), signed via near-kit;
-- custody (`publish.auth: "custody"`): the OutLayer coordinator's `signMessage` (`format: "raw"`) with the TEE-held wallet key — the same key that signs the registry write.
+- the scoped publish delegate minted by `bos login` (resolved from `.bos/session.json`), signed via near-kit;
+- custody publish (`publish.auth: "custody"`): the OutLayer coordinator's `signMessage` (`format: "raw"`) with the TEE-held wallet key — the same key that signs the registry write.
+
+(Historical, superseded by the one credential story (#1840): the delegate once resolved through env `NEAR_PRIVATE_KEY` / `BOS_NEAR_PRIVATE_KEY` / keychain credentials; that chain is now ADR 0079's self-tier escape hatch, not a signing path.)
 
 The signing identity must equal the config's key record; a mismatch fails the train **before anything uploads**. The record and the signer drifting apart is exactly the attribution gap.
 

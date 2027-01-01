@@ -247,7 +247,7 @@ describe("resolveSigningStrategy", () => {
       network: "mainnet",
     });
 
-    await expect(promise).rejects.toThrow(/NEAR_PRIVATE_KEY/);
+    await expect(promise).rejects.toThrow(/bos login/);
     await expect(promise).rejects.toThrow(/near-credentials/);
     await expect(promise).rejects.toThrow(/bos login/);
   });

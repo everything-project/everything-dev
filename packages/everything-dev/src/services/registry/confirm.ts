@@ -180,7 +180,7 @@ export async function confirmPublish(opts: ConfirmOptions): Promise<ConfirmVerdi
       if (status === "invalid") {
         return terminalVerdict(
           opts.txHash,
-          "rejected on-chain (stale nonce, missing publish key, or expired — re-mint with `bos login --key` and update NEAR_PRIVATE_KEY)",
+          "rejected on-chain (stale nonce, missing publish key, or expired — run `bos login` for the gasless path)",
           pending().map((leg) => leg.kind),
         );
       }

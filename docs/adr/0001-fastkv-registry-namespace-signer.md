@@ -1,7 +1,7 @@
 # ADR 0001: FastKV registry namespaces are self-authenticating — publishes sign with the publisher's own NEAR key
 
 Date: 2026-09-01
-Status: Accepted — amended 2026-12: the `bos key generate` decision below is superseded. The command was deleted (it printed the private key to stdout — a log-capture leak); `bos login --key` is the single publish-key minting path, exporting the scoped FCAK to the near-cli-rs keystore instead.
+Status: Accepted — amended 2026-12: the `bos key generate` decision below is superseded. The command was deleted (it printed the private key to stdout — a log-capture leak); `bos login` is the single publish-credential path, minting the scoped FCAK as the **scoped publish delegate** in the login approval (one pathway: login → delegate → relayer-sponsored gas). The key-resolution chain below is further superseded by the one credential story (#1840, 2026-12-31): the user path resolves only the delegate from `.bos/session.json`; the env/keystore/keychain resolution order is a hidden self-tier escape hatch documented under ADR 0079, not a user-facing path.
 
 ## Context
 
@@ -17,11 +17,11 @@ Addendum (same day, from a production publish failure): the registry write is **
 
 ## Decision
 
-- **Publishes sign with the publisher's own NEAR key.** `bos publish` builds and signs the registry transaction in-process via `near-kit` — no near-cli-rs shell-out, no key passed through argv. Key resolution: explicit key → `NEAR_PRIVATE_KEY` / `BOS_NEAR_PRIVATE_KEY` env → `~/.near-credentials/<network>/<account>.json` (near-cli-rs compatible) → near-cli-rs OS keychain (`sign-with-keychain`), which keeps keys inside the keychain for local interactive publishers.
+- **Publishes sign with the publisher's own NEAR key.** `bos publish` builds and signs the registry transaction in-process via `near-kit` — no near-cli-rs shell-out, no key passed through argv. (Historical, superseded: key resolution once walked explicit key → `NEAR_PRIVATE_KEY` / `BOS_NEAR_PRIVATE_KEY` env → `~/.near-credentials/<network>/<account>.json` → near-cli-rs OS keychain. The one credential story (#1840) collapsed it: the login-minted scoped delegate in `.bos/session.json` is the resolution; the old chain survives only as ADR 0079's self-tier escape hatch.)
 - **Nostr is dropped from the publish path.** It duplicates nothing the chain doesn't already provide (see Consequences) and cannot grant write authority. The nostr plugin remains available for identity/social features (comments, builder profiles) as a separate concern.
 - **`bos key generate` stays** — minting a scoped FCAK (restricted to `__fastdata_kv`, allowance-capped) remains the publisher's onboarding step.
 - **No-op publishes are skipped**: `isConfigAlreadyPublished` compares the FastKV value with the payload before submitting, saving allowance and the confirmation wait.
-- **CI carries `NEAR_PRIVATE_KEY` / `NEAR_TESTNET_PRIVATE_KEY`** as GitHub secrets; the near-cli-rs install steps were removed (signing is in-process).
+- **CI carries the scoped delegate** as the `BOS_STORAGE_API_KEY` GitHub secret (printed once by `bos login`); the near-cli-rs install steps were removed (signing is in-process), and the raw-key CI secrets this decision once described are superseded.
 
 ## Consequences
 

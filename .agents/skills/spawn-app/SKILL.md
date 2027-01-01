@@ -138,10 +138,11 @@ next spawn inherits the same hole.
 
 ## Deploy (when the idea is ready)
 
-`docs/self-deploy.md`: plain `bos login` (the approval trip installs the gasless
-publish key — it covers publish, stage deploys, and the console; `--custody`
-only adds the optional wallet-paid publish path (TEE custody wallet — the
-authored `account` must equal it; the `outlayer` CLI link needs
-`cargo install outlayer-cli`, a Rust toolchain), `--key` is the headless CI
-form), then `bos deploy` — preflight, build, upload, publish to FastKV, smoke,
+`docs/self-deploy.md`: plain `bos login` (the one approval mints the scoped
+publish delegate and binds the account — it covers publish, stage deploys, and
+the console; the approval also registers the custody wallet, the optional
+wallet-paid publish path whose authored `account` must equal it; the `outlayer`
+CLI link needs `cargo install outlayer-cli`, a Rust toolchain; there are no
+credential flags — CI signs with the delegate printed at login), then
+`bos deploy` — preflight, build, upload, publish to FastKV, smoke,
 Railway. Children inherit the platform image; only your overrides ship.

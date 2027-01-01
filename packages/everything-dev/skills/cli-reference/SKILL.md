@@ -148,7 +148,7 @@ bos imports add plugins/auth --from ./local-checkout --dry-run
 
 Config-only republish of the resolved config to the FastKV on-chain registry — no build, no host legs (the hotfix/rollback path). The full train is `bos deploy`.
 
-**Flags:** `--dry-run` `--network <mainnet|testnet>` `--private-key <key>` `--env <production|staging>`
+**Flags:** `--dry-run` `--network <mainnet|testnet>` `--env <production|staging>`
 
 ```bash
 bos publish                          # republish the current authored config
@@ -177,7 +177,7 @@ Use after redeploying any plugin to verify federation reachability before the ne
 
 The one deploy command: preflight → build → upload → publish config, plus the host legs the authored config asks for.
 
-**Flags:** `--env <production|staging>` `--no-build` `--dry-run` `--network <mainnet|testnet>` `--private-key <key>` `--service <name>` `--packages <list|all|local>` `--smoke` `--require-smoke` `--image-digest <sha256:…>` `--force-railway` `--full-upload` `--force-build`
+**Flags:** `--env <production|staging>` `--no-build` `--dry-run` `--network <mainnet|testnet>` `--service <name>` `--packages <list|all|local>` `--smoke` `--require-smoke` `--image-digest <sha256:…>` `--force-railway` `--full-upload` `--force-build`
 
 ```bash
 bos deploy                              # the full train, tiered by the authored config
@@ -194,16 +194,16 @@ bos deploy --service my-railway         # override the Railway service (makes th
 
 ### `bos login` / `bos logout`
 
-Establish publish/CLI identity without a seed phrase or private key. `bos login` opens a browser (one approval), persists a device-named scoped deploy key (`bundles:write` for the config's account/gateway) in `.bos/session.json` (gitignored), and works for both the publish path (the same approval installs a publish-scoped delegate key, so `bos deploy` publishes through the gasless NEP-366 relay — no keychain, no env vars) and API access (`x-api-key` on `/api/*`, `/api/rpc/*`, `/api/mcp`).
+Establish publish/CLI identity without a seed phrase or private key. `bos login` opens a browser (one approval), and that single approval mints the **scoped publish delegate** (a deploy key: `bundles:write` plus the publish-scoped signing credential for the config's account/gateway), binds the account, persists the delegate in `.bos/session.json` (gitignored), and registers the OutLayer custody wallet — the agent-owned publish identity. `bos deploy` signs the config publish with the delegate and the relayer sponsors the gas — no keychain, no env vars. The same session also grants API access (`x-api-key` on `/api/*`, `/api/rpc/*`, `/api/mcp`); headless/CI signs with the same delegate (printed once as `BOS_STORAGE_API_KEY=…`), no alternative credential path exists.
 
-**Flags (login):** `--key` (additionally mint and export a publish-scoped function-call key to `~/.near-credentials` for CI key signing) · `--custody` (also register an OutLayer custody wallet) · `--site <url>` (override the login site; defaults to the extends chain's root)
+**Flags (login):** `--site <url>` (override the login site; defaults to the extends chain's root)
 
 ```bash
-bos login          # browser approval → scoped deploy key in .bos/session.json
-bos login --key    # also export a publish key (near-CLI format) for headless/CI signing
-bos login --custody # also register the OutLayer custody wallet (agent-owned publish identity)
-bos logout         # revoke the API key (best-effort) + delete the handle and exported key
+bos login          # browser approval → scoped publish delegate + custody wallet in .bos/session.json
+bos logout         # revoke the API key (best-effort) + delete the session handle
 ```
+
+Local-key escape hatches exist only as ADR 0079's hidden self tier — not a user-facing path.
 
 Sessions/keys expire (90 days by default); re-login is non-destructive; a failed key leg exits 1. → [`talk-to-the-app`](.) skill for the authentication model and MCP access.
 

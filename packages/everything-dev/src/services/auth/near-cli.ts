@@ -204,38 +204,6 @@ export const ensureNearCli = Effect.gen(function* () {
   return yield* new NearCliNotFoundError({});
 });
 
-export async function listPublishKeys(config: {
-  account: string;
-  contract: string;
-  network: "mainnet" | "testnet";
-}): Promise<string[]> {
-  const listResult = await execa(
-    "near",
-    ["account", "list-keys", config.account, "network-config", config.network, "now"],
-    { stdout: "pipe", stderr: "pipe", reject: false },
-  );
-
-  if (listResult.exitCode !== 0) {
-    throw new NearTransactionError(
-      `Failed to list account keys: ${listResult.stderr || listResult.stdout || "unknown error"}`,
-    );
-  }
-
-  const output = listResult.stdout ?? "";
-  const oldKeys: string[] = [];
-
-  for (const line of output.split("\n")) {
-    if (line.includes(config.contract) && line.includes("__fastdata_kv")) {
-      const match = line.match(/ed25519:[A-Za-z0-9]+/);
-      if (match) {
-        oldKeys.push(match[0]);
-      }
-    }
-  }
-
-  return oldKeys;
-}
-
 interface FunctionCallAccessKeyCommand {
   account: string;
   contract: string;
@@ -265,25 +233,4 @@ export function functionCallAccessKeyArgs(command: FunctionCallAccessKeyCommand)
     "network-config",
     command.network,
   ];
-}
-
-export async function addFunctionCallAccessKey(
-  config: FunctionCallAccessKeyConfig,
-): Promise<NearKeyPair> {
-  const keyPair = config.keyPair ?? generateNearKeyPair();
-  const args = [
-    ...functionCallAccessKeyArgs({
-      account: config.account,
-      contract: config.contract,
-      allowance: config.allowance,
-      functionNames: config.functionNames,
-      publicKey: keyPair.publicKey,
-      network: config.network || (config.account.endsWith(".testnet") ? "testnet" : "mainnet"),
-    }),
-    "sign-with-keychain",
-    "send",
-  ];
-
-  await runNearCommand(args);
-  return keyPair;
 }

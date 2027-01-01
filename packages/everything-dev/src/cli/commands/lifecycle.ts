@@ -57,7 +57,7 @@ export const lifecycleRenderers: Record<string, ResultRenderer> = {
     } else if (result.outlayerCli?.status === "cli-missing") {
       console.log(
         colors.dim(
-          "  OutLayer CLI not installed — cargo install outlayer-cli, then re-run `bos login --custody` to link it.",
+          "  OutLayer CLI not installed — cargo install outlayer-cli, then re-run `bos login` to link it.",
         ),
       );
     }
