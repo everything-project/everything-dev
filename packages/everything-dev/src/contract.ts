@@ -4,6 +4,7 @@ import { Schema } from "effect";
 import { DEFAULT_HOST_PORT } from "./infra/ports";
 import { isValidImageDigest } from "./services/deploy/image";
 import type { DevSessionData, StartSummary } from "./services/dev/session";
+import { DevUnitPlanSchema } from "./services/dev/unit-plan";
 import { bosConfigInputView, bosConfigView } from "./services/resolution/parse";
 import { type DeepMutable, SourceModeSchema } from "./types";
 import { defaulted, described, opaque, standardSchema } from "./utils/standard-schema";
@@ -74,16 +75,6 @@ export const DevOptionsSchema = Schema.Struct({
       "Show unit status only — unit log lines stay in the log file and are not rendered into the session view",
     ),
   ),
-});
-
-const DevUnitPlanSchema = Schema.Struct({
-  unit: Schema.String,
-  kind: Schema.String,
-  owner: Schema.String,
-  source: Schema.String,
-  command: Schema.optional(Schema.String),
-  port: Schema.Finite,
-  readiness: Schema.optional(Schema.String),
 });
 
 const DevResultSchema = Schema.Struct({
@@ -1369,6 +1360,12 @@ const PidEntrySchema = Schema.Struct({
       min: Schema.Finite,
       max: Schema.Finite,
     }),
+  ),
+  units: Schema.optional(
+    described(
+      Schema.Array(DevUnitPlanSchema),
+      "The resolved unit plan at registration (#1688) — bos ps renders per-unit rows from it",
+    ),
   ),
   startedAt: Schema.Finite,
   description: Schema.String,

@@ -1,6 +1,13 @@
 import { type FSWatcher, watch } from "node:fs";
 import path from "node:path";
-import { Deferred, Effect, Option, type Scope } from "effect";
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import * as NodePath from "@effect/platform-node/NodePath";
+import { Deferred, Effect, Layer, Option, type Scope } from "effect";
+
+/** The host's node io closure for the promise-world sampler bridge — the
+ * same composition as everything-dev's platform/node-io seam (ADR 0085). */
+const NodeIoLayer = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
+
 import {
   type AdoptState,
   advanceAdopt,
@@ -348,7 +355,14 @@ export const forkDevPluginAdopt = (input: {
     for (const key of slots) {
       const localPath = localPathOf(key);
       if (!localPath) continue;
-      samplers.set(key, createBackendDistSampler(localPath));
+      const sampler = createBackendDistSampler(localPath);
+      samplers.set(
+        key,
+        () =>
+          Effect.runPromise(
+            Effect.provide(sampler, NodeIoLayer),
+          ) as Promise<BackendDistSample | null>,
+      );
       buildSignals.set(key, () => readDevBuildSignal(localPath));
     }
     if (samplers.size === 0 && recoveryKeys.length === 0) return { generations: new Map() };
@@ -467,7 +481,14 @@ export const forkDevPluginAdopt = (input: {
       // Graduate into the move machinery — later rebuilds adopt like any slot.
       const localPath = localPathOf(key);
       if (localPath) {
-        samplers.set(key, createBackendDistSampler(localPath));
+        const sampler = createBackendDistSampler(localPath);
+        samplers.set(
+          key,
+          () =>
+            Effect.runPromise(
+              Effect.provide(sampler, NodeIoLayer),
+            ) as Promise<BackendDistSample | null>,
+        );
         buildSignals.set(key, () => readDevBuildSignal(localPath));
         attachFsWatch(key);
       }

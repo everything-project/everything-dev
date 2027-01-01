@@ -805,6 +805,10 @@ exports[`public-surface guard > symbol list per entry matches the snapshot (upda
   },
   {
     "kind": "const",
+    "name": "createSourceSampler",
+  },
+  {
+    "kind": "const",
     "name": "DEV_ADOPT_POLL_MS",
   },
   {
