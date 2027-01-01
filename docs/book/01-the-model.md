@@ -68,6 +68,24 @@ app-specific code.
    compromising any one of them is not enough.
    ([ADR 0036](../adr/0036-three-pin-planes.md))
 
+## The one description rule
+
+A description is authored once, and everything that reports it is a projection of
+that one source:
+
+| Authored once | Projected (never hand-written) |
+|---|---|
+| A unit contract (oRPC/Zod) | OpenAPI · MCP tools · generated types · per-procedure reference |
+| The CLI's command definitions | `--help` · the [command reference](../cli.md) |
+| The env registry | `.env.example` · the [environment reference](../env-reference.md) |
+| The host's route registrations | the discovery descriptor and agent card |
+| Docs frontmatter | `/llms.txt` |
+
+A second hand-written copy of any projection is drift by construction — which is why
+`docs:check` regenerates the generated pages and fails on a hand edit. The same rule
+orders what you trust when sources disagree: **runtime state, then generated
+artifacts, then prose.** When a document and the runtime disagree, believe the runtime.
+
 ## What NEAR is for
 
 Three formal roles, nothing else ([ADR 0064](../adr/0064-nears-role-authority-attestation.md)):

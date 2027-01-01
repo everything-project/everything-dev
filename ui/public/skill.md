@@ -102,8 +102,6 @@ To scaffold a **new app** instead of modifying this one, use `bos init <domain> 
 
 - `/` — landing
 - `/about` — this runtime, then the repository README
-- `/connect` — connect your agent: MCP setup, API keys, `bos login`
-- `/customize` — change a page, swap a capability, create a tenant variant
 - `/docs` — the documentation map; `/docs/book` — the manual; `/docs/adr` — the decision ledger
 - `/skill` — the agent task router
 - `/skill.md`, `/llms.txt` — raw doc endpoints

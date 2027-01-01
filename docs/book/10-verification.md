@@ -95,6 +95,7 @@ serving behind the published pointer. Each has a detector:
 | The app is behind the latest release | `bos upgrade --check` |
 | A composed remote disagrees on shared singletons | `bos mf check`, then a named boot error |
 | Served bytes or attribution differ from the pins | `bos verify`, the smoke gate, the adopt check |
+| A generated doc (command or environment reference, `llms.txt`) is stale or hand-edited | `docs:check`, which regenerates and diffs |
 
 ## The supply chain
 
