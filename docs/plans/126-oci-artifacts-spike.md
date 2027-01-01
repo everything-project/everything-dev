@@ -287,6 +287,172 @@ FastKV and the signed config (ownership + the live pointer), verification at
 load (ADR 0046 spine — it reads the config's SRI map instead of a parallel
 record), manifest attribution, and the browser plane being host-served.
 
+## Addendum — ticket 18 design decisions (2027-01-01)
+
+Decisions taken in ticket 18 planning ([#1756](https://github.com/everything-project/everything-dev/issues/1756)),
+on top of the spike verdict. The implementing agent starts from here.
+
+### D1 — The spec is the seam; no second-backend code path
+
+`ArtifactStore` is **one OCI Distribution-spec v1.1 implementation** (the
+prototype client hardened), not per-backend implementations. What varies per
+registry lives in a thin **registry profile layer**: auth challenge flow
+(GHCR Bearer vs basic), retention/GC semantics (state per registry, per the
+ticket's recorded requirement), and rate-limit behavior. A future R2-backed
+backend means *running a spec-conformant registry over R2* (e.g.
+`distribution/distribution` or `zot` with an s3/R2 storage driver) — a config
+choice, never new client code. Client conformance is testable against the
+[OCI distribution-spec conformance suite](https://github.com/opencontainers/distribution-spec/tree/main/conformance).
+
+### D2 — Brokered credentials; users never see a GitHub credential
+
+`bos deploy` authenticates to the platform exactly as today (NEAR SIWN session
+/ `x-api-key`) and sends bundles to the platform API. **The platform pushes to
+GHCR with its own identity** (the `deploy/image.ts` token flow, server-side in
+the API/deploy train). Namespaces are per tenant (`<org>/<account>/<app>`);
+ticket 10's authority layer decides who may push under which namespace. Node-plane
+pulls (host, builder, snapshot containers) use one authenticated platform token —
+never anonymous (fleet scale vs pull rate limits). No user-facing flow ever holds
+or sees a registry credential.
+
+### D3 — No GitHub App / GitHub login in this ticket
+
+Adding GitHub as a login path (better-auth secondary provider linked to NEAR
+SIWN) would re-introduce the second account D2 just designed away. If GitHub
+linking lands later, it is for **provenance or the git-mirror adapter**, as a
+standalone identity ticket — not a storage prerequisite. Ticket 18's auth story
+is complete with D2 + the authority layer.
+
+### D4 — Cost posture
+
+Public packages are free; private-package overage is ~$0.008/GB/mo storage and
+~$0.008/GB transfer. **Unbounded retention is the only way this balloons** — the
+GC/retention policy (anchor tags per live pointer, TTL sweep of superseded
+releases, GC drill as a repeatable suite) is what bounds it, and is already a
+merge gate. Full scale model: D10 — ~$1/mo at 100 apps, ~$10–15/mo at 10,000.
+Nobody picks the backend on price; see D11 on public/private visibility, which
+changes the transfer math.
+
+### D5 — Artifact shape is assessed per-path (push vs read) in phase 1
+
+The per-file-layer bundle shape (one blob per file; the spine's warm path
+consumes it) vs a single `tar.gz` layer is assessed **empirically inside
+ticket 18's first phase** — and per D10 the decision is **per-path, not one
+shape for both**: the compact shape is expected to win the push path (1 vs ~N
+requests; scale-required), per-file to win the read/warm path (lazy fetch,
+cross-release dedupe). OCI 1.1 referrers can attach the alternate
+representation to the same artifact, so both can coexist if measurements say
+so. Cheap standard win regardless: zstd layer media types.
+
+### D6 — Signing and attestations are in scope
+
+cosign-sign the composition index at push; the spine verifies the signature
+chain before trusting the config's SRI map. Attach an SBOM attestation via the
+referrers API. Digests everywhere, tags only as GC anchors — enforce
+mechanically (no pin may name a tag).
+
+### D7 — GHCR is a dependency, not a foundation
+
+The platform gains an availability coupling to GitHub. The migration fallback
+covers the transition; the deleted state doesn't. Keep the `ArtifactStore` +
+profile seam honest enough that switching the endpoint is config (D1), surface
+GHCR status on the platform status page, and run the maintainer-required GC
+drill against the chosen profile's retention policy.
+
+### D8 — Runtime/snapshot wins come from digest addressing, not new plumbing
+
+Snapshot containers benefit automatically: content-addressed dedupe shrinks
+boot pulls to the release delta, and the composition index gives one digest to
+resolve slots from. Do not restructure the runtime framework around registry
+internals; the spine's verified-bytes seam remains the only integration point.
+
+### D9 — Registry profile ladder: GHCR → mcronce/oci-registry → (Harbor: not now)
+
+Evaluated 2027-01-01 against D1's profile layer:
+
+1. **GHCR — primary.** Proven touchpoints (`deploy/image.ts`), no new ops burden,
+   full Distribution spec + referrers.
+2. **[mcronce/oci-registry](https://github.com/mcronce/oci-registry) — the
+   self-host fallback.** Single-binary Rust registry, S3/R2 storage driver,
+   tag-pattern GC — precisely the "spec-conformant registry over R2" D1
+   described, with retention semantics legible enough for the GC drill to
+   model. Cost: its availability/upgrades become ours (D7's coupling, but
+   self-owned).
+3. **[Harbor](https://github.com/goharbor/harbor) — not now.** Its RBAC
+   duplicates the authority layer, Trivy duplicates the verification spine's
+   role for first-party artifacts, and its multi-service deployment
+   (Postgres/Redis/K8s-shaped) contradicts the no-second-always-on-app posture.
+   Revisit only at registry-as-a-service scale.
+
+All three are profiles behind the one client (D1) — switching is config plus a
+GC-drill run, never client code.
+
+### D10 — Scale model: bytes are cheap, requests and burst are the axis
+
+Assumes 1 rebuild/app/week (~50 MB pushed: 32 MB bundle + ~15 MB source
+snapshot), ~30% new bytes after cross-release chunk dedupe, 90-day retention,
+only rebuild-required apps rebuild (converge-only re-points, zero bytes).
+
+| | 100 apps | 10,000 apps |
+|---|---|---|
+| Stored (90d) | ~5 GB | ~450–600 GB |
+| Pulls/mo | ~10 GB | ~1 TB |
+| GHCR cost (@ ~$0.008/GB, storage + transfer) | <$0.20/mo | ~$12/mo |
+| R2 cost ($0.015/GB, egress free) | pennies | ~$9/mo |
+
+**Cost is a non-issue at any of these scales; unbounded retention is the only
+real cost risk** (D4's policy is the bound). The scaling risk is **request
+count**: per-file push is ~105 requests/bundle — a 10k-app release wave is ~1M
+push requests through one credential, and uploads get no CDN relief. Mitigations,
+in order of leverage:
+
+1. **D5's compact-push shape is scale-required, not an optimization.** The
+   phase-1 assessment must treat push-request count as a pass/fail criterion
+   for the 10k-app wave (~1M → ~50k requests with a tar.gz layer).
+2. **Cohort pacing (ticket 02's rollout cohorts) is the burst limiter** — the
+   build plane must pace pushes by cohort, not fire all at once.
+3. **Dedupe before push**: HEAD-then-PUT per blob (OCI upload is idempotent);
+   skip layers already present.
+
+Per-file read/warm may still win for the spine; representations can coexist via
+referrers. The decision is per-path (push vs read), not one shape for both.
+
+### Decision → phase map (ticket 18's five steps)
+
+| Ticket step | Decisions in play | Gates |
+|---|---|---|
+| **1. Write both, read old** | D1 (client + GHCR profile), D2 (brokered push), D5/D10 (compact-push assessment — decide the push shape here), D6 (cosign + SBOM at push) | GHCR leg proven under the platform identity (retires the spike's re-open condition); digest match between both paths |
+| **2. Read new** | D1 (profile for pulls), D7 (GC anchoring + drill), D8 (spine integration unchanged), D11 (visibility per family) | Full release runs registry-only with fallback unused; GC drill green |
+| **3. Builder output** | D2 (one platform credential), D10 (cohort pacing of pushes) | Builder pushes with no upload-client imports |
+| **4. Source-of-record** | D2 (namespaces + authority), D11 (source archives private, non-negotiable) | Ticket 10 shrinks; `ContentRef` contract only |
+| **5. Delete** | — | One green release cycle registry-only + rollback-from-registry; grep clean |
+
+### D11 — Open explorables (settle during phase 1–2, before step 5)
+
+1. **Public vs private visibility per artifact family.** Bundles are already
+   served publicly to browsers via the gateway, so publishing bundle packages
+   publicly leaks nothing new — and would make GHCR transfer **free** (public
+   packages have no transfer billing), erasing the pull line item at 10k scale.
+   Source archives contain customer code and **must stay private**. Decide
+   per-family, and confirm no private-source bytes ride in bundle layers
+   (the mf-manifest and chunks are build output only).
+2. **GHCR spec-compliance gaps.** The profile layer must encode capabilities,
+   not assume spec parity: delete/tag-listing endpoints are partial on GHCR,
+   referrers-API support for custom artifact types needs a live probe, and
+   abandoned blobs are *our* sweeper's problem (GHCR does not GC — uncollected
+   blobs bill forever). The GC drill must include a sweeper run, not just a
+   tag-policy check.
+3. **Blob-upload robustness.** Chunked/resumable uploads and retry behavior
+   under the 10k-wave burst (D10) — the prototype used single-PUT sessions.
+4. **Quota tie-in to ticket 06.** Per-app artifact storage counts toward the
+   per-tier caps; the rollup needs a read path from registry usage (profile
+   API or our sweeper's ledger).
+5. **Substrate neutrality note (recorded 2027-01-01):** this migration is
+   packaging-standard adoption, not orchestration drift — but it makes any
+   future K8s substrate binding cheap, since digest-pinned OCI artifacts are
+   what that ecosystem already consumes. No action now; recorded so the
+   direction is deliberate.
+
 ## Follow-ups
 
 1. GHCR leg of the spike (pending credentials) — fill the pending rows, then
