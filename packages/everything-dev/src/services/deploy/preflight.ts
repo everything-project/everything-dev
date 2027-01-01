@@ -12,7 +12,6 @@ import {
   checkPublishBalance,
   checkPublishKeyHealth,
   describeSigningStrategy,
-  hasLocalSigningKey,
   resolveSigningStrategy,
   type SigningStrategy,
 } from "../auth/near-signer";

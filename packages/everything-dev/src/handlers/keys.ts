@@ -1,6 +1,5 @@
 import process from "node:process";
 import { Clock, Effect, Result } from "effect";
-import { parseKey } from "near-kit";
 import {
   DEFAULT_DEPLOY_KEY_EXPIRES_IN_SECONDS,
   DEFAULT_LOGIN_EXPIRES_IN_SECONDS,

@@ -21,15 +21,6 @@ interface KeychainTransactionResult {
   txHash?: string;
 }
 
-interface FunctionCallAccessKeyConfig {
-  account: string;
-  contract: string;
-  allowance: string;
-  functionNames: string[];
-  network?: "mainnet" | "testnet";
-  keyPair?: NearKeyPair;
-}
-
 const NEAR_CLI_VERSION = "0.23.5";
 const INSTALLER_URL = `https://github.com/near/near-cli-rs/releases/download/v${NEAR_CLI_VERSION}/near-cli-rs-installer.sh`;
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
