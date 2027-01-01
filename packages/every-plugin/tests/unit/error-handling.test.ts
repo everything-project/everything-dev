@@ -111,7 +111,7 @@ describe("Error Handling Utilities", () => {
   });
 
   describe("classifyPluginFailure", () => {
-    it("classifies ModuleFederationError through cause chains and suggests bos mf check", () => {
+    it("classifies ModuleFederationError through cause chains and suggests bos check --leg composition", () => {
       const mfError = new ModuleFederationError({
         pluginId: "auth-ui",
         remoteUrl: "https://cdn.example.com/auth",
@@ -125,7 +125,7 @@ describe("Error Handling Utilities", () => {
       const result = classifyPluginFailure(wrapper);
       expect(result.kind).toBe("mf");
       expect(result.retryable).toBe(false);
-      expect(result.suggestion).toContain("bos mf check");
+      expect(result.suggestion).toContain("bos check --leg composition");
     });
 
     it("classifies transient network failures as retryable", () => {

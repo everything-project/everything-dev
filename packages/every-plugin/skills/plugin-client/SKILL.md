@@ -173,7 +173,7 @@ await runtime.shutdown(); // Layer finalizers release scoped resources (DB pools
 
 ### Typing a remote entry
 
-Module entries (`{ module: MyPlugin }`) infer types from the import. Remote entries can't — augment `RegisteredPlugins` with the binding shape, using the contract type from the deployed manifest. Inside a bos project, `bos types gen` fetches and verifies it. A standalone consumer fetches `plugin.manifest.json`, downloads `contract.types.path` relative to it, and checks the file against `contract.types.sha256`:
+Module entries (`{ module: MyPlugin }`) infer types from the import. Remote entries can't — augment `RegisteredPlugins` with the binding shape, using the contract type from the deployed manifest. Inside a bos project, `bos check --leg manifest` fetches and verifies it. A standalone consumer fetches `plugin.manifest.json`, downloads `contract.types.path` relative to it, and checks the file against `contract.types.sha256`:
 
 ```ts
 import { createHash } from "node:crypto";
@@ -377,7 +377,7 @@ Each deployed plugin exposes a manifest at `{pluginUrl}/plugin.manifest.json`:
 
 The manifest provides the contract type file path and SHA-256 checksum for verified type generation.
 
-## Typed Clients via `bos types gen`
+## Typed Clients via the manifest leg
 
 Child projects and the in-repo UI get typed API clients through generated contract bridge files.
 
@@ -409,11 +409,11 @@ export type ApiContract = BaseApiContract & {
 ### Regeneration Triggers
 
 Generated files are gitignored and auto-regenerated on:
-- `bos typecheck`
+- `bos check --leg manifest`
 - `bos dev` / `bos build`
 - `bos plugin add` / `bos plugin remove`
 
-After hand-editing `bos.config.json`, run `bos types gen` or restart `bos dev`.
+After hand-editing `bos.config.json`, run `bos check --leg manifest` or restart `bos dev`.
 
 ### Type Resolution
 
@@ -449,7 +449,7 @@ bos init myapp.everything.dev \
   --plugins apps,template
 ```
 
-This writes `bos.config.json` with `extends`, scaffolds the project, and generates types. Afterward, `bos typecheck`, `bos dev`, and `bos build` regenerate types on demand.
+This writes `bos.config.json` with `extends`, scaffolds the project, and generates types. Afterward the manifest leg, `bos dev`, and `bos build` regenerate types on demand.
 
 ### What Can Be Overridden
 
@@ -463,7 +463,7 @@ See the `extends-config` skill for deep merge semantics, per-environment extends
 - **Missing `credentials: "include"`** — session cookies won't be sent without it. Both `createApiClient` and `createAuthClient` set this automatically; external clients must set it manually.
 - **Not saving the API key secret** — `authClient.apiKey.create()` returns the full key string (`api_...`) only once. Subsequent calls to `list` or `update` return only the prefix and metadata.
 - **Plugin key vs plugin name confusion** — the client namespace is the `bos.config.json` `plugins` key (e.g., `"apps"`), not the Module Federation `name` field. They often match but are not guaranteed to.
-- **Forgetting to regenerate types** — after adding/removing plugins in `bos.config.json`, run `bos types gen` or restart `bos dev`. Stale `api-types.gen.ts` will have missing or wrong namespace keys.
+- **Forgetting to regenerate types** — after adding/removing plugins in `bos.config.json`, run `bos check --leg manifest` or restart `bos dev`. Stale `api-types.gen.ts` will have missing or wrong namespace keys.
 
 ## The tasks you will actually be given
 
@@ -471,7 +471,7 @@ See the `extends-config` skill for deep merge semantics, per-environment extends
 
 **"Load a remote plugin in-process from a script"** — `createPluginRuntime` with `{ remote: url }` registry entries (see the Standalone Plugin Runtime section). For typed clients, augment `RegisteredPlugins` with the contract type downloaded from the deployed manifest. No host and no authored config needed — but no sibling-plugin composition either.
 
-**"Wire a typed API call into a UI route"** — import `useApiClient` from `@/app`, call `apiClient.<pluginKey>.<procedure>()`. If the namespace key is missing in the types, the plugin was added/removed without regenerating: run `bos types gen` (or restart `pnpm run dev`), never hand-edit `ui/src/lib/api-types.gen.ts`.
+**"Wire a typed API call into a UI route"** — import `useApiClient` from `@/app`, call `apiClient.<pluginKey>.<procedure>()`. If the namespace key is missing in the types, the plugin was added/removed without regenerating: run the manifest leg (or restart `pnpm run dev`), never hand-edit `ui/src/lib/api-types.gen.ts`.
 
 **"Set up a typed client for another language"** — pull the spec from `GET {hostUrl}/api/spec.json` and run the openapi codegen commands in the OpenAPI / REST section above.
 

@@ -16,7 +16,7 @@
  *    (`HOST_PROVIDED_DEPS` derives from these lists; the host provisions the
  *    UI shares at instance creation from it);
  * 4. the auditors — the release composition's container-vs-process
- *    comparator, the platform manifest's compat gate, `bos mf check`, and
+ *    comparator, the platform manifest's compat gate, `bos check --leg composition`, and
  *    the runtime image's prune keep-set all assert against the same lists.
  *
  * Lists:
@@ -573,7 +573,7 @@ export function resolvedUiSharedVersions(workspaceRoot?: string): Record<string,
 
 /**
  * The composition coherence comparator (#546), shared by the host's boot
- * guard, mf check's mirror, and the doctor's drift join. The ontology: each
+ * guard, composition leg's mirror, and the doctor's drift join. The ontology: each
  * origin declares the versions its build embedded; the composition is
  * coherent when every dependency name carries exactly one declared version.
  * `findVersionConflicts` detects the conflicts — same name, two versions —

@@ -223,7 +223,7 @@ During `bos deploy`, integrity SRI hashes are auto-generated for each remote ent
 
 If a remote entry fails integrity check, the host rejects it and falls back to client-rendered output without that remote.
 
-### Federation runtime compatibility (`bos mf check`)
+### Federation runtime compatibility (`bos check --leg composition`)
 
 Each deployed bundle's `mf-manifest.json` reports `metaData.pluginVersion` — the version of `@module-federation/runtime` baked into the bundle at build time. The host is the federation **consumer**; each plugin is a **provider** loaded over `mf-manifest.json` and `remoteEntry.js`. When the host's runtime version drifts ahead of a plugin's runtime version, the plugin's `remoteEntry.js` throws:
 
@@ -234,7 +234,7 @@ undefined is not an object (evaluating '__webpack_modules__[e].call')
 The host treats this as a soft failure and continues serving with the plugin missing (`⚠ N plugin(s) failed to load`). Production stays live but the plugin is dead.
 
 ```bash
-bos mf check                          # exit 0 = all manifests compatible
+bos check --leg composition                          # exit 0 = all manifests compatible
 bos deploy --packages local # ship a fresh bundle + republish to FastKV
 ```
 
@@ -244,16 +244,16 @@ The check fetches `<host>/mf-manifest.json` and every `<plugin>/mf-manifest.json
 - every `shared[]` dep the host requires (`requiredVersion: ^X.Y.Z`) is provided by the plugin at a compatible version
 - **UI remotes agree on strict singletons (#546)** — the UI composition gate (`checkUiCompositionCompat`) cross-checks the core-UI remote against plugin-UI remotes; a remote pair reporting different versions of a strict singleton fails with a `shared singleton skew across UI remotes: <name> is <remote>=<ver>, <remote>=<ver>` reason. This is the mirror of the host boot guard, which raises `SharedSingletonSkewError` at SSR composition for the same skew.
 
-If `bos mf check` fails for one plugin, redeploy only that plugin from this repo:
+If `bos check --leg composition` fails for one plugin, redeploy only that plugin from this repo:
 
 ```bash
 cd plugins/<key>
 bos plugin publish <key>             # rebuild + pin the workspace's production URL, then publish config
 ```
 
-Then from the repo root: `bos deploy --packages local` and `bos mf check` to confirm.
+Then from the repo root: `bos deploy --packages local` and `bos check --leg composition` to confirm.
 
-In CI, this runs as a `bos mf check` step on every push/PR (`packages/everything-dev/src/cli.ts:mfCheck`). Treat a failed run as "this bundle is stale; a plugin needs to be redeployed" — never disable.
+In CI, this runs as a `bos check --leg composition` step on every push/PR (`packages/everything-dev/src/cli.ts:mfCheck`). Treat a failed run as "this bundle is stale; a plugin needs to be redeployed" — never disable.
 
 ### Process issues
 
@@ -265,7 +265,7 @@ bos dev                # Restart
 
 ## The tasks you will actually be given
 
-**"Ship one plugin only."** `bos plugin publish <key>` (builds + pins the deterministic URL + publishes config), then `bos mf check` from the repo root to confirm federation compatibility.
+**"Ship one plugin only."** `bos plugin publish <key>` (builds + pins the deterministic URL + publishes config), then `bos check --leg composition` from the repo root to confirm federation compatibility.
 
 **"Roll back a bad publish."** `bos rollback --previous` — republishes a verified FastKV snapshot without touching git; the manual path is `git checkout <ref> -- bos.app.ts` + `bos publish`.
 
@@ -278,6 +278,6 @@ bos dev                # Restart
 | publish returns `status: "error"` before signing | preflight failed — session/delegate resolution (no `bos login`) or the registry read; run `bos publish --dry-run` to see the plan |
 | config resolves to nothing at `bos://<account>/<gateway>` | namespace = signer — the tx was signed by a different account than the config's `account`; sign with the publisher's key (see the `registry` skill) |
 | `integrity mismatch for <url>` | the remote entry's SRI hash diverges from the published config — redeploy that workspace and republish; the host blocks HTML/SSR on mismatch and client-renders without the remote |
-| `N plugin(s) failed to load` at host startup | `bos mf check` — a plugin's `metaData.pluginVersion` lags the host; republish that plugin |
+| `N plugin(s) failed to load` at host startup | `bos check --leg composition` — a plugin's `metaData.pluginVersion` lags the host; republish that plugin |
 | `missing-local-path` error on `--packages local` | a selected entry has no `development: local:` (remote-only) — it can't be rebuilt from this repo; drop it from the selection |
 | publish prints nothing / skips | FastKV already holds an identical config — a free no-op, nothing to fix |

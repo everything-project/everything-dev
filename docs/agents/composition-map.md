@@ -18,7 +18,7 @@ Companions: [`how-it-fits.md`](how-it-fits.md) — the drawn tour (authored → 
 
 Both are gitignored. `bos check --leg manifest` regenerates them — the generator is
 `packages/everything-dev/src/services/codegen/composition-map.ts` — as does every path that
-runs it: `bos typecheck` (so `pnpm run typecheck`), `bos dev`, `bos build` and `bos deploy`.
+runs it: `bos check --leg manifest` (so `pnpm run typecheck`), `bos dev`, `bos build` and `bos deploy`.
 The typed module needs a local core ui; a remote-only core ui skips it. A missing map
 means generation has not run since checkout, or that `bos clean` removed `.bos/generated/`
 — run `bos check --leg manifest`.

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { parse, parseAllDocuments } from "yaml";
 
 // #933: the host image is built from the parent lockfile, whose
-// @module-federation/* resolutions are what the smoke `bos mf check` gate
+// @module-federation/* resolutions are what the smoke composition (`bos check --leg composition`) gate
 // compares every plugin bundle against (pluginVersion must equal the host's
 // exactly). A caret catalog row makes every child that re-resolves its
 // lockfile float to the newest patch — its bundles then report a newer

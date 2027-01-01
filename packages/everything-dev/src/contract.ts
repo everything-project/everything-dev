@@ -2556,7 +2556,7 @@ export const cliCommandMeta = {
   smoke: {
     commandPath: ["smoke"],
     summary:
-      "Boot a runtime image the way production boots (identity-driven, published config) and assert the boot surface: /health, SSR, OpenAPI spec, in-image mf check",
+      "Boot a runtime image the way production boots (identity-driven, published config) and assert the boot surface: /health, SSR, OpenAPI spec, in-image composition + pins legs",
     interactive: false,
   },
   login: {
@@ -2608,12 +2608,6 @@ export const cliCommandMeta = {
     fields: {
       file: { positional: true },
     },
-  },
-  mfCheck: {
-    commandPath: ["mf", "check"],
-    summary:
-      "Verify Module Federation runtime compatibility across published host + plugin bundles",
-    interactive: false,
   },
   composeStatus: {
     commandPath: ["compose", "status"],

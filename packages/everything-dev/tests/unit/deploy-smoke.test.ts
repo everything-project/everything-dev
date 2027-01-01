@@ -103,17 +103,18 @@ describe("runSmoke — boot gate decisions through the docker seam", () => {
     const result = await runSmoke({
       image: "test-image",
       docker: (args) => {
-        if (args[0] === "exec" && args[4] === "mf") return ok("mf-compat: ✓ compatible\nlast line");
-        if (args[0] === "exec" && args[4] === "verify")
-          return ok("verify: ✓ pins resolve\nchain ok");
+        if (args[0] === "exec" && args[4] === "check" && args[6] === "composition")
+          return ok("composition: ✓ compatible\nlast line");
+        if (args[0] === "exec" && args[4] === "check" && args[6] === "pins")
+          return ok("pins: ✓ resolve\nchain ok");
         if (args[0] === "exec" && args[3] === "-e") return ok("9.9.9\n");
         return fakeDocker()(args);
       },
     });
     expect(result.ok).toBe(true);
     expect(result.summary).toContain("platform: 9.9.9");
-    expect(result.summary).toContain("mf compat:");
-    expect(result.summary).toContain("chain:");
+    expect(result.summary).toContain("composition:");
+    expect(result.summary).toContain("pins:");
     expect(result.summary).toContain("surface: host surface + runtime control asserted");
   });
 
@@ -168,8 +169,10 @@ function htmlFetchOf(html: string): typeof fetch {
 
 function greenInImageDocker(): DockerAdapter {
   return (args) => {
-    if (args[0] === "exec" && args[4] === "mf") return ok("mf-compat: ✓ compatible\nlast line");
-    if (args[0] === "exec" && args[4] === "verify") return ok("verify: ✓ pins resolve\nchain ok");
+    if (args[0] === "exec" && args[4] === "check" && args[6] === "composition")
+      return ok("composition: ✓ compatible\nlast line");
+    if (args[0] === "exec" && args[4] === "check" && args[6] === "pins")
+      return ok("pins: ✓ resolve\nchain ok");
     if (args[0] === "exec" && args[3] === "-e") return ok("9.9.9\n");
     return fakeDocker()(args);
   };

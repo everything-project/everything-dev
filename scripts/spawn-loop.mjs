@@ -241,7 +241,7 @@ if (init.code === 0) {
     cwd: probeDir,
     timeoutMs: 300_000,
   });
-  await runLeg("gate (bos check)", [...bosCmd, "verify"], {
+  await runLeg("gate (bos check)", [...bosCmd, "check"], {
     cwd: probeDir,
     timeoutMs: 600_000,
   });

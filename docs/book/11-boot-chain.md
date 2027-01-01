@@ -126,7 +126,7 @@ Module Federation, in-process
    `loadRemote("host/Server")`) under a 60 s deadline. A shared-singleton version conflict
    between the host bundle and the image fails here, named, with the two-plane
    identities and the remediation (`bos upgrade && bos deploy`) in the error detail,
-   the same disagreement `bos mf check` reports.
+   the same disagreement `bos check --leg composition` reports.
 4. Serve. `runServer(...)` starts the Hono server; readiness is awaited under a
    120 s deadline.
 
@@ -213,7 +213,7 @@ procedure at smaller scale.
 - `bos start`: the chain locally, the same code path (identity or `--config-path`).
 - `curl :3000/health`: readiness, per-slot state, adopt ledger, snapshot provenance.
 - `curl :3000/.well-known/version`: the deployment digest and per-remote digests.
-- `bos mf check`: every composed remote's shared singletons agree with the image.
+- `bos check --leg composition`: every composed remote's shared singletons agree with the image.
 
 ## Further reading
 

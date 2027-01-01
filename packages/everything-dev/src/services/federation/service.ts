@@ -154,7 +154,7 @@ interface UiCompositionReport {
 }
 
 /**
- * The UI composition compat check (#546) — mf check's mirror of the host's
+ * The UI composition compat check (#546) — composition leg's mirror of the host's
  * boot guard. The core UI remote is the composition's shared-singleton
  * provider; plugin UI remotes are consumers. Any singleton named by two or
  * more UI manifests at different versions fails the composition at

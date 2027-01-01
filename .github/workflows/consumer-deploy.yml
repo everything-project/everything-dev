@@ -123,7 +123,7 @@ jobs:
         timeout-minutes: 10
         run: |
           set -o pipefail
-          if pnpm run bos verify --json 2>&1 | tee verify-report.txt; then
+          if pnpm run bos check --leg pins --json 2>&1 | tee verify-report.txt; then
             {
               echo "### Pin verification — every published pin resolves byte-for-byte"
               echo '```'

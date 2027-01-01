@@ -74,7 +74,7 @@ export interface VerifyRemoteResult {
   manifestReason?: string;
   /** attribution leg (ADR 0056) — present only when the walked
    * config demands attribution (`publish.verification`); a false `ok` is a
-   * hard failure for the chain (adopt/smoke/`bos verify`), independent of
+   * hard failure for the chain (adopt/smoke/`bos check --leg pins`), independent of
    * the integrity legs. */
   signature?: { ok: boolean; reason?: string };
   /** the immutable version directory the pin resolves into (absent on legacy pins) */

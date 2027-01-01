@@ -573,12 +573,12 @@ parent composition via \`extends\`.
 
 - \`*.gen.*\` — generated from \`bos.app.ts\` (\`bos check --leg manifest\` regenerates; \`pnpm run typecheck\` runs it first). Change the config or the generator, never the artifact.
 - Files carrying the \`FRAMEWORK-OWNED\` header (build configs, db/lib plumbing, workflows) are reconciled from the parent template by \`bos upgrade\` — the template wins on the next sync and your copy is backed up under \`.bos/sync-backup/\`. Edit one only when the work needs it, keep builds green, then file an issue at ${frameworkIssueUrl()} describing the change — an unreported local edit is an undocumented fork the next sync clobbers.
-- \`bos.lock.json\` (beside \`bos.app.ts\`) is the only committed runtime state — the frozen composition plus the sync baseline \`bos upgrade\` reads. Everything under \`.bos/\` is local-only; \`bos lock --check\` and \`bos verify\` are the drift checks.
+- \`bos.lock.json\` (beside \`bos.app.ts\`) is the only committed runtime state — the frozen composition plus the sync baseline \`bos upgrade\` reads. Everything under \`.bos/\` is local-only; \`bos lock --check\` and \`bos check --leg pins\` are the drift checks.
 - **Never use bun.** CI fails on any \`bun.lock\` artifact — bun re-migrates the workspace (framework ADR 0026). Run package managers and executables as \`pnpm …\` / \`pnpm exec …\`.
 
 ## Quick commands — the five-command loop
 
-init → plugin add → dev → verify → deploy. \`bos verify\` is the post-change
+init → plugin add → dev → check → deploy. \`bos check --leg pins\` is the post-change
 gate — run it after every edit, not just before committing.
 
 \`\`\`bash
