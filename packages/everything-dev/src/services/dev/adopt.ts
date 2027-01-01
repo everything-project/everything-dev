@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Option } from "effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { MF_MANIFEST_FILENAME } from "every-plugin/build/artifact-names";

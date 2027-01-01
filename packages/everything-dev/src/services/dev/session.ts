@@ -1082,7 +1082,7 @@ const forkAdoptWatcher = (input: {
   pipeline: LogPipeline;
   /** The log line for a settled move — wording is the watcher's own. */
   moveLine: (key: string, generation: number) => string;
-}): Effect.Effect<void, unknown, Scope.Scope | Io> =>
+}): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
     if (input.samplers.size === 0) return;
     let state: AdoptState = initialAdoptState;
@@ -1092,7 +1092,12 @@ const forkAdoptWatcher = (input: {
           Effect.gen(function* () {
             const observations = [];
             for (const [key, sample] of input.samplers) {
-              observations.push({ key, sample: yield* sample });
+              // The samplers are platform-FS effects; the watcher closes
+              // them on the node io layer — it runs in the dev process.
+              observations.push({
+                key,
+                sample: yield* Effect.provide(sample, NodeIoLayer),
+              });
             }
             const advanced = advanceAdopt(state, {
               now: Date.now(),
@@ -1135,7 +1140,7 @@ const forkBackendAdopt = (input: {
   runtimeConfig: RuntimeConfig;
   replaceUnit: (pkg: string) => Effect.Effect<void, never, Scope.Scope>;
   pipeline: LogPipeline;
-}): Effect.Effect<void, unknown, Scope.Scope | Io> =>
+}): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
     if (input.runtimeConfig.env !== "development") return;
     const samplers = new Map<string, Effect.Effect<BackendDistSample | null, unknown, Io>>();
@@ -1170,7 +1175,7 @@ const forkHostBounce = (input: {
   runtimeConfig: RuntimeConfig;
   replaceUnit: (pkg: string) => Effect.Effect<void, never, Scope.Scope>;
   pipeline: LogPipeline;
-}): Effect.Effect<void, unknown, Scope.Scope | Io> =>
+}): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
     if (input.runtimeConfig.env !== "development") return;
     const host = input.services.get("host");
@@ -1215,7 +1220,6 @@ const runApp = (
   ).pipe(
     Effect.provide(
       Layer.mergeAll(
-        NodeIoLayer,
         ServiceDescriptorMapLive(data.services),
         DevRuntimeConfigLive(data.runtimeConfig),
         DevGeneratedEnvLive(data.envGenerated),
