@@ -14,6 +14,15 @@ interface SiteResponse {
   status: number;
   json: unknown;
   setCookie: string | null;
+  /** The server's `x-retry-after` value on a 429 — undefined otherwise (#1972). */
+  retryAfterSeconds?: number;
+}
+
+/** Better Auth's limiter names the header `x-retry-after` (seconds). */
+function parseRetryAfter(header: string | null): number | undefined {
+  if (!header) return undefined;
+  const parsed = Number.parseInt(header, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 /** Extract the human detail from any error body shape the server emits —
@@ -125,6 +134,7 @@ export async function authPost(
     status: response.status,
     json: await response.json().catch(() => ({})),
     setCookie: response.headers.get("set-cookie"),
+    retryAfterSeconds: parseRetryAfter(response.headers.get("x-retry-after")),
   };
 }
 
@@ -151,6 +161,7 @@ export async function rpcPost(
     status: response.status,
     json: await response.json().catch(() => ({})),
     setCookie: response.headers.get("set-cookie"),
+    retryAfterSeconds: parseRetryAfter(response.headers.get("x-retry-after")),
   };
 }
 

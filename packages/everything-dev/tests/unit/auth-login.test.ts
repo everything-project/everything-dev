@@ -362,6 +362,67 @@ describe("device login client", () => {
     );
   });
 
+  it("surfaces a token-endpoint 429 with the server's retry window and keeps polling (#1972)", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    stubFetchSequence([
+      { match: "/api/auth/device/code", status: 200, body: deviceCodeResponse() },
+      {
+        match: "/api/auth/device/token",
+        status: 429,
+        body: { message: "Too many requests. Please try again later." },
+        headers: { "x-retry-after": "7" },
+      },
+      {
+        match: "/api/auth/device/token",
+        status: 200,
+        body: { access_token: "session-token-1", token_type: "Bearer" },
+      },
+      {
+        match: "/api/auth/device-link/claim",
+        status: 200,
+        body: { success: true },
+        headers: { "set-cookie": `${CLAIMED_COOKIE}; Path=/; HttpOnly; SameSite=Lax` },
+      },
+      {
+        match: "/api/auth/api-key/create",
+        status: 200,
+        body: { id: "key-1", key: "edk_test_key" },
+      },
+      {
+        match: "/api/auth/near/list-accounts",
+        status: 200,
+        body: {
+          accounts: [{ accountId: "alice.near" }],
+          activeAccount: { accountId: "alice.near" },
+        },
+      },
+    ]);
+
+    const login = await startDeviceLogin({ siteUrl: SITE });
+    const approval = await login.waitForApproval();
+
+    expect(approval.apiKey).toEqual({ key: "edk_test_key", id: "key-1" });
+    expect(logSpy).toHaveBeenCalledWith(
+      expect.stringContaining("approval rate-limited at the server — retrying in 7s"),
+    );
+    logSpy.mockRestore();
+  });
+
+  it("names the rate limit and the retry window when code generation itself is limited (#1972)", async () => {
+    stubFetchSequence([
+      {
+        match: "/api/auth/device/code",
+        status: 429,
+        body: { message: "Too many requests. Please try again later." },
+        headers: { "x-retry-after": "30" },
+      },
+    ]);
+
+    await expect(startDeviceLogin({ siteUrl: SITE })).rejects.toThrow(
+      "rate-limited before it could start — retry in 30s",
+    );
+  });
+
   it("reuses the claimed session cookie for https sites too", async () => {
     const { calls } = stubFetchSequence([
       {

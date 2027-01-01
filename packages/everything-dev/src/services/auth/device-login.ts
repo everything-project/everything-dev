@@ -127,8 +127,14 @@ export async function startDeviceLogin(
   if (codeResponse.status >= 400) {
     const detail = parseSiteErrorDetail(codeResponse.status, codeResponse.json);
     throw new Error(
-      `Device login could not start (${codeResponse.status})` +
-        `${detail ? `: ${detail}` : ` — is ${siteUrl} running the platform auth plugin?`}`,
+      codeResponse.status === 429
+        ? `Device login was rate-limited before it could start${
+            codeResponse.retryAfterSeconds
+              ? ` — retry in ${codeResponse.retryAfterSeconds}s`
+              : " — try again in a minute"
+          }`
+        : `Device login could not start (${codeResponse.status})` +
+            `${detail ? `: ${detail}` : ` — is ${siteUrl} running the platform auth plugin?`}`,
     );
   }
   const code = codeResponse.json as DeviceCodeResponse;
@@ -153,7 +159,7 @@ export async function startDeviceLogin(
         throw new Error("Login timed out — the device code expired before approval");
       }
 
-      const { status, json } = await client.authPost(siteUrl, "/device/token", {
+      const { status, json, retryAfterSeconds } = await client.authPost(siteUrl, "/device/token", {
         grant_type: DEVICE_CODE_GRANT_TYPE,
         device_code: code.device_code,
         client_id: clientId,
@@ -162,6 +168,16 @@ export async function startDeviceLogin(
       if (status === 200) {
         const { access_token: sessionToken } = json as DeviceTokenSuccess;
         return await completeLogin(siteUrl, sessionToken, code.user_code, opts, client);
+      }
+
+      if (status === 429) {
+        const waitSeconds = Math.max(retryAfterSeconds ?? 0, intervalSeconds);
+        console.log(
+          `  ⚠ approval rate-limited at the server — retrying in ${waitSeconds}s (the device code stays valid until it expires)`,
+        );
+        intervalSeconds = waitSeconds;
+        await new Promise((resolve) => setTimeout(resolve, waitSeconds * 1000));
+        return poll();
       }
 
       const tokenError = json as DeviceTokenError;

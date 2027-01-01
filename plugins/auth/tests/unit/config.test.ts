@@ -384,14 +384,39 @@ describe("normalizeAuthConfig", () => {
   });
 
   it("compacts the rateLimit mapping to better-auth's option shape — absent fields fall through", () => {
-    expect(compactRateLimit(undefined)).toEqual({});
-    expect(compactRateLimit({})).toEqual({});
+    const deviceFlowRateRules = compactRateLimit(undefined).rateLimit.customRules;
+    expect(compactRateLimit(undefined)).toEqual({
+      rateLimit: { customRules: deviceFlowRateRules },
+    });
+    expect(compactRateLimit({})).toEqual({ rateLimit: { customRules: deviceFlowRateRules } });
     expect(compactRateLimit({ enabled: true, window: 60, max: 500, storage: "database" })).toEqual({
-      rateLimit: { enabled: true, window: 60, max: 500, storage: "database" },
+      rateLimit: {
+        enabled: true,
+        window: 60,
+        max: 500,
+        storage: "database",
+        customRules: deviceFlowRateRules,
+      },
     });
     expect(compactRateLimit({ storage: "database" })).toEqual({
-      rateLimit: { storage: "database" },
+      rateLimit: { storage: "database", customRules: deviceFlowRateRules },
     });
+  });
+
+  it("carries device-flow budgets per action so one noisy step cannot lock login out (#1972)", () => {
+    const deviceFlowRateRules = compactRateLimit(undefined).rateLimit.customRules as Record<
+      string,
+      { window: number; max: number }
+    >;
+    const verify = deviceFlowRateRules["/device"];
+    const token = deviceFlowRateRules["/device/token"];
+    expect(verify).toBeDefined();
+    expect(verify?.window).toBe(60);
+    expect(verify ? verify.max > 5 : false).toBe(true);
+    expect(token?.max).toBeGreaterThanOrEqual(12);
+    expect(deviceFlowRateRules["/device/code"]).toBeDefined();
+    expect(deviceFlowRateRules["/device/approve"]).toBeDefined();
+    expect(deviceFlowRateRules["/device/deny"]).toBeDefined();
   });
 
   it("compacts the ipAddress mapping — no forwarded-header trust by default, opt-in trusted proxies (#338)", () => {
