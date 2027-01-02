@@ -13,13 +13,13 @@ Companions: [`how-it-fits.md`](how-it-fits.md) — the drawn tour (authored → 
 | Artifact | What it is |
 |---|---|
 | `.bos/generated/composition-map.json` | Full inventory: ui sources, **backends** (host, api, the auth server, and plugin backends — remote ones carry the composed plugin version + contract hash; the host ships no manifest asset and is inventoried source-level only), mounts, every composed route with its owner and full path, declined claims, content sources, unresolved sources. Plugin records carry their placement `origin` (ADR 0057): `app` — beside `host`/`ui`/`api` — or `declared` — the `plugins` map |
-| `ui/src/lib/composition-map.gen.ts` | Typed view: `REMOTE_ROUTES`, `RemotePath` (the composed plugin paths as a literal union), `RUNTIME_SOURCES`, `RUNTIME_BACKENDS`, `RUNTIME_MOUNTS`, `SHADOWED_ROUTES`, `UNRESOLVED_SOURCES` |
+| `ui/src/lib/composition-map.json` | Panel copy of the same map — a plain JSON import feeding the devtools inspector. No generated code; agents and code read the JSON. |
 | `ui/src/routeTree.gen.ts` (widened) | `bos check --leg manifest` appends the composed plugin paths to the core route tree's *types* (`route-tree-composed.ts`) so literal `to="/settings"` and friends type-check natively (#346, ADR 0010 decision 5). The fabricated nodes exist for typing only — they are not wired into the tree value, so core-only fallbacks keep their documented 404-on-plugin-path behavior. Search schemas are a loose record until schemas ride the manifests (#345's limit). Re-applied idempotently on every generation; core route edits that re-trigger the stock generator are re-widened on the next `bos check --leg manifest` / `bos dev` boot, and plugin route changes land on the next generation the same way. The union freezes at generation time — runtime tenant overrides (`plugins.<id>.ui`) stay outside it (`as string` remains the documented escape). The widening matches the stock generator's layout by anchors and fails loud when a TanStack Router release reshapes it (ADR 0067) |
 
 Both are gitignored. `bos check --leg manifest` regenerates them — the generator is
 `packages/everything-dev/src/services/codegen/composition-map.ts` — as does every path that
 runs it: `bos check --leg manifest` (so `pnpm run typecheck`), `bos dev`, `bos build` and `bos deploy`.
-The typed module needs a local core ui; a remote-only core ui skips it. A missing map
+The panel copy needs a local core ui; a remote-only core ui skips it. A missing map
 means generation has not run since checkout, or that `bos clean` removed `.bos/generated/`
 — run `bos check --leg manifest`.
 
@@ -48,8 +48,9 @@ jq '.routes[] | select(.fullPath == "/settings")' .bos/generated/composition-map
 # → { "owner": "auth", "mount": "authenticated", ... }
 ```
 
-The TS surface is the typed version: `REMOTE_ROUTES` lists every non-core route (local
-plugin UIs included) with `id`, `path` (the full path), `owner`, `mount` and `type`.
+The JSON is the only surface: `.routes[]` lists every route — core and composed, local
+plugin UIs included — with `id`, `fullPath`, `owner`, `mount` and `type`. `ui/src/lib/composition-map.json`
+is the same map copied beside the core ui for the devtools panel; read the generated one for lookups.
 
 **"Why did a route test fail (a redirect, a gate, a bounce to sign-in)?"** — resolve the
 route's facts from the map **before** reading any source. Route-behavior failures in the
@@ -71,7 +72,7 @@ genuinely public. Do not special-case the test. Remember route owners live outsi
 core ui too — `plugins/<id>/ui/src/routes/` — so a path grep over `ui/src` alone can
 come back empty while the route still composes.
 
-**"Why does my plugin route not render (or did my change just decline one)?"** — `DECLINED_CLAIMS` (and `.declined` in the JSON). Composition resolves competing claims by core-wins precedence (ADR 0010 decision #1); each declined claim names the loser (`owner`, `id`), the `cause` (`core-wins` — a core claim superseded it; `mount-not-declared` — its mount doesn't exist in this runtime, a level mismatch; `parent-declined` — cascaded), and a human `detail`. A plugin route that vanished is here — not deleted, declined.
+**"Why does my plugin route not render (or did my change just decline one)?"** — `map.declined` in the JSON. Composition resolves competing claims by core-wins precedence (ADR 0010 decision #1); each declined claim names the loser (`owner`, `id`), the `cause` (`core-wins` — a core claim superseded it; `mount-not-declared` — its mount doesn't exist in this runtime, a level mismatch; `parent-declined` — cascaded), and a human `detail`. A plugin route that vanished is here — not deleted, declined.
 
 **"Which auth-plugin version am I actually composing?"** — the backend inventory:
 

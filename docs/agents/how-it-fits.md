@@ -66,7 +66,7 @@ flowchart LR
   T["bos check --leg manifest"] --> R["resolved config<br/>+ typed contract clients"]
   T --> M["manifest.gen.json<br/>per local ui source"]
   M --> G["codegen/composition-map.ts"]
-  G --> O["composition-map.json<br/>+ composition-map.gen.ts (REMOTE_ROUTES)"]
+  G --> O["composition-map.json<br/>(+ panel copy in ui/src/lib)"]
   O -.-> V["tests/unit/composition-map.test.ts<br/>engine parity"]
 ```
 
@@ -82,7 +82,7 @@ rather than shrinking the map.
 
 | Surface | What it teaches |
 |---|---|
-| `.bos/generated/composition-map.json` + `ui/src/lib/composition-map.gen.ts` | what composed, from where, who owns each path — the lookups are in [`composition-map.md`](composition-map.md) |
+| `.bos/generated/composition-map.json` (+ its panel copy `ui/src/lib/composition-map.json`) | what composed, from where, who owns each path — the lookups are in [`composition-map.md`](composition-map.md) |
 | `.bos/generated/types/` | the composed types (plan 113), compiled by `bos check --leg manifest` from the records `bos.lock.json` pins: `index.ts` (validators and TypeScript types) and `schema.json` (JSON Schema) |
 | `.bos/bos.resolved-config.json` | what resolution produced. A pinned slot's `digest.manifest` names its versioned manifest relative to its `production` base; a deployment reports what it serves at `/.well-known/version` (`deploymentDigest`, `pointerDigest`, per-remote `remotes`) |
 | `.bos/logs/dev-latest.log` (stable alias) + dated per-pid logs | everything every service printed; `bos logs` reads the latest; `bos doctor` joins it with session state and serving verdict |

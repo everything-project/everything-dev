@@ -143,9 +143,9 @@ export class ManifestRefresh extends Context.Service<
         if (
           runtime.ui?.source === "local" &&
           runtime.ui.localPath &&
-          existsSync(join(runtime.ui.localPath, "src/lib/composition-map.gen.ts"))
+          existsSync(join(runtime.ui.localPath, "src/lib/composition-map.json"))
         ) {
-          generated.push("ui/src/lib/composition-map.gen.ts");
+          generated.push("ui/src/lib/composition-map.json");
         }
 
         if (!resolvedConfig.domain) {

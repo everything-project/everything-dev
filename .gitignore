@@ -69,6 +69,7 @@ out/
 **/ui-types.gen/
 **/ui-remote.gen/
 .bos/generated/
+ui/src/lib/composition-map.json
 
 # Module Federation DTS artifacts
 .mf

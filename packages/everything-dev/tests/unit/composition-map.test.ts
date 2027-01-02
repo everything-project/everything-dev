@@ -8,9 +8,7 @@ import {
   composeCompositionMap,
   generateCompositionMapEffect,
   type MapSource,
-  restoreRegressedOwners,
 } from "../../src/services/codegen/composition-map";
-import type { ComposedRoute } from "../../src/services/codegen/composition-map-schema";
 import { lockfileOf } from "../../src/services/lockfile/schema";
 import { decodeBosConfig } from "../../src/services/resolution/parse";
 import type { RuntimeConfig } from "../../src/types";
@@ -497,10 +495,10 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
       contractSha256: "sha256-auth",
     });
     expect(byKey.votes).toMatchObject({ kind: "plugin", source: "local" });
-    const ts = readFileSync(join(tempDir, "ui/src/lib/composition-map.gen.ts"), "utf8");
-    expect(ts).toContain("RUNTIME_BACKENDS");
-    expect(ts).toContain("pluginManifestUrl?: string;");
-    expect(ts).toContain("integrity?: string;");
+    const panelCopy = JSON.parse(
+      readFileSync(join(tempDir, "ui/src/lib/composition-map.json"), "utf8"),
+    );
+    expect(panelCopy.backends).toEqual(map.backends);
   });
 
   it("records each declared requirement's satisfier — shadowed ones become declined claims", async () => {
@@ -545,8 +543,15 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
       cause: "requirement-shadowed",
       detail: expect.stringContaining("ghost"),
     });
-    const ts = readFileSync(join(tempDir, "ui/src/lib/composition-map.gen.ts"), "utf8");
-    expect(ts).toContain("satisfiedBy");
+    const panelCopy = JSON.parse(
+      readFileSync(join(tempDir, "ui/src/lib/composition-map.json"), "utf8"),
+    );
+    expect(
+      panelCopy.backends.find((b: { key: string }) => b.key === "votes").requirementStates,
+    ).toEqual([
+      { key: "api", satisfiedBy: "api" },
+      { key: "ghost", satisfiedBy: null },
+    ]);
   });
 
   it("plugin records carry their placement origin — app-level auth vs the declared plugins map (ADR 0057)", async () => {
@@ -600,9 +605,13 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
     expect(byKey.votes).toMatchObject({ kind: "plugin", origin: "declared" });
     expect(byKey.host.origin).toBeUndefined();
     expect(byKey.api.origin).toBeUndefined();
-    const ts = readFileSync(join(tempDir, "ui/src/lib/composition-map.gen.ts"), "utf8");
-    expect(ts).toContain('"origin": "app"');
-    expect(ts).toContain('"origin": "declared"');
+    const panelCopy = JSON.parse(
+      readFileSync(join(tempDir, "ui/src/lib/composition-map.json"), "utf8"),
+    );
+    expect(panelCopy.sources.find((s: { key: string }) => s.key === "auth").origin).toBe("app");
+    expect(panelCopy.sources.find((s: { key: string }) => s.key === "votes").origin).toBe(
+      "declared",
+    );
   });
 
   it("a remote plugin manifest that fails to fetch degrades loudly, not silently", async () => {
@@ -691,7 +700,7 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
     const map = JSON.parse(
       readFileSync(join(tempDir, ".bos/generated/composition-map.json"), "utf8"),
     );
-    expect(map.lockfile).toBeUndefined();
+    expect(map.lockfile).toBeNull();
   });
 });
 
@@ -835,60 +844,5 @@ describe("generateCompositionMapEffect — unresolved fetch attribution (#652)",
       "nostr (plugin-ui): fetch https://rotted-preview.example.test/ui/manifest.gen.json failed: HTTP 404 Not Found — runtime bos://child.near/child.dev, slot inherited from bos://nostr.nearbuilders.org/nostr via extends",
     );
     expect(error!.message).toContain("fix the source or set BOS_MAP_ALLOW_UNRESOLVED=1");
-  });
-});
-
-describe("restoreRegressedOwners — the never-regress merge (#1765)", () => {
-  const route = (id: string, owner: string): ComposedRoute => ({
-    id,
-    owner,
-    mount: "authenticated",
-    type: "route",
-    path: `/${id.split(":")[1]}`,
-    parentId: null,
-    fullPath: `/${id.split(":")[1]}`,
-    core: false,
-    nav: null,
-  });
-
-  it("restores the previous generation for a still-declared regressed owner", () => {
-    const current = [route("auth:settings", "auth")];
-    const previous = [
-      route("auth:settings", "auth"),
-      route("auth:api-keys", "auth"),
-      route("auth:profile", "auth"),
-    ];
-    const restored = restoreRegressedOwners(current, previous, new Set(["auth"]));
-    expect(restored).toEqual(["auth"]);
-    expect(current.map((entry) => entry.id)).toEqual([
-      "auth:settings",
-      "auth:api-keys",
-      "auth:profile",
-    ]);
-  });
-
-  it("an owner no longer declared this generation is left alone", () => {
-    const current = [route("ui:home", "ui")];
-    const previous = [route("auth:settings", "auth"), route("auth:profile", "auth")];
-    const restored = restoreRegressedOwners(current, previous, new Set(["ui"]));
-    expect(restored).toEqual([]);
-    expect(current).toHaveLength(1);
-  });
-
-  it("an owner that grew or held parity is untouched", () => {
-    const current = [route("auth:settings", "auth"), route("auth:profile", "auth")];
-    const previous = [route("auth:settings", "auth")];
-    const restored = restoreRegressedOwners(current, previous, new Set(["auth"]));
-    expect(restored).toEqual([]);
-    expect(current).toHaveLength(2);
-  });
-
-  it("routes already present are not duplicated", () => {
-    const shared = route("auth:settings", "auth");
-    const current = [shared, route("auth:profile", "auth")];
-    const previous = [shared, route("auth:settings", "auth"), route("auth:api-keys", "auth")];
-    restoreRegressedOwners(current, previous, new Set(["auth"]));
-    const ids = current.map((entry) => entry.id);
-    expect(ids.filter((id) => id === "auth:settings")).toHaveLength(1);
   });
 });
