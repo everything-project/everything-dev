@@ -204,9 +204,7 @@ async function walkRemotePin(
   }
   const fileBase = fileBaseOf(descriptor.base, manifest.dir);
 
-  /** ticket 18 step 2 — the registry arm: bytes by digest, per file. The
-   * CDN fetch is the fallback for any file the registry does not resolve
-   * (step-2 semantics: registry preferred, legacy storage still serving). */
+  // registry arm (D9): bytes by digest, per file; CDN fallback per file.
   const registryStore =
     oci && manifest.dir
       ? new OciArtifactStore({
