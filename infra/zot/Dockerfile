@@ -7,7 +7,7 @@
 # htpasswd file (bcrypt hash only, gitignored) is COPYed in — rotate by
 # editing infra/zot/htpasswd and redeploying.
 
-FROM ghcr.io/project-zot/zot-linux-amd64:v2.1.8
+FROM ghcr.io/project-zot/zot-linux-amd64:v2.1.24
 
 COPY config.json /etc/zot/config.json
 COPY htpasswd /etc/zot/htpasswd

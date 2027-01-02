@@ -3,6 +3,7 @@ import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
+import type { Zot } from "./src/zot-worker.ts";
 
 // The base runtime's CDN domain (cdn.everything.dev); a sovereign base overrides it via env.
 export const BUNDLE_CDN_DOMAIN = process.env.BOS_BUNDLE_CDN_DOMAIN ?? "cdn.everything.dev";
@@ -87,3 +88,21 @@ export default Alchemy.Stack(
     };
   }),
 );
+
+// The tenant artifact registry (plan 126 addendum D9): zot as a Cloudflare
+// Container over the everything-oci-artifacts bucket. The registry's config
+// (with the bucket-scoped S3 credential) and htpasswd are baked into the
+// image from infra/zot — gitignored, documented by config.example.json.
+export const ZotContainer = Cloudflare.Container<Zot>("Zot", {
+  context: "./zot",
+  dockerfile: "Dockerfile",
+  instanceType: "basic",
+});
+
+export const Worker = Cloudflare.Worker("ZotRegistry", {
+  main: "./src/zot-worker.ts",
+  env: {
+    Zot: ZotContainer,
+  },
+});
+

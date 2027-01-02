@@ -17,14 +17,19 @@ force_https = true
 auto_stop_machines = "off"
 auto_start_machines = true
 min_machines_running = 1
- processes = []
 
 [[http_service.checks]]
 interval = "30s"
 timeout = "5s"
 grace_period = "10s"
-path = "/v2/"
+type = "tcp"
+# /v2/ answers 401 (auth challenge) — an HTTP check would read that as a
+# failure on an authenticated registry, so the check is TCP-level.
 
 [[vm]]
 size = "shared-cpu-1x"
 memory = "256mb"
+
+[mounts]
+source = "zotdata"
+destination = "/data"
