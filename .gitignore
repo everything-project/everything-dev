@@ -71,6 +71,7 @@ out/
 .bos/generated/
 ui/src/lib/composition-map.json
 
+
 # Module Federation DTS artifacts
 .mf
 
