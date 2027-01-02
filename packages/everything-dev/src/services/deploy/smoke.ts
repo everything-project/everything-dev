@@ -24,8 +24,10 @@ import {
  * ADR 0059 §1), the OpenAPI spec, the `bos check` composition + pins legs
  * in-image (the retired `bos mf check` / `bos verify` verdicts — #1910; the
  * pins leg walks at `entries` depth for the full pin→bytes proof), and
- * one client
- * hydration of a plugin route from the served compose payload (#1461). Health/SSR/API polls run
+ * one client hydration of the app's standard route (`/`) against the served
+ * compose payload (#1461 — the standard pathway, never a plugin-owned route,
+ * so the gate cannot fail on an optional plugin whose features are disabled
+ * by unset secrets). Health/SSR/API polls run
  * concurrently against a shared boot deadline; a container that exits early
  * fails fast (the start stack exits non-zero when a service fails to boot),
  * and the failure path probes the CDN from inside the container to classify
@@ -396,7 +398,7 @@ export async function runSmoke(options: SmokeOptions): Promise<SmokeResult> {
       console.log(`  ℹ compose remotes: ${remotesVerdict.detail}`);
     }
 
-    console.log(`  … plugin page hydration (#1461)`);
+    console.log(`  … hydration on the standard route (#1461)`);
     const hydration = await runHydrationCheck({
       baseUrl,
       document,
