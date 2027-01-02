@@ -23,6 +23,15 @@ export default Alchemy.Stack(
     const bucket = yield* Cloudflare.R2.Bucket("Bundles", {
       name: bucketName,
       domains: [{ name: BUNDLE_CDN_DOMAIN }],
+      // KEEP: dashboard-only CORS is zeroed by the next alchemy apply (the
+      // 2027-01-02 incident); "*" because tenants serve from arbitrary origins.
+      cors: [
+        {
+          allowedMethods: ["GET", "HEAD"],
+          allowedOrigins: ["*"],
+          exposeHeaders: ["etag"],
+        },
+      ],
     }).pipe(RemovalPolicy.retain());
 
     const s3Token = yield* Cloudflare.ApiToken.AccountApiToken("BundlesS3", {
