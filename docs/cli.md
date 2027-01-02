@@ -389,11 +389,11 @@ Show project health, versions, and update availability
 
 #### `bos ps`
 
-List tracked development processes
+List tracked development processes [deprecated: use `bos session --json` — one aggregate for health, processes, and the log tail]
 
 #### `bos logs`
 
-Read dev session logs (.bos/logs/dev-latest.log)
+Read dev session logs (.bos/logs/dev-latest.log) [deprecated: use `bos session --json`, or `bos logs --tail` until removal]
 
 | Flag | Type | Description | Default |
 |---|---|---|---|
@@ -401,6 +401,22 @@ Read dev session logs (.bos/logs/dev-latest.log)
 | `--trace` | `string` | Filter by trace id (#1701): joins browser events to server lines for one request (the 8-char id in x-request-id and the session view) |  |
 | `--tail` | `number` | Show only the last N lines |  |
 | `--follow` | `boolean` | Stream the log as lines are appended |  |
+
+#### `bos session`
+
+One machine-readable session snapshot: project health + tracked processes + log tail (replaces ps/logs)
+
+The agent surface for session state: one JSON aggregate of project health (the `status` payload), tracked processes (the `ps` entries), and the log tail — so a session snapshot is one read, not three commands. `ps` and `logs` are deprecated in favor of this.
+
+```bash
+bos session --json          # the full aggregate, machine-readable
+bos session --tail 50       # smaller log tail
+```
+
+| Flag | Type | Description | Default |
+|---|---|---|---|
+| `--json` | `boolean` | Print the result as JSON | false |
+| `--tail` | `number` | How many log lines to include (default 200) | 200 |
 
 #### `bos kill`
 

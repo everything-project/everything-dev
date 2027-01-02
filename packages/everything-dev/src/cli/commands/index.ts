@@ -22,7 +22,7 @@ import { secretsRenderers } from "./secrets";
 import { seedPreCall, seedRenderers } from "./seed";
 import { sourceRenderers } from "./source";
 import { stageRenderers } from "./stage";
-import { statusRenderers } from "./status";
+import { sessionRenderers, statusRenderers } from "./status";
 import { typesRenderers } from "./types";
 
 const specialWiring: Record<string, BosCommandWiring> = {
@@ -43,6 +43,7 @@ const rendererFor = (key: string) =>
   doctorRenderers[key] ??
   configRenderers[key] ??
   statusRenderers[key] ??
+  sessionRenderers[key] ??
   infoRenderers[key] ??
   installRenderers[key] ??
   lifecycleRenderers[key] ??
