@@ -19,7 +19,6 @@ import { hashArtifactsPlugin } from "./hash-artifacts-plugin";
 import { MANIFEST_FILENAME, restoreManifestPublicPath } from "./index";
 import { uiManifestGenPlugin } from "./manifest-plugin";
 import { assertSsrExternalIntegrity } from "./ssr-probe-plugin";
-import { virtualRouteConfigFor } from "./virtual-composed-routes";
 
 /**
  * The full dual-environment rsbuild config for a manifest-composed ui source
@@ -109,16 +108,6 @@ export function createUiRsbuildConfig(options: UiRsbuildConfigOptions): RsbuildC
     componentExposeFiles,
   } = options;
   const workspaceRootAbsolute = path.resolve(workspaceRoot);
-  // SPIKE (plan 133, BOS_VIRTUAL_ROUTES=1): composed plugin routes enter the
-  // generator natively via virtualRouteConfig. Core ui provider builds only;
-  // the stubs live in a generated dir the physical scan must never pick up.
-  const spikeVirtualRoutes =
-    process.env.BOS_VIRTUAL_ROUTES === "1" && role === "provider" && manifestName === "ui"
-      ? virtualRouteConfigFor(workspaceRootAbsolute)
-      : null;
-  const routeFileIgnorePattern = spikeVirtualRoutes
-    ? `\\.(test|spec)\\.(ts|tsx)$|\\.gen\\.tsx$`
-    : `\\.(test|spec)\\.(ts|tsx)$`;
   const normalizedName = sanitizeContainerName(pkg.name);
   const manifestGen = () =>
     uiManifestGenPlugin({
@@ -245,9 +234,8 @@ export function createUiRsbuildConfig(options: UiRsbuildConfigOptions): RsbuildC
             TanStackRouterRspack({
               target: "react",
               autoCodeSplitting: true,
-              routeFileIgnorePattern,
+              routeFileIgnorePattern: "\\.(test|spec)\\.(ts|tsx)$",
               generatedRouteTree: path.join(workspaceRootAbsolute, "src/routeTree.gen.ts"),
-              ...(spikeVirtualRoutes ? { virtualRouteConfig: spikeVirtualRoutes.config } : {}),
               ...(routesDirectory ? { routesDirectory } : {}),
             }),
             new FixMfDataUriPlugin(),
@@ -330,9 +318,8 @@ export function createUiRsbuildConfig(options: UiRsbuildConfigOptions): RsbuildC
             TanStackRouterRspack({
               target: "react",
               autoCodeSplitting: false,
-              routeFileIgnorePattern,
+              routeFileIgnorePattern: "\\.(test|spec)\\.(ts|tsx)$",
               generatedRouteTree: NODE_ROUTE_TREE_SCRATCH,
-              ...(spikeVirtualRoutes ? { virtualRouteConfig: spikeVirtualRoutes.config } : {}),
               ...(routesDirectory ? { routesDirectory } : {}),
             }),
             new FixMfDataUriPlugin(),
