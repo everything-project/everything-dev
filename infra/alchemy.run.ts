@@ -9,10 +9,13 @@ export const BUNDLE_CDN_DOMAIN = process.env.BOS_BUNDLE_CDN_DOMAIN ?? "cdn.every
 
 const bucketName = process.env.BOS_STORAGE_BUCKET ?? "everything-bundles";
 
-// KEEP: the stack name is Alchemy's state namespace. The deployed bucket and token
-// are recorded under it, so a rename makes Alchemy see an empty stack and recreate both.
+// The stack name is Alchemy's state namespace. Renamed from CityNodeInfra to
+// EverythingDev (2027-01-02) as part of the tenant-registry work: the existing
+// cloud resources (Bundles bucket, zot container, ZotRegistry worker) were
+// migrated with `alchemy deploy --adopt`, which re-imports them into the new
+// namespace instead of recreating them.
 export default Alchemy.Stack(
-  "CityNodeInfra",
+  "EverythingDev",
   {
     providers: Cloudflare.providers(),
     state: Cloudflare.state(),
@@ -23,6 +26,17 @@ export default Alchemy.Stack(
     const bucket = yield* Cloudflare.R2.Bucket("Bundles", {
       name: bucketName,
       domains: [{ name: BUNDLE_CDN_DOMAIN }],
+      // Declared here so alchemy owns it — an undeclared setting gets wiped
+      // on every reconcile (this exact wipe bit us on 2027-01-02).
+      cors: [
+        {
+          allowedOrigins: ["*"],
+          allowedMethods: ["GET", "HEAD"],
+          allowedHeaders: ["*"],
+          exposeHeaders: ["etag"],
+          maxAgeSeconds: 86400,
+        },
+      ],
     }).pipe(RemovalPolicy.retain());
 
     // The tenant artifact registry's storage (zot, plan 126 addendum D9) —
