@@ -286,6 +286,12 @@ export const apikey = pgTable(
   ],
 );
 
+/** better-auth's api-key plugin resolves the model as "apiKey" (camelCase) —
+ * KEEP: the adapter's schema lookup fails without the alias, which made the
+ * relay's server-side signing refuse every deploy-scoped publish (#2013/#2014
+ * live pass: "Model \"apiKey\" not found in schema"). */
+export const apiKey = apikey;
+
 export const deviceCode = pgTable(
   "device_code",
   {
