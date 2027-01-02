@@ -24,7 +24,7 @@ unchanged from today.
 
 | Value | Dev (platform `.env`) | Production (deploy train) |
 |---|---|---|
-| `BOS_OCI_REGISTRY` | `https://citynodeinfra-zotregistry-live2aymqljvuqgemuiou4tdmgbv.elliot-c59.workers.dev` | deploy train env var (Railway) + local `.env` |
+| `BOS_OCI_REGISTRY` | `https://citynodeinfra-zotregistry-live3cqm7snh6otgrwi7zxctmx6s.elliot-c59.workers.dev` | deploy train env var (Railway) + local `.env` |
 | `BOS_OCI_USER` | `platform` | same |
 | `BOS_OCI_TOKEN` | the htpasswd password (bcrypt hash lives in `infra/zot/htpasswd`) | same |
 

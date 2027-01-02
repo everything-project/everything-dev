@@ -21,13 +21,6 @@ interface ZotWorkerEnv {
 
 export default {
   async fetch(request: Request, env: ZotWorkerEnv): Promise<Response> {
-    try {
-      return await getContainer(env.Zot, "default").fetch(request);
-    } catch (error) {
-      return new Response(
-        `zot proxy error: ${error instanceof Error ? error.message : String(error)}`,
-        { status: 500 },
-      );
-    }
+    return getContainer(env.Zot, "default").fetch(request);
   },
 };
