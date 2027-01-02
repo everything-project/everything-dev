@@ -92,7 +92,13 @@ export async function generateUiManifest(
         routesDirectory,
         generatedRouteTree: routeTreeTarget,
         routeFileIgnorePrefix: "-",
-        routeFileIgnorePattern: "\\.(test|spec)\\.(ts|tsx)$",
+        // SPIKE (plan 133): under BOS_VIRTUAL_ROUTES=1 the build writes
+        // composed-route stubs (*.gen.tsx) for the generator's virtual config;
+        // the manifest lists the source's own routes only — never the stubs.
+        routeFileIgnorePattern:
+          process.env.BOS_VIRTUAL_ROUTES === "1"
+            ? "\\.(test|spec)\\.(ts|tsx)$|\\.gen\\.tsx$"
+            : "\\.(test|spec)\\.(ts|tsx)$",
         disableLogging: true,
       },
       workspaceRoot,

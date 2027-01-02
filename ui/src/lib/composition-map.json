@@ -1,0 +1,910 @@
+{
+  "generatedAt": "2027-01-02T05:12:25.551Z",
+  "env": "development",
+  "release": null,
+  "extends": null,
+  "sources": [
+    {
+      "key": "ui",
+      "kind": "core",
+      "origin": null,
+      "source": "local",
+      "location": "ui",
+      "manifestUrl": null,
+      "digest": null,
+      "note": null
+    },
+    {
+      "key": "auth",
+      "kind": "auth-ui",
+      "origin": "app",
+      "source": "local",
+      "location": "plugins/auth/ui",
+      "manifestUrl": null,
+      "digest": null,
+      "note": null
+    },
+    {
+      "key": "registry",
+      "kind": "plugin-ui",
+      "origin": "declared",
+      "source": "local",
+      "location": "plugins/registry/ui",
+      "manifestUrl": null,
+      "digest": null,
+      "note": null
+    },
+    {
+      "key": "ai",
+      "kind": "plugin-ui",
+      "origin": "declared",
+      "source": "local",
+      "location": "plugins/ai/ui",
+      "manifestUrl": null,
+      "digest": null,
+      "note": null
+    },
+    {
+      "key": "docs",
+      "kind": "plugin-ui",
+      "origin": "declared",
+      "source": "local",
+      "location": "plugins/docs/ui",
+      "manifestUrl": null,
+      "digest": null,
+      "note": null
+    },
+    {
+      "key": "composition-map",
+      "kind": "plugin-ui",
+      "origin": "declared",
+      "source": "local",
+      "location": "plugins/composition-map/ui",
+      "manifestUrl": null,
+      "digest": null,
+      "note": null
+    }
+  ],
+  "backends": [
+    {
+      "key": "host",
+      "kind": "host",
+      "name": "host",
+      "source": "local",
+      "location": "host"
+    },
+    {
+      "key": "api",
+      "kind": "api",
+      "name": "api",
+      "source": "local",
+      "location": "api"
+    },
+    {
+      "key": "auth",
+      "kind": "auth",
+      "name": "@everything-dev/auth-plugin",
+      "source": "local",
+      "location": "plugins/auth",
+      "origin": "app"
+    },
+    {
+      "key": "registry",
+      "kind": "plugin",
+      "name": "@everything-dev/registry-plugin",
+      "source": "local",
+      "location": "plugins/registry",
+      "requires": [
+        "auth"
+      ],
+      "origin": "declared",
+      "requirementStates": [
+        {
+          "key": "auth",
+          "satisfiedBy": "auth"
+        }
+      ]
+    },
+    {
+      "key": "template",
+      "kind": "plugin",
+      "name": "@every-plugin/template",
+      "source": "local",
+      "location": "plugins/_template",
+      "origin": "declared"
+    },
+    {
+      "key": "proposals",
+      "kind": "plugin",
+      "name": "@everything-dev/proposals-plugin",
+      "source": "local",
+      "location": "plugins/proposals",
+      "origin": "declared"
+    },
+    {
+      "key": "votes",
+      "kind": "plugin",
+      "name": "@everything-dev/votes-plugin",
+      "source": "local",
+      "location": "plugins/votes",
+      "origin": "declared"
+    },
+    {
+      "key": "ai",
+      "kind": "plugin",
+      "name": "@everything-dev/ai-plugin",
+      "source": "local",
+      "location": "plugins/ai",
+      "origin": "declared"
+    },
+    {
+      "key": "docs",
+      "kind": "plugin",
+      "name": "@everything-dev/docs-plugin",
+      "source": "local",
+      "location": "plugins/docs",
+      "origin": "declared"
+    },
+    {
+      "key": "agent-connect",
+      "kind": "plugin",
+      "name": "@everything-dev/agent-connect-plugin",
+      "source": "local",
+      "location": "plugins/agent-connect",
+      "origin": "declared"
+    },
+    {
+      "key": "composition-map",
+      "kind": "plugin",
+      "name": "@everything-dev/composition-map-plugin",
+      "source": "local",
+      "location": "plugins/composition-map",
+      "origin": "declared"
+    }
+  ],
+  "content": [
+    {
+      "name": "app",
+      "mount": "/",
+      "source": "local",
+      "location": "docs"
+    }
+  ],
+  "unresolved": [],
+  "mounts": [
+    {
+      "id": "admin",
+      "declaredBy": "ui",
+      "recordId": "_admin"
+    },
+    {
+      "id": "authenticated",
+      "declaredBy": "ui",
+      "recordId": "_authenticated"
+    },
+    {
+      "id": "public",
+      "declaredBy": "ui",
+      "recordId": "_public"
+    }
+  ],
+  "routes": [
+    {
+      "id": "_admin/_dashboard",
+      "owner": "ui",
+      "mount": "admin",
+      "type": "layout",
+      "path": null,
+      "parentId": "_admin",
+      "fullPath": "/",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "layout",
+      "path": null,
+      "parentId": "_authenticated",
+      "fullPath": "/",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_public/$accountId",
+      "owner": "ui",
+      "mount": "public",
+      "type": "route",
+      "path": "/$accountId",
+      "parentId": "_public",
+      "fullPath": "/$accountId",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_public/about",
+      "owner": "ui",
+      "mount": "public",
+      "type": "route",
+      "path": "/about",
+      "parentId": "_public",
+      "fullPath": "/about",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_public/connect",
+      "owner": "ui",
+      "mount": "public",
+      "type": "route",
+      "path": "/connect",
+      "parentId": "_public",
+      "fullPath": "/connect",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_public/customize",
+      "owner": "ui",
+      "mount": "public",
+      "type": "route",
+      "path": "/customize",
+      "parentId": "_public",
+      "fullPath": "/customize",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_public/skill",
+      "owner": "ui",
+      "mount": "public",
+      "type": "route",
+      "path": "/skill",
+      "parentId": "_public",
+      "fullPath": "/skill",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_public/start",
+      "owner": "ui",
+      "mount": "public",
+      "type": "route",
+      "path": "/start",
+      "parentId": "_public",
+      "fullPath": "/start",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_public/",
+      "owner": "ui",
+      "mount": "public",
+      "type": "index",
+      "path": "/",
+      "parentId": "_public",
+      "fullPath": "/",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_admin/_dashboard/admin",
+      "owner": "ui",
+      "mount": "admin",
+      "type": "route",
+      "path": "/admin",
+      "parentId": "_admin/_dashboard",
+      "fullPath": "/admin",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/dashboard",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/dashboard",
+      "parentId": "_authenticated/_dashboard",
+      "fullPath": "/dashboard",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/deploys",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/deploys",
+      "parentId": "_authenticated/_dashboard",
+      "fullPath": "/deploys",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_public/$accountId/",
+      "owner": "ui",
+      "mount": "public",
+      "type": "index",
+      "path": "/",
+      "parentId": "_public/$accountId",
+      "fullPath": "/$accountId",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_admin/_dashboard/admin/system",
+      "owner": "ui",
+      "mount": "admin",
+      "type": "route",
+      "path": "/system",
+      "parentId": "_admin/_dashboard/admin",
+      "fullPath": "/admin/system",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/deploys/custody",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/custody",
+      "parentId": "_authenticated/_dashboard/deploys",
+      "fullPath": "/deploys/custody",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/deploys/domains",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/domains",
+      "parentId": "_authenticated/_dashboard/deploys",
+      "fullPath": "/deploys/domains",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/deploys/fleet",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/fleet",
+      "parentId": "_authenticated/_dashboard/deploys",
+      "fullPath": "/deploys/fleet",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/deploys/history",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/history",
+      "parentId": "_authenticated/_dashboard/deploys",
+      "fullPath": "/deploys/history",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/deploys/secrets",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/secrets",
+      "parentId": "_authenticated/_dashboard/deploys",
+      "fullPath": "/deploys/secrets",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/deploys/stages",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/stages",
+      "parentId": "_authenticated/_dashboard/deploys",
+      "fullPath": "/deploys/stages",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/things/$thingId",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/things/$thingId",
+      "parentId": "_authenticated/_dashboard",
+      "fullPath": "/things/$thingId",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/things/live",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/things/live",
+      "parentId": "_authenticated/_dashboard",
+      "fullPath": "/things/live",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/things/new",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/things/new",
+      "parentId": "_authenticated/_dashboard",
+      "fullPath": "/things/new",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_admin/_dashboard/admin/",
+      "owner": "ui",
+      "mount": "admin",
+      "type": "index",
+      "path": "/",
+      "parentId": "_admin/_dashboard/admin",
+      "fullPath": "/admin",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/dashboard/",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "index",
+      "path": "/",
+      "parentId": "_authenticated/_dashboard/dashboard",
+      "fullPath": "/dashboard",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/deploys/",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "index",
+      "path": "/",
+      "parentId": "_authenticated/_dashboard/deploys",
+      "fullPath": "/deploys",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/_dashboard/things/",
+      "owner": "ui",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/things/",
+      "parentId": "_authenticated/_dashboard",
+      "fullPath": "/things/",
+      "core": true,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/chat",
+      "owner": "ai",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/chat",
+      "parentId": null,
+      "fullPath": "/chat",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/settings",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/settings",
+      "parentId": null,
+      "fullPath": "/settings",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_public/login",
+      "owner": "auth",
+      "mount": "public",
+      "type": "route",
+      "path": "/login",
+      "parentId": null,
+      "fullPath": "/login",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_public/onboard",
+      "owner": "auth",
+      "mount": "public",
+      "type": "route",
+      "path": "/onboard",
+      "parentId": null,
+      "fullPath": "/onboard",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/admin/users",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/admin/users",
+      "parentId": null,
+      "fullPath": "/admin/users",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/orgs/$slug",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/orgs/$slug",
+      "parentId": null,
+      "fullPath": "/orgs/$slug",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/orgs/new",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/orgs/new",
+      "parentId": null,
+      "fullPath": "/orgs/new",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/settings/api-keys",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/api-keys",
+      "parentId": "_authenticated/settings",
+      "fullPath": "/settings/api-keys",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/settings/auth-methods",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/auth-methods",
+      "parentId": "_authenticated/settings",
+      "fullPath": "/settings/auth-methods",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/settings/profile",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/profile",
+      "parentId": "_authenticated/settings",
+      "fullPath": "/settings/profile",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/settings/referrals",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/referrals",
+      "parentId": "_authenticated/settings",
+      "fullPath": "/settings/referrals",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/settings/relayer",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/relayer",
+      "parentId": "_authenticated/settings",
+      "fullPath": "/settings/relayer",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/settings/security",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/security",
+      "parentId": "_authenticated/settings",
+      "fullPath": "/settings/security",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_public/profile/$accountId",
+      "owner": "auth",
+      "mount": "public",
+      "type": "route",
+      "path": "/profile/$accountId",
+      "parentId": null,
+      "fullPath": "/profile/$accountId",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/orgs/",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/orgs/",
+      "parentId": null,
+      "fullPath": "/orgs/",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/settings/",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "index",
+      "path": "/",
+      "parentId": "_authenticated/settings",
+      "fullPath": "/settings",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_public/login/",
+      "owner": "auth",
+      "mount": "public",
+      "type": "index",
+      "path": "/",
+      "parentId": "_public/login",
+      "fullPath": "/login",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/admin/orgs/$orgId",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/admin/orgs/$orgId",
+      "parentId": null,
+      "fullPath": "/admin/orgs/$orgId",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/orgs/$slug/api-keys",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/api-keys",
+      "parentId": "_authenticated/orgs/$slug",
+      "fullPath": "/orgs/$slug/api-keys",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/orgs/$slug/invitations",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/invitations",
+      "parentId": "_authenticated/orgs/$slug",
+      "fullPath": "/orgs/$slug/invitations",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/orgs/$slug/members",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/members",
+      "parentId": "_authenticated/orgs/$slug",
+      "fullPath": "/orgs/$slug/members",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/orgs/invites/$id",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/orgs/invites/$id",
+      "parentId": null,
+      "fullPath": "/orgs/invites/$id",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_public/login/device/approve",
+      "owner": "auth",
+      "mount": "public",
+      "type": "route",
+      "path": "/device/approve",
+      "parentId": "_public/login",
+      "fullPath": "/login/device/approve",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/admin/orgs/",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/admin/orgs/",
+      "parentId": null,
+      "fullPath": "/admin/orgs/",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/orgs/$slug/",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "index",
+      "path": "/",
+      "parentId": "_authenticated/orgs/$slug",
+      "fullPath": "/orgs/$slug",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_public/login/device/",
+      "owner": "auth",
+      "mount": "public",
+      "type": "route",
+      "path": "/device/",
+      "parentId": "_public/login",
+      "fullPath": "/login/device/",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/admin/orgs/$orgId/invitations",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/invitations",
+      "parentId": "_authenticated/admin/orgs/$orgId",
+      "fullPath": "/admin/orgs/$orgId/invitations",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/admin/orgs/$orgId/members",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/members",
+      "parentId": "_authenticated/admin/orgs/$orgId",
+      "fullPath": "/admin/orgs/$orgId/members",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/orgs/$slug/teams/$teamId",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/teams/$teamId",
+      "parentId": "_authenticated/orgs/$slug",
+      "fullPath": "/orgs/$slug/teams/$teamId",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/admin/orgs/$orgId/",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "index",
+      "path": "/",
+      "parentId": "_authenticated/admin/orgs/$orgId",
+      "fullPath": "/admin/orgs/$orgId",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/orgs/$slug/teams/",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/teams/",
+      "parentId": "_authenticated/orgs/$slug",
+      "fullPath": "/orgs/$slug/teams/",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/admin/orgs/$orgId/teams/$teamId",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/teams/$teamId",
+      "parentId": "_authenticated/admin/orgs/$orgId",
+      "fullPath": "/admin/orgs/$orgId/teams/$teamId",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/admin/orgs/$orgId/teams/",
+      "owner": "auth",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/teams/",
+      "parentId": "_authenticated/admin/orgs/$orgId",
+      "fullPath": "/admin/orgs/$orgId/teams/",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/composition-map",
+      "owner": "composition-map",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/composition-map",
+      "parentId": null,
+      "fullPath": "/composition-map",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_public/docs",
+      "owner": "docs",
+      "mount": "public",
+      "type": "route",
+      "path": "/docs",
+      "parentId": null,
+      "fullPath": "/docs",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_public/docs/$",
+      "owner": "docs",
+      "mount": "public",
+      "type": "route",
+      "path": "/$",
+      "parentId": "_public/docs",
+      "fullPath": "/docs/$",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_public/docs/",
+      "owner": "docs",
+      "mount": "public",
+      "type": "index",
+      "path": "/",
+      "parentId": "_public/docs",
+      "fullPath": "/docs",
+      "core": false,
+      "nav": null
+    },
+    {
+      "id": "_authenticated/registry",
+      "owner": "registry",
+      "mount": "authenticated",
+      "type": "route",
+      "path": "/registry",
+      "parentId": null,
+      "fullPath": "/registry",
+      "core": false,
+      "nav": null
+    }
+  ],
+  "declined": [],
+  "lockfile": null
+}
