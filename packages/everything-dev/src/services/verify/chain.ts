@@ -204,7 +204,6 @@ async function walkRemotePin(
   }
   const fileBase = fileBaseOf(descriptor.base, manifest.dir);
 
-  // registry arm (D9): bytes by digest, per file; CDN fallback per file.
   const registryStore =
     oci && manifest.dir
       ? new OciArtifactStore({
@@ -232,7 +231,6 @@ async function walkRemotePin(
       } catch (error) {
         if (error instanceof Error && error.message.includes("SRI mismatch")) throw error;
         if (error instanceof OciError && error.op === "profile") throw error;
-        // registry miss/unavailability → CDN fallback per file
       }
     }
     await fetchVerified({
