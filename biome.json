@@ -58,6 +58,7 @@
       "!!bos.config.json",
       "!!docs/plans",
       "!!**/scaffold/upgrade-audit/fixtures",
+      "!!ui/src/lib/composition-map.json",
       "!!.agents"
     ],
     "ignoreUnknown": true

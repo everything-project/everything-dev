@@ -497,10 +497,10 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
       contractSha256: "sha256-auth",
     });
     expect(byKey.votes).toMatchObject({ kind: "plugin", source: "local" });
-    const ts = readFileSync(join(tempDir, "ui/src/lib/composition-map.gen.ts"), "utf8");
-    expect(ts).toContain("RUNTIME_BACKENDS");
-    expect(ts).toContain("pluginManifestUrl?: string;");
-    expect(ts).toContain("integrity?: string;");
+    const panelCopy = JSON.parse(
+      readFileSync(join(tempDir, "ui/src/lib/composition-map.json"), "utf8"),
+    );
+    expect(panelCopy.backends).toEqual(map.backends);
   });
 
   it("records each declared requirement's satisfier — shadowed ones become declined claims", async () => {
@@ -545,8 +545,15 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
       cause: "requirement-shadowed",
       detail: expect.stringContaining("ghost"),
     });
-    const ts = readFileSync(join(tempDir, "ui/src/lib/composition-map.gen.ts"), "utf8");
-    expect(ts).toContain("satisfiedBy");
+    const panelCopy = JSON.parse(
+      readFileSync(join(tempDir, "ui/src/lib/composition-map.json"), "utf8"),
+    );
+    expect(
+      panelCopy.backends.find((b: { key: string }) => b.key === "votes").requirementStates,
+    ).toEqual([
+      { key: "api", satisfiedBy: "api" },
+      { key: "ghost", satisfiedBy: null },
+    ]);
   });
 
   it("plugin records carry their placement origin — app-level auth vs the declared plugins map (ADR 0057)", async () => {
@@ -600,9 +607,13 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
     expect(byKey.votes).toMatchObject({ kind: "plugin", origin: "declared" });
     expect(byKey.host.origin).toBeUndefined();
     expect(byKey.api.origin).toBeUndefined();
-    const ts = readFileSync(join(tempDir, "ui/src/lib/composition-map.gen.ts"), "utf8");
-    expect(ts).toContain('"origin": "app"');
-    expect(ts).toContain('"origin": "declared"');
+    const panelCopy = JSON.parse(
+      readFileSync(join(tempDir, "ui/src/lib/composition-map.json"), "utf8"),
+    );
+    expect(panelCopy.sources.find((s: { key: string }) => s.key === "auth").origin).toBe("app");
+    expect(panelCopy.sources.find((s: { key: string }) => s.key === "votes").origin).toBe(
+      "declared",
+    );
   });
 
   it("a remote plugin manifest that fails to fetch degrades loudly, not silently", async () => {
@@ -691,7 +702,7 @@ describe("generateCompositionMapEffect — backend inventory (#594 review)", () 
     const map = JSON.parse(
       readFileSync(join(tempDir, ".bos/generated/composition-map.json"), "utf8"),
     );
-    expect(map.lockfile).toBeUndefined();
+    expect(map.lockfile).toBeNull();
   });
 });
 

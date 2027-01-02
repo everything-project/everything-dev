@@ -34,18 +34,7 @@ import { VersionRefreshBanner } from "@/components/version-refresh-banner";
 import { useMediaQuery } from "@/hooks";
 import { AppI18nProvider } from "@/i18n/runtime";
 import { resolveSessionFromCache, sessionQueryKey } from "@/lib/auth";
-import {
-  DECLINED_CLAIMS,
-  REMOTE_ROUTES,
-  RUNTIME_BACKENDS,
-  RUNTIME_CONTENT_SOURCES,
-  RUNTIME_EXTENDS,
-  RUNTIME_LOCKFILE,
-  RUNTIME_MAP_ENV,
-  RUNTIME_RELEASE,
-  RUNTIME_SOURCES,
-  UNRESOLVED_SOURCES,
-} from "@/lib/composition-map.gen";
+import compositionMapJson from "@/lib/composition-map.json";
 import TanStackQueryDevtools from "../integrations/tanstack-query/devtools";
 
 export const Route = createRootRouteWithContext<RouterContext>()({
@@ -225,16 +214,30 @@ function GlobalShell() {
   const isNavigating = useRouterState({ select: (s) => s.status === "pending" });
   const [showBar, setShowBar] = useState(false);
   const compositionMap = {
-    env: RUNTIME_MAP_ENV,
-    release: RUNTIME_RELEASE,
-    extends: RUNTIME_EXTENDS,
-    lockfile: RUNTIME_LOCKFILE,
-    sources: RUNTIME_SOURCES,
-    backends: RUNTIME_BACKENDS,
-    content: RUNTIME_CONTENT_SOURCES,
-    routes: REMOTE_ROUTES,
-    declined: DECLINED_CLAIMS,
-    unresolved: UNRESOLVED_SOURCES,
+    env: compositionMapJson.env,
+    release: compositionMapJson.release,
+    extends: compositionMapJson.extends,
+    lockfile: compositionMapJson.lockfile ?? null,
+    sources: compositionMapJson.sources,
+    backends: compositionMapJson.backends,
+    content: compositionMapJson.content,
+    // KEEP: the panel's ArtifactRoute contract keys `path` on the composed
+    // FULL path (matchRouteOwner segments against the browser pathname) — the
+    // map's `path` is the mount-relative segment. Same mapping the removed
+    // renderTypeScript applied (#591).
+    routes: compositionMapJson.routes
+      .filter((route) => !route.core)
+      .map((route) => ({
+        id: route.id,
+        path: route.fullPath,
+        segment: route.path,
+        parentId: route.parentId,
+        mount: route.mount,
+        owner: route.owner,
+        type: route.type,
+      })),
+    declined: compositionMapJson.declined,
+    unresolved: compositionMapJson.unresolved,
   };
 
   useEffect(() => {
