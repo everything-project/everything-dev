@@ -568,7 +568,7 @@ async function resolveRelayCredential(
                 permissions: unknown;
                 metadata: unknown;
               }>({
-                model: "apiKey",
+                model: "apikey",
                 where: [{ field: "id", operator: "eq", value: sessionId }],
               })
             : null;
