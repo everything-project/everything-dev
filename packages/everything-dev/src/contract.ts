@@ -1406,6 +1406,30 @@ const LogsResultSchema = Schema.Struct({
   lines: Schema.Array(Schema.String),
 });
 
+const SessionOptionsSchema = Schema.Struct({
+  json: defaulted(described(Schema.Boolean, "Print the result as JSON"), false),
+  tail: defaulted(
+    described(
+      Schema.Finite.check(
+        Schema.isInt(),
+        Schema.isGreaterThan(0),
+        Schema.isLessThanOrEqualTo(10_000),
+      ),
+      "How many log lines to include (default 200)",
+    ),
+    200,
+  ),
+});
+
+const SessionResultSchema = Schema.Struct({
+  status: Schema.Literals(["ok", "partial", "error"]),
+  error: Schema.optional(Schema.String),
+  project: Schema.optional(StatusResultSchema),
+  processes: Schema.optional(PsResultSchema),
+  logFile: Schema.optional(Schema.String),
+  logLines: Schema.optional(Schema.Array(Schema.String)),
+});
+
 const KillOptionsSchema = Schema.Struct({
   configDir: Schema.optional(
     described(Schema.String, "Kill processes owned by a config directory (defaults to cwd)"),
@@ -2170,6 +2194,7 @@ export const commandOptionSchemas = {
   dbDoctor: DbDoctorOptionsSchema,
   dbRepair: DbRepairOptionsSchema,
   logs: LogsOptionsSchema,
+  session: SessionOptionsSchema,
   kill: KillOptionsSchema,
   search: SearchOptionsSchema,
   stageDeploy: StageDeployOptionsSchema,
@@ -2298,6 +2323,15 @@ export const bosContract = oc.router({
     .route({ method: "GET", path: "/logs" })
     .input(standardSchema(LogsOptionsSchema))
     .output(standardSchema(LogsResultSchema)),
+  session: oc
+    .route({
+      method: "GET",
+      path: "/session",
+      summary:
+        "One machine-readable aggregate of the local session: project health, tracked processes, log tail",
+    })
+    .input(standardSchema(SessionOptionsSchema))
+    .output(standardSchema(SessionResultSchema)),
   kill: oc
     .route({ method: "POST", path: "/kill" })
     .input(standardSchema(KillOptionsSchema))
@@ -2429,6 +2463,8 @@ export type PidEntry = DeepMutable<(typeof PidEntrySchema)["Type"]>;
 export type PsResult = DeepMutable<(typeof PsResultSchema)["Type"]>;
 export type LogsOptions = DeepMutable<(typeof LogsOptionsSchema)["Type"]>;
 export type LogsResult = DeepMutable<(typeof LogsResultSchema)["Type"]>;
+export type SessionOptions = DeepMutable<(typeof SessionOptionsSchema)["Type"]>;
+export type SessionResult = DeepMutable<(typeof SessionResultSchema)["Type"]>;
 export type KillOptions = DeepMutable<(typeof KillOptionsSchema)["Type"]>;
 export type KillResult = DeepMutable<(typeof KillResultSchema)["Type"]>;
 
@@ -2769,11 +2805,24 @@ export const cliCommandMeta = {
   },
   ps: {
     commandPath: ["ps"],
-    summary: "List tracked development processes",
+    summary:
+      "List tracked development processes [deprecated: use `bos session --json` — one aggregate for health, processes, and the log tail]",
   },
   logs: {
     commandPath: ["logs"],
-    summary: "Read dev session logs (.bos/logs/dev-latest.log)",
+    summary:
+      "Read dev session logs (.bos/logs/dev-latest.log) [deprecated: use `bos session --json`, or `bos logs --tail` until removal]",
+  },
+  session: {
+    description:
+      "The agent surface for session state: one JSON aggregate of project health (the `status` payload), tracked processes (the `ps` entries), and the log tail — so a session snapshot is one read, not three commands. `ps` and `logs` are deprecated in favor of this.",
+    examples: [
+      "bos session --json          # the full aggregate, machine-readable",
+      "bos session --tail 50       # smaller log tail",
+    ],
+    commandPath: ["session"],
+    summary:
+      "One machine-readable session snapshot: project health + tracked processes + log tail (replaces ps/logs)",
   },
   kill: {
     commandPath: ["kill"],

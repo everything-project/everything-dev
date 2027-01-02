@@ -3,7 +3,14 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { findConfigPath } from "../../config";
-import type { KillOptions, KillResult, LogsOptions, LogsResult, PsResult } from "../../contract";
+import type {
+  KillOptions,
+  KillResult,
+  LogsOptions,
+  LogsResult,
+  PsResult,
+  SessionResult,
+} from "../../contract";
 import { formatStalenessFinding, isBlockingStaleness } from "../../infra/staleness";
 import { compareSemver } from "../../services/status";
 import { colors, frames, gradients, icons } from "../../utils/theme";
@@ -198,6 +205,34 @@ export const statusRenderers: Record<string, ResultRenderer> = {
         console.log(colors.dim(`  No tracked processes for ${dir}`));
         console.log(colors.dim(`  Use ${colors.cyan("--all")} to kill across all directories.`));
       }
+    }
+    console.log();
+    return;
+  },
+};
+
+export const sessionRenderers: Record<string, ResultRenderer> = {
+  session: async (result: SessionResult, ctx) => {
+    if (ctx.input.json === true) {
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
+    console.log();
+    console.log(`  ${colors.dim("Status:")}  ${result.status}`);
+    if (result.error) console.error(`[CLI] ${result.error}`);
+    const ps = result.processes;
+    if (ps && ps.entries.length > 0) {
+      console.log(`  ${colors.dim("Processes:")}`);
+      for (const entry of ps.entries) {
+        console.log(`  ${colors.dim("pid")} ${entry.pid}  ${colors.dim(entry.configDir)}`);
+      }
+    } else {
+      console.log(colors.dim("  No tracked processes. Start one with bos dev."));
+    }
+    if (result.project) console.log(`  ${colors.dim("Health:")}   ${result.project.status}`);
+    if (result.logLines && result.logLines.length > 0) {
+      console.log(`  ${colors.dim("Log tail:")} ${result.logFile}`);
+      for (const line of result.logLines.slice(-10)) console.log(`    ${colors.dim(line)}`);
     }
     console.log();
     return;

@@ -85,16 +85,22 @@ required**; deprecations need a cycle (the release-capture rule is in
 ### Step 1: Classify every verb, get the operator's sign-off on the list
 
 Produce the exact deprecation table (verb → replacement) from
-`cliCommandMeta` + handler code. The expected shape (verify each against
-current code):
+`cliCommandMeta` + handler code.
 
-| Verb | Replacement |
-|---|---|
-| `start` | `dev` |
-| `publish` | `deploy` (the train includes publish) |
-| `smoke` | `deploy --smoke` flag or `check` leg |
-| `lock` / `manifest` | `check --leg lock` / `check --leg manifest` |
-| `status`, `ps`, `logs`, `info` | documented machine-readable state surface (`.bos/logs/`, PID registry, one `bos session --json` aggregate if needed) |
+**Outcome (recorded at execution, 2027-01-01)** — the audit's original table
+was partly wrong; the STOP conditions fired for five verbs, each kept with its
+reason:
+
+| Verb | Verdict | Why kept |
+|---|---|---|
+| `start` | **kept** | not a `dev` alias — it boots the *production* host (`--env staging`, tenant override) |
+| `publish` | **kept** | not a deploy leg exposed raw — the config-only hotfix/rollback republish (no build, no host legs) |
+| `smoke` | **kept** | the boot-surface gate, usable standalone against any image |
+| `lock` | **kept** | `--check` is the CI drift gate (exit 1); folding it into `check` costs a mode |
+| `manifest` | **kept** | shows the *remote* release self-description — no `check` leg serves this |
+| `info` | **kept** | *remote* tenant health from the published pointer — not a local projection at all |
+| `status` | **kept** (absorbed into `session`) | the verb stays for humans; its payload rides inside `bos session` |
+| `ps`, `logs` | **deprecated** → `bos session --json` | local projections, now one aggregate |
 
 Present the table to the operator before deleting anything. If any verb is
 load-bearing for CI workflows (grep `.github/workflows/` and
