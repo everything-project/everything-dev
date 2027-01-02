@@ -30,10 +30,6 @@ export interface DelegateKeyRecord {
   network: "mainnet" | "testnet";
   contract: string;
   mintedAt: string;
-  /** NEP-611 gas key (prepaid pot, no allowance): the delegate signs as V2
-   * against a gas-key nonce slot. Absent = a legacy function-call key with a
-   * static allowance; those still sign as V1 delegates. */
-  gasKey?: boolean;
 }
 
 export interface CustodyWalletRecord {

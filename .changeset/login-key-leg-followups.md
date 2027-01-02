@@ -3,14 +3,13 @@
 "better-near-auth": patch
 ---
 
-Login key leg: NEP-611 gas keys, minimal sponsorship, Try-again on the degraded panel, honest relayer-balance reads, and tagged relay failures (#1971 follow-ups, from the live Fly pass)
+Login key leg: minimal allowance, Try-again on the degraded panel, honest relayer-balance reads, tagged + format-aware relay failures (#1971 follow-ups, from the live Fly pass)
 
-Five fixes from the first live attempts to mint the gasless publish key:
+Fixes from the live attempts to mint the gasless publish key, plus one architectural finding:
 
-- **Gas keys, not allowances** — the approval page now mints a **NEP-611 gas key** (`gasKeyFunctionCall`, scoped to the registry contract) and funds its prepaid pot with a 0.05 NEAR `transferToGasKey` **in the same wallet approval** — one click mints and funds, no static allowance at all. The publish path signs a **V2 delegate** against the gas-key nonce slot, and the relay endpoint dispatches on an **explicit `version` field** in the relay body (V2 from the CLI, V1 legacy; probe fallback for older callers). When the pot drains, the publish error names the re-mint loop and the panel's retry re-mints and re-funds — a one-click loop instead of allowance sizing.
-- **Drained-pot remediation** — the signing-key preflight distinguishes a gas key's remaining *balance* from an allowance's, and the drain error now says exactly what to do (`bos login` re-mints and re-funds); legacy allowance keys keep their "re-add the key" remediation.
-- **Try again** — the degraded approval panel (grant approved, key leg failed) gains a retry button wired to the add-key mutation, so the remediation loop no longer requires a fresh `bos login` from the terminal.
+- **Gas keys are out — deliberately.** near-kit's own docs (and nearcore 2.14) removed `DelegateV2` from protocol v87, and **gas keys cannot sign meta-transactions at all** — a relayed V2 delegate fails with `RemovedProtocolFeatureError`. The publish delegate key is an ordinary function-call allowance key signing a V1 delegate, which the live pass confirmed is the only viable wire format. The allowance drops 1 NEAR → **0.05 NEAR** (~16 publishes at ~0.003 NEAR attached gas each); the near-signer repair-command test asserts the constant.
+- **Try again** — the degraded approval panel gains a retry button wired to the add-key mutation, so the remediation loop no longer requires a fresh `bos login` from the terminal.
 - **Honest relayer balance** — `relayer-info` no longer masks a failed chain read as `balance: "0"`: it returns `balanceReadError`, and the approval panel + settings relayer tab render "unreadable" instead of telling the operator to fund a relayer that may already hold NEAR (observed live: funded relayer displayed as ≈0Ⓝ).
-- **Tagged relay failures** — `relayOnChain` distinguishes payload-decode failures from RPC-submission rejections (each error names the version, sender, action count, relayer account, and the payload prefix), so the next deserialize-class failure pinpoints its surface instead of arriving as an unattributable string.
-- **Minimal legacy allowance** — classic-key mints that remain (repair path, legacy re-verification) drop from 1 NEAR to 0.05 NEAR; the near-signer repair-command test asserts against the constant, not a drift-prone literal.
-
+- **Tagged, format-aware relay failures** — the relay body carries an explicit `version`, the endpoint's pre-validation and `relayOnChain` share one decoder that handles V1 and V2 payloads, and every rejection names the version, sender, action count, relayer account, and payload prefix. The live pass's unattributable "Failed to deserialize transactions" now self-locates.
+- **Deploy-scoped publishes skip the delegate mint** — the pipeline minted unconditionally for session-mode publishes; deploy-scoped credentials relay server-signed (#1841) and need no client-held key, so the default user story is one browser login with zero wallet actions after. The relay credential resolution also surfaces record-lookup failures (previously masked as "unscoped key" 403s).
+- **Drained-allowance remediation** — the preflight distinguishes an allowance's remaining spend from a gas key's balance, and the drain error names the re-add path.
