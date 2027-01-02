@@ -221,7 +221,21 @@ function GlobalShell() {
     sources: compositionMapJson.sources,
     backends: compositionMapJson.backends,
     content: compositionMapJson.content,
-    routes: compositionMapJson.routes.filter((route) => !route.core),
+    // KEEP: the panel's ArtifactRoute contract keys `path` on the composed
+    // FULL path (matchRouteOwner segments against the browser pathname) — the
+    // map's `path` is the mount-relative segment. Same mapping the removed
+    // renderTypeScript applied (#591).
+    routes: compositionMapJson.routes
+      .filter((route) => !route.core)
+      .map((route) => ({
+        id: route.id,
+        path: route.fullPath,
+        segment: route.path,
+        parentId: route.parentId,
+        mount: route.mount,
+        owner: route.owner,
+        type: route.type,
+      })),
     declined: compositionMapJson.declined,
     unresolved: compositionMapJson.unresolved,
   };

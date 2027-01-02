@@ -760,6 +760,17 @@ export const generateCompositionMapEffect = Effect.fn("generateCompositionMap")(
 
   const composed = composeCompositionMap(sources);
   const mapPath = join(configDir, ".bos/generated/composition-map.json");
+  const previousMap = readPreviousCompositionMap(mapPath);
+  const restoredOwners = restoreRegressedOwners(
+    composed.routes,
+    previousMap?.routes ?? [],
+    new Set(sources.map((source) => source.key)),
+  );
+  for (const owner of restoredOwners) {
+    yield* Effect.logWarning(
+      `[composition-map] ${owner} composed fewer routes than the previous generation (its ui was likely unreachable) — keeping the previous route set; regenerate when the ui is serving`,
+    );
+  }
   const backendKeys = new Set(backends.map((backend) => backend.key));
   const declined = [...composed.declined];
   for (const backend of backends) {
@@ -865,3 +876,49 @@ export const generateCompositionMapEffect = Effect.fn("generateCompositionMap")(
     ...(widened ? { widenedPaths: widened.paths, widenedNodes: widened.nodes } : {}),
   };
 });
+
+interface PreviousCompositionMap {
+  routes: ComposedRoute[];
+}
+
+function readPreviousCompositionMap(path: string): PreviousCompositionMap | null {
+  if (!existsSync(path)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as { routes?: unknown };
+    if (!Array.isArray(parsed.routes)) return null;
+    return { routes: parsed.routes as ComposedRoute[] };
+  } catch {
+    return null;
+  }
+}
+
+/** KEEP (review of plan 132): the never-regress merge protects the JSON map —
+ * a transiently unreachable plugin ui in warn mode (the dev/build default)
+ * must not silently shrink the route set; restore the previous generation and
+ * say so. */
+export function restoreRegressedOwners(
+  routes: ComposedRoute[],
+  previous: ComposedRoute[],
+  currentSourceKeys: ReadonlySet<string>,
+): string[] {
+  const countByOwner = (entries: ComposedRoute[]): Map<string, number> => {
+    const counts = new Map<string, number>();
+    for (const route of entries) counts.set(route.owner, (counts.get(route.owner) ?? 0) + 1);
+    return counts;
+  };
+  const current = countByOwner(routes);
+  const previousCounts = countByOwner(previous);
+  const present = new Set(routes.map((route) => route.id));
+  const restored: string[] = [];
+  for (const [owner, previousCount] of previousCounts) {
+    const currentCount = current.get(owner) ?? 0;
+    if (!currentSourceKeys.has(owner) || currentCount >= previousCount) continue;
+    for (const route of previous) {
+      if (route.owner !== owner || present.has(route.id)) continue;
+      routes.push(route);
+      present.add(route.id);
+    }
+    restored.push(owner);
+  }
+  return restored;
+}
