@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type DockerAdapter, type DockerResult, runSmoke } from "../../src/services/deploy/smoke";
 import {
   BrowserUnavailableError,
-  discoverPluginRoute,
   evaluateComposePayloadRemotes,
   extractComposePayload,
   type HydrationBrowser,
@@ -260,106 +259,6 @@ describe("evaluateComposePayloadRemotes", () => {
   });
 });
 
-describe("discoverPluginRoute", () => {
-  it("picks the first public plugin route with its mount", () => {
-    const discovery = discoverPluginRoute(composePayload);
-    expect(discovery).toEqual({
-      status: "ok",
-      route: { path: "/feed", plugin: "votes", mount: "public" },
-    });
-  });
-
-  it("prefers authenticated over admin when no public route exists", () => {
-    const payload = {
-      digest: "d",
-      remotes: [],
-      manifests: [
-        {
-          name: "votes",
-          manifestVersion: 2,
-          routes: [
-            { id: "_admin", type: "layout", mount: "admin" },
-            { id: "_admin/console", type: "route", path: "/console", parentId: "_admin" },
-            { id: "_authenticated", type: "layout", mount: "authenticated" },
-            { id: "_authenticated/feed", type: "route", path: "/feed", parentId: "_authenticated" },
-          ],
-        },
-      ],
-    };
-    const discovery = discoverPluginRoute(payload);
-    expect(discovery.status === "ok" && discovery.route.path).toBe("/feed");
-  });
-
-  it("joins nested parent paths into the full URL", () => {
-    const payload = {
-      digest: "d",
-      remotes: [],
-      manifests: [
-        {
-          name: "votes",
-          manifestVersion: 2,
-          routes: [
-            { id: "_authenticated", type: "layout", mount: "authenticated" },
-            {
-              id: "_authenticated/settings",
-              type: "layout",
-              path: "/settings",
-              parentId: "_authenticated",
-            },
-            {
-              id: "_authenticated/settings/profile",
-              type: "route",
-              path: "/profile",
-              parentId: "_authenticated/settings",
-            },
-          ],
-        },
-      ],
-    };
-    const discovery = discoverPluginRoute(payload);
-    expect(discovery.status === "ok" && discovery.route.path).toBe("/settings/profile");
-  });
-
-  it("skips when the composition is core-only", () => {
-    const payload = {
-      digest: "d",
-      remotes: [],
-      manifests: [
-        { name: "ui", manifestVersion: 2, routes: [{ id: "__root", type: "route", path: "/" }] },
-      ],
-    };
-    const discovery = discoverPluginRoute(payload);
-    expect(discovery.status).toBe("skip");
-    if (discovery.status === "skip") expect(discovery.reason).toContain("no plugin ui");
-  });
-
-  it("skips when every plugin route is parameterized", () => {
-    const payload = {
-      digest: "d",
-      remotes: [],
-      manifests: [
-        {
-          name: "votes",
-          manifestVersion: 2,
-          routes: [
-            { id: "_public", type: "layout", mount: "public" },
-            { id: "_public/$proposal", type: "route", path: "/$proposal", parentId: "_public" },
-          ],
-        },
-      ],
-    };
-    const discovery = discoverPluginRoute(payload);
-    expect(discovery.status).toBe("skip");
-    if (discovery.status === "skip") expect(discovery.reason).toContain("parameterized");
-  });
-
-  it("skips when the compose payload is absent or not shaped like one", () => {
-    expect(discoverPluginRoute(undefined).status).toBe("skip");
-    expect(discoverPluginRoute({ unrelated: true }).status).toBe("skip");
-    expect(discoverPluginRoute("nope").status).toBe("skip");
-  });
-});
-
 describe("matchHydrationFailureSignatures", () => {
   it("matches the rc.46 mixed-generation page error", () => {
     const matched = matchHydrationFailureSignatures([
@@ -409,7 +308,7 @@ describe("matchHydrationFailureSignatures", () => {
 describe("runHydrationCheck", () => {
   const document = documentWithCompose();
 
-  it("passes one clean plugin page load", async () => {
+  it("passes one clean page load on the standard route", async () => {
     vi.stubGlobal("window", cleanWindow());
     const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
@@ -417,8 +316,8 @@ describe("runHydrationCheck", () => {
       browser: fakeBrowser(),
     });
     expect(result.status).toBe("passed");
-    expect(result.detail).toContain("/feed");
-    expect(result.detail).toContain("plugin votes");
+    expect(result.detail).toContain("standard route /");
+    expect(result.detail).toContain("hydrated clean");
   });
 
   it("fails on a compose/facade console error", async () => {
@@ -487,7 +386,7 @@ describe("runHydrationCheck", () => {
     expect(result.detail).toContain("never ran");
   });
 
-  it("skips green when the deploy composes no plugin ui — no browser is opened", async () => {
+  it("skips green when the document carries no compose payload — no browser is opened", async () => {
     const result = await runHydrationCheck({
       baseUrl: "http://localhost:3000",
       document: "<html><body></body></html>",
@@ -551,7 +450,7 @@ describe("runSmoke — the hydration leg in the boot gate", () => {
     };
   }
 
-  it("a clean plugin hydration lands in the summary", async () => {
+  it("a clean hydration on the standard route lands in the summary", async () => {
     stubFetch(documentWithCompose());
     vi.stubGlobal("window", cleanWindow());
     const result = await runSmoke({
@@ -560,7 +459,7 @@ describe("runSmoke — the hydration leg in the boot gate", () => {
       hydrationBrowser: fakeBrowser(),
     });
     expect(result.ok).toBe(true);
-    expect(result.summary).toContain("hydrate: plugin route /feed");
+    expect(result.summary).toContain("hydrate: standard route /");
     expect(result.summary).toContain("hydrated clean");
   });
 
@@ -593,7 +492,6 @@ describe("runSmoke — the hydration leg in the boot gate", () => {
     expect(result.ok).toBe(true);
     expect(result.summary).toContain("hydrate: skipped");
   });
-
   it("--require-smoke turns a missing browser red", async () => {
     stubFetch(documentWithCompose());
     const result = await runSmoke({
