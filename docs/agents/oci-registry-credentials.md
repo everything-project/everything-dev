@@ -14,24 +14,25 @@ unchanged from today.
 
 ## The registry and its storage
 
-- **zot** — single OCI-native container, no database.
-- **Storage: an R2 bucket** (S3-compatible driver). Zero egress: the node
-  plane's pulls (builder, snapshot boots, spine warming) move bytes for free.
-- **Runs on Railway now; Fly rides #1637.** One service, one bucket.
+- **zot** as a Cloudflare Container (`Zot` in `infra/alchemy.run.ts`),
+  fronted by the `ZotRegistry` proxying Worker.
+- **Storage: the `everything-oci-artifacts` R2 bucket** (same account;
+  zero egress in every direction). The bucket-scoped R2 S3 credential is
+  baked into the image config (`infra/zot/config.json`, gitignored).
 
 ## Credentials
 
 | Value | Dev (platform `.env`) | Production (deploy train) |
 |---|---|---|
-| `BOS_OCI_REGISTRY` | zot URL, e.g. `https://registry.internal.everything.dev` | Railway env var |
-| `BOS_OCI_USER` | platform registry identity | Railway env var |
-| `BOS_OCI_TOKEN` | platform registry credential | Railway env var |
+| `BOS_OCI_REGISTRY` | `https://citynodeinfra-zotregistry-live2aymqljvuqgemuiou4tdmgbv.elliot-c59.workers.dev` | deploy train env var (Railway) + local `.env` |
+| `BOS_OCI_USER` | `platform` | same |
+| `BOS_OCI_TOKEN` | the htpasswd password (bcrypt hash lives in `infra/zot/htpasswd`) | same |
 
 The existing client gate (`readOciEnv`) consumes exactly these — no code
-change, only values. Credential rotation is a zot auth-config update (htpasswd
-entry or OIDC client) plus the env var; deploys mint nothing (there is no
-third-party token service to call — the brokered model is: everything.dev
-session in, platform credential out, and the registry itself is ours).
+change, only values. Credential rotation: regenerate the htpasswd line, edit `infra/zot/htpasswd`,
+`alchemy deploy` (image rebuild), update the env var. There is no third-party
+token service to call — the brokered model is: everything.dev session in,
+platform credential out, and the registry itself is ours.
 
 Namespace per tenant (`<account>/<workspace>`) is enforced by the authority
 layer (ticket 10) plus the store's coordinate validation — zot's

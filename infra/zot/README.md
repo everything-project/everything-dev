@@ -1,56 +1,51 @@
-# infra/zot — the tenant artifact registry
+# The tenant artifact registry (plan 126 addendum D9)
 
-zot over R2 (plan 126 addendum D9): one container, no database, blobs and
-manifests in the `ZotArtifacts` R2 bucket. Provisioned by
-[`infra/alchemy.run.ts`](../alchemy.run.ts) (`zot.*` in the stack output);
-served by the Railway service `zot-registry`.
+**zot as a Cloudflare Container, backed by the `everything-oci-artifacts` R2
+bucket — live at `https://citynodeinfra-zotregistry-live2aymqljvuqgemuiou4tdmgbv.elliot-c59.workers.dev`**
 
-## Provisioning
+Everything is provisioned by [`infra/alchemy.run.ts`](../alchemy.run.ts)
+(the `Zot` Container + the `ZotRegistry` proxying Worker in the
+`CityNodeInfra` stack). Recreating the whole setup is:
 
-1. `alchemy deploy` the infra stack (needs Cloudflare credentials) — creates
-   the bucket + a scoped S3 token. The stack output carries `zot.s3Endpoint`,
-   `zot.s3Region`, `zot.s3AccessKeyId`, `zot.s3SecretAccessKey`,
-   `zot.bucketName`.
-2. Create the Railway service from `railway.toml`; wire the stack output into
-   its variables (`S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`).
-3. Generate `htpasswd` (`htpasswd -Bbn platform '<credential>' > htpasswd`) and
-   set it as a Railway volume/secret — it is mounted at `/config/htpasswd`.
-   The `platform` user is the deploy train's and node plane's identity; there
-   are no other users.
-4. Point `BOS_OCI_REGISTRY` / `BOS_OCI_USER` / `BOS_OCI_TOKEN` (platform side)
-   at the service's public domain and the `platform` credential.
+```sh
+pnpm run infra:deploy          # bucket (ZotArtifacts) + container app + worker
+```
 
-## R2 quirks checklist (verify on the spike push, before any real dist)
+…plus the two secrets that are not in git:
 
-- **`region: "auto"` + account endpoint**: zot's S3 config must carry
-  `https://<account_id>.r2.cloudflarestorage.com` and `s3ForcePathStyle: true`
-  (R2 rejects virtual-host style). Both are in `config.json`.
-- **Multipart part size**: R2's minimum part size is 5 MiB (except the last
-  part). `multiPartUpload.partSize` is 8 MiB so every part clears the floor;
-  a smaller part on an R2 upload aborts the whole blob PUT. A dist's largest
-  file sets the ceiling — verify the biggest real chunk uploads whole.
-- **Cache**: `cacheDriver: inmemory` keeps manifest lookups off R2 metadata
-  round-trips. In-memory is correct for this shape (single instance, small
-  working set); revisit only if the registry ever scales horizontally.
-- **Blob download path**: check on the spike whether zot proxies the stream or
-  302-redirects to a signed R2 URL. If it proxies, the Railway container's
-  bandwidth is the pipe (the node plane pulls full dists) — watch it. If it
-  redirects, confirm presigned URLs work against the service's public domain
-  (no custom-domain surprises).
-- **Auth**: htpasswd (bcrypt) + per-repository access control; the `platform`
-  user holds all actions, the default policy allows nothing. Users never see
-  these credentials — `bos deploy` authenticates to everything.dev and the
-  platform pushes (plan 126 addendum D2).
+- `infra/zot/config.json` — zot's config with the bucket-scoped R2 S3
+  credential (see `config.example.json` for the shape; create the credential
+  in the R2 dashboard scoped to `everything-oci-artifacts`)
+- `infra/zot/htpasswd` — one bcrypt line: `platform:<bcrypt-hash>`
+  (`htpasswd -Bbn platform '<secret>'`)
 
-## Retention / GC
+Both are `COPY`ed into the image at build time; the image lives in Cloudflare's
+**private** managed registry (`registry.cloudflare.com/<account>/…`).
 
-zot's tag-retention policies are the GC anchor mechanism (addendum D4/D6):
-live deploy records anchor their version-dir tags; superseded releases sweep
-on TTL. The GC drill models these policies before the fallback is deleted.
+## How it works
 
-## Failure semantics (migration window)
+- `infra/zot/Dockerfile` — the official distroless zot image (binary at
+  `/usr/local/bin/zot-linux-amd64`, config at `/etc/zot/config.json`); no
+  shell in the image, so no `RUN` and no script entrypoint.
+- `infra/src/zot-worker.ts` — a Durable Object class (always awake:
+  `sleepAfter` set to a huge duration) that proxies every request to the
+  container's registry port; the Worker's public URL **is** the registry.
+- `config.json` uses `storage.storageDriver` with
+  `regionendpoint` (S3-compatible mode) — `region: "us-east-1"` (the aws-sdk
+  v1 rejects `"auto"`; R2 ignores the region with an explicit endpoint) and
+  `dedupe: false` (no remote cache database).
 
-- Digest mismatch between the legacy path and this registry → deploy fails,
-  always.
-- Registry unavailable → warning note, deploy proceeds on the legacy path
-  until `BOS_OCI_REQUIRED` flips (ticket 18 step 2→3).
+## Auth
+
+`platform` / the htpasswd credential — the only identity. Unauthenticated
+requests get the standard `401` Docker-registry challenge. Users never see
+these credentials: `bos deploy` authenticates to everything.dev and the
+platform pushes (plan 126 addendum D2).
+
+## Known history
+
+- Fly Machines: zot hangs before binding the port on firecracker-based
+  machines (reproduced on minimal config; filed upstream as
+  [project-zot/zot#4943](https://github.com/project-zot/zot/issues/4943)).
+  Railway was evaluated as the fallback. Cloudflare Containers won on cost
+  (zero egress) and account consolidation.
