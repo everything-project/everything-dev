@@ -1,6 +1,4 @@
 import { Container, getContainer } from "@cloudflare/containers";
-import type { Worker } from "../alchemy.run.ts";
-import type * as Cloudflare from "@alchemy.run/cloudflare";
 
 /**
  * The tenant artifact registry's DO class (plan 126 addendum D9): one zot
@@ -14,8 +12,14 @@ export class Zot extends Container {
   sleepAfter = "never";
 }
 
+interface ZotWorkerEnv {
+  Zot: {
+    get(id: string): { fetch(request: Request): Promise<Response> };
+  };
+}
+
 export default {
-  async fetch(request: Request, env: Cloudflare.InferEnv<typeof Worker>): Promise<Response> {
+  async fetch(request: Request, env: ZotWorkerEnv): Promise<Response> {
     return getContainer(env.Zot, "default").fetch(request);
   },
 };

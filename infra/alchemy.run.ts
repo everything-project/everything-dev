@@ -71,7 +71,27 @@ export default Alchemy.Stack(
       ]),
     });
 
+    // The tenant artifact registry (plan 126 addendum D9): zot as a Cloudflare
+    // Container over the everything-oci-artifacts bucket. The registry's config
+    // (with the bucket-scoped S3 credential) and htpasswd are baked into the
+    // image from infra/zot — gitignored, documented by config.example.json.
+    const ZotContainer = Cloudflare.Container<Zot>("Zot", {
+      context: "./zot",
+      dockerfile: "Dockerfile",
+      instanceType: "basic",
+    });
+
+    const ZotRegistryWorker = yield* Cloudflare.Worker("ZotRegistry", {
+      main: "./src/zot-worker.ts",
+      env: {
+        Zot: ZotContainer,
+      },
+    });
+
     return {
+      bucketName,
+      domain: BUNDLE_CDN_DOMAIN,
+      zotWorkerUrl: ZotRegistryWorker.url,
       bucketName,
       domain: BUNDLE_CDN_DOMAIN,
       s3Endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
@@ -89,20 +109,4 @@ export default Alchemy.Stack(
   }),
 );
 
-// The tenant artifact registry (plan 126 addendum D9): zot as a Cloudflare
-// Container over the everything-oci-artifacts bucket. The registry's config
-// (with the bucket-scoped S3 credential) and htpasswd are baked into the
-// image from infra/zot — gitignored, documented by config.example.json.
-export const ZotContainer = Cloudflare.Container<Zot>("Zot", {
-  context: "./zot",
-  dockerfile: "Dockerfile",
-  instanceType: "basic",
-});
-
-export const Worker = Cloudflare.Worker("ZotRegistry", {
-  main: "./src/zot-worker.ts",
-  env: {
-    Zot: ZotContainer,
-  },
-});
 
