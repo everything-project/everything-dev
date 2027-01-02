@@ -23,6 +23,17 @@ export default Alchemy.Stack(
     const bucket = yield* Cloudflare.R2.Bucket("Bundles", {
       name: bucketName,
       domains: [{ name: BUNDLE_CDN_DOMAIN }],
+      // KEEP: declared here, never dashboard-only — Alchemy reconciles CORS
+      // per apply, so an undeclared bucket has its rules zeroed, breaking
+      // every crossorigin+SRI bundle fetch (the 2027-01-02 incident). "*"
+      // because composed apps serve from arbitrary tenant origins.
+      cors: [
+        {
+          allowedMethods: ["GET", "HEAD"],
+          allowedOrigins: ["*"],
+          exposeHeaders: ["etag"],
+        },
+      ],
     }).pipe(RemovalPolicy.retain());
 
     const s3Token = yield* Cloudflare.ApiToken.AccountApiToken("BundlesS3", {
