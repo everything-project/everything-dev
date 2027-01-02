@@ -1,5 +1,45 @@
 # everything-dev
 
+## 2.0.0-rc.54
+
+### Minor Changes
+
+- 5bcc6c8: The CLI's documentation is now a projection of its contract: `cliCommandMeta` entries carry `description` and `examples` (rendered by `bos --help` via Effect CLI and by `pnpm run docs:gen` into `docs/cli.md`, the in-skill catalog, and the `everything-dev#cli-reference` skill) — the notes sidecars are gone, so command prose has exactly one home. `docs:gen` still guards: it fails on stale generated docs, contract examples whose flags don't exist, prose tables that enumerate flags, and unregistered `BOS_*` reads (`services/env-registry.ts`, which also renders `.env.example`'s operator block and `docs/env-reference.md`). Child `llms.txt`/`skill.md` templates no longer advertise `/connect` or `/customize`.
+- 5fe1aa4: The dev session bounces the host unit on `host/src/**` source changes (#1104): the host runs unwatched (`tsx server.ts`), and a settled source change now REPLACEs the unit through the supervisor's existing restart path (~2-3s, versus a manual kill + full boot). Supervisor-ordered, never concurrent — the phase-2 compose barrier (#1087) is untouched; production stacks never bounce (ADR 0048).
+
+  `bos ps` gains per-unit rows from the persisted unit plan (#1688): unit, kind, port and readiness render from the registry entry instead of boot-log parsing, so agents and scripts can find "registry is on :3010" in one command.
+
+- 21bd95c: The dev session view is append-only by default (#1588): unit rows and logs flow into scrollback with one pinned status line, so small terminals never silently clip and Ctrl-C leaves usable history. The full-screen TUI moves behind `BOS_DEV_ALT_SCREEN=1`.
+
+  New unit-selection axes (#1585): `bos dev --only <units>` runs just the named units (plus the host and the named units' derived siblings), `--skip <units>` excludes them, and `--no-attach` shows status without rendering unit logs into the view. Names accept map keys (`plugin:registry`) or owner names (`registry`). Unknown names fail loud; skipping the host is a loud notice, not a session without a server.
+
+- 35bf5f9: Publish→host advisory kick (#1828): after a confirmed `bos publish`, the CLI wakes a running dev host's snapshot watch for this workspace (`POST /__bos/kick`), so a publish becomes visible immediately instead of waiting on the 30s watch tick. Advisory only — the kick carries no bytes and never bypasses the watch's verification; the failure backoff and the poll floor are preserved (a kick landing on nothing degrades to the poll).
+
+  Trace ids (#1701): SSR adopts an inbound `x-request-id` (or mints one), the rendered page carries it as `<meta name="bos-request-id">`, browser dev-errors echo it back, and the session log stores it as `traceId`. `bos logs --trace <id>` filters all log events to one request's browser↔server chain.
+
+### Patch Changes
+
+- ccd6b50: Generated artifacts write through one path (#1459): `writeArtifactIfChanged` (mkdir + read-compare-write, ENOENT-tolerant) replaces the two divergent `write*IfChanged` implementations, the inline changed-check in the composed route tree, and — most importantly — the composition map's unconditional writes. `composition-map.gen.ts` and the map JSON stop rewriting bytes on no-change runs, which was invalidating the ui watch on every regen. The two ui-target loops in the artifact pass dedupe into one.
+- 269d06d: `bos check` grows a `--depth <pointer|entries|files>` flag for the pins leg — the retired `bos verify`'s depth walk returns. `pointer` (default) keeps today's behavior; `entries` SRI-verifies every pinned entry document; `files` hashes every bundle file they name. The deploy smoke's pins leg walks at `entries` depth, restoring the full pin→bytes proof in the boot gate.
+- 0f1bea5: `bos check` works in the runtime image and grades the composition the boot actually loads. When no authored config exists on disk and the boot identity is in the env (`BOS_ACCOUNT`/`BOS_GATEWAY` — the image smoke's mode), the CLI resolves the published pointer (softly — a registry hiccup warns instead of killing the boot), the composition leg verifies the published config's remotes, and the pins leg walks the published pointer's own chain at the requested depth with per-file failure detail. Both compat checks (server + UI remotes) now probe each remote's pinned immutable manifest document (#874 generalized) instead of the mutable slot root, so a failed deploy's uploaded-but-unpinned bundles can no longer turn the gate red on bytes the boot never loads.
+- 8426aa0: Login key leg: minimal allowance, Try-again on the degraded panel, honest relayer-balance reads, tagged + format-aware relay failures (#1971 follow-ups, from the live Fly pass)
+
+  Fixes from the live attempts to mint the gasless publish key, plus one architectural finding:
+
+  - **Gas keys are out — deliberately.** near-kit's own docs (and nearcore 2.14) removed `DelegateV2` from protocol v87, and **gas keys cannot sign meta-transactions at all** — a relayed V2 delegate fails with `RemovedProtocolFeatureError`. The publish delegate key is an ordinary function-call allowance key signing a V1 delegate, which the live pass confirmed is the only viable wire format. The allowance drops 1 NEAR → **0.05 NEAR** (~16 publishes at ~0.003 NEAR attached gas each); the near-signer repair-command test asserts the constant.
+  - **Try again** — the degraded approval panel gains a retry button wired to the add-key mutation, so the remediation loop no longer requires a fresh `bos login` from the terminal.
+  - **Honest relayer balance** — `relayer-info` no longer masks a failed chain read as `balance: "0"`: it returns `balanceReadError`, and the approval panel + settings relayer tab render "unreadable" instead of telling the operator to fund a relayer that may already hold NEAR (observed live: funded relayer displayed as ≈0Ⓝ).
+  - **Tagged, format-aware relay failures** — the relay body carries an explicit `version`, the endpoint's pre-validation and `relayOnChain` share one decoder that handles V1 and V2 payloads, and every rejection names the version, sender, action count, relayer account, and payload prefix. The live pass's unattributable "Failed to deserialize transactions" now self-locates.
+  - **Deploy-scoped publishes skip the delegate mint** — the pipeline minted unconditionally for session-mode publishes; deploy-scoped credentials relay server-signed (#1841) and need no client-held key, so the default user story is one browser login with zero wallet actions after. The relay credential resolution also surfaces record-lookup failures (previously masked as "unscoped key" 403s).
+  - **Drained-allowance remediation** — the preflight distinguishes an allowance's remaining spend from a gas key's balance, and the drain error names the re-add path.
+
+- 269d06d: Fix the self-deploy boot gate and finish the `bos check` retirement sweep. The deploy smoke still spawned the retired `bos mf check` and `bos verify` commands in-image — `bos mf check` failed with `runtime.client[wiring.key] is not a function` (the command's handler was removed when it retired into `bos check`'s composition leg, but its CLI registration survived), failing every self-deploy's post-publish smoke and rolling back the config. The smoke legs now run `bos check --leg composition` and `bos check --leg pins`; the orphaned `mfCheck` command meta is gone, and the spawn-loop gate, regression-env resolution, child-deploy drift alarm, scaffolded docs, error suggestions, and the remaining docs/skills copy all point at the surviving `bos check` legs.
+- 47db534: The deploy smoke's hydration gate hydrates the app's standard route (`/`) instead of a discovered plugin page (#1461 follow-up). The old selector picked the first public plugin route from the compose payload — today the ai plugin's `/chat` — so a deploy whose optional plugins run feature-degraded (unset secrets) could fail the gate on a route the composition never promised to serve in full. The gate still proves the client compose started and still matches the compose/facade failure signatures (the rc.49 blank-page and mixed-generation shapes); it just no longer bets on any one plugin's route. Plugin-page integrity remains covered by the compose-remotes gate (core ui entry + served manifests) and `bos check --leg composition`.
+- Updated dependencies [8426aa0]
+- Updated dependencies [269d06d]
+  - better-near-auth@2.0.0-rc.14
+  - every-plugin@3.0.0-rc.26
+
 ## 2.0.0-rc.53
 
 ### Minor Changes

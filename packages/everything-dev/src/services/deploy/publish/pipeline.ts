@@ -202,9 +202,9 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   const storageOrigin = plan.storageOrigin;
   const storageApiKey = plan.storageApiKey;
 
-  if (signing.mode === "session") {
-    // Any browser approval (a missing delegate key) happens here, up front —
-    // never after the build and upload have already run.
+  // A deploy-scoped credential relays server-signed (#1841) — no delegate key
+  // exists. Other session credentials mint one up front, before the build.
+  if (signing.mode === "session" && signing.credential.scope !== "deploy") {
     try {
       await deps.signer.ensureDelegateKey({
         configDir: input.configDir,

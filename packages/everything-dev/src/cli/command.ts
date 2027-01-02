@@ -30,6 +30,7 @@ export const bosCommand = (
   wiring: BosCommandWiring,
   summary: string,
   short: string,
+  options?: { description?: string; examples?: readonly string[] },
 ) => {
   const { params } = compileCommandParams(wiring.key);
   const name = path[path.length - 1]!;
@@ -90,6 +91,15 @@ export const bosCommand = (
     });
   });
 
-  const command = Command.make(name, params, handler);
-  return command.pipe(Command.withDescription(summary), Command.withShortDescription(short));
+  const command = Command.make(name, params, handler).pipe(
+    Command.withDescription(options?.description ?? summary),
+    Command.withShortDescription(short),
+  );
+  const structuredExamples = (options?.examples ?? []).map((line) => {
+    const [command, description] = line.split(/\s+#\s+/, 2);
+    return { command: command ?? line, description };
+  });
+  return structuredExamples.length > 0
+    ? command.pipe(Command.withExamples(structuredExamples))
+    : command;
 };

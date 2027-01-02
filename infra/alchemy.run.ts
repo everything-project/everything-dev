@@ -26,15 +26,13 @@ export default Alchemy.Stack(
     const _bucket = yield* Cloudflare.R2.Bucket("Bundles", {
       name: bucketName,
       domains: [{ name: BUNDLE_CDN_DOMAIN }],
-      // Declared here so alchemy owns it — an undeclared setting gets wiped
-      // on every reconcile (this exact wipe bit us on 2027-01-02).
+      // KEEP: dashboard-only CORS is zeroed by the next alchemy apply (the
+      // 2027-01-02 incident); "*" because tenants serve from arbitrary origins.
       cors: [
         {
-          allowedOrigins: ["*"],
           allowedMethods: ["GET", "HEAD"],
-          allowedHeaders: ["*"],
+          allowedOrigins: ["*"],
           exposeHeaders: ["etag"],
-          maxAgeSeconds: 86400,
         },
       ],
     }).pipe(RemovalPolicy.retain());

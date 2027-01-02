@@ -290,6 +290,9 @@ export interface RelayerInfo extends AccountState {
   parentAccount?: string;
   subAccountAvailable?: boolean;
   error?: string;
+  /** Set when the chain read itself failed — the balance fields are then
+   * meaningless and must not render as a real (zero) balance. */
+  balanceReadError?: string;
 }
 
 export interface DualNetworkConfig<T> {

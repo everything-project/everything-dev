@@ -85,13 +85,16 @@ async function buildRelayBody(opts: DelegateSubmitOptions) {
     defaultSignerId: opts.account,
     privateKey: assertPrivateKey(opts.delegatePrivateKey),
   });
-  const delegate = await near
+  const delegateBuilder = near
     .transaction(opts.account)
     .functionCall(opts.contract, "__fastdata_kv", opts.args, {
       gas: "30 Tgas",
       attachedDeposit: "0 yocto",
-    })
-    .delegate({ receiverId: opts.contract, blockHeightOffset: 200 });
+    });
+  const delegate = await delegateBuilder.delegate({
+    receiverId: opts.contract,
+    blockHeightOffset: 200,
+  });
   return { payload: delegate.payload };
 }
 
@@ -115,6 +118,10 @@ type KeyInstalledVerdict =
   | { state: "absent" }
   | { state: "unreachable"; cause: unknown };
 
+/** Ground truth for "the key exists on the account" — per-key view_access_key
+ * (never the key-list enumeration, so high-churn accounts stay fine), three
+ * attempts with a settle delay. An RPC error whose message marks the key as
+ * missing is "absent"; any other failure is "unreachable" (#1971). */
 const verifyKeyInstalled = async (
   opts: { account: string; network: NetworkId },
   publicKey: string,
