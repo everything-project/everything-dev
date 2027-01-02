@@ -31,22 +31,41 @@ export function registerOps(builder: BosBuilder) {
       ): Effect.Effect<Captured<A>, never, never> =>
         effect.pipe(
           Effect.map((value) => ({ ok: true as const, value })),
-          Effect.catch((error) => Effect.succeed({ ok: false as const, error: String(error) })),
+          Effect.catch((error) =>
+            Effect.succeed({
+              ok: false as const,
+              error: (error as { message?: string }).message ?? String(error),
+            }),
+          ),
         );
+      // KEEP (review of plan 134): ops.status/ops.logs never fail their
+      // channel — they convert every failure into a payload. A leg fails when
+      // its capture fails OR its payload says so.
       const project = yield* capture(ops.status(session));
       const processList = yield* capture(
         processes.list.pipe(Effect.map((entries) => ({ status: "ok" as const, entries }))),
       );
       const log = yield* capture(ops.logs({ tail: input.tail }, root));
-      const failures = [project, processList, log].filter((r) => !r.ok);
+      const projectFailed = !project.ok || project.value.status === "error";
+      const processFailed = !processList.ok;
+      const failures = [
+        ...(projectFailed ? ["project"] : []),
+        ...(processFailed ? ["processes"] : []),
+        ...(!log.ok ? ["logs"] : []),
+      ];
       if (failures.length === 3) {
-        return {
-          status: "error" as const,
-          error: (failures[0] as { error: string }).error.slice(0, 500),
-        };
+        const firstError = !project.ok
+          ? project.error
+          : !processList.ok
+            ? processList.error
+            : !log.ok
+              ? log.error
+              : "session state unavailable";
+        return { status: "error" as const, error: (firstError ?? "").slice(0, 500) };
       }
       return {
         status: failures.length > 0 ? ("partial" as const) : ("ok" as const),
+        ...(failures.length > 0 ? { error: `failed: ${failures.join(", ")}` } : {}),
         ...(project.ok ? { project: project.value } : {}),
         ...(processList.ok ? { processes: processList.value } : {}),
         ...(log.ok ? { logFile: log.value.logFile, logLines: log.value.lines } : {}),

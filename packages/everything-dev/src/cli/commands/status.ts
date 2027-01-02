@@ -215,19 +215,27 @@ export const sessionRenderers: Record<string, ResultRenderer> = {
   session: async (result: SessionResult, ctx) => {
     if (ctx.input.json === true) {
       console.log(JSON.stringify(result, null, 2));
+      if (result.status === "error") process.exit(1);
       return;
     }
     console.log();
     console.log(`  ${colors.dim("Status:")}  ${result.status}`);
-    if (result.error) console.error(`[CLI] ${result.error}`);
-    const ps = result.processes;
-    if (ps && ps.entries.length > 0) {
-      console.log(`  ${colors.dim("Processes:")}`);
-      for (const entry of ps.entries) {
-        console.log(`  ${colors.dim("pid")} ${entry.pid}  ${colors.dim(entry.configDir)}`);
+    if (result.error) console.log(`  ${colors.yellow(result.error)}`);
+    if (result.status === "error") {
+      console.error(`[CLI] ${result.error || "Session state unavailable"}`);
+      process.exit(1);
+    }
+    if (result.processes) {
+      if (result.processes.entries.length > 0) {
+        console.log(`  ${colors.dim("Processes:")}`);
+        for (const entry of result.processes.entries) {
+          console.log(`  ${colors.dim("pid")} ${entry.pid}  ${colors.dim(entry.configDir)}`);
+        }
+      } else {
+        console.log(colors.dim("  No tracked processes. Start one with bos dev."));
       }
     } else {
-      console.log(colors.dim("  No tracked processes. Start one with bos dev."));
+      console.log(colors.yellow("  Processes: unavailable (registry read failed)"));
     }
     if (result.project) console.log(`  ${colors.dim("Health:")}   ${result.project.status}`);
     if (result.logLines && result.logLines.length > 0) {
