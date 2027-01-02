@@ -23,7 +23,9 @@
     "accessControl": {
       "repositories": {
         "**": {
-          "policies": [{ "users": ["platform"], "actions": ["read", "create", "update", "delete"] }],
+          "policies": [
+            { "users": ["platform"], "actions": ["read", "create", "update", "delete"] }
+          ],
           "defaultPolicy": []
         }
       },

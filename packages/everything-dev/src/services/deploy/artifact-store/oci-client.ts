@@ -306,8 +306,10 @@ export class OciClient {
       Array.from({ length: Math.min(this.profile.concurrency, input.layers.length) }, async () => {
         while (next < input.layers.length) {
           const mine = next++;
-          const digest = await this.uploadBlob(input.repo, input.layers[mine].bytes, input.stats);
-          results[mine] = { digest, size: input.layers[mine].bytes.byteLength };
+          const layer = input.layers[mine];
+          if (!layer) break;
+          const digest = await this.uploadBlob(input.repo, layer.bytes, input.stats);
+          results[mine] = { digest, size: layer.bytes.byteLength };
         }
       }),
     );

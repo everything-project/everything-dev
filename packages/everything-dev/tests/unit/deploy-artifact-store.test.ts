@@ -3,20 +3,24 @@ import { bundleConfig } from "../../src/services/deploy/artifact-store/bundle";
 import {
   isAvailabilityError,
   OciClient,
+  type OciClientOptions,
   OciError,
   ociRepoName,
+  type RegistryProfile,
   readOciEnv,
-  sha256Digest,
 } from "../../src/services/deploy/artifact-store/oci-client";
 import {
+  type ArtifactStore,
   LegacyUploadStore,
   OciArtifactStore,
   putAndVerifyAgainstLegacy,
   resolveArtifactStore,
+  type StoreDigest,
+  type StorePutResult,
 } from "../../src/services/deploy/artifact-store/store";
 import { mockRegistry } from "../helpers/oci-mock-registry";
 
-const TEST_PROFILE = { auth: "bearer" as const, gc: false, concurrency: 4 };
+const TEST_PROFILE: RegistryProfile = { auth: "bearer", gc: false, concurrency: 4 };
 
 const files = (n: number) =>
   Array.from({ length: n }, (_, i) => ({
@@ -39,14 +43,15 @@ describe("OciArtifactStore", () => {
     const reg = mockRegistry();
     const dist = files(3);
     const s = store(reg);
-    const put = await s.putBundle({ tag: "abc123", files: dist });
-    expect(put.manifestDigest).toMatch(/^sha256:[a-f0-9]{64}$/);
+    const put: StorePutResult = await s.putBundle({ tag: "abc123", files: dist });
+    const digest: StoreDigest = put.manifestDigest!;
+    expect(digest).toMatch(/^sha256:[a-f0-9]{64}$/);
     expect(Object.keys(put.integrity)).toHaveLength(3);
     for (const file of dist) {
       expect(put.integrity[file.path]).toMatch(/^sha384-/);
       expect(reg.hasBlob(file.bytes)).toBe(true);
     }
-    const readBack = await s.getFilesByDigest(put.manifestDigest!);
+    const readBack = await s.getFilesByDigest(digest);
     expect(readBack).toEqual(put.integrity);
   });
 
@@ -70,12 +75,12 @@ describe("OciArtifactStore", () => {
     const put = await s.putBundle({ tag: "tagx", files: files(1) });
     expect(await s.exists("tagx")).toBe(true);
     expect(await s.exists(put.manifestDigest!)).toBe(true);
-    expect(await s.exists("sha256:" + "0".repeat(64))).toBe(false);
+    expect(await s.exists(`sha256:${"0".repeat(64)}`)).toBe(false);
   });
 
   it("getFilesByDigest is undefined on a miss", async () => {
     const reg = mockRegistry();
-    expect(await store(reg).getFilesByDigest("sha256:" + "0".repeat(64))).toBeUndefined();
+    expect(await store(reg).getFilesByDigest(`sha256:${"0".repeat(64)}`)).toBeUndefined();
   });
 });
 
@@ -126,7 +131,7 @@ describe("credentials and failure policy", () => {
   it("mints the bearer token through the provider at first use", async () => {
     const reg = mockRegistry();
     let mints = 0;
-    const client = new OciClient({
+    const options: OciClientOptions = {
       url: "https://registry.example.com",
       tokenProvider: async () => {
         mints += 1;
@@ -134,8 +139,8 @@ describe("credentials and failure policy", () => {
       },
       user: "tester",
       profile: TEST_PROFILE,
-      fetchImpl: reg.fetchImpl,
-    });
+    };
+    const client = new OciClient({ ...options, fetchImpl: reg.fetchImpl });
     await client.ping();
     await client.ping();
     expect(mints).toBe(1);

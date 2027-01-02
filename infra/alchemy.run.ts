@@ -1,8 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
+import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Effect from "effect/Effect";
 import type { Zot } from "./src/zot-worker.ts";
-import * as RemovalPolicy from "alchemy/RemovalPolicy";
 
 // The base runtime's CDN domain (cdn.everything.dev); a sovereign base overrides it via env.
 export const BUNDLE_CDN_DOMAIN = process.env.BOS_BUNDLE_CDN_DOMAIN ?? "cdn.everything.dev";
@@ -23,7 +23,7 @@ export default Alchemy.Stack(
   Effect.gen(function* () {
     const { accountId } = yield* Cloudflare.CloudflareEnvironment;
 
-    const bucket = yield* Cloudflare.R2.Bucket("Bundles", {
+    const _bucket = yield* Cloudflare.R2.Bucket("Bundles", {
       name: bucketName,
       domains: [{ name: BUNDLE_CDN_DOMAIN }],
       // Declared here so alchemy owns it — an undeclared setting gets wiped
