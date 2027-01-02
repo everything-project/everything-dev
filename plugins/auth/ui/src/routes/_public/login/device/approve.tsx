@@ -146,7 +146,7 @@ function DeviceApproveContent() {
           type: "functionCall",
           receiverId: contract,
           methodNames: ["__fastdata_kv"],
-          allowance: "1 NEAR",
+          allowance: "0.05 NEAR",
         })
         .send();
       const txHash = (result as { transaction?: { hash?: string } }).transaction?.hash;
@@ -176,6 +176,7 @@ function DeviceApproveContent() {
         mode: data.mode ?? "unknown",
         balance: data.balance ?? "0",
         network: data.network ?? custodyNetwork,
+        balanceReadError: data.balanceReadError,
       };
     } catch {
       return null;
@@ -285,7 +286,13 @@ function DeviceApproveContent() {
 
   if (approved) {
     if (delegateFailure) {
-      return <DegradedApprovalPanel failure={delegateFailure} />;
+      return (
+        <DegradedApprovalPanel
+          failure={delegateFailure}
+          onRetry={isDelegateMode ? () => addDelegateKey.mutate() : undefined}
+          retrying={addDelegateKey.isPending}
+        />
+      );
     }
     return (
       <AuthPanel

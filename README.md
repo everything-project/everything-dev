@@ -37,7 +37,7 @@ Five commands run the whole loop — spawn, compose, run, gate, ship:
 | `bos check` | One gate: install drift, lock, manifest, federation |
 | `bos deploy` | Build, publish, and ship — the deploy train |
 
-Everything else is advanced — `bos --help` groups it under **Advanced**.
+Everything else is advanced — `bos --help` groups it under **Advanced**. The full inventory — commands, flags, defaults — is the [command reference](./docs/cli.md), generated from the CLI's own schemas (`pnpm run docs:gen`); environment variables are in the [environment reference](./docs/env-reference.md).
 
 Scaffold your own app on the platform:
 

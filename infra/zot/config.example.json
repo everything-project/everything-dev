@@ -1,0 +1,36 @@
+{
+  "distSpecVersion": "1.1.1",
+  "storage": {
+    "rootDirectory": "/data/zot",
+    "dedupe": false,
+    "storageDriver": {
+      "name": "s3",
+      "rootdirectory": "/zot",
+      "region": "us-east-1",
+      "bucket": "everything-oci-artifacts",
+      "regionendpoint": "https://<account_id>.r2.cloudflarestorage.com",
+      "forcepathstyle": true,
+      "secure": true,
+      "skipverify": false,
+      "accesskey": "<r2 s3 access key id>",
+      "secretkey": "<r2 s3 secret access key>"
+    }
+  },
+  "http": {
+    "address": "[::]",
+    "port": "5000",
+    "auth": { "htpasswd": { "path": "/etc/zot/htpasswd" } },
+    "accessControl": {
+      "repositories": {
+        "**": {
+          "policies": [
+            { "users": ["platform"], "actions": ["read", "create", "update", "delete"] }
+          ],
+          "defaultPolicy": []
+        }
+      },
+      "adminPolicy": { "users": ["platform"], "actions": ["read", "create", "update", "delete"] }
+    }
+  },
+  "log": { "level": "info" }
+}

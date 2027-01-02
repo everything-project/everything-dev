@@ -43,8 +43,6 @@ export function buildChildLlmsTxt(title: string, sizes?: { skillMdBytes?: number
 ## Skills
 
 - [Skill](${`/skill.md`})${skillMdSize}: Agent-ready prompt for talking to, running, editing, and publishing this runtime.
-- [Connect your agent](/connect): MCP setup, API keys, and \`bos login\`.
-- [Customize](/customize): change a page, swap a capability, or create a tenant variant.
 - Workflow skills (in the repo): \`.agents/skills/\` — start with \`everything-dev-app\` for the ordered development flow.
 
 ## Runtime
@@ -121,8 +119,7 @@ requests get \`401\`. Use an **API key**:
 Or from a machine with a browser: \`bos login\` — one approval, and the CLI
 persists an API key in \`.bos/session.json\` for headless use.
 
-Setup walkthrough: \`/connect\` — client config snippets and the sign-in → API-key flow.
-To make the runtime yours: \`/customize\` — change a page, swap a capability, create a tenant variant.
+Setup walkthrough: sign in, then create a key at **Settings → API Keys** — the same flow \`bos login\` automates from a machine with a browser.
 
 ### Deep dive
 

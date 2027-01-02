@@ -7,9 +7,11 @@ overrides:
   "@distilled.cloud/neon": 1.0.0-rc.25
   "@distilled.cloud/s3": 1.0.0-rc.25
   "@distilled.cloud/acme": 1.0.0-rc.25
-  "@distilled.cloud/cloudflare": 1.0.0-rc.25
   "@distilled.cloud/iceberg": 1.0.0-rc.25
   "@distilled.cloud/upload": 1.0.0-rc.25
+  # NOT overridden: @distilled.cloud/cloudflare stays at the provider's
+  # declared rc.23 — rc.25 removed the ./secrets-store export that
+  # @alchemy.run/cloudflare's SecretsStore imports (D9 registry work, 2027-01-01).
 minimumReleaseAgeExclude:
   - "@effect/platform-node-shared@4.2.3"
   - "@effect/platform-node@4.2.3"

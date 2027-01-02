@@ -200,6 +200,9 @@ jobs:
       - name: Check for stray build artifacts
         run: node scripts/stray-artifacts-guard.mjs
 
+      - name: Docs — link check + generated-doc freshness + prose guards (plan 131)
+        run: pnpm run docs:check
+
   workflows-lint:
     name: Workflow lint
     runs-on: ubuntu-24.04

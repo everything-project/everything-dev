@@ -11,6 +11,15 @@ function run(command: string, args: string[]): void {
   execFileSync(command, args, { stdio: "inherit", cwd: rootDir });
 }
 
+function probe(command: string, args: string[]): boolean {
+  try {
+    execFileSync(command, args, { stdio: "ignore", cwd: rootDir });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const publishablePackages = globSync("packages/*/package.json", { cwd: rootDir, nodir: true })
   .filter((filePath) => existsSync(join(rootDir, filePath)))
   .map((filePath) => {

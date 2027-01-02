@@ -202,9 +202,9 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   const storageOrigin = plan.storageOrigin;
   const storageApiKey = plan.storageApiKey;
 
-  if (signing.mode === "session") {
-    // Any browser approval (a missing delegate key) happens here, up front —
-    // never after the build and upload have already run.
+  // A deploy-scoped credential relays server-signed (#1841) — no delegate key
+  // exists. Other session credentials mint one up front, before the build.
+  if (signing.mode === "session" && signing.credential.scope !== "deploy") {
     try {
       await deps.signer.ensureDelegateKey({
         configDir: input.configDir,
@@ -334,11 +334,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   const uploadOneWorkspace = async (
     key: string,
     rawConfig: BosConfigInput,
-  ): Promise<{
-    entries: DeployResultEntry[];
-    detail: UploadUnitDetail;
-    shared: Record<string, Record<string, string>>;
-  }> => {
+  ): Promise<UploadUnitResult> => {
     const startedAt = Date.now();
     const ws = resolveWorkspaceTarget(key, ctx.bosConfig, runtimeConfig, configDir);
     if (!ws) return emptyUnitResult;
@@ -375,6 +371,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     // (web remoteEntry + ssr container) — upload it as its own bundle key and
     // pin <remote>.<key>.ui.* so the host can compose the ui surface in production.
     let uiOutcomeShared: Record<string, string> | undefined;
+    let uiOci: (typeof outcome)["oci"] | undefined;
     if (hasFolderFormUi(ws.path)) {
       const uiDistDir = join(ws.path, "ui", "dist");
       const section = ws.kind === "app" ? "app" : "plugins";
@@ -404,6 +401,7 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         uiIntegrity = uiOutcome.entryIntegrity;
         uiSsrIntegrity = uiOutcome.ssrEntryIntegrity;
         uiDigest = uiOutcome.pin;
+        uiOci = uiOutcome.oci;
         uiOutcomeShared = uiOutcome.shared;
       } else {
         render?.line(
@@ -439,6 +437,10 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         ...(outcome.shared ? { [key]: outcome.shared } : {}),
         ...(uiOutcomeShared ? { [`${key}-ui`]: uiOutcomeShared } : {}),
       },
+      oci: {
+        ...(outcome.oci ? { [key]: outcome.oci } : {}),
+        ...(uiOci ? { [`${key}-ui`]: uiOci } : {}),
+      },
     };
   };
 
@@ -454,11 +456,16 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
     /** Shared-singleton versions per uploaded bundle key (#546) — the truth
      * gate cross-checks these against the platform release manifest. */
     shared: Record<string, Record<string, string>>;
+    /** Registry manifest digests per uploaded bundle key (ticket 18 step 2) —
+     * merged into deploy-state pins so the next deploy's diff probe reads
+     * the registry. */
+    oci: Record<string, { repo: string; tag: string; manifestDigest: string }>;
   }
   const emptyUnitResult: UploadUnitResult = {
     entries: [],
     detail: { base: "", uploaded: 0, skipped: 0, durationMs: 0, notes: [] },
     shared: {},
+    oci: {},
   };
   const uploadSlots = Semaphore.makeUnsafe(uploadConcurrency);
   // A failed fork retains its exit until the drain joins it — no silent
@@ -620,6 +627,9 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
   // Shared-singleton versions per uploaded bundle key (#546) — the truth gate
   // consumes this before the platform manifest rides the atomic publish.
   const sharedByWorkspace = new Map<string, Record<string, string>>();
+  /** registry manifest digest per uploaded bundle key — merged into
+   * deploy-state pins after publish (ticket 18 step 2) */
+  const ociDigests = new Map<string, { repo: string; tag: string; manifestDigest: string }>();
 
   const uploadFailures = settled
     .map((exit, index) => {
@@ -640,6 +650,9 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
       platformEntries.push(...result.entries);
       for (const [bundleKey, shared] of Object.entries(result.shared)) {
         sharedByWorkspace.set(bundleKey, shared);
+      }
+      for (const [bundleKey, oci] of Object.entries(result.oci)) {
+        ociDigests.set(bundleKey, oci);
       }
       render?.uploadOutcome?.({
         key,
@@ -1152,6 +1165,10 @@ async function runPublishPipeline(input: PublishInput, deps: PublishDeps): Promi
         account,
         gateway,
       );
+      for (const [bundleKey, oci] of ociDigests) {
+        const pin = pins[bundleKey];
+        if (pin) pins[bundleKey] = { ...pin, ociManifestDigest: oci.manifestDigest };
+      }
       if (Object.keys(pins).length > 0) {
         await Effect.runPromise(
           Effect.provide(upsertDeployStatePins(configDir, account, gateway, pins), NodeIoLayer),

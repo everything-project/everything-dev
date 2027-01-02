@@ -27,4 +27,6 @@ export interface RelayerFacts {
   mode: string;
   balance: string;
   network: string;
+  /** Present when the chain read failed — balance is unknown, not zero. */
+  balanceReadError?: string;
 }

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   checkFederationCompat,
@@ -28,7 +29,8 @@ function manifest(version: string, extraShared: Array<{ name: string; version: s
 }
 
 function replyWith(json: unknown): Response {
-  return new Response(JSON.stringify(json), {
+  const body = typeof json === "string" ? json : JSON.stringify(json);
+  return new Response(body, {
     status: 200,
     headers: { "content-type": "application/json" },
   });
@@ -72,6 +74,77 @@ function bosConfig(overrides?: Partial<BosConfig>): BosConfig {
 }
 
 describe("checkFederationCompat", () => {
+  it("grades a pinned remote by its immutable manifest document, not the mutable slot root (#874)", async () => {
+    // The pin points at a frozen dir whose host agreement is clean; the slot
+    // root serves newer bytes (a later failed deploy's upload) that the boot
+    // never loads — the check must not grade those.
+    const pinnedManifest = {
+      version: "aacc000000000001",
+      dir: "versions/aacc000000000001",
+      entry: "entry.js",
+      entryIntegrity: `sha384-${createHash("sha384").update("entry").digest("base64")}`,
+      shared: { zod: "4.4.3" },
+    };
+    const pinnedBody = JSON.stringify(pinnedManifest);
+    const pinnedIntegrity = `sha384-${createHash("sha384").update(pinnedBody).digest("base64")}`;
+    mockManifests([
+      [/host\.example\/versions\/aacc000000000001\/mf-manifest\.json$/, manifest("2.8.2")],
+      [/host\.example\/versions\/aac\.json$/, pinnedBody],
+      [
+        /host\.example\/mf-manifest\.json$/,
+        {
+          ...HOST_MANIFEST,
+          shared: [{ name: "zod", version: "9.9.9", requiredVersion: "^9.9.9" }],
+        },
+      ],
+      [/api\.example\/mf-manifest\.json/, manifest("2.8.2")],
+      [/auth\.example\/mf-manifest\.json/, manifest("2.8.2")],
+      [/apps\.example\/mf-manifest\.json/, manifest("2.8.2")],
+    ]);
+    const config = bosConfig({
+      app: {
+        ...bosConfig().app,
+        host: {
+          development: "local:host",
+          production: HOST_URL,
+          digest: { manifest: "versions/aac.json", integrity: pinnedIntegrity },
+        },
+      },
+      plugins: {
+        apps: {
+          development: "local:plugins/apps",
+          production: APPS_URL,
+          digest: { manifest: "versions/pin.json", integrity: "sha384-ignored" },
+        },
+      },
+    } as Partial<BosConfig>);
+    const report = await checkFederationCompat(config, { timeoutMs: 5_000 });
+    expect(report.ok).toBe(true);
+    expect(report.hostVersion).toBe("2.8.2");
+  });
+
+  it("falls back to the floating probe when the pin's manifest fails to resolve", async () => {
+    mockManifests([
+      [/host\.example\/versions\/missing\.json/, new Response("no", { status: 404 })],
+      [/host\.example\/mf-manifest\.json/, HOST_MANIFEST],
+      [/api\.example\/mf-manifest\.json/, manifest("2.8.2")],
+      [/auth\.example\/mf-manifest\.json/, manifest("2.8.2")],
+      [/apps\.example\/mf-manifest\.json/, manifest("2.8.2")],
+    ]);
+    const config = bosConfig({
+      app: {
+        ...bosConfig().app,
+        host: {
+          development: "local:host",
+          production: HOST_URL,
+          digest: { manifest: "versions/missing.json", integrity: "sha384-ignored" },
+        },
+      },
+    } as Partial<BosConfig>);
+    const report = await checkFederationCompat(config, { timeoutMs: 5_000 });
+    expect(report.ok).toBe(true);
+  });
+
   it("returns ok:true when all remotes match host pluginVersion and shared versions satisfy", async () => {
     mockManifests([
       [/host\.example/, HOST_MANIFEST],

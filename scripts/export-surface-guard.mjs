@@ -68,6 +68,7 @@ const GROUP_RE = /^export (?:type )?\{([^}]*)\}/;
 export const exportsOf = (file) => {
   const names = [];
   let inBlockComment = false;
+  let inTemplate = false;
   for (const raw of read(file).split("\n")) {
     const line = raw.trim();
     if (inBlockComment) {
@@ -76,6 +77,19 @@ export const exportsOf = (file) => {
     }
     if (line.startsWith("/*")) {
       if (!line.includes("*/")) inBlockComment = true;
+      continue;
+    }
+    const ticks = (line.match(/`/g) ?? []).length;
+    const wasTemplate = inTemplate;
+    if (ticks % 2 === 1) inTemplate = !inTemplate;
+    if (wasTemplate || (ticks % 2 === 1 && !wasTemplate)) {
+      // Template-literal line (opening or inside): codegen files emit TS text,
+      // so `export` declarations here are generated-output content, not this
+      // file's surface. A DECL match before the opening backtick still counts.
+      if (!wasTemplate) {
+        const d = line.match(DECL_RE);
+        if (d) names.push(d[1]);
+      }
       continue;
     }
     const d = line.match(DECL_RE);

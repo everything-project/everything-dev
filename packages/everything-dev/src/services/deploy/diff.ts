@@ -25,6 +25,10 @@ import type { DistFile } from "./storage";
 export interface PreviousPin {
   manifest: string;
   integrity: string;
+  /** the dual-write leg's registry manifest digest (ticket 18 step 2) —
+   * present once `BOS_OCI_REGISTRY` is configured; absent on legacy-only
+   * deploy states, so the field is optional and old state files stay valid */
+  ociManifestDigest?: string;
 }
 
 interface DeployStateFile {

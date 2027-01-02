@@ -354,9 +354,9 @@ export const serverDelegateKey = pgTable(
   "server_delegate_key",
   {
     id: text("id").primaryKey(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+    // Nullable until /device/delegate-key/bind binds the user — the key is
+    // generated pre-auth (a "" insert violates the FK; see #4943 chase).
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
     userCodeHash: text("user_code_hash").notNull(),
     publicKey: text("public_key").notNull(),
     encryptedPrivateKey: text("encrypted_private_key").notNull(),

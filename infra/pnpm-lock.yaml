@@ -12,7 +12,6 @@ overrides:
   '@distilled.cloud/neon': 1.0.0-rc.25
   '@distilled.cloud/s3': 1.0.0-rc.25
   '@distilled.cloud/acme': 1.0.0-rc.25
-  '@distilled.cloud/cloudflare': 1.0.0-rc.25
   '@distilled.cloud/iceberg': 1.0.0-rc.25
   '@distilled.cloud/upload': 1.0.0-rc.25
 
@@ -23,6 +22,9 @@ importers:
       '@alchemy.run/cloudflare':
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@cloudflare/workers-types@5.20261217.1)(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(@types/node@26.6.12)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(effect@4.2.3)(ws@8.23.4))(effect@4.2.3)
+      '@cloudflare/containers':
+        specifier: 0.3.7
+        version: 0.3.7
       '@effect/platform-node':
         specifier: 4.2.3
         version: 4.2.3(effect@4.2.3)(redis@6.4.0)
@@ -47,7 +49,7 @@ packages:
   '@alchemy.run/cloudflare-runtime@2.0.0-beta.88':
     resolution: {integrity: sha512-R4Zffz20oIogCdOZoXFzW+svafhNSPnfV/LbfqK53Sp8QeRSGa+Mpxjp//nyv18fAQjrH1uM3FdMXxezBI/Prw==}
     peerDependencies:
-      '@distilled.cloud/cloudflare': 1.0.0-rc.25
+      '@distilled.cloud/cloudflare': 1.0.0-rc.23
       '@effect/platform-bun': ~4.2.0
       '@effect/platform-node': ~4.2.0
       effect: ~4.2.0
@@ -135,6 +137,9 @@ packages:
       pg:
         optional: true
 
+  '@cloudflare/containers@0.3.7':
+    resolution: {integrity: sha512-DM9dm3FnIBSyiSJ1FLavKwl/lk3oAmTaynCzZQ9pZR0ncRPquSxkxd8Nu2MFILxmDDsPkxKsSNEh9mHHMty4Fw==}
+
   '@cloudflare/unenv-preset@2.16.2':
     resolution: {integrity: sha512-JBP1+Z7ZSNG/d4mRP+y8VC5dka3tZVMLEZRvS+rzQ4DGV1EoxRFQckcJTTkXbHSQiTj0DtNI01Zwb/V2fX0mvQ==}
     peerDependencies:
@@ -192,10 +197,10 @@ packages:
     peerDependencies:
       effect: ~4.2.0
 
-  '@distilled.cloud/cloudflare@1.0.0-rc.25':
-    resolution: {integrity: sha512-km6VakPc0XYPFRfcM5u04KggJpp3ggURnDzYY8JqQmCre5V88BAQa8QL+X0UGJTNOCUNqhcYIGULryfLPC4mRQ==}
+  '@distilled.cloud/cloudflare@1.0.0-rc.23':
+    resolution: {integrity: sha512-7V/Ks5d5BI/gxiNia7IHevyQQdOUVMFvzSU/GvxAcbWijgSI0wz84oUkcWS8+NmnOhcw9nb/yBJU4ldbdI86Rg==}
     peerDependencies:
-      effect: ~4.2.0
+      effect: ~4.1.7
 
   '@distilled.cloud/core@1.0.0-rc.25':
     resolution: {integrity: sha512-fL5ZYtoMivN2BXeRSJrlNVuMfksqO/35t+r1JC0Fki4p2Csf4nChI72Dz8SFrSAk9qtAb3ceCGJvW5PE4uS40w==}
@@ -772,11 +777,11 @@ snapshots:
       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(effect@4.2.3)(ws@8.23.4)
       effect: 4.2.3
 
-  '@alchemy.run/cloudflare-runtime@2.0.0-beta.88(@distilled.cloud/cloudflare@1.0.0-rc.25(effect@4.2.3))(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(@types/node@26.6.12)(effect@4.2.3)(rolldown@1.2.16)':
+  '@alchemy.run/cloudflare-runtime@2.0.0-beta.88(@distilled.cloud/cloudflare@1.0.0-rc.23(effect@4.2.3))(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(@types/node@26.6.12)(effect@4.2.3)(rolldown@1.2.16)':
     dependencies:
       '@alchemy.run/node-utils': 2.0.0-beta.88(effect@4.2.3)
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.25)(workerd@1.20261117.1)
-      '@distilled.cloud/cloudflare': 1.0.0-rc.25(effect@4.2.3)
+      '@distilled.cloud/cloudflare': 1.0.0-rc.23(effect@4.2.3)
       '@puppeteer/browsers': 3.3.3(yauzl@3.4.0)
       capnp-es: 0.0.17
       effect: 4.2.3
@@ -797,13 +802,13 @@ snapshots:
   '@alchemy.run/cloudflare@2.0.0-beta.88(@cloudflare/workers-types@5.20261217.1)(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(@types/node@26.6.12)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(effect@4.2.3)(ws@8.23.4))(effect@4.2.3)':
     dependencies:
       '@alchemy.run/acme': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(effect@4.2.3)(ws@8.23.4))(effect@4.2.3)
-      '@alchemy.run/cloudflare-runtime': 2.0.0-beta.88(@distilled.cloud/cloudflare@1.0.0-rc.25(effect@4.2.3))(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(@types/node@26.6.12)(effect@4.2.3)(rolldown@1.2.16)
+      '@alchemy.run/cloudflare-runtime': 2.0.0-beta.88(@distilled.cloud/cloudflare@1.0.0-rc.23(effect@4.2.3))(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(@types/node@26.6.12)(effect@4.2.3)(rolldown@1.2.16)
       '@alchemy.run/docker': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(effect@4.2.3)(ws@8.23.4))(effect@4.2.3)
       '@alchemy.run/sql': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(effect@4.2.3)(ws@8.23.4))(effect@4.2.3)
       '@cloudflare/workers-types': 5.20261217.1
       '@distilled.cloud/aws': 1.0.0-rc.25(effect@4.2.3)
       '@distilled.cloud/aws4signer': 1.0.0-rc.25(effect@4.2.3)
-      '@distilled.cloud/cloudflare': 1.0.0-rc.25(effect@4.2.3)
+      '@distilled.cloud/cloudflare': 1.0.0-rc.23(effect@4.2.3)
       '@distilled.cloud/core': 1.0.0-rc.25(effect@4.2.3)
       '@distilled.cloud/iceberg': 1.0.0-rc.25(effect@4.2.3)
       '@effect/sql-d1': 4.2.1(effect@4.2.3)
@@ -845,6 +850,8 @@ snapshots:
       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.3(effect@4.2.3)(redis@6.4.0))(effect@4.2.3)(ws@8.23.4)
       effect: 4.2.3
 
+  '@cloudflare/containers@0.3.7': {}
+
   '@cloudflare/unenv-preset@2.16.2(unenv@2.0.0-rc.25)(workerd@1.20261117.1)':
     dependencies:
       unenv: 2.0.0-rc.25
@@ -884,7 +891,7 @@ snapshots:
       '@distilled.cloud/s3': 1.0.0-rc.25(effect@4.2.3)
       effect: 4.2.3
 
-  '@distilled.cloud/cloudflare@1.0.0-rc.25(effect@4.2.3)':
+  '@distilled.cloud/cloudflare@1.0.0-rc.23(effect@4.2.3)':
     dependencies:
       '@distilled.cloud/core': 1.0.0-rc.25(effect@4.2.3)
       '@distilled.cloud/s3': 1.0.0-rc.25(effect@4.2.3)

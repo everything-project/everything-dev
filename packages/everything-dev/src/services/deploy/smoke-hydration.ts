@@ -1,16 +1,6 @@
 import { createRequire } from "node:module";
 import { CORE_UI_PLUGIN_KEY } from "every-plugin/ui/manifest";
 
-interface DiscoveredPluginRoute {
-  readonly path: string;
-  readonly plugin: string;
-  readonly mount: string;
-}
-
-export type RouteDiscovery =
-  | { readonly status: "ok"; readonly route: DiscoveredPluginRoute }
-  | { readonly status: "skip"; readonly reason: string };
-
 interface HydrationConsoleMessage {
   type(): string;
   text(): string;
@@ -60,7 +50,7 @@ const LEG_DEADLINE_MS = 60_000;
 const PAGE_LOAD_TIMEOUT_MS = 30_000;
 const HYDRATE_APPEAR_TIMEOUT_MS = 10_000;
 
-const MOUNT_PREFERENCE: readonly string[] = ["public", "authenticated"];
+const HYDRATION_ROUTE = "/";
 
 const RUNTIME_CONFIG_MARKER = /window\.__RUNTIME_CONFIG__\s*=\s*/;
 
@@ -132,60 +122,6 @@ function isPluginManifestRecord(value: unknown): value is PluginManifestRecord {
   );
 }
 
-export function discoverPluginRoute(compose: unknown): RouteDiscovery {
-  if (!isRecord(compose) || !Array.isArray(compose.manifests)) {
-    return {
-      status: "skip",
-      reason:
-        "the served document's runtime config carries no compose payload — plugin-free deployment, nothing plugin-owned to hydrate",
-    };
-  }
-  const pluginManifests = compose.manifests.filter(isPluginManifestRecord);
-  if (pluginManifests.length === 0) {
-    return {
-      status: "skip",
-      reason:
-        "the compose payload names no plugin ui — core-only composition, nothing plugin-owned to hydrate",
-    };
-  }
-
-  const candidates: Array<{ route: DiscoveredPluginRoute; order: number }> = [];
-  for (const [manifestIndex, manifest] of pluginManifests.entries()) {
-    const byId = new Map<string, Record<string, unknown>>();
-    for (const record of manifest.routes) {
-      if (isRecord(record) && typeof record.id === "string") byId.set(record.id, record);
-    }
-    for (const [recordIndex, record] of manifest.routes.entries()) {
-      if (!isRecord(record)) continue;
-      if (record.type !== "route" && record.type !== "index") continue;
-      const path = urlPathOf(record, byId);
-      if (path === undefined) continue;
-      candidates.push({
-        route: {
-          path,
-          plugin: manifest.name,
-          mount: mountOf(record, byId),
-        },
-        order: manifestIndex * 10_000 + recordIndex,
-      });
-    }
-  }
-  if (candidates.length === 0) {
-    return {
-      status: "skip",
-      reason: "every composed plugin route is parameterized — no concrete URL to load",
-    };
-  }
-  candidates.sort(
-    (a, b) => mountScore(a.route.mount) - mountScore(b.route.mount) || a.order - b.order,
-  );
-  const best = candidates[0];
-  if (!best) {
-    return { status: "skip", reason: "no loadable plugin route in the compose payload" };
-  }
-  return { status: "ok", route: best.route };
-}
-
 export interface RemotesVerdict {
   status: "ok" | "failed";
   detail: string;
@@ -224,43 +160,6 @@ export function evaluateComposePayloadRemotes(compose: unknown): RemotesVerdict 
     status: "ok",
     detail: `remotes map carries: ${remoteKeys.join(", ")}`,
   };
-}
-
-function mountScore(mount: string): number {
-  const position = MOUNT_PREFERENCE.indexOf(mount);
-  return position === -1 ? MOUNT_PREFERENCE.length : position;
-}
-
-function urlPathOf(
-  record: Record<string, unknown>,
-  byId: Map<string, Record<string, unknown>>,
-): string | undefined {
-  const segments: string[] = [];
-  let cursor: Record<string, unknown> | undefined = record;
-  while (cursor) {
-    const path: unknown = cursor.path;
-    if (typeof path === "string" && path !== "/") {
-      const segment = path.replace(/^\/+/, "").replace(/\/+$/, "");
-      if (segment) segments.unshift(segment);
-    }
-    const parentId: unknown = cursor.parentId;
-    cursor = typeof parentId === "string" ? byId.get(parentId) : undefined;
-  }
-  if (segments.some((segment) => segment.includes("$"))) return undefined;
-  return `/${segments.join("/")}`;
-}
-
-function mountOf(
-  record: Record<string, unknown>,
-  byId: Map<string, Record<string, unknown>>,
-): string {
-  let cursor: Record<string, unknown> | undefined = record;
-  while (cursor) {
-    if (typeof cursor.mount === "string") return cursor.mount;
-    const parentId: unknown = cursor.parentId;
-    cursor = typeof parentId === "string" ? byId.get(parentId) : undefined;
-  }
-  return "";
 }
 
 export class BrowserUnavailableError extends Error {
@@ -314,9 +213,14 @@ interface HydrationSettle {
 export async function runHydrationCheck(
   options: HydrationCheckOptions,
 ): Promise<HydrationCheckResult> {
-  const discovery = discoverPluginRoute(extractComposePayload(options.document));
-  if (discovery.status === "skip") return { status: "skipped", detail: discovery.reason };
-  const route = discovery.route;
+  if (extractComposePayload(options.document) === undefined) {
+    return {
+      status: "skipped",
+      detail:
+        "the served document's runtime config carries no compose payload — nothing composed to hydrate",
+    };
+  }
+  const routePath = HYDRATION_ROUTE;
 
   let page: HydrationPage;
   let closeBrowser: () => Promise<void>;
@@ -324,7 +228,7 @@ export async function runHydrationCheck(
     ({ page, close: closeBrowser } = await (options.browser ?? playwrightBrowser).open());
   } catch (error) {
     if (!(error instanceof BrowserUnavailableError)) throw error;
-    return escalateEnvironmentalSkip(options.requireSmoke ?? false, error.message, route);
+    return escalateEnvironmentalSkip(options.requireSmoke ?? false, error.message, routePath);
   }
 
   const pageErrors: string[] = [];
@@ -340,14 +244,14 @@ export async function runHydrationCheck(
   try {
     const deadline = Date.now() + LEG_DEADLINE_MS;
     try {
-      await page.goto(`${options.baseUrl}${route.path}`, {
+      await page.goto(`${options.baseUrl}${routePath}`, {
         waitUntil: "load",
         timeout: Math.min(PAGE_LOAD_TIMEOUT_MS, LEG_DEADLINE_MS),
       });
     } catch (error) {
       return {
         status: "failed",
-        detail: `hydration check failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): the page did not load — ${
+        detail: `hydration check failed on ${routePath}: the page did not load — ${
           error instanceof Error ? error.message : String(error)
         }`,
       };
@@ -364,7 +268,7 @@ export async function runHydrationCheck(
     } catch (error) {
       return {
         status: "failed",
-        detail: `hydration check failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): the page could not be evaluated — ${
+        detail: `hydration check failed on ${routePath}: the page could not be evaluated — ${
           error instanceof Error ? error.message : String(error)
         }`,
       };
@@ -377,30 +281,30 @@ export async function runHydrationCheck(
     if (settle.state === "rejected") {
       return {
         status: "failed",
-        detail: `hydration check failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): the hydrate bootstrap threw — ${settle.error ?? "unknown error"}`,
+        detail: `hydration check failed on ${routePath}: the hydrate bootstrap threw — ${settle.error ?? "unknown error"}`,
       };
     }
     if (matched.length > 0) {
       return {
         status: "failed",
-        detail: `hydration check failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): matched compose/facade failure signatures ${matched.map((s) => `"${s}"`).join(", ")} — evidence: ${evidence.slice(0, 3).join(" | ") || "(collected above)"}`,
+        detail: `hydration check failed on ${routePath}: matched compose/facade failure signatures ${matched.map((s) => `"${s}"`).join(", ")} — evidence: ${evidence.slice(0, 3).join(" | ") || "(collected above)"}`,
       };
     }
     if (settle.state === "absent") {
       return {
         status: "failed",
-        detail: `hydration check failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): the hydrate bootstrap never ran within ${HYDRATE_APPEAR_TIMEOUT_MS / 1000}s — the client compose never started`,
+        detail: `hydration check failed on ${routePath}: the hydrate bootstrap never ran within ${HYDRATE_APPEAR_TIMEOUT_MS / 1000}s — the client compose never started`,
       };
     }
     if (settle.state === "timeout") {
       return {
         status: "failed",
-        detail: `hydration check failed on ${route.path} (plugin ${route.plugin}, mount ${route.mount}): hydration did not settle within the check budget`,
+        detail: `hydration check failed on ${routePath}: hydration did not settle within the check budget`,
       };
     }
     return {
       status: "passed",
-      detail: `plugin route ${route.path} (plugin ${route.plugin}, mount ${route.mount}) hydrated clean — ${progressLines.length} compose marks, ${pageErrors.length + consoleLines.length} error/warning lines`,
+      detail: `standard route ${routePath} hydrated clean — ${progressLines.length} compose marks, ${pageErrors.length + consoleLines.length} error/warning lines`,
     };
   } finally {
     await closeBrowser().catch(() => {});
@@ -410,12 +314,12 @@ export async function runHydrationCheck(
 function escalateEnvironmentalSkip(
   requireSmoke: boolean,
   reason: string,
-  route: DiscoveredPluginRoute,
+  routePath: string,
 ): HydrationCheckResult {
   if (requireSmoke) {
     return {
       status: "failed",
-      detail: `hydration check skipped for ${route.path} but the gate was required (--require-smoke): ${reason}`,
+      detail: `hydration check skipped for ${routePath} but the gate was required (--require-smoke): ${reason}`,
     };
   }
   return { status: "skipped", detail: reason };

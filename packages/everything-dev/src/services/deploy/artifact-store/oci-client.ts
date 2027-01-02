@@ -19,18 +19,15 @@ const PROFILES: Record<string, RegistryProfile> = {
   "ghcr.io": { auth: "bearer", gc: false, concurrency: 8 },
 };
 
-/** Allow-list, not fallback: a backend whose semantics we have not modeled
- * (retention, auth challenge shape) fails loud instead of inheriting GHCR's. */
+/** Profile selection: known hosts keep their modeled profile (ghcr.io's
+ * Bearer handshake); anything else — i.e. the self-hosted tenant registry —
+ * defaults to HTTP basic over TLS with a platform-held credential
+ * (plan 126 addendum D2/D9). Explicit profiles always win. */
 function registryProfile(host: string): RegistryProfile {
-  const profile = PROFILES[host];
-  if (!profile) {
-    throw new OciError(
-      `no registry profile for ${host} — add one (auth mode, gc, concurrency) before using it`,
-      "profile",
-    );
-  }
-  return profile;
+  return PROFILES[host] ?? DEFAULT_PROFILE;
 }
+
+const DEFAULT_PROFILE: RegistryProfile = { auth: "basic", gc: false, concurrency: 8 };
 
 export interface OciClientOptions {
   url: string;
@@ -100,7 +97,8 @@ export class OciClient {
   readonly #tokenProvider?: () => Promise<string>;
   readonly #user?: string;
   readonly #fetch: typeof fetch;
-  readonly #profile: RegistryProfile;
+  readonly #profile: RegistryProfile | undefined;
+  #resolvedProfile?: RegistryProfile;
   #bearer?: string;
   #authFlight?: Promise<string | undefined>;
 
@@ -121,12 +119,19 @@ export class OciClient {
     this.#tokenProvider = options.tokenProvider;
     this.#user = options.user;
     this.#fetch = options.fetchImpl ?? fetch;
-    this.#profile = options.profile ?? registryProfile(new URL(this.#base).host);
+    this.#profile = options.profile;
+  }
+
+  /** Resolved lazily: constructing a store (read-side selection) must not
+   * throw on an unmodeled host — the first actual request does. */
+  get profile(): RegistryProfile {
+    this.#resolvedProfile ??= this.#profile ?? registryProfile(new URL(this.#base).host);
+    return this.#resolvedProfile;
   }
 
   /** Single-flight: N concurrent upload workers share one handshake. */
   async #authFor(path: string): Promise<string | undefined> {
-    if (this.#profile.auth === "none") return undefined;
+    if (this.profile.auth === "none") return undefined;
     if (this.#bearer) return this.#bearer;
     this.#authFlight ??= this.#doAuth(path).finally(() => {
       this.#authFlight = undefined;
@@ -138,7 +143,7 @@ export class OciClient {
     const staticToken =
       this.#token ?? (this.#tokenProvider ? await this.#tokenProvider() : undefined);
     if (!staticToken) return undefined;
-    if (this.#profile.auth === "basic") {
+    if (this.profile.auth === "basic") {
       this.#bearer = `Basic ${btoa(`${this.#user ?? "token"}:${staticToken}`)}`;
       return this.#bearer;
     }
@@ -170,7 +175,7 @@ export class OciClient {
     if (authorization)
       headers.set(
         "Authorization",
-        this.#profile.auth === "basic" ? authorization : `Bearer ${authorization}`,
+        this.profile.auth === "basic" ? authorization : `Bearer ${authorization}`,
       );
     const response = await this.#fetch(url, { ...init, headers });
     if (!response.ok) {
@@ -298,11 +303,13 @@ export class OciClient {
     const results: Array<{ digest: Sha256; size: number }> = new Array(input.layers.length);
     let next = 0;
     await Promise.all(
-      Array.from({ length: Math.min(this.#profile.concurrency, input.layers.length) }, async () => {
+      Array.from({ length: Math.min(this.profile.concurrency, input.layers.length) }, async () => {
         while (next < input.layers.length) {
           const mine = next++;
-          const digest = await this.uploadBlob(input.repo, input.layers[mine].bytes, input.stats);
-          results[mine] = { digest, size: input.layers[mine].bytes.byteLength };
+          const layer = input.layers[mine];
+          if (!layer) break;
+          const digest = await this.uploadBlob(input.repo, layer.bytes, input.stats);
+          results[mine] = { digest, size: layer.bytes.byteLength };
         }
       }),
     );
@@ -332,6 +339,8 @@ export interface OciEnvConfig {
   token?: string;
   /** Minted at deploy time (GitHub App installation token) — overrides `token`. */
   tokenProvider?: () => Promise<string>;
+  /** Explicit registry profile — overrides host-derived defaults. */
+  profile?: RegistryProfile;
 }
 
 /** Availability failures (registry down, throttled, network) can fall back to
@@ -348,10 +357,12 @@ export function isAvailabilityError(error: unknown): boolean {
 export function readOciEnv(env: NodeJS.ProcessEnv = process.env): OciEnvConfig | undefined {
   const url = env.BOS_OCI_REGISTRY;
   if (!url) return undefined;
+  const auth = env.BOS_OCI_AUTH === "bearer" ? "bearer" : "basic";
   return {
     url,
     ...(env.BOS_OCI_USER ? { user: env.BOS_OCI_USER } : {}),
     ...(env.BOS_OCI_TOKEN ? { token: env.BOS_OCI_TOKEN } : {}),
+    profile: { auth, gc: false, concurrency: 8 },
   };
 }
 

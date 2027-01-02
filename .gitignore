@@ -108,3 +108,5 @@ infra/.alchemy/
 # lockfile deterministic whether or not the directory exists on disk.
 apps/ejlbraem.com/
 bos.manifest.json
+infra/zot/htpasswd
+infra/zot/config.json

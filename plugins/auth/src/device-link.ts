@@ -335,7 +335,7 @@ export function serverDelegateKeys(db: Database) {
             .insert(schema.serverDelegateKey)
             .values({
               id: randomUUID(),
-              userId: "",
+              userId: null,
               userCodeHash,
               publicKey: keyPair.publicKey.toString(),
               encryptedPrivateKey: encrypted,
@@ -348,7 +348,7 @@ export function serverDelegateKeys(db: Database) {
                 publicKey: keyPair.publicKey.toString(),
                 encryptedPrivateKey: encrypted,
                 iv,
-                userId: "",
+                userId: null,
                 accountId: null,
                 network: null,
                 expiresAt,

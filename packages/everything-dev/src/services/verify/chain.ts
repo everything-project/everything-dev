@@ -5,10 +5,13 @@ import {
 } from "every-plugin/version-manifest";
 import { ZodError } from "zod";
 import type { BosConfigInput } from "../../types";
+import { type OciEnvConfig, OciError, readOciEnv } from "../deploy/artifact-store/oci-client";
+import { OciArtifactStore, ociTagForDir } from "../deploy/artifact-store/store";
+import { workspaceKeyOfBase } from "../deploy/diff";
 import { verifyManifestSignature } from "../deploy/manifest-signature";
 import { manifestDocumentUrl } from "../deploy/manifest-verify";
 import { walkRemotes } from "../remotes";
-import { asDigest, fetchVerified, isVerifyError, verifyDocument } from "./engine";
+import { asDigest, computeSri, fetchVerified, isVerifyError, verifyDocument } from "./engine";
 
 export type ChainDepth = "pointer" | "entries" | "files";
 
@@ -145,6 +148,11 @@ async function walkRemotePin(
   depth: ChainDepth,
   fetchImpl: typeof fetch,
   verification: VerificationDemand,
+  /** ticket 18 step 2: read bytes from the registry when configured. The
+   * artifact is tagged with the manifest's content-addressed dir id — the
+   * join key the chain already has after the manifest leg. Misses degrade to
+   * the CDN arm per file; the CDN stays the fallback (step 2). */
+  oci: OciEnvConfig | undefined,
 ): Promise<{ remote: VerifyRemoteResult; entryResults: ChainEntryResult[] }> {
   const manifestUrl = manifestDocumentUrl(descriptor.base, descriptor.digest.manifest);
   const remote: VerifyRemoteResult = {
@@ -196,21 +204,63 @@ async function walkRemotePin(
   }
   const fileBase = fileBaseOf(descriptor.base, manifest.dir);
 
+  const registryStore =
+    oci && manifest.dir
+      ? new OciArtifactStore({
+          oci,
+          account: /\/bundles\/([^/]+)\//.exec(descriptor.base)?.[1] ?? "",
+          gateway: /\/bundles\/[^/]+\/([^/]+)\//.exec(descriptor.base)?.[1] ?? "",
+          workspace: workspaceKeyOfBase(descriptor.base) ?? "",
+          fetchImpl,
+        })
+      : undefined;
+  const tag = manifest.dir ? ociTagForDir(manifest.dir) : undefined;
+  const verifyFile = async (path: string, expected: string, url: string): Promise<void> => {
+    if (registryStore && tag) {
+      try {
+        const bytes = await registryStore.getDistFile(tag, path);
+        if (bytes) {
+          const served = computeSri(bytes);
+          if (served !== expected) {
+            throw new Error(
+              `registry bytes SRI mismatch for ${path} — pin ${expected}, registry ${served}`,
+            );
+          }
+          return;
+        }
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("SRI mismatch")) throw error;
+        if (error instanceof OciError && error.op === "profile") throw error;
+      }
+    }
+    await fetchVerified({
+      url,
+      expected: asDigest(expected),
+      fetchImpl,
+      cache: false,
+    });
+  };
+
   if (depth === "entries") {
     const targets = [
-      { url: `${fileBase}/${manifest.entry}`, integrity: manifest.entryIntegrity },
+      {
+        url: `${fileBase}/${manifest.entry}`,
+        integrity: manifest.entryIntegrity,
+        path: manifest.entry,
+      },
       ...(manifest.ssr
-        ? [{ url: `${fileBase}/${manifest.ssr.entry}`, integrity: manifest.ssr.integrity }]
+        ? [
+            {
+              url: `${fileBase}/${manifest.ssr.entry}`,
+              integrity: manifest.ssr.integrity,
+              path: manifest.ssr.entry,
+            },
+          ]
         : []),
     ];
     for (const target of targets) {
       try {
-        await fetchVerified({
-          url: target.url,
-          expected: asDigest(target.integrity),
-          fetchImpl,
-          cache: false,
-        });
+        await verifyFile(target.path, target.integrity, target.url);
         entryResults.push({ remote: descriptor.remote, url: target.url, ok: true });
       } catch (error) {
         entryResults.push({
@@ -232,12 +282,7 @@ async function walkRemotePin(
       string,
     ]): Promise<VerifyFileMismatch | null> => {
       try {
-        await fetchVerified({
-          url: `${fileBase}/${path}`,
-          expected: asDigest(expected),
-          fetchImpl,
-          cache: false,
-        });
+        await verifyFile(path, expected, `${fileBase}/${path}`);
         return null;
       } catch (error) {
         if (isVerifyError(error)) {
@@ -281,14 +326,17 @@ export async function verifyChain(input: {
   config: BosConfigInput;
   depth: ChainDepth;
   fetchImpl?: typeof fetch;
+  /** registry read arm (ticket 18 step 2) — defaults to BOS_OCI_REGISTRY */
+  oci?: OciEnvConfig | false;
 }): Promise<ChainVerifyResult> {
   const descriptors = collectRemoteDescriptors(input.config);
   const remotes: VerifyRemoteResult[] = [];
   const entries: ChainEntryResult[] = [];
   const fetchImpl = input.fetchImpl ?? fetch;
   const verification = input.config.publish?.verification;
+  const oci = input.oci === false ? undefined : (input.oci ?? readOciEnv());
   for (const descriptor of descriptors) {
-    const walk = await walkRemotePin(descriptor, input.depth, fetchImpl, verification);
+    const walk = await walkRemotePin(descriptor, input.depth, fetchImpl, verification, oci);
     remotes.push(walk.remote);
     entries.push(...walk.entryResults);
   }

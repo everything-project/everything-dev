@@ -12,56 +12,31 @@ The lookup tables the rest of the book points back at.
 
 ## `bos` commands by task
 
-The front door is five commands, in loop order: spawn, compose, run, gate, ship.
+The front door is the loop, in order: spawn, discover, compose, run, gate, ship.
 
 | Loop step | Command |
 |---|---|
-| Spawn | `bos init`: scaffold a project that extends a published runtime |
-| Discover | `bos search [query]`: list published apps (key, title, digest, description) to adopt |
-| Compose | `bos plugin add <key>`: a plugin joins; types regenerate, the delta prints |
-| Run | `bos dev`: the app serves locally |
-| Gate | `bos check`: the one verdict command (manifest refresh, install/lock drift, composition integrity, published pins, routes parity, types); one exit code, narrowed with `--leg` |
-| Ship | `bos deploy`: build, publish, and deploy |
+| Spawn | `bos init` |
+| Discover | `bos search` |
+| Compose | `bos plugin add` |
+| Run | `bos dev` |
+| Gate | `bos check` (one exit code, narrowed with `--leg`) |
+| Ship | `bos deploy` |
 
-Everything else is advanced, grouped under **Advanced** in `bos --help`:
-
-| Task | Commands |
-|---|---|
-| Develop | `bos dev` · `bos ps` · `bos kill` · `bos logs` · `bos config` |
-| Diagnose | `bos doctor`: one read over session, slots, serving verdict, origin map, and recent errors |
-| Build | `pnpm run build [target]`: the train; `bos build` for the workspaces alone |
-| Scaffold and evolve | `bos init` · `bos import` · `bos upgrade` |
-| Freeze and inspect | `bos lock` (`--check`) · `bos manifest` (`--check`) · `bos status` |
-| Inspect composition | `bos compose status` (session-aware) · `bos compose log` · `bos compose explain` |
-| Publish | `bos login` · `bos secrets set\|list\|remove` · `bos publish` · `bos deploy` · `bos plugin publish` |
-| Verify | `bos check --leg <leg>` · `bos upgrade --check` |
-| Types and data | `bos check --leg manifest` · `bos db studio\|doctor\|repair` · `bos seed` |
-
-Flags and options for each are in the
-[`everything-dev#cli-reference`](../../packages/everything-dev/skills/cli-reference/SKILL.md)
-skill.
+Every command, flag, and default — the whole inventory, generated from the
+same source `bos --help` renders from — lives in the
+[command reference](../cli.md) (do not hand-edit it; `pnpm run docs:gen`
+regenerates it). Environment variables are in the
+[environment reference](../env-reference.md), generated from the same registry
+that renders `.env.example`.
 
 ## Agent entry points
 
-Every deployed runtime serves these, and every API surface takes the same
-credentials: a session or an `x-api-key` header.
-
-| Surface | Path | Use |
-|---|---|---|
-| LLM index | `/llms.txt` | The short list of where to read next |
-| Agent tasks | `/skill`, `/skill.md` | The task router and its raw markdown |
-| Connect an agent | `/connect` | MCP setup, API keys, `bos login` |
-| Customize | `/customize` | Change a page, swap a capability, tenant variants |
-| Skill family | `/skills/<package>/<skill>/SKILL.md` | The task walkthroughs |
-| Docs | `/docs`, `/docs/book`, `/docs/adr` | The map, the manual, and the ledger, as pages |
-| Docs read API | `/api/docs`, `/api/docs/{slug}`, `/api/docs/nav` | The same corpus as JSON, with raw markdown |
-| MCP | `POST /api/mcp` · `/.well-known/mcp.json` | Tools generated from the OpenAPI spec; `catalog_search` sizes the catalog before `tools/list` (ADR 0076); the discovery descriptor |
-| Agent card | `/.well-known/agent-card.json` | The A2A discovery card: name, MCP endpoint, auth scheme, and the skill/spec links an agent harness auto-discovers |
-| OpenAPI | `/api`, `/api/spec.json` | Scalar docs; the machine-readable spec |
-| Typed RPC | `/api/rpc/{procedure}`, `/api/rpc/{plugin}/{procedure}` | Typed JSON-RPC |
-| Deployed state | `/.well-known/version` | Deployment digest and per-remote digests |
-| Deploys console | `/deploys` (session) | Stage status, publish, rollback |
-| Composition map | `/composition-map` (session) | The serving composition, polled live |
+Every deployed runtime describes its own agent surfaces — MCP endpoint,
+OpenAPI spec, agent card, version — in the discovery descriptor at
+`/.well-known/mcp.json` and the card at `/.well-known/agent-card.json`. When
+a document and the runtime disagree, believe the runtime; this page does not
+restate the list.
 
 ## Calling a procedure: RPC is addressed by name, REST by path
 

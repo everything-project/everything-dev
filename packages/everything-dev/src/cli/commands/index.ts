@@ -1,5 +1,6 @@
 import { Command } from "effect/cli";
 import { cliCommandMeta } from "../../contract";
+import { commandDisplay } from "../catalog";
 import { type BosCommandWiring, bosCommand } from "../command";
 
 import { checkRenderers } from "./check";
@@ -23,8 +24,6 @@ import { sourceRenderers } from "./source";
 import { stageRenderers } from "./stage";
 import { statusRenderers } from "./status";
 import { typesRenderers } from "./types";
-
-export const frontDoorOrder = ["init", "import", "dev", "check", "deploy"] as const;
 
 const specialWiring: Record<string, BosCommandWiring> = {
   dev: { key: "dev", runner: runDev },
@@ -57,27 +56,6 @@ const rendererFor = (key: string) =>
   secretsRenderers[key] ??
   searchRenderers[key];
 
-const splitCamelCase = (value: string): string[] =>
-  value
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .split(/\s+/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => part.toLowerCase());
-
-const commandPathOf = (key: string): string[] => {
-  const meta = (cliCommandMeta as Record<string, { commandPath?: string[] }>)[key];
-  return meta?.commandPath ?? splitCamelCase(key);
-};
-
-const summaryOf = (key: string): { summary: string; short: string } => {
-  const meta = (cliCommandMeta as Record<string, { summary: string; frontDoor?: string }>)[key];
-  const summary = meta?.summary ?? splitCamelCase(key).join(" ");
-  const clause = summary.split(" — ")[0]?.split(":")[0] ?? summary;
-  const short = meta?.frontDoor ?? (clause.length > 0 ? clause : summary);
-  return { summary, short };
-};
-
 const wiringOf = (key: string): BosCommandWiring => {
   const base: BosCommandWiring = { key, render: rendererFor(key) };
   const special = specialWiring[key];
@@ -85,8 +63,8 @@ const wiringOf = (key: string): BosCommandWiring => {
 };
 
 const commandOf = (key: string) => {
-  const { summary, short } = summaryOf(key);
-  return bosCommand(commandPathOf(key), wiringOf(key), summary, short);
+  const { commandPath, summary, short, description, examples } = commandDisplay(key);
+  return bosCommand(commandPath, wiringOf(key), summary, short, { description, examples });
 };
 
 export const bosCommands = () => {
@@ -97,7 +75,7 @@ export const bosCommands = () => {
   const groups = new Map<string, ReturnType<typeof commandOf>[]>();
   const singles = new Map<string, ReturnType<typeof commandOf>>();
   for (const key of keys) {
-    const path = commandPathOf(key);
+    const path = commandDisplay(key).commandPath;
     if (path.length === 1) {
       singles.set(key, byKey.get(key)!);
       continue;
